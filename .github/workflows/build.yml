@@ -56,21 +56,26 @@ jobs:
           validate-wrappers: false
 
       - name: Prepare local build config
+        env:
+          REGRAM_KEYSTORE_BASE64: ${{ secrets.REGRAM_KEYSTORE_BASE64 }}
+          REGRAM_KEYSTORE_PASSWORD: ${{ secrets.REGRAM_KEYSTORE_PASSWORD }}
+          REGRAM_KEY_ALIAS: ${{ secrets.REGRAM_KEY_ALIAS }}
+          REGRAM_KEY_PASSWORD: ${{ secrets.REGRAM_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
+          if [ -z "$REGRAM_KEYSTORE_BASE64" ]; then
+            echo "Missing REGRAM_KEYSTORE_BASE64 repository secret" >&2
+            exit 1
+          fi
           rm -f TMessagesProj/config/extera.jks API_KEYS
-          keytool -genkeypair -v \
-            -keystore TMessagesProj/config/extera.jks \
-            -alias regram \
-            -storepass regram123 -keypass regram123 \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Regram,O=Regram,C=US"
-          cat > API_KEYS <<'EOF'
+          echo "$REGRAM_KEYSTORE_BASE64" | base64 -d > TMessagesProj/config/extera.jks
+          cat > API_KEYS <<EOF
           APP_ID = 6
           APP_HASH = "eb06d4abfb49dc3eeb1aeb98ae0f581e"
           MAPS_V2_API = regram-maps-placeholder
-          SIGNING_KEY_PASSWORD = regram123
-          SIGNING_KEY_ALIAS = regram
-          SIGNING_KEY_STORE_PASSWORD = regram123
+          SIGNING_KEY_PASSWORD = ${REGRAM_KEY_PASSWORD}
+          SIGNING_KEY_ALIAS = ${REGRAM_KEY_ALIAS}
+          SIGNING_KEY_STORE_PASSWORD = ${REGRAM_KEYSTORE_PASSWORD}
           EOF
           chmod +x gradlew
 
