@@ -41,7 +41,7 @@ jobs:
           rsync -a \
             --exclude='.github/workflows' \
             --exclude='.gitmodules' \
-            --exclude='README.md' \
+            --exclude='/README.md' \
             --exclude='TMessagesProj/src/main/java/com/radolyn/ayugram/proprietary' \
             /tmp/upstream/ ./
           rm -f .gitmodules
@@ -50,6 +50,8 @@ jobs:
         run: |
           set -euo pipefail
           git add -A
+          # Upstream tracks these files despite listing them in .gitignore.
+          git add -f TMessagesProj/src/main/java/com/exteragram/messenger/boost 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "No changes to sync"
           else
