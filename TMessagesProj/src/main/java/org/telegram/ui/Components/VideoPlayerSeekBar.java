@@ -11,18 +11,8 @@ package org.telegram.ui.Components;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.RectF;
-import android.os.Build;
 import android.os.SystemClock;
-import android.text.Layout;
-import android.text.SpannableString;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
-import android.text.StaticLayout;
-import android.text.TextPaint;
-import android.text.TextUtils;
-import android.util.Pair;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
@@ -30,13 +20,8 @@ import android.view.View;
 import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.Emoji;
-import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessageObject;
-import org.telegram.messenger.Utilities;
 
-import java.util.ArrayList;
-import java.util.Collections;
 
 public class VideoPlayerSeekBar {
 
@@ -253,91 +238,61 @@ public class VideoPlayerSeekBar {
         this.horizontalPadding = horizontalPadding;
     }
 
-    private ArrayList<Pair<Float, CharSequence>> timestamps;
-    private CharSequence lastCaption;
-    private long lastVideoDuration;
+    private final SeekbarTimestamps seekbarTimestamps = new SeekbarTimestamps(new SeekbarTimestamps.Host() {
+        @Override
+        public float barLeft() {
+            return horizontalPadding + AndroidUtilities.lerp(thumbWidth / 2f, 0, transitionProgress);
+        }
 
-    public void clearTimestamps() {
-        timestamps = null;
-        currentTimestamp = -1;
-        timestampsAppearing = 0;
-        if (timestampLabel != null) {
-            timestampLabel[0] = timestampLabel[1] = null;
+        @Override
+        public float barRight() {
+            return horizontalPadding + AndroidUtilities.lerp(width - thumbWidth / 2f, parentView.getWidth() - horizontalPadding * 2f, transitionProgress);
         }
-        lastCaption = null;
-        lastVideoDuration = -1;
-    }
 
-    public void updateTimestamps(MessageObject messageObject, long videoDuration) {
-        if (messageObject == null || videoDuration < 0) {
-            clearTimestamps();
-            return;
+        @Override
+        public float radius() {
+            return AndroidUtilities.dp(AndroidUtilities.lerp(2, 1, transitionProgress));
         }
-        CharSequence text = messageObject.caption;
-        if (messageObject.isYouTubeVideo()) {
-            if (messageObject.youtubeDescription == null && messageObject.messageOwner.media.webpage.description != null) {
-                messageObject.youtubeDescription = SpannableString.valueOf(messageObject.messageOwner.media.webpage.description);
-                MessageObject.addUrlsByPattern(messageObject.isOut(), messageObject.youtubeDescription, false, 3, (int) videoDuration, false);
-            }
-            text = messageObject.youtubeDescription;
+
+        @Override
+        public float progress() {
+            return getProgress();
         }
-        if (text == lastCaption && lastVideoDuration == videoDuration) {
-            return;
+
+        @Override
+        public float labelWidth() {
+            float left = horizontalPadding + AndroidUtilities.lerp(thumbWidth / 2f, 0, transitionProgress);
+            float rightPadded = horizontalPadding + (width - thumbWidth / 2f);
+            return Math.abs(left - rightPadded) - AndroidUtilities.dp(16);
         }
-        lastCaption = text;
-        lastVideoDuration = videoDuration;
-        if (!(text instanceof Spanned)) {
-            timestamps = null;
-            currentTimestamp = -1;
-            timestampsAppearing = 0;
-            if (timestampLabel != null) {
-                timestampLabel[0] = timestampLabel[1] = null;
-            }
-            return;
+
+        @Override
+        public boolean usesLabels() {
+            return true;
         }
-        Spanned spanned = (Spanned) text;
-        URLSpanNoUnderline[] links;
-        try {
-            links = spanned.getSpans(0, spanned.length(), URLSpanNoUnderline.class);
-        } catch (Exception e) {
-            FileLog.e(e);
-            timestamps = null;
-            currentTimestamp = -1;
-            timestampsAppearing = 0;
-            if (timestampLabel != null) {
-                timestampLabel[0] = timestampLabel[1] = null;
-            }
-            return;
+
+        @Override
+        public void invalidate() {
+            parentView.invalidate();
         }
-        timestamps = new ArrayList<>();
-        timestampsAppearing = 0;
-        if (timestampLabelPaint == null) {
-            timestampLabelPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-            timestampLabelPaint.setTextSize(AndroidUtilities.dp(12));
-            timestampLabelPaint.setColor(0xffffffff);
-        }
-        for (int i = 0; i < links.length; ++i) {
-            URLSpanNoUnderline link = links[i];
-            if (link != null && link.getURL() != null && link.label != null && link.getURL().startsWith("video?")) {
-                Integer seconds = Utilities.parseInt(link.getURL().substring(6));
-                if (seconds != null && seconds >= 0) {
-                    float position = seconds * 1000L / (float) videoDuration;
-                    String label = link.label;
-                    SpannableStringBuilder builder = new SpannableStringBuilder(label);
-                    Emoji.replaceEmoji(builder, timestampLabelPaint.getFontMetricsInt(), AndroidUtilities.dp(14), false);
-                    timestamps.add(new Pair<>(position, builder));
+
+        @Override
+        public void onTimestampChanged(int index, Object link, boolean pressed) {
+            if (pressed) {
+                try {
+                    parentView.performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                } catch (Exception ignore) {
                 }
             }
         }
-        Collections.sort(timestamps, (a, b) -> {
-            if (a.first > b.first) {
-                return 1;
-            } else if (b.first > a.first) {
-                return -1;
-            } else {
-                return 0;
-            }
-        });
+    });
+
+    public void clearTimestamps() {
+        seekbarTimestamps.clear();
+    }
+
+    public void updateTimestamps(MessageObject messageObject, long videoDuration) {
+        seekbarTimestamps.update(messageObject, videoDuration < 0 ? null : videoDuration, "video?");
     }
 
     public void draw(Canvas canvas, View view) {
@@ -466,237 +421,28 @@ public class VideoPlayerSeekBar {
         drawTimestampLabel(canvas);
     }
 
-    private float timestampsAppearing = 0;
-    private long lastTimestampsAppearingUpdate;
-    private final float TIMESTAMP_GAP = 1f;
-    private static float[] tmpRadii;
-    private static Path tmpPath;
-
     private void drawProgressBar(Canvas canvas, RectF rect, Paint paint) {
-        float radius = AndroidUtilities.dp(AndroidUtilities.lerp(2, 1, transitionProgress));
-        if (timestamps == null || timestamps.isEmpty()) {
+        if (!seekbarTimestamps.drawProgressBar(canvas, rect, paint)) {
+            float radius = AndroidUtilities.dp(AndroidUtilities.lerp(2, 1, transitionProgress));
             canvas.drawRoundRect(rect, radius, radius, paint);
-        } else {
-            float lineWidth = rect.bottom - rect.top;
-            float left = horizontalPadding + AndroidUtilities.lerp(thumbWidth / 2f, 0, transitionProgress);
-            float right = horizontalPadding + AndroidUtilities.lerp(width - thumbWidth / 2f, parentView.getWidth() - horizontalPadding * 2f, transitionProgress);
-            AndroidUtilities.rectTmp.set(rect);
-            float halfGap = AndroidUtilities.dp(TIMESTAMP_GAP * timestampsAppearing) / 2f;
-            if (tmpPath == null) {
-                tmpPath = new Path();
-            }
-            tmpPath.reset();
-            float minDur = AndroidUtilities.dp(4) / (right - left);
-            int start = -1, end = -1;
-            for (int i = 0; i < timestamps.size(); ++i) {
-                if (timestamps.get(i).first >= minDur) {
-                    start = i;
-                    break;
-                }
-            }
-            if (start < 0) {
-                start = 0;
-            }
-            for (int i = timestamps.size() - 1; i >= 0; --i) {
-                if (1f - timestamps.get(i).first >= minDur) {
-                    end = i + 1;
-                    break;
-                }
-            }
-            if (end < 0) {
-                end = timestamps.size();
-            }
-            boolean first = true;
-            for (int i = start; i <= end; ++i) {
-                float from = i == start ? 0 : timestamps.get(i - 1).first;
-                float to = i == end ? 1 : timestamps.get(i).first;
-                while (i != end && i != 0 && i < timestamps.size() - 1 && timestamps.get(i).first - from <= minDur) {
-                    i++;
-                    to = timestamps.get(i).first;
-                }
-
-                AndroidUtilities.rectTmp.left = AndroidUtilities.lerp(left, right, from) + (i > 0 ? halfGap : 0);
-                AndroidUtilities.rectTmp.right = AndroidUtilities.lerp(left, right, to) - (i < end ? halfGap : 0);
-
-                boolean last;
-                if (last = AndroidUtilities.rectTmp.right > rect.right) {
-                    AndroidUtilities.rectTmp.right = rect.right;
-                }
-                if (AndroidUtilities.rectTmp.right < rect.left) {
-                    continue;
-                }
-                if (AndroidUtilities.rectTmp.left < rect.left) {
-                    AndroidUtilities.rectTmp.left = rect.left;
-                }
-
-                if (tmpRadii == null) {
-                    tmpRadii = new float[8];
-                }
-                if (i == start || last && AndroidUtilities.rectTmp.left >= rect.left) {
-                    tmpRadii[0] = tmpRadii[1] = tmpRadii[6] = tmpRadii[7] = radius;
-                    tmpRadii[2] = tmpRadii[3] = tmpRadii[4] = tmpRadii[5] = radius * 0.7f * timestampsAppearing;
-                } else if (i >= end) {
-                    tmpRadii[0] = tmpRadii[1] = tmpRadii[6] = tmpRadii[7] = radius * 0.7f * timestampsAppearing;
-                    tmpRadii[2] = tmpRadii[3] = tmpRadii[4] = tmpRadii[5] = radius;
-                } else {
-                    tmpRadii[0] = tmpRadii[1] = tmpRadii[6] = tmpRadii[7] =
-                    tmpRadii[2] = tmpRadii[3] = tmpRadii[4] = tmpRadii[5] = radius * 0.7f * timestampsAppearing;
-                }
-                tmpPath.addRoundRect(AndroidUtilities.rectTmp, tmpRadii, Path.Direction.CW);
-
-                if (last) {
-                    break;
-                }
-            }
-            canvas.drawPath(tmpPath, paint);
         }
     }
 
-
-    private int currentTimestamp = -1, lastTimestamp = -1;
-    private StaticLayout[] timestampLabel;
-    private TextPaint timestampLabelPaint;
-    private float timestampChangeT = 1;
-    private int timestampChangeDirection;
-    private long lastTimestampUpdate;
-    private float lastWidth = -1;
-
     private void drawTimestampLabel(Canvas canvas) {
-        if (timestamps == null || timestamps.isEmpty()) {
+        if (!seekbarTimestamps.hasTimestamps()) {
             return;
         }
-
-        float progress = pressed || pressedDelayed ? (draggingThumbX / (float) (width - thumbWidth)) : (animatedThumbX / (float) (width - thumbWidth));
-
-        int timestampIndex = -1;
-        for (int i = timestamps.size() - 1; i >= 0; --i) {
-            if (timestamps.get(i).first - 0.001f <= progress) {
-                timestampIndex = i;
-                break;
-            }
-        }
-
-        if (timestampLabel == null) {
-            timestampLabel = new StaticLayout[2];
-        }
-
-        float left = horizontalPadding + AndroidUtilities.lerp(thumbWidth / 2f, 0, transitionProgress);
-        float right = horizontalPadding + AndroidUtilities.lerp(width - thumbWidth / 2f, parentView.getWidth() - horizontalPadding * 2f, transitionProgress);
-        float rightPadded = horizontalPadding + (width - thumbWidth / 2f);
-        float width = Math.abs(left - rightPadded) - AndroidUtilities.dp(16);
-
-        if (lastWidth > 0 && Math.abs(lastWidth - width) > 0.01f) {
-            if (timestampLabel[0] != null) {
-                timestampLabel[0] = makeStaticLayout(timestampLabel[0].getText(), (int) width);
-            }
-            if (timestampLabel[1] != null) {
-                timestampLabel[1] = makeStaticLayout(timestampLabel[1].getText(), (int) width);
-            }
-        }
-        lastWidth = width;
-
-        if (timestampIndex != currentTimestamp) {
-            timestampLabel[1] = timestampLabel[0];
-            if (pressed) {
-                try {
-                    parentView.performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
-                } catch (Exception ignore) {}
-            }
-            if (timestampIndex >= 0 && timestampIndex < timestamps.size()) {
-                CharSequence label = timestamps.get(timestampIndex).second;
-                if (label == null) {
-                    timestampLabel[0] = null;
-                } else {
-                    timestampLabel[0] = makeStaticLayout(label, (int) width);
-                }
-            } else {
-                timestampLabel[0] = null;
-            }
-            timestampChangeT = 0;
-            if (timestampIndex == -1) {
-                timestampChangeDirection = -1;
-            } else if (currentTimestamp == -1) {
-                timestampChangeDirection = 1;
-            } else if (timestampIndex < currentTimestamp) {
-                timestampChangeDirection = -1;
-            } else if (timestampIndex > currentTimestamp) {
-                timestampChangeDirection = 1;
-            }
-            lastTimestamp = currentTimestamp;
-            currentTimestamp = timestampIndex;
-        }
-        if (timestampChangeT < 1f) {
-            long tx = Math.min(17, Math.abs(SystemClock.elapsedRealtime() - lastTimestampUpdate));
-            float duration = timestamps.size() > 8 ? 160f : 220f;
-            timestampChangeT = Math.min(timestampChangeT + tx / duration, 1);
-            parentView.invalidate();
-            lastTimestampUpdate = SystemClock.elapsedRealtime();
-        }
-        if (timestampsAppearing < 1f) {
-            long tx = Math.min(17, Math.abs(SystemClock.elapsedRealtime() - lastTimestampUpdate));
-            timestampsAppearing = Math.min(timestampsAppearing + tx / 200f, 1);
-            parentView.invalidate();
-            lastTimestampsAppearingUpdate = SystemClock.elapsedRealtime();
-        }
-        float changeT = CubicBezierInterpolator.DEFAULT.getInterpolation(timestampChangeT);
+        seekbarTimestamps.updateCurrent(pressed);
 
         canvas.save();
         float bottom = AndroidUtilities.lerp((height + lineHeight) / 2f, height - AndroidUtilities.dp(3), transitionProgress);
-        canvas.translate(left + (right - rightPadded) * (transitionProgress), bottom + AndroidUtilities.dp(12));
-        if (timestampLabel[1] != null) {
-            canvas.save();
-            if (timestampChangeDirection != 0) {
-                canvas.translate(AndroidUtilities.dp(8) + AndroidUtilities.dp(16) * -timestampChangeDirection * changeT, 0);
-            }
-            canvas.translate(0, -timestampLabel[1].getHeight() / 2f);
-            timestampLabelPaint.setAlpha((int) (255 * (1f - transitionProgress) * (1f - changeT) * timestampsAppearing));
-            timestampLabel[1].draw(canvas);
-            canvas.restore();
-        }
-        if (timestampLabel[0] != null) {
-            canvas.save();
-            if (timestampChangeDirection != 0) {
-                canvas.translate(AndroidUtilities.dp(8) + AndroidUtilities.dp(16) * timestampChangeDirection * (1f - changeT), 0);
-            }
-            canvas.translate(0, -timestampLabel[0].getHeight() / 2f);
-            timestampLabelPaint.setAlpha((int) (255 * (1f - transitionProgress) * changeT * timestampsAppearing));
-            timestampLabel[0].draw(canvas);
-            canvas.restore();
-        }
+        float left = horizontalPadding + AndroidUtilities.lerp(thumbWidth / 2f, 0, transitionProgress);
+        float right = horizontalPadding + AndroidUtilities.lerp(width - thumbWidth / 2f, parentView.getWidth() - horizontalPadding * 2f, transitionProgress);
+        float rightPadded = horizontalPadding + (width - thumbWidth / 2f);
+        canvas.translate(left + (right - rightPadded) * transitionProgress, bottom + AndroidUtilities.dp(12));
+        seekbarTimestamps.getLabelPaint().setColor(0xffffffff);
+        seekbarTimestamps.drawLabel(canvas, 1f - transitionProgress);
         canvas.restore();
-    }
-
-    private StaticLayout makeStaticLayout(CharSequence text, int width) {
-        if (timestampLabelPaint == null) {
-            timestampLabelPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-            timestampLabelPaint.setTextSize(AndroidUtilities.dp(12));
-            timestampLabelPaint.setColor(0xffffffff);
-        }
-        if (text == null) {
-            text = "";
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            return StaticLayout.Builder.obtain(text, 0, text.length(), timestampLabelPaint, width)
-                    .setMaxLines(1)
-                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                    .setEllipsize(TextUtils.TruncateAt.END)
-                    .setEllipsizedWidth(Math.min(AndroidUtilities.dp(400), width))
-                    .build();
-        } else {
-            return new StaticLayout(
-                text,
-                0,
-                text.length(),
-                timestampLabelPaint,
-                width,
-                Layout.Alignment.ALIGN_CENTER,
-                1,
-                0,
-                false,
-                TextUtils.TruncateAt.END,
-                Math.min(AndroidUtilities.dp(400), (int) width)
-            );
-        }
     }
 
     private void setPaintColor(int color, float alpha) {

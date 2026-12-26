@@ -82,3 +82,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/DoubleTapReactionCell.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/DoubleTapReactionDialog.java
 /TMessagesProj/src/main/java/org/telegram/ui/ReactionsDoubleTapManageActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/SeekBar.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/SeekBarView.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayerSeekBar.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/SeekbarTimestamps.java
