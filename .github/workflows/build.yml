@@ -53,6 +53,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '7.5.1'
+          validate-wrappers: false
 
       - name: Prepare local build config
         run: |
