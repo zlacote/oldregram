@@ -43,6 +43,12 @@ jobs:
             --exclude='.gitmodules' \
             --exclude='/README.md' \
             --exclude='TMessagesProj/src/main/java/com/radolyn/ayugram/proprietary' \
+            --exclude='TMessagesProj/src/main/java/com/radolyn/ayugram/AyuConstants.java' \
+            --exclude='TMessagesProj/src/main/res/values/ayu.xml' \
+            --exclude='TMessagesProj/src/main/res/values/extera.xml' \
+            --exclude='TMessagesProj/google-services.json' \
+            --exclude='TMessagesProj/config/extera.jks' \
+            --exclude='gradle.properties' \
             /tmp/upstream/ ./
           rm -f .gitmodules
 
