@@ -57,6 +57,7 @@ jobs:
 
       - name: Prepare local build config
         run: |
+          rm -f TMessagesProj/config/extera.jks API_KEYS
           keytool -genkeypair -v \
             -keystore TMessagesProj/config/extera.jks \
             -alias regram \
