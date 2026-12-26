@@ -86,3 +86,6 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SeekBarView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayerSeekBar.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SeekbarTimestamps.java
+/TMessagesProj/src/main/java/org/telegram/messenger/BaseWidgetRemoteViewsFactory.java
+/TMessagesProj/src/main/java/org/telegram/messenger/ChatsWidgetService.java
+/TMessagesProj/src/main/java/org/telegram/messenger/ContactsWidgetService.java
