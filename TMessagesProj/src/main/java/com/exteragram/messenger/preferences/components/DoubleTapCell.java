@@ -24,13 +24,9 @@ import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
-import android.util.TypedValue;
-import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
-import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
@@ -39,20 +35,15 @@ import com.exteragram.messenger.ExteraConfig;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
-import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Components.AnimatedEmojiDrawable;
+import org.telegram.ui.Components.DoubleTapReactionCell;
+import org.telegram.ui.Components.DoubleTapReactionDialog;
 import org.telegram.ui.Components.Easings;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
-import org.telegram.ui.SelectAnimatedEmojiDialog;
 
-import java.util.ArrayList;
-import java.util.List;
 
 public class DoubleTapCell extends LinearLayout {
 
@@ -245,157 +236,16 @@ public class DoubleTapCell extends LinearLayout {
         super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(170), MeasureSpec.EXACTLY));
     }
 
-    public static class SetReactionCell extends FrameLayout {
+    public static class SetReactionCell extends DoubleTapReactionCell {
 
-        private final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable imageDrawable;
+        private static final DoubleTapReactionDialog dialog = new DoubleTapReactionDialog();
 
         public SetReactionCell(Context context) {
-            super(context);
-
-            setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-
-            TextView textView = new TextView(context);
-            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            textView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-            textView.setText(LocaleController.getString("DoubleTapSetting", R.string.DoubleTapSetting));
-            addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL, 20, 0, 48, 0));
-
-            imageDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(this, AndroidUtilities.dp(24));
-        }
-
-        public void update(boolean animated) {
-            String reactionString = MediaDataController.getInstance(UserConfig.selectedAccount).getDoubleTapReaction();
-            if (reactionString != null && reactionString.startsWith("animated_")) {
-                try {
-                    long documentId = Long.parseLong(reactionString.substring(9));
-                    imageDrawable.set(documentId, animated);
-                    return;
-                } catch (Exception ignore) {
-                }
-            }
-            TLRPC.TL_availableReaction reaction = MediaDataController.getInstance(UserConfig.selectedAccount).getReactionsMap().get(reactionString);
-            if (reaction != null) {
-                imageDrawable.set(reaction.static_icon, animated);
-            }
-        }
-
-        public void updateImageBounds() {
-            imageDrawable.setBounds(
-                    getWidth() - imageDrawable.getIntrinsicWidth() - AndroidUtilities.dp(21),
-                    (getHeight() - imageDrawable.getIntrinsicHeight()) / 2,
-                    getWidth() - AndroidUtilities.dp(21),
-                    (getHeight() + imageDrawable.getIntrinsicHeight()) / 2
-            );
-        }
-
-        @Override
-        protected void dispatchDraw(Canvas canvas) {
-            super.dispatchDraw(canvas);
-            updateImageBounds();
-            imageDrawable.draw(canvas);
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(
-                    MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(50), MeasureSpec.EXACTLY)
-            );
-        }
-
-        @Override
-        protected void onDetachedFromWindow() {
-            super.onDetachedFromWindow();
-            imageDrawable.detach();
-        }
-
-        @Override
-        protected void onAttachedToWindow() {
-            super.onAttachedToWindow();
-            imageDrawable.attach();
-        }
-
-        public static SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow selectAnimatedEmojiDialog;
-
-        public static int getDialogHeight() {
-            return selectAnimatedEmojiDialog.getHeight();
+            super(context, UserConfig.selectedAccount, null);
         }
 
         public static void showSelectStatusDialog(SetReactionCell cell, BaseFragment fragment) {
-            if (selectAnimatedEmojiDialog != null) {
-                return;
-            }
-            final SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow[] popup = new SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow[1];
-            int xoff = 0, yoff = 0;
-            AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable scrimDrawable = null;
-            View scrimDrawableParent = null;
-            if (cell != null) {
-                scrimDrawable = cell.imageDrawable;
-                scrimDrawableParent = cell;
-                if (cell.imageDrawable != null) {
-                    cell.imageDrawable.play();
-                    cell.updateImageBounds();
-                    AndroidUtilities.rectTmp2.set(cell.imageDrawable.getBounds());
-                    yoff = -(cell.getHeight() - AndroidUtilities.rectTmp2.centerY()) - AndroidUtilities.dp(16);
-                    int popupWidth = (int) Math.min(AndroidUtilities.dp(340 - 16), AndroidUtilities.displaySize.x * .95f);
-                    xoff = AndroidUtilities.rectTmp2.centerX() - (AndroidUtilities.displaySize.x - popupWidth);
-                }
-            }
-            SelectAnimatedEmojiDialog popupLayout = new SelectAnimatedEmojiDialog(fragment, fragment.getContext(), false, xoff, SelectAnimatedEmojiDialog.TYPE_SET_DEFAULT_REACTION, null) {
-                @Override
-                protected void onEmojiSelected(View emojiView, Long documentId, TLRPC.Document document, Integer until) {
-                    if (documentId == null) {
-                        return;
-                    }
-                    MediaDataController.getInstance(UserConfig.selectedAccount).setDoubleTapReaction("animated_" + documentId);
-                    if (cell != null) {
-                        cell.update(true);
-                    }
-                    if (popup[0] != null) {
-                        selectAnimatedEmojiDialog = null;
-                        popup[0].dismiss();
-                    }
-                }
-
-                @Override
-                protected void onReactionClick(ImageViewEmoji emoji, ReactionsLayoutInBubble.VisibleReaction reaction) {
-                    MediaDataController.getInstance(UserConfig.selectedAccount).setDoubleTapReaction(reaction.emojicon);
-                    if (cell != null) {
-                        cell.update(true);
-                    }
-                    if (popup[0] != null) {
-                        selectAnimatedEmojiDialog = null;
-                        popup[0].dismiss();
-                    }
-                }
-            };
-            String selectedReaction = MediaDataController.getInstance(UserConfig.selectedAccount).getDoubleTapReaction();
-            if (selectedReaction != null && selectedReaction.startsWith("animated_")) {
-                try {
-                    popupLayout.setSelected(Long.parseLong(selectedReaction.substring(9)));
-                } catch (Exception ignored) {
-                }
-            }
-            List<TLRPC.TL_availableReaction> availableReactions = MediaDataController.getInstance(UserConfig.selectedAccount).getReactionsList();
-            ArrayList<ReactionsLayoutInBubble.VisibleReaction> reactions = new ArrayList<>(20);
-            for (int i = 0; i < availableReactions.size(); ++i) {
-                ReactionsLayoutInBubble.VisibleReaction reaction = new ReactionsLayoutInBubble.VisibleReaction();
-                TLRPC.TL_availableReaction tlreaction = availableReactions.get(i);
-                reaction.emojicon = tlreaction.reaction;
-                reactions.add(reaction);
-            }
-            popupLayout.setRecentReactions(reactions);
-            popupLayout.setSaveState(3);
-            popupLayout.setScrimDrawable(scrimDrawable, scrimDrawableParent);
-            popup[0] = selectAnimatedEmojiDialog = new SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow(popupLayout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT) {
-                @Override
-                public void dismiss() {
-                    super.dismiss();
-                    selectAnimatedEmojiDialog = null;
-                }
-            };
-            popup[0].showAsDropDown(cell, 0, yoff, Gravity.TOP | Gravity.RIGHT);
-            popup[0].dimBehind();
+            dialog.show(fragment, UserConfig.selectedAccount, cell);
         }
     }
 }

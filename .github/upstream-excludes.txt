@@ -69,3 +69,16 @@
 /TMessagesProj/src/main/res/layout/feed_widget_item.xml
 /TMessagesProj/src/main/res/layout/feed_widget_layout.xml
 /TMessagesProj/src/main/res/xml/feed_widget_info.xml
+/TMessagesProj/src/main/java/com/exteragram/messenger/camera/BaseCameraView.java
+/TMessagesProj/src/main/java/com/exteragram/messenger/camera/CameraXView.java
+/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/DoubleTapCell.java
+/TMessagesProj/src/main/java/org/telegram/messenger/BaseWidgetProvider.java
+/TMessagesProj/src/main/java/org/telegram/messenger/ChatsWidgetProvider.java
+/TMessagesProj/src/main/java/org/telegram/messenger/ContactsWidgetProvider.java
+/TMessagesProj/src/main/java/org/telegram/messenger/camera/CameraView.java
+/TMessagesProj/src/main/java/org/telegram/ui/BaseWidgetConfigActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/ChatsWidgetConfigActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/ContactsWidgetConfigActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/DoubleTapReactionCell.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/DoubleTapReactionDialog.java
+/TMessagesProj/src/main/java/org/telegram/ui/ReactionsDoubleTapManageActivity.java

@@ -8,7 +8,6 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
@@ -22,7 +21,6 @@ import android.view.OrientationEventListener;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.ImageView;
 
 import androidx.camera.core.ImageCapture;
@@ -45,17 +43,8 @@ public class CameraXView extends BaseCameraView {
     private final PreviewView previewView;
     private final ImageView placeholderView;
     private final ImageView blurredStubView;
-    private final Paint outerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint innerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private CameraXController.CameraLifecycle lifecycle;
     private CameraView.CameraViewDelegate delegate;
-    private float focusProgress = 1.0f;
-    private float innerAlpha;
-    private float outerAlpha;
-    private final DecelerateInterpolator interpolator = new DecelerateInterpolator();
-    private long lastDrawTime;
-    private int cx;
-    private int cy;
     private CameraXController controller;
 
     private int displayOrientation = 0;
@@ -135,10 +124,6 @@ public class CameraXView extends BaseCameraView {
         blurredStubView = new ImageView(context);
         addView(blurredStubView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER));
         blurredStubView.setVisibility(View.GONE);
-        outerPaint.setColor(0xffffffff);
-        outerPaint.setStyle(Paint.Style.STROKE);
-        outerPaint.setStrokeWidth(AndroidUtilities.dp(2));
-        innerPaint.setColor(0x7fffffff);
         ((DisplayManager) getContext().getSystemService(Context.DISPLAY_SERVICE)).registerDisplayListener(displayOrientationListener, null);
         worldOrientationListener.enable();
     }
@@ -459,13 +444,7 @@ public class CameraXView extends BaseCameraView {
 
     public void focusToPoint(int x, int y) {
         controller.focusToPoint(x, y);
-        focusProgress = 0.0f;
-        innerAlpha = 1.0f;
-        outerAlpha = 1.0f;
-        cx = x;
-        cy = y;
-        lastDrawTime = System.currentTimeMillis();
-        invalidate();
+        startFocusAnimation(x, y);
     }
 
     public Size getPreviewSize() {
@@ -487,46 +466,6 @@ public class CameraXView extends BaseCameraView {
         }
         float s = Math.max(width / (float) frameWidth, height / (float) frameHeight);
         return (int) (s * frameHeight);
-    }
-
-    @Override
-    protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-        boolean result = super.drawChild(canvas, child, drawingTime);
-        if (focusProgress != 1.0f || innerAlpha != 0.0f || outerAlpha != 0.0f) {
-            int baseRad = AndroidUtilities.dp(30);
-            long newTime = System.currentTimeMillis();
-            long dt = newTime - lastDrawTime;
-            if (dt < 0 || dt > 17) {
-                dt = 17;
-            }
-            lastDrawTime = newTime;
-            outerPaint.setAlpha((int) (interpolator.getInterpolation(outerAlpha) * 255));
-            innerPaint.setAlpha((int) (interpolator.getInterpolation(innerAlpha) * 127));
-            float interpolated = interpolator.getInterpolation(focusProgress);
-            canvas.drawCircle(cx, cy, baseRad + baseRad * (1.0f - interpolated), outerPaint);
-            canvas.drawCircle(cx, cy, baseRad * interpolated, innerPaint);
-
-            if (focusProgress < 1) {
-                focusProgress += dt / 200.0f;
-                if (focusProgress > 1) {
-                    focusProgress = 1;
-                }
-                invalidate();
-            } else if (innerAlpha != 0) {
-                innerAlpha -= dt / 150.0f;
-                if (innerAlpha < 0) {
-                    innerAlpha = 0;
-                }
-                invalidate();
-            } else if (outerAlpha != 0) {
-                outerAlpha -= dt / 150.0f;
-                if (outerAlpha < 0) {
-                    outerAlpha = 0;
-                }
-                invalidate();
-            }
-        }
-        return result;
     }
 
     @SuppressLint("RestrictedApi")

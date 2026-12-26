@@ -18,7 +18,6 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ImageFormat;
 import android.graphics.Matrix;
-import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.SurfaceTexture;
@@ -44,7 +43,6 @@ import android.view.HapticFeedbackConstants;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.ImageView;
 
 import androidx.annotation.NonNull;
@@ -104,19 +102,10 @@ public class CameraView extends BaseCameraView implements TextureView.SurfaceTex
 
     private boolean useMaxPreview;
 
-    private long lastDrawTime;
-    private float focusProgress = 1.0f;
-    private float innerAlpha;
-    private float outerAlpha;
     private boolean initialFrontface;
-    private int cx;
-    private int cy;
-    private Paint outerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private Paint innerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private boolean optimizeForBarcode;
     File recordFile;
 
-    private DecelerateInterpolator interpolator = new DecelerateInterpolator();
     private volatile int surfaceWidth;
     private volatile int surfaceHeight;
 
@@ -269,10 +258,6 @@ public class CameraView extends BaseCameraView implements TextureView.SurfaceTex
         addView(blurredStubView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER));
         blurredStubView.setVisibility(View.GONE);
         focusAreaSize = AndroidUtilities.dp(96);
-        outerPaint.setColor(0xffffffff);
-        outerPaint.setStyle(Paint.Style.STROKE);
-        outerPaint.setStrokeWidth(AndroidUtilities.dp(2));
-        innerPaint.setColor(0x7fffffff);
     }
 
     private boolean textureInited = false;
@@ -642,13 +627,7 @@ public class CameraView extends BaseCameraView implements TextureView.SurfaceTex
         }
 
         if (visible) {
-            focusProgress = 0.0f;
-            innerAlpha = 1.0f;
-            outerAlpha = 1.0f;
-            cx = x;
-            cy = y;
-            lastDrawTime = System.currentTimeMillis();
-            invalidate();
+            startFocusAnimation(x, y);
         }
     }
 
@@ -683,46 +662,6 @@ public class CameraView extends BaseCameraView implements TextureView.SurfaceTex
 
     public Matrix getMatrix() {
         return txform;
-    }
-
-    @Override
-    protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-        boolean result = super.drawChild(canvas, child, drawingTime);
-        if (focusProgress != 1.0f || innerAlpha != 0.0f || outerAlpha != 0.0f) {
-            int baseRad = AndroidUtilities.dp(30);
-            long newTime = System.currentTimeMillis();
-            long dt = newTime - lastDrawTime;
-            if (dt < 0 || dt > 17) {
-                dt = 17;
-            }
-            lastDrawTime = newTime;
-            outerPaint.setAlpha((int) (interpolator.getInterpolation(outerAlpha) * 255));
-            innerPaint.setAlpha((int) (interpolator.getInterpolation(innerAlpha) * 127));
-            float interpolated = interpolator.getInterpolation(focusProgress);
-            canvas.drawCircle(cx, cy, baseRad + baseRad * (1.0f - interpolated), outerPaint);
-            canvas.drawCircle(cx, cy, baseRad * interpolated, innerPaint);
-
-            if (focusProgress < 1) {
-                focusProgress += dt / 200.0f;
-                if (focusProgress > 1) {
-                    focusProgress = 1;
-                }
-                invalidate();
-            } else if (innerAlpha != 0) {
-                innerAlpha -= dt / 150.0f;
-                if (innerAlpha < 0) {
-                    innerAlpha = 0;
-                }
-                invalidate();
-            } else if (outerAlpha != 0) {
-                outerAlpha -= dt / 150.0f;
-                if (outerAlpha < 0) {
-                    outerAlpha = 0;
-                }
-                invalidate();
-            }
-        }
-        return result;
     }
 
     private float takePictureProgress = 1f;
