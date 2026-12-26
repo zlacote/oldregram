@@ -1,0 +1,58 @@
+name: sync-upstream
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Upstream AyuGram4A branch, tag or commit"
+        required: true
+        default: "rewrite"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream snapshot
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          rm -rf /tmp/upstream /tmp/upstream-git
+          mkdir -p /tmp/upstream /tmp/upstream-git
+          git -C /tmp/upstream-git init -q
+          git -C /tmp/upstream-git remote add upstream https://github.com/AyuGram/AyuGram4A.git
+          git -C /tmp/upstream-git fetch --depth=1 upstream "${{ inputs.ref }}"
+          git -C /tmp/upstream-git archive FETCH_HEAD | tar -x -C /tmp/upstream
+
+          # Copy upstream files without touching Regram-owned files.
+          rsync -a \
+            --exclude='.github/workflows' \
+            --exclude='.gitmodules' \
+            --exclude='README.md' \
+            --exclude='TMessagesProj/src/main/java/com/radolyn/ayugram/proprietary' \
+            /tmp/upstream/ ./
+          rm -f .gitmodules
+
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to sync"
+          else
+            git commit -m "Sync upstream AyuGram4A@${{ inputs.ref }}"
+            git push origin HEAD:main
+          fi
