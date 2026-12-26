@@ -61,7 +61,7 @@ jobs:
             "build-tools;33.0.1" \
             "platform-tools" \
             "ndk;21.4.7075529" \
-            "cmake;3.10.2"
+            "cmake;3.10.2.4988404"
           df -h
 
       - name: Setup Gradle
