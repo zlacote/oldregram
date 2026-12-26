@@ -29,21 +29,6 @@ jobs:
         with:
           submodules: false
 
-      - name: Free disk space
-        run: |
-          sudo rm -rf \
-            /usr/share/dotnet \
-            /usr/local/graalvm \
-            /usr/local/.ghcup \
-            /usr/local/share/powershell \
-            /usr/local/share/chromium \
-            /usr/local/lib/node_modules \
-            /opt/hostedtoolcache \
-            /usr/local/lib/android \
-            /usr/local/share/android-sdk 2>/dev/null || true
-          sudo apt-get clean
-          df -h
-
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
