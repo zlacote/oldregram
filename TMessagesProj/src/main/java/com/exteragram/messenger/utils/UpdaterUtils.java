@@ -369,10 +369,5 @@ public class UpdaterUtils {
             }
             return false;
         }
-
-        // todo: force update
-        public boolean isForce() {
-            return version.toLowerCase().contains("force");
-        }
     }
 }

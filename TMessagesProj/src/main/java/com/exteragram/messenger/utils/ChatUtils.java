@@ -79,11 +79,6 @@ public class ChatUtils {
         }
     }
 
-    public static boolean isSubscribedTo(long id) {
-        TLRPC.Chat chat = getMessagesController().getChat(id);
-        return chat != null && !chat.left && !chat.kicked;
-    }
-
     public static String getName(long did) {
         int currentAccount = UserConfig.selectedAccount;
         String name = null;

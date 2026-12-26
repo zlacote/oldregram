@@ -21,123 +21,13 @@ import android.text.TextUtils;
 import androidx.core.util.Pair;
 import com.exteragram.messenger.utils.LocaleUtils;
 import com.google.android.exoplayer2.util.Log;
-import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
-import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.MessageObject;
-import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 
-import java.io.File;
 import java.util.ArrayList;
 
-import static org.telegram.messenger.Utilities.random;
-
 public class AyuUtils {
-    private static final char[] chars = "abcdefghijklmnopqrstuvwxyz1234567890".toCharArray();
-
-    public static boolean moveOrCopyFile(File from, File to) {
-        boolean success;
-        try {
-            success = from.renameTo(to);
-        } catch (SecurityException e) {
-            Log.d("AyuGram", e.toString());
-            success = false;
-        }
-
-        if (!success) {
-            try {
-                success = AndroidUtilities.copyFile(from, to);
-            } catch (Exception e) {
-                Log.d("AyuGram", e.toString());
-            }
-        }
-
-        return success;
-    }
-
-    public static String removeExtension(String filename) {
-        if (TextUtils.isEmpty(filename)) {
-            return filename;
-        }
-
-        int index = filename.lastIndexOf('.');
-        if (index == -1) { // no extension
-            return filename;
-        }
-
-        return filename.substring(0, index);
-    }
-
-    public static String getExtension(String filename) {
-        if (TextUtils.isEmpty(filename)) {
-            return "";
-        }
-
-        int index = filename.lastIndexOf('.');
-        if (index == -1) { // no extension
-            return "";
-        }
-
-        return filename.substring(index);
-    }
-
-    public static String generateRandomString(int length) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < length; i++) {
-            char c = chars[random.nextInt(chars.length)];
-            sb.append(c);
-        }
-        return sb.toString();
-    }
-
-    public static String getFilename(TLObject obj, File attachPathFile) {
-        String filename = null;
-        if (obj instanceof TLRPC.Message && ((TLRPC.Message) obj).media != null) {
-            filename = FileLoader.getDocumentFileName(((TLRPC.Message) obj).media.document);
-        }
-
-        if (obj instanceof TLRPC.Document) {
-            filename = FileLoader.getDocumentFileName((TLRPC.Document) obj);
-        }
-
-        if (TextUtils.isEmpty(filename) && obj instanceof TLRPC.Message) {
-            filename = FileLoader.getMessageFileName((TLRPC.Message) obj);
-        }
-        if (TextUtils.isEmpty(filename)) {
-            filename = attachPathFile.getName();
-        }
-        if (TextUtils.isEmpty(filename)) {
-            // well, shit happens
-            filename = "unnamed";
-        }
-
-        var f = AyuUtils.removeExtension(filename);
-
-        if (obj instanceof TLRPC.Message && ((TLRPC.Message) obj).media instanceof TLRPC.TL_messageMediaPhoto && ((TLRPC.Message) obj).media.photo.sizes != null && !((TLRPC.Message) obj).media.photo.sizes.isEmpty()) {
-            var photoSize = FileLoader.getClosestPhotoSizeWithSize(((TLRPC.Message) obj).media.photo.sizes, AndroidUtilities.getPhotoSize());
-
-            if (photoSize != null) {
-                f += "#" + photoSize.w + "x" + photoSize.h;
-            }
-        }
-
-        f += "@" + AyuUtils.generateRandomString(6);
-        f += AyuUtils.getExtension(filename);
-
-        return f;
-    }
-
-    public static String getReadableFilename(String name) {
-        var ext = AyuUtils.getExtension(name);
-        var index = name.lastIndexOf("@");
-        if (index == -1) {
-            return name;
-        }
-
-        return name.substring(0, index) + ext;
-    }
-
     public static Pair<Integer, Integer> extractImageSizeFromName(String name) {
         var start = name.lastIndexOf("#") + 1;
         if (start == 0) {

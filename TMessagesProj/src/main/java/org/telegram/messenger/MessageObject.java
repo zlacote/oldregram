@@ -30,7 +30,6 @@ import android.util.Base64;
 
 import androidx.collection.LongSparseArray;
 
-import com.exteragram.messenger.boost.encryption.BaseEncryptor;
 import com.radolyn.ayugram.AyuConfig;
 import com.radolyn.ayugram.AyuConstants;
 
@@ -280,25 +279,6 @@ public class MessageObject {
             " . "
     };
     public Drawable customAvatarDrawable;
-
-    public boolean isDecrypted;
-    public BaseEncryptor currentEncryptor;
-    public String originalText;
-
-    public void updateMessage(boolean reset) {
-        if (reset) {
-            if (caption != null) {
-                caption = originalText;
-            }
-            if (messageOwner.message != null) {
-                messageOwner.message = originalText;
-            }
-            applyNewText(originalText);
-        } else {
-            applyNewText();
-        }
-        generateCaption();
-    }
 
     private byte[] randomWaveform;
     public boolean drawServiceWithDefaultTypeface;

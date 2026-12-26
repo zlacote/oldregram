@@ -2476,6 +2476,23 @@ public class LPhotoPaintView extends SizeNotifierFrameLayoutPhoto implements IPh
             });
             parent.addView(duplicateView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 48));
 
+            if (entityView instanceof StickerView) {
+                TextView mirrorView = new TextView(getContext());
+                mirrorView.setTextColor(getThemedColor(Theme.key_actionBarDefaultSubmenuItem));
+                mirrorView.setBackground(Theme.getSelectorDrawable(false));
+                mirrorView.setGravity(Gravity.CENTER_VERTICAL);
+                mirrorView.setPadding(AndroidUtilities.dp(16), 0, AndroidUtilities.dp(16), 0);
+                mirrorView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+                mirrorView.setText(LocaleController.getString("AccDescrMirror", R.string.AccDescrMirror));
+                mirrorView.setOnClickListener(v -> {
+                    ((StickerView) entityView).mirror();
+                    if (popupWindow != null && popupWindow.isShowing()) {
+                        popupWindow.dismiss(true);
+                    }
+                });
+                parent.addView(mirrorView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 48));
+            }
+
             popupLayout.addView(parent);
 
             LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) parent.getLayoutParams();

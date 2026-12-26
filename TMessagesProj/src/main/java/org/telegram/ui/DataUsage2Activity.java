@@ -409,6 +409,14 @@ public class DataUsage2Activity extends BaseFragment {
                                         AndroidUtilities.formatFileSize(size.inSize)
                                 ));
                             }
+                            int callsTotalTime = getCallsTotalTime();
+                            if (callsTotalTime > 0) {
+                                sections.add(++i, ItemInner.asCell(
+                                        -1, 0, 0,
+                                        LocaleController.getString("CallsTotalTime", R.string.CallsTotalTime),
+                                        AndroidUtilities.formatShortDuration(callsTotalTime)
+                                ));
+                            }
                         } else if (stats[size.index] != StatsController.TYPE_MESSAGES) {
                             if (size.outSize > 0 || size.outCount > 0) {
                                 sections.add(++i, ItemInner.asCell(
@@ -711,6 +719,20 @@ public class DataUsage2Activity extends BaseFragment {
 
         private long getBytesCount(int dataType) {
             return getSentBytesCount(dataType) + getReceivedBytesCount(dataType);
+        }
+
+        private int getCallsTotalTime() {
+            switch (currentType) {
+                case TYPE_MOBILE:
+                case TYPE_WIFI:
+                case TYPE_ROAMING:
+                    return StatsController.getInstance(currentAccount).getCallsTotalTime(currentType - 1);
+                case TYPE_ALL:
+                default:
+                    return StatsController.getInstance(currentAccount).getCallsTotalTime(0) +
+                            StatsController.getInstance(currentAccount).getCallsTotalTime(1) +
+                            StatsController.getInstance(currentAccount).getCallsTotalTime(2);
+            }
         }
 
         private long getSentBytesCount(int dataType) {

@@ -143,8 +143,8 @@ public class AyuConfig {
         setGhostMode(!isGhostModeActive());
     }
 
-    public static boolean saveDeletedMessageFor(int accountId, long dialogId) {
-        if (!AyuConfig.saveDeletedMessages) {
+    private static boolean shouldSaveFor(int accountId, long dialogId, boolean enabled) {
+        if (!enabled) {
             return false;
         }
 
@@ -156,17 +156,12 @@ public class AyuConfig {
         return !user.bot || AyuConfig.saveForBots;
     }
 
+    public static boolean saveDeletedMessageFor(int accountId, long dialogId) {
+        return shouldSaveFor(accountId, dialogId, AyuConfig.saveDeletedMessages);
+    }
+
     public static boolean saveEditedMessageFor(int accountId, long dialogId) {
-        if (!AyuConfig.saveMessagesHistory) {
-            return false;
-        }
-
-        var user = MessagesController.getInstance(accountId).getUser(Math.abs(dialogId));
-        if (user == null) {
-            return true;
-        }
-
-        return !user.bot || AyuConfig.saveForBots;
+        return shouldSaveFor(accountId, dialogId, AyuConfig.saveMessagesHistory);
     }
 
     public static String getDeletedMark() {
@@ -196,33 +191,28 @@ public class AyuConfig {
         return new ArrayList<>(Arrays.asList(arr));
     }
 
-    public static void addFilter(String text) {
-        var list = getRegexFilters();
-        list.add(0, text);
-
+    private static void saveFilters(ArrayList<String> list) {
         var str = new Gson().toJson(list);
         editor.putString("regexFilters", str).apply();
 
         AyuFilter.rebuildCache();
+    }
+
+    public static void addFilter(String text) {
+        var list = getRegexFilters();
+        list.add(0, text);
+        saveFilters(list);
     }
 
     public static void editFilter(int filterIdx, String text) {
         var list = getRegexFilters();
         list.set(filterIdx, text);
-
-        var str = new Gson().toJson(list);
-        editor.putString("regexFilters", str).apply();
-
-        AyuFilter.rebuildCache();
+        saveFilters(list);
     }
 
     public static void removeFilter(int filterIdx) {
         var list = getRegexFilters();
         list.remove(filterIdx);
-
-        var str = new Gson().toJson(list);
-        editor.putString("regexFilters", str).apply();
-
-        AyuFilter.rebuildCache();
+        saveFilters(list);
     }
 }

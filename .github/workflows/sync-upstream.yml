@@ -39,16 +39,7 @@ jobs:
 
           # Copy upstream files without touching Regram-owned files.
           rsync -a \
-            --exclude='.github/workflows' \
-            --exclude='.gitmodules' \
-            --exclude='/README.md' \
-            --exclude='TMessagesProj/src/main/java/com/radolyn/ayugram/proprietary' \
-            --exclude='TMessagesProj/src/main/java/com/radolyn/ayugram/AyuConstants.java' \
-            --exclude='TMessagesProj/src/main/res/values/ayu.xml' \
-            --exclude='TMessagesProj/src/main/res/values/extera.xml' \
-            --exclude='TMessagesProj/google-services.json' \
-            --exclude='TMessagesProj/config/extera.jks' \
-            --exclude='gradle.properties' \
+            --exclude-from=.github/upstream-excludes.txt \
             /tmp/upstream/ ./
           rm -f .gitmodules
 
@@ -56,8 +47,6 @@ jobs:
         run: |
           set -euo pipefail
           git add -A
-          # Upstream tracks these files despite listing them in .gitignore.
-          git add -f TMessagesProj/src/main/java/com/exteragram/messenger/boost 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "No changes to sync"
           else
