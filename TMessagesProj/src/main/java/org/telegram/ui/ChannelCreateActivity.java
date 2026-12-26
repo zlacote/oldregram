@@ -8,10 +8,6 @@
 
 package org.telegram.ui;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.AnimatorSet;
-import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.Dialog;
 import android.content.Context;
@@ -78,7 +74,6 @@ import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.CircularProgressDrawable;
 import org.telegram.ui.Components.CrossfadeDrawable;
-import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.EditTextEmoji;
 import org.telegram.ui.Components.ImageUpdater;
@@ -94,6 +89,7 @@ import org.telegram.ui.Components.SizeNotifierFrameLayout;
 import org.telegram.ui.Components.TypefaceSpan;
 
 import java.util.ArrayList;
+import org.telegram.ui.Components.AvatarProgressController;
 
 public class ChannelCreateActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, ImageUpdater.ImageUpdaterDelegate {
 
@@ -104,7 +100,7 @@ public class ChannelCreateActivity extends BaseFragment implements NotificationC
     private BackupImageView avatarImage;
     private View avatarOverlay;
     private RLottieImageView avatarEditor;
-    private AnimatorSet avatarAnimation;
+    private AvatarProgressController avatarProgressController;
     private RadialProgressView avatarProgressView;
     private AvatarDrawable avatarDrawable;
     private ImageUpdater imageUpdater;
@@ -305,17 +301,7 @@ public class ChannelCreateActivity extends BaseFragment implements NotificationC
             AndroidUtilities.cancelRunOnUIThread(enableDoneLoading);
         }
         if (doneButtonDrawable != null) {
-            if (doneButtonDrawableAnimator != null) {
-                doneButtonDrawableAnimator.cancel();
-            }
-            doneButtonDrawableAnimator = ValueAnimator.ofFloat(doneButtonDrawable.getProgress(), loading ? 1f : 0);
-            doneButtonDrawableAnimator.addUpdateListener(a -> {
-                doneButtonDrawable.setProgress((float) a.getAnimatedValue());
-                doneButtonDrawable.invalidateSelf();
-            });
-            doneButtonDrawableAnimator.setDuration((long) (200 * Math.abs(doneButtonDrawable.getProgress() - (loading ? 1f : 0))));
-            doneButtonDrawableAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
-            doneButtonDrawableAnimator.start();
+            doneButtonDrawableAnimator = doneButtonDrawable.animateProgressTo(loading ? 1f : 0, doneButtonDrawableAnimator);
         }
     }
 
@@ -638,6 +624,7 @@ public class ChannelCreateActivity extends BaseFragment implements NotificationC
             avatarProgressView.setNoProgress(false);
             frameLayout.addView(avatarProgressView, LayoutHelper.createFrame(56, 56, Gravity.TOP | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), LocaleController.isRTL ? 0 : 24, 20, LocaleController.isRTL ? 24 : 0, 12));
 
+            avatarProgressController = new AvatarProgressController(avatarEditor, avatarProgressView, AvatarProgressController.MODE_EDITOR);
             showAvatarProgress(false, false);
 
             nameTextView = new EditTextEmoji(context, sizeNotifierFrameLayout, this, EditTextEmoji.STYLE_FRAGMENT, false);
@@ -1050,63 +1037,8 @@ public class ChannelCreateActivity extends BaseFragment implements NotificationC
     }
 
     private void showAvatarProgress(boolean show, boolean animated) {
-        if (avatarEditor == null) {
-            return;
-        }
-        if (avatarAnimation != null) {
-            avatarAnimation.removeAllListeners();
-            avatarAnimation.cancel();
-            avatarAnimation = null;
-        }
-        if (animated) {
-            avatarAnimation = new AnimatorSet();
-            if (show) {
-                avatarProgressView.setVisibility(View.VISIBLE);
-
-                avatarAnimation.playTogether(ObjectAnimator.ofFloat(avatarEditor, View.ALPHA, 0.0f),
-                        ObjectAnimator.ofFloat(avatarProgressView, View.ALPHA, 1.0f));
-            } else {
-                if (avatarEditor.getVisibility() != View.VISIBLE) {
-                    avatarEditor.setAlpha(0f);
-                }
-                avatarEditor.setVisibility(View.VISIBLE);
-
-                avatarAnimation.playTogether(ObjectAnimator.ofFloat(avatarEditor, View.ALPHA, 1.0f),
-                        ObjectAnimator.ofFloat(avatarProgressView, View.ALPHA, 0.0f));
-            }
-            avatarAnimation.setDuration(180);
-            avatarAnimation.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    if (avatarAnimation == null || avatarEditor == null) {
-                        return;
-                    }
-                    if (show) {
-                        avatarEditor.setVisibility(View.INVISIBLE);
-                    } else {
-                        avatarProgressView.setVisibility(View.INVISIBLE);
-                    }
-                    avatarAnimation = null;
-                }
-
-                @Override
-                public void onAnimationCancel(Animator animation) {
-                    avatarAnimation = null;
-                }
-            });
-            avatarAnimation.start();
-        } else {
-            if (show) {
-                avatarEditor.setAlpha(1.0f);
-                avatarEditor.setVisibility(View.INVISIBLE);
-                avatarProgressView.setAlpha(1.0f);
-                avatarProgressView.setVisibility(View.VISIBLE);
-            } else {
-                avatarEditor.setAlpha(1.0f);
-                avatarEditor.setVisibility(View.VISIBLE);
-                avatarProgressView.setAlpha(0.0f);
-                avatarProgressView.setVisibility(View.INVISIBLE);
-            }
+        if (avatarProgressController != null) {
+            avatarProgressController.show(show, animated);
         }
     }
 

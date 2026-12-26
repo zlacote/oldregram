@@ -27781,44 +27781,29 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
     }
 
     private Browser.Progress makeProgressForLink(ChatMessageCell cell, CharacterStyle span) {
-        if (progressDialogCurrent != null) {
-            progressDialogCurrent.cancel(true);
-            progressDialogCurrent = null;
-        }
-        return progressDialogCurrent = span != null && cell != null && cell.getMessageObject() != null ? new Browser.Progress() {
-            @Override
-            public void init() {
-                progressDialogAtMessageId = cell.getMessageObject().getId();
-                progressDialogAtMessageType = PROGRESS_LINK;
-                progressDialogLinkSpan = span;
-
-                cell.invalidate();
-            }
-
-            @Override
-            public void end(boolean replaced) {
-                if (!replaced) {
-                    AndroidUtilities.runOnUIThread(() -> {
-                        if (progressDialogAtMessageId == cell.getMessageObject().getId()) {
-                            resetProgressDialogLoading();
-                        }
-                    }, 240);
-                }
-            }
-        } : null;
+        return makeProgress(cell, PROGRESS_LINK, span, null);
     }
 
     private Browser.Progress makeProgressForBotButton(ChatMessageCell cell, String url) {
+        return makeProgress(cell, PROGRESS_BOT_BUTTON, null, url);
+    }
+
+    private Browser.Progress makeProgress(ChatMessageCell cell, int type, CharacterStyle span, String url) {
         if (progressDialogCurrent != null) {
             progressDialogCurrent.cancel(true);
             progressDialogCurrent = null;
         }
-        return progressDialogCurrent = url != null && cell != null && cell.getMessageObject() != null ? new Browser.Progress() {
+        boolean valid = type == PROGRESS_LINK ? span != null : url != null;
+        return progressDialogCurrent = valid && cell != null && cell.getMessageObject() != null ? new Browser.Progress() {
             @Override
             public void init() {
                 progressDialogAtMessageId = cell.getMessageObject().getId();
-                progressDialogAtMessageType = PROGRESS_BOT_BUTTON;
-                progressDialogBotButtonUrl = url;
+                progressDialogAtMessageType = type;
+                if (type == PROGRESS_LINK) {
+                    progressDialogLinkSpan = span;
+                } else {
+                    progressDialogBotButtonUrl = url;
+                }
 
                 cell.invalidate();
             }

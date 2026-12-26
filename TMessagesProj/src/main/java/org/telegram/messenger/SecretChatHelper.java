@@ -207,10 +207,7 @@ public class SecretChatHelper extends BaseController {
         return newMsg;
     }
 
-    public void sendMessagesReadMessage(TLRPC.EncryptedChat encryptedChat, ArrayList<Long> random_ids, TLRPC.Message resendMessage) {
-        if (!(encryptedChat instanceof TLRPC.TL_encryptedChat)) {
-            return;
-        }
+    private void sendServiceEncryptedMessage(TLRPC.EncryptedChat encryptedChat, TLRPC.Message resendMessage, TLRPC.DecryptedMessageAction action, boolean notifyNewMessage) {
         TLRPC.TL_decryptedMessageService reqSend = new TLRPC.TL_decryptedMessageService();
         TLRPC.Message message;
 
@@ -218,13 +215,30 @@ public class SecretChatHelper extends BaseController {
             message = resendMessage;
             reqSend.action = message.action.encryptedAction;
         } else {
-            reqSend.action = new TLRPC.TL_decryptedMessageActionReadMessages();
-            reqSend.action.random_ids = random_ids;
+            reqSend.action = action;
             message = createServiceSecretMessage(encryptedChat, reqSend.action);
+            if (notifyNewMessage) {
+                MessageObject newMsgObj = new MessageObject(currentAccount, message, false, false);
+                newMsgObj.messageOwner.send_state = MessageObject.MESSAGE_SEND_STATE_SENDING;
+                newMsgObj.wasJustSent = true;
+                ArrayList<MessageObject> objArr = new ArrayList<>();
+                objArr.add(newMsgObj);
+                getMessagesController().updateInterfaceWithMessages(message.dialog_id, objArr, false);
+                getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
+            }
         }
         reqSend.random_id = message.random_id;
 
         performSendEncryptedRequest(reqSend, message, encryptedChat, null, null, null);
+    }
+
+    public void sendMessagesReadMessage(TLRPC.EncryptedChat encryptedChat, ArrayList<Long> random_ids, TLRPC.Message resendMessage) {
+        if (!(encryptedChat instanceof TLRPC.TL_encryptedChat)) {
+            return;
+        }
+        TLRPC.TL_decryptedMessageActionReadMessages action = new TLRPC.TL_decryptedMessageActionReadMessages();
+        action.random_ids = random_ids;
+        sendServiceEncryptedMessage(encryptedChat, resendMessage, action, false);
     }
 
     protected void processUpdateEncryption(TLRPC.TL_updateEncryption update, ConcurrentHashMap<Long, TLRPC.User> usersDict) {
@@ -301,39 +315,17 @@ public class SecretChatHelper extends BaseController {
         if (!(encryptedChat instanceof TLRPC.TL_encryptedChat)) {
             return;
         }
-        TLRPC.TL_decryptedMessageService reqSend = new TLRPC.TL_decryptedMessageService();
-        TLRPC.Message message;
-
-        if (resendMessage != null) {
-            message = resendMessage;
-            reqSend.action = message.action.encryptedAction;
-        } else {
-            reqSend.action = new TLRPC.TL_decryptedMessageActionDeleteMessages();
-            reqSend.action.random_ids = random_ids;
-            message = createServiceSecretMessage(encryptedChat, reqSend.action);
-        }
-        reqSend.random_id = message.random_id;
-
-        performSendEncryptedRequest(reqSend, message, encryptedChat, null, null, null);
+        TLRPC.TL_decryptedMessageActionDeleteMessages action = new TLRPC.TL_decryptedMessageActionDeleteMessages();
+        action.random_ids = random_ids;
+        sendServiceEncryptedMessage(encryptedChat, resendMessage, action, false);
     }
 
     public void sendClearHistoryMessage(TLRPC.EncryptedChat encryptedChat, TLRPC.Message resendMessage) {
         if (!(encryptedChat instanceof TLRPC.TL_encryptedChat)) {
             return;
         }
-        TLRPC.TL_decryptedMessageService reqSend = new TLRPC.TL_decryptedMessageService();
-        TLRPC.Message message;
-
-        if (resendMessage != null) {
-            message = resendMessage;
-            reqSend.action = message.action.encryptedAction;
-        } else {
-            reqSend.action = new TLRPC.TL_decryptedMessageActionFlushHistory();
-            message = createServiceSecretMessage(encryptedChat, reqSend.action);
-        }
-        reqSend.random_id = message.random_id;
-
-        performSendEncryptedRequest(reqSend, message, encryptedChat, null, null, null);
+        TLRPC.TL_decryptedMessageActionFlushHistory action = new TLRPC.TL_decryptedMessageActionFlushHistory();
+        sendServiceEncryptedMessage(encryptedChat, resendMessage, action, false);
     }
 
     public void sendNotifyLayerMessage(TLRPC.EncryptedChat encryptedChat, TLRPC.Message resendMessage) {
@@ -344,132 +336,57 @@ public class SecretChatHelper extends BaseController {
             return;
         }
         sendingNotifyLayer.add(encryptedChat.id);
-        TLRPC.TL_decryptedMessageService reqSend = new TLRPC.TL_decryptedMessageService();
-        TLRPC.Message message;
-
-        if (resendMessage != null) {
-            message = resendMessage;
-            reqSend.action = message.action.encryptedAction;
-        } else {
-            reqSend.action = new TLRPC.TL_decryptedMessageActionNotifyLayer();
-            reqSend.action.layer = CURRENT_SECRET_CHAT_LAYER;
-            message = createServiceSecretMessage(encryptedChat, reqSend.action);
-        }
-        reqSend.random_id = message.random_id;
-
-        performSendEncryptedRequest(reqSend, message, encryptedChat, null, null, null);
+        TLRPC.TL_decryptedMessageActionNotifyLayer action = new TLRPC.TL_decryptedMessageActionNotifyLayer();
+        action.layer = CURRENT_SECRET_CHAT_LAYER;
+        sendServiceEncryptedMessage(encryptedChat, resendMessage, action, false);
     }
 
     public void sendRequestKeyMessage(TLRPC.EncryptedChat encryptedChat, TLRPC.Message resendMessage) {
         if (!(encryptedChat instanceof TLRPC.TL_encryptedChat)) {
             return;
         }
-
-        TLRPC.TL_decryptedMessageService reqSend = new TLRPC.TL_decryptedMessageService();
-        TLRPC.Message message;
-
-        if (resendMessage != null) {
-            message = resendMessage;
-            reqSend.action = message.action.encryptedAction;
-        } else {
-            reqSend.action = new TLRPC.TL_decryptedMessageActionRequestKey();
-            reqSend.action.exchange_id = encryptedChat.exchange_id;
-            reqSend.action.g_a = encryptedChat.g_a;
-
-            message = createServiceSecretMessage(encryptedChat, reqSend.action);
-        }
-        reqSend.random_id = message.random_id;
-
-        performSendEncryptedRequest(reqSend, message, encryptedChat, null, null, null);
+        TLRPC.TL_decryptedMessageActionRequestKey action = new TLRPC.TL_decryptedMessageActionRequestKey();
+        action.exchange_id = encryptedChat.exchange_id;
+        action.g_a = encryptedChat.g_a;
+        sendServiceEncryptedMessage(encryptedChat, resendMessage, action, false);
     }
 
     public void sendAcceptKeyMessage(TLRPC.EncryptedChat encryptedChat, TLRPC.Message resendMessage) {
         if (!(encryptedChat instanceof TLRPC.TL_encryptedChat)) {
             return;
         }
-
-        TLRPC.TL_decryptedMessageService reqSend = new TLRPC.TL_decryptedMessageService();
-        TLRPC.Message message;
-
-        if (resendMessage != null) {
-            message = resendMessage;
-            reqSend.action = message.action.encryptedAction;
-        } else {
-            reqSend.action = new TLRPC.TL_decryptedMessageActionAcceptKey();
-            reqSend.action.exchange_id = encryptedChat.exchange_id;
-            reqSend.action.key_fingerprint = encryptedChat.future_key_fingerprint;
-            reqSend.action.g_b = encryptedChat.g_a_or_b;
-
-            message = createServiceSecretMessage(encryptedChat, reqSend.action);
-        }
-        reqSend.random_id = message.random_id;
-
-        performSendEncryptedRequest(reqSend, message, encryptedChat, null, null, null);
+        TLRPC.TL_decryptedMessageActionAcceptKey action = new TLRPC.TL_decryptedMessageActionAcceptKey();
+        action.exchange_id = encryptedChat.exchange_id;
+        action.key_fingerprint = encryptedChat.future_key_fingerprint;
+        action.g_b = encryptedChat.g_a_or_b;
+        sendServiceEncryptedMessage(encryptedChat, resendMessage, action, false);
     }
 
     public void sendCommitKeyMessage(TLRPC.EncryptedChat encryptedChat, TLRPC.Message resendMessage) {
         if (!(encryptedChat instanceof TLRPC.TL_encryptedChat)) {
             return;
         }
-
-        TLRPC.TL_decryptedMessageService reqSend = new TLRPC.TL_decryptedMessageService();
-        TLRPC.Message message;
-
-        if (resendMessage != null) {
-            message = resendMessage;
-            reqSend.action = message.action.encryptedAction;
-        } else {
-            reqSend.action = new TLRPC.TL_decryptedMessageActionCommitKey();
-            reqSend.action.exchange_id = encryptedChat.exchange_id;
-            reqSend.action.key_fingerprint = encryptedChat.future_key_fingerprint;
-
-            message = createServiceSecretMessage(encryptedChat, reqSend.action);
-        }
-        reqSend.random_id = message.random_id;
-
-        performSendEncryptedRequest(reqSend, message, encryptedChat, null, null, null);
+        TLRPC.TL_decryptedMessageActionCommitKey action = new TLRPC.TL_decryptedMessageActionCommitKey();
+        action.exchange_id = encryptedChat.exchange_id;
+        action.key_fingerprint = encryptedChat.future_key_fingerprint;
+        sendServiceEncryptedMessage(encryptedChat, resendMessage, action, false);
     }
 
     public void sendAbortKeyMessage(TLRPC.EncryptedChat encryptedChat, TLRPC.Message resendMessage, long excange_id) {
         if (!(encryptedChat instanceof TLRPC.TL_encryptedChat)) {
             return;
         }
-
-        TLRPC.TL_decryptedMessageService reqSend = new TLRPC.TL_decryptedMessageService();
-        TLRPC.Message message;
-
-        if (resendMessage != null) {
-            message = resendMessage;
-            reqSend.action = message.action.encryptedAction;
-        } else {
-            reqSend.action = new TLRPC.TL_decryptedMessageActionAbortKey();
-            reqSend.action.exchange_id = excange_id;
-
-            message = createServiceSecretMessage(encryptedChat, reqSend.action);
-        }
-        reqSend.random_id = message.random_id;
-
-        performSendEncryptedRequest(reqSend, message, encryptedChat, null, null, null);
+        TLRPC.TL_decryptedMessageActionAbortKey action = new TLRPC.TL_decryptedMessageActionAbortKey();
+        action.exchange_id = excange_id;
+        sendServiceEncryptedMessage(encryptedChat, resendMessage, action, false);
     }
 
     public void sendNoopMessage(TLRPC.EncryptedChat encryptedChat, TLRPC.Message resendMessage) {
         if (!(encryptedChat instanceof TLRPC.TL_encryptedChat)) {
             return;
         }
-
-        TLRPC.TL_decryptedMessageService reqSend = new TLRPC.TL_decryptedMessageService();
-        TLRPC.Message message;
-
-        if (resendMessage != null) {
-            message = resendMessage;
-            reqSend.action = message.action.encryptedAction;
-        } else {
-            reqSend.action = new TLRPC.TL_decryptedMessageActionNoop();
-            message = createServiceSecretMessage(encryptedChat, reqSend.action);
-        }
-        reqSend.random_id = message.random_id;
-
-        performSendEncryptedRequest(reqSend, message, encryptedChat, null, null, null);
+        TLRPC.TL_decryptedMessageActionNoop action = new TLRPC.TL_decryptedMessageActionNoop();
+        sendServiceEncryptedMessage(encryptedChat, resendMessage, action, false);
     }
 
     public void sendResendMessage(TLRPC.EncryptedChat encryptedChat, int start, int end, TLRPC.Message resendMessage) {
@@ -486,80 +403,28 @@ public class SecretChatHelper extends BaseController {
         }
         array.put(start, end);
 
-        TLRPC.TL_decryptedMessageService reqSend = new TLRPC.TL_decryptedMessageService();
-        TLRPC.Message message;
-
-        if (resendMessage != null) {
-            message = resendMessage;
-            reqSend.action = message.action.encryptedAction;
-        } else {
-            reqSend.action = new TLRPC.TL_decryptedMessageActionResend();
-            reqSend.action.start_seq_no = start;
-            reqSend.action.end_seq_no = end;
-            message = createServiceSecretMessage(encryptedChat, reqSend.action);
-        }
-        reqSend.random_id = message.random_id;
-
-        performSendEncryptedRequest(reqSend, message, encryptedChat, null, null, null);
+        TLRPC.TL_decryptedMessageActionResend action = new TLRPC.TL_decryptedMessageActionResend();
+        action.start_seq_no = start;
+        action.end_seq_no = end;
+        sendServiceEncryptedMessage(encryptedChat, resendMessage, action, false);
     }
 
     public void sendTTLMessage(TLRPC.EncryptedChat encryptedChat, TLRPC.Message resendMessage) {
         if (!(encryptedChat instanceof TLRPC.TL_encryptedChat)) {
             return;
         }
-
-        TLRPC.TL_decryptedMessageService reqSend = new TLRPC.TL_decryptedMessageService();
-        TLRPC.Message message;
-
-        if (resendMessage != null) {
-            message = resendMessage;
-            reqSend.action = message.action.encryptedAction;
-        } else {
-            reqSend.action = new TLRPC.TL_decryptedMessageActionSetMessageTTL();
-            reqSend.action.ttl_seconds = encryptedChat.ttl;
-            message = createServiceSecretMessage(encryptedChat, reqSend.action);
-
-            MessageObject newMsgObj = new MessageObject(currentAccount, message, false, false);
-            newMsgObj.messageOwner.send_state = MessageObject.MESSAGE_SEND_STATE_SENDING;
-            newMsgObj.wasJustSent = true;
-            ArrayList<MessageObject> objArr = new ArrayList<>();
-            objArr.add(newMsgObj);
-            getMessagesController().updateInterfaceWithMessages(message.dialog_id, objArr, false);
-            getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
-        }
-        reqSend.random_id = message.random_id;
-
-        performSendEncryptedRequest(reqSend, message, encryptedChat, null, null, null);
+        TLRPC.TL_decryptedMessageActionSetMessageTTL action = new TLRPC.TL_decryptedMessageActionSetMessageTTL();
+        action.ttl_seconds = encryptedChat.ttl;
+        sendServiceEncryptedMessage(encryptedChat, resendMessage, action, true);
     }
 
     public void sendScreenshotMessage(TLRPC.EncryptedChat encryptedChat, ArrayList<Long> random_ids, TLRPC.Message resendMessage) {
         if (!(encryptedChat instanceof TLRPC.TL_encryptedChat)) {
             return;
         }
-
-        TLRPC.TL_decryptedMessageService reqSend = new TLRPC.TL_decryptedMessageService();
-
-        TLRPC.Message message;
-
-        if (resendMessage != null) {
-            message = resendMessage;
-            reqSend.action = message.action.encryptedAction;
-        } else {
-            reqSend.action = new TLRPC.TL_decryptedMessageActionScreenshotMessages();
-            reqSend.action.random_ids = random_ids;
-            message = createServiceSecretMessage(encryptedChat, reqSend.action);
-
-            MessageObject newMsgObj = new MessageObject(currentAccount, message, false, false);
-            newMsgObj.messageOwner.send_state = MessageObject.MESSAGE_SEND_STATE_SENDING;
-            newMsgObj.wasJustSent = true;
-            ArrayList<MessageObject> objArr = new ArrayList<>();
-            objArr.add(newMsgObj);
-            getMessagesController().updateInterfaceWithMessages(message.dialog_id, objArr, false);
-            getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
-        }
-        reqSend.random_id = message.random_id;
-
-        performSendEncryptedRequest(reqSend, message, encryptedChat, null, null, null);
+        TLRPC.TL_decryptedMessageActionScreenshotMessages action = new TLRPC.TL_decryptedMessageActionScreenshotMessages();
+        action.random_ids = random_ids;
+        sendServiceEncryptedMessage(encryptedChat, resendMessage, action, true);
     }
 
     private void updateMediaPaths(MessageObject newMsgObj, TLRPC.EncryptedFile file, TLRPC.DecryptedMessage decryptedMessage, String originalPath) {

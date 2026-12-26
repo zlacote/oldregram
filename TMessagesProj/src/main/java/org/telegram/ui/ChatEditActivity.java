@@ -10,8 +10,6 @@ package org.telegram.ui;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
-import android.animation.AnimatorSet;
-import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.Dialog;
 import android.content.Context;
@@ -93,6 +91,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import org.telegram.ui.Components.AvatarProgressController;
 
 public class ChatEditActivity extends BaseFragment implements ImageUpdater.ImageUpdaterDelegate, NotificationCenter.NotificationCenterDelegate {
 
@@ -105,7 +104,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
     private LinearLayout avatarContainer;
     private BackupImageView avatarImage;
     private View avatarOverlay;
-    private AnimatorSet avatarAnimation;
+    private AvatarProgressController avatarProgressController;
     private RadialProgressView avatarProgressView;
     private AvatarDrawable avatarDrawable;
     private ImageUpdater imageUpdater;
@@ -645,6 +644,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
             avatarProgressView.setNoProgress(false);
             frameLayout.addView(avatarProgressView, LayoutHelper.createFrame(56, 56, Gravity.TOP | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), LocaleController.isRTL ? 0 : 24, 20, LocaleController.isRTL ? 24 : 0, 12));
 
+            avatarProgressController = new AvatarProgressController(avatarOverlay, avatarProgressView, AvatarProgressController.MODE_OVERLAY);
             showAvatarProgress(false, false);
 
             avatarContainer.setOnClickListener(v -> {
@@ -1604,56 +1604,8 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
     }
 
     private void showAvatarProgress(boolean show, boolean animated) {
-        if (avatarProgressView == null) {
-            return;
-        }
-        if (avatarAnimation != null) {
-            avatarAnimation.cancel();
-            avatarAnimation = null;
-        }
-        if (animated) {
-            avatarAnimation = new AnimatorSet();
-            if (show) {
-                avatarProgressView.setVisibility(View.VISIBLE);
-                avatarOverlay.setVisibility(View.VISIBLE);
-                avatarAnimation.playTogether(ObjectAnimator.ofFloat(avatarProgressView, View.ALPHA, 1.0f),
-                        ObjectAnimator.ofFloat(avatarOverlay, View.ALPHA, 1.0f));
-            } else {
-                avatarAnimation.playTogether(ObjectAnimator.ofFloat(avatarProgressView, View.ALPHA, 0.0f),
-                        ObjectAnimator.ofFloat(avatarOverlay, View.ALPHA, 0.0f));
-            }
-            avatarAnimation.setDuration(180);
-            avatarAnimation.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    if (avatarAnimation == null || avatarProgressView == null) {
-                        return;
-                    }
-                    if (!show) {
-                        avatarProgressView.setVisibility(View.INVISIBLE);
-                        avatarOverlay.setVisibility(View.INVISIBLE);
-                    }
-                    avatarAnimation = null;
-                }
-
-                @Override
-                public void onAnimationCancel(Animator animation) {
-                    avatarAnimation = null;
-                }
-            });
-            avatarAnimation.start();
-        } else {
-            if (show) {
-                avatarProgressView.setAlpha(1.0f);
-                avatarProgressView.setVisibility(View.VISIBLE);
-                avatarOverlay.setAlpha(1.0f);
-                avatarOverlay.setVisibility(View.VISIBLE);
-            } else {
-                avatarProgressView.setAlpha(0.0f);
-                avatarProgressView.setVisibility(View.INVISIBLE);
-                avatarOverlay.setAlpha(0.0f);
-                avatarOverlay.setVisibility(View.INVISIBLE);
-            }
+        if (avatarProgressController != null) {
+            avatarProgressController.show(show, animated);
         }
     }
 

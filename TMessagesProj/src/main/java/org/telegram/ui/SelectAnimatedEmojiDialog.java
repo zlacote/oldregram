@@ -96,17 +96,16 @@ import org.telegram.ui.Cells.FixedHeightEmptyCell;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
-import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.CloseProgressDrawable2;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.DrawingInBackgroundThreadDrawable;
 import org.telegram.ui.Components.EditTextCaption;
+import org.telegram.ui.Components.EmojiPackButton;
 import org.telegram.ui.Components.EmojiPacksAlert;
 import org.telegram.ui.Components.EmojiTabsStrip;
 import org.telegram.ui.Components.EmojiView;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.Premium.PremiumButtonView;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import org.telegram.ui.Components.Premium.PremiumLockIconView;
 import org.telegram.ui.Components.RLottieImageView;
@@ -1961,7 +1960,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
             } else if (viewType == VIEW_TYPE_EXPAND) {
                 view = new EmojiPackExpand(getContext(), null);
             } else if (viewType == VIEW_TYPE_BUTTON) {
-                view = new EmojiPackButton(getContext());
+                view = new EmojiPackButton(getContext(), resourcesProvider, 5, 8);
             } else if (viewType == VIEW_TYPE_HINT) {
                 TextView textView = new TextView(getContext()) {
                     @Override
@@ -2381,133 +2380,6 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
                 lockView.setTranslationX(AndroidUtilities.dp(-8) * (1f - lockT));
                 textView.setTranslationX(AndroidUtilities.dp(-8) * (1f - lockT));
                 lockView.setAlpha(lockT);
-            }
-        }
-    }
-
-    private class EmojiPackButton extends FrameLayout {
-
-        FrameLayout addButtonView;
-        AnimatedTextView addButtonTextView;
-        PremiumButtonView premiumButtonView;
-
-        public EmojiPackButton(Context context) {
-            super(context);
-
-            addButtonTextView = new AnimatedTextView(getContext());
-            addButtonTextView.setAnimationProperties(.3f, 0, 250, CubicBezierInterpolator.EASE_OUT_QUINT);
-            addButtonTextView.setTextSize(AndroidUtilities.dp(14));
-            addButtonTextView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
-            addButtonTextView.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText, resourcesProvider));
-            addButtonTextView.setGravity(Gravity.CENTER);
-
-            addButtonView = new FrameLayout(getContext());
-            addButtonView.setBackground(Theme.AdaptiveRipple.filledRect(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider), 8));
-            addButtonView.addView(addButtonTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
-            addView(addButtonView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-
-            premiumButtonView = new PremiumButtonView(getContext(), false);
-            premiumButtonView.setIcon(R.raw.unlock_icon);
-            addView(premiumButtonView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        }
-
-        private String lastTitle;
-
-        public void set(String title, boolean unlock, boolean installed, OnClickListener onClickListener) {
-            lastTitle = title;
-            if (unlock) {
-                addButtonView.setVisibility(View.GONE);
-                premiumButtonView.setVisibility(View.VISIBLE);
-                premiumButtonView.setButton(LocaleController.formatString("UnlockPremiumEmojiPack", R.string.UnlockPremiumEmojiPack, title), onClickListener);
-            } else {
-                premiumButtonView.setVisibility(View.GONE);
-                addButtonView.setVisibility(View.VISIBLE);
-                addButtonView.setOnClickListener(onClickListener);
-            }
-
-            updateInstall(installed, false);
-            updateLock(unlock, false);
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            setPadding(AndroidUtilities.dp(5), AndroidUtilities.dp(8), AndroidUtilities.dp(5), AndroidUtilities.dp(8));
-            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(44) + getPaddingTop() + getPaddingBottom(), MeasureSpec.EXACTLY));
-        }
-
-        private ValueAnimator installFadeAway;
-
-        public void updateInstall(boolean installed, boolean animated) {
-            CharSequence text = installed ?
-                    LocaleController.getString("Added", R.string.Added) :
-                    LocaleController.formatString("AddStickersCount", R.string.AddStickersCount, lastTitle);
-            addButtonTextView.setText(text, animated);
-            if (installFadeAway != null) {
-                installFadeAway.cancel();
-                installFadeAway = null;
-            }
-            addButtonView.setEnabled(!installed);
-            if (animated) {
-                installFadeAway = ValueAnimator.ofFloat(addButtonView.getAlpha(), installed ? .6f : 1f);
-                addButtonView.setAlpha(addButtonView.getAlpha());
-                installFadeAway.addUpdateListener(anm -> {
-                    if (addButtonView != null) {
-                        addButtonView.setAlpha((float) anm.getAnimatedValue());
-                    }
-                });
-                installFadeAway.setDuration(450);
-                installFadeAway.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-                installFadeAway.start();
-            } else {
-                addButtonView.setAlpha(installed ? .6f : 1f);
-            }
-        }
-
-        private float lockT;
-        private Boolean lockShow;
-        private ValueAnimator lockAnimator;
-
-        private void updateLock(boolean show, boolean animated) {
-            if (lockAnimator != null) {
-                lockAnimator.cancel();
-                lockAnimator = null;
-            }
-
-            if (lockShow != null && lockShow == show) {
-                return;
-            }
-            lockShow = show;
-
-            if (animated) {
-                premiumButtonView.setVisibility(View.VISIBLE);
-                lockAnimator = ValueAnimator.ofFloat(lockT, show ? 1f : 0f);
-                lockAnimator.addUpdateListener(anm -> {
-                    lockT = (float) anm.getAnimatedValue();
-                    if (addButtonView != null) {
-                        addButtonView.setAlpha(1f - lockT);
-                    }
-                    if (premiumButtonView != null) {
-                        premiumButtonView.setAlpha(lockT);
-                    }
-                });
-                lockAnimator.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        if (!show) {
-                            premiumButtonView.setVisibility(View.GONE);
-                        }
-                    }
-                });
-                lockAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-                lockAnimator.setDuration(350);
-                lockAnimator.start();
-            } else {
-                lockT = lockShow ? 1 : 0;
-                addButtonView.setAlpha(1f - lockT);
-                premiumButtonView.setAlpha(lockT);
-                premiumButtonView.setScaleX(lockT);
-                premiumButtonView.setScaleY(lockT);
-                premiumButtonView.setVisibility(lockShow ? View.VISIBLE : View.GONE);
             }
         }
     }

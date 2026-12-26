@@ -632,17 +632,7 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
             AndroidUtilities.cancelRunOnUIThread(enableDoneLoading);
         }
         if (doneButtonDrawable != null) {
-            if (doneButtonDrawableAnimator != null) {
-                doneButtonDrawableAnimator.cancel();
-            }
-            doneButtonDrawableAnimator = ValueAnimator.ofFloat(doneButtonDrawable.getProgress(), loading ? 1f : 0);
-            doneButtonDrawableAnimator.addUpdateListener(a -> {
-                doneButtonDrawable.setProgress((float) a.getAnimatedValue());
-                doneButtonDrawable.invalidateSelf();
-            });
-            doneButtonDrawableAnimator.setDuration((long) (200 * Math.abs(doneButtonDrawable.getProgress() - (loading ? 1f : 0))));
-            doneButtonDrawableAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
-            doneButtonDrawableAnimator.start();
+            doneButtonDrawableAnimator = doneButtonDrawable.animateProgressTo(loading ? 1f : 0, doneButtonDrawableAnimator);
         }
     }
 

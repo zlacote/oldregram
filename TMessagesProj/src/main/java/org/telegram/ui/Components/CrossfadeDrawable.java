@@ -1,5 +1,6 @@
 package org.telegram.ui.Components;
 
+import android.animation.ValueAnimator;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.PixelFormat;
@@ -118,5 +119,20 @@ public class CrossfadeDrawable extends Drawable {
     public void setProgress(float value) {
         progress = value;
         invalidateSelf();
+    }
+
+    public ValueAnimator animateProgressTo(float target, ValueAnimator currentAnimator) {
+        if (currentAnimator != null) {
+            currentAnimator.cancel();
+        }
+        ValueAnimator animator = ValueAnimator.ofFloat(progress, target);
+        animator.addUpdateListener(a -> {
+            setProgress((float) a.getAnimatedValue());
+            invalidateSelf();
+        });
+        animator.setDuration((long) (200 * Math.abs(progress - target)));
+        animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+        animator.start();
+        return animator;
     }
 }

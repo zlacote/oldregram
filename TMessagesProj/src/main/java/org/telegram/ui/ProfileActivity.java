@@ -243,6 +243,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import org.telegram.ui.Components.AvatarProgressController;
 
 public class ProfileActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, DialogsActivity.DialogsActivityDelegate, SharedMediaLayout.SharedMediaPreloaderDelegate, ImageUpdater.ImageUpdaterDelegate, SharedMediaLayout.Delegate {
     private final static int PHONE_OPTION_CALL = 0,
@@ -287,7 +288,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private DrawerProfileCell.AnimatedStatusView animatedStatusView;
     private AvatarImageView avatarImage;
     private View avatarOverlay;
-    private AnimatorSet avatarAnimation;
+    private AvatarProgressController avatarProgressController;
     private RadialProgressView avatarProgressView;
     private ImageView timeItem;
     private TimerDrawable timerDrawable;
@@ -3990,6 +3991,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         timeItem.setTranslationY(-1);
         frameLayout.addView(timeItem, LayoutHelper.createFrame(34, 34, Gravity.TOP | Gravity.LEFT));
 
+        avatarProgressController = new AvatarProgressController(null, avatarProgressView, AvatarProgressController.MODE_PROGRESS);
         showAvatarProgress(false, false);
 
         if (avatarsViewPager != null) {
@@ -8661,48 +8663,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void showAvatarProgress(boolean show, boolean animated) {
-        if (avatarProgressView == null) {
-            return;
-        }
-        if (avatarAnimation != null) {
-            avatarAnimation.cancel();
-            avatarAnimation = null;
-        }
-        if (animated) {
-            avatarAnimation = new AnimatorSet();
-            if (show) {
-                avatarProgressView.setVisibility(View.VISIBLE);
-                avatarAnimation.playTogether(ObjectAnimator.ofFloat(avatarProgressView, View.ALPHA, 1.0f));
-            } else {
-                avatarAnimation.playTogether(ObjectAnimator.ofFloat(avatarProgressView, View.ALPHA, 0.0f));
-            }
-            avatarAnimation.setDuration(180);
-            avatarAnimation.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    if (avatarAnimation == null || avatarProgressView == null) {
-                        return;
-                    }
-                    if (!show) {
-                        avatarProgressView.setVisibility(View.INVISIBLE);
-                    }
-                    avatarAnimation = null;
-                }
-
-                @Override
-                public void onAnimationCancel(Animator animation) {
-                    avatarAnimation = null;
-                }
-            });
-            avatarAnimation.start();
-        } else {
-            if (show) {
-                avatarProgressView.setAlpha(1.0f);
-                avatarProgressView.setVisibility(View.VISIBLE);
-            } else {
-                avatarProgressView.setAlpha(0.0f);
-                avatarProgressView.setVisibility(View.INVISIBLE);
-            }
+        if (avatarProgressController != null) {
+            avatarProgressController.show(show, animated);
         }
     }
 

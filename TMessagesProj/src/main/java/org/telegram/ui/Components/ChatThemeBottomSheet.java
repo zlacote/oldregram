@@ -17,7 +17,6 @@ import android.graphics.PorterDuffColorFilter;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.TextUtils;
@@ -51,7 +50,6 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.ResultCallback;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -60,7 +58,6 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.EmojiThemes;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.ActionBar.ThemeColors;
 import org.telegram.ui.ActionBar.ThemeDescription;
 import org.telegram.ui.Cells.DrawerProfileCell;
 import org.telegram.ui.Cells.ThemesHorizontalListCell;
@@ -70,7 +67,6 @@ import org.telegram.ui.ThemePreviewActivity;
 import org.telegram.ui.WallpapersListActivity;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -922,7 +918,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
                 File file = new File(themeInfo.pathToFile);
                 boolean fileExists = file.exists();
                 if (fileExists) {
-                    parseTheme(themeInfo);
+                    ThemesHorizontalListCell.parseTheme(themeInfo, ThemesHorizontalListCell.bytes, loadingThemes, loadingWallpapers);
                 }
             }
             boolean animated = true;
@@ -940,156 +936,6 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
             if (position == selectedItemPosition) {
                 selectedViewRef = new WeakReference<>(view);
             }
-        }
-
-        private boolean parseTheme(Theme.ThemeInfo themeInfo) {
-            if (themeInfo == null || themeInfo.pathToFile == null) {
-                return false;
-            }
-            boolean finished = false;
-            File file = new File(themeInfo.pathToFile);
-            try (FileInputStream stream = new FileInputStream(file)) {
-                int currentPosition = 0;
-                int idx;
-                int read;
-                int linesRead = 0;
-                while ((read = stream.read(ThemesHorizontalListCell.bytes)) != -1) {
-                    int previousPosition = currentPosition;
-                    int start = 0;
-                    for (int a = 0; a < read; a++) {
-                        if (ThemesHorizontalListCell.bytes[a] == '\n') {
-                            linesRead++;
-                            int len = a - start + 1;
-                            String line = new String(ThemesHorizontalListCell.bytes, start, len - 1, "UTF-8");
-                            if (line.startsWith("WLS=")) {
-                                String wallpaperLink = line.substring(4);
-                                Uri uri = Uri.parse(wallpaperLink);
-                                themeInfo.slug = uri.getQueryParameter("slug");
-                                themeInfo.pathToWallpaper = new File(ApplicationLoader.getFilesDirFixed(), Utilities.MD5(wallpaperLink) + ".wp").getAbsolutePath();
-
-                                String mode = uri.getQueryParameter("mode");
-                                if (mode != null) {
-                                    mode = mode.toLowerCase();
-                                    String[] modes = mode.split(" ");
-                                    if (modes != null && modes.length > 0) {
-                                        for (int b = 0; b < modes.length; b++) {
-                                            if ("blur".equals(modes[b])) {
-                                                themeInfo.isBlured = true;
-                                                break;
-                                            }
-                                        }
-                                    }
-                                }
-                                String pattern = uri.getQueryParameter("pattern");
-                                if (!TextUtils.isEmpty(pattern)) {
-                                    try {
-                                        String bgColor = uri.getQueryParameter("bg_color");
-                                        if (!TextUtils.isEmpty(bgColor)) {
-                                            themeInfo.patternBgColor = Integer.parseInt(bgColor.substring(0, 6), 16) | 0xff000000;
-                                            if (bgColor.length() >= 13 && AndroidUtilities.isValidWallChar(bgColor.charAt(6))) {
-                                                themeInfo.patternBgGradientColor1 = Integer.parseInt(bgColor.substring(7, 13), 16) | 0xff000000;
-                                            }
-                                            if (bgColor.length() >= 20 && AndroidUtilities.isValidWallChar(bgColor.charAt(13))) {
-                                                themeInfo.patternBgGradientColor2 = Integer.parseInt(bgColor.substring(14, 20), 16) | 0xff000000;
-                                            }
-                                            if (bgColor.length() == 27 && AndroidUtilities.isValidWallChar(bgColor.charAt(20))) {
-                                                themeInfo.patternBgGradientColor3 = Integer.parseInt(bgColor.substring(21), 16) | 0xff000000;
-                                            }
-                                        }
-                                    } catch (Exception ignore) {
-
-                                    }
-                                    try {
-                                        String rotation = uri.getQueryParameter("rotation");
-                                        if (!TextUtils.isEmpty(rotation)) {
-                                            themeInfo.patternBgGradientRotation = Utilities.parseInt(rotation);
-                                        }
-                                    } catch (Exception ignore) {
-
-                                    }
-                                    String intensity = uri.getQueryParameter("intensity");
-                                    if (!TextUtils.isEmpty(intensity)) {
-                                        themeInfo.patternIntensity = Utilities.parseInt(intensity);
-                                    }
-                                    if (themeInfo.patternIntensity == 0) {
-                                        themeInfo.patternIntensity = 50;
-                                    }
-                                }
-                            } else if (line.startsWith("WPS")) {
-                                themeInfo.previewWallpaperOffset = currentPosition + len;
-                                finished = true;
-                                break;
-                            } else {
-                                if ((idx = line.indexOf('=')) != -1) {
-                                    int key = ThemeColors.stringKeyToInt(line.substring(0, idx));
-                                    if (key == Theme.key_chat_inBubble || key == Theme.key_chat_outBubble || key == Theme.key_chat_wallpaper || key == Theme.key_chat_wallpaper_gradient_to1 || key == Theme.key_chat_wallpaper_gradient_to2 || key == Theme.key_chat_wallpaper_gradient_to3) {
-                                        String param = line.substring(idx + 1);
-                                        int value;
-                                        if (param.length() > 0 && param.charAt(0) == '#') {
-                                            try {
-                                                value = Color.parseColor(param);
-                                            } catch (Exception ignore) {
-                                                value = Utilities.parseInt(param);
-                                            }
-                                        } else {
-                                            value = Utilities.parseInt(param);
-                                        }
-                                        if (key == Theme.key_chat_inBubble) {
-                                            themeInfo.setPreviewInColor(value);
-                                        } else if (key == Theme.key_chat_outBubble) {
-                                            themeInfo.setPreviewOutColor(value);
-                                        } else if (key == Theme.key_chat_wallpaper) {
-                                            themeInfo.setPreviewBackgroundColor(value);
-                                        } else if (key == Theme.key_chat_wallpaper_gradient_to1) {
-                                            themeInfo.previewBackgroundGradientColor1 = value;
-                                        } else if (key == Theme.key_chat_wallpaper_gradient_to2) {
-                                            themeInfo.previewBackgroundGradientColor2 = value;
-                                        } else if (key == Theme.key_chat_wallpaper_gradient_to3) {
-                                            themeInfo.previewBackgroundGradientColor3 = value;
-                                        }
-                                    }
-                                }
-                            }
-                            start += len;
-                            currentPosition += len;
-                        }
-                    }
-                    if (finished || previousPosition == currentPosition) {
-                        break;
-                    }
-                    stream.getChannel().position(currentPosition);
-                }
-            } catch (Throwable e) {
-                FileLog.e(e);
-            }
-
-            if (themeInfo.pathToWallpaper != null && !themeInfo.badWallpaper) {
-                file = new File(themeInfo.pathToWallpaper);
-                if (!file.exists()) {
-                    if (!loadingWallpapers.containsKey(themeInfo)) {
-                        loadingWallpapers.put(themeInfo, themeInfo.slug);
-                        TLRPC.TL_account_getWallPaper req = new TLRPC.TL_account_getWallPaper();
-                        TLRPC.TL_inputWallPaperSlug inputWallPaperSlug = new TLRPC.TL_inputWallPaperSlug();
-                        inputWallPaperSlug.slug = themeInfo.slug;
-                        req.wallpaper = inputWallPaperSlug;
-                        ConnectionsManager.getInstance(themeInfo.account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                            if (response instanceof TLRPC.TL_wallPaper) {
-                                TLRPC.WallPaper wallPaper = (TLRPC.WallPaper) response;
-                                String name = FileLoader.getAttachFileName(wallPaper.document);
-                                if (!loadingThemes.containsKey(name)) {
-                                    loadingThemes.put(name, themeInfo);
-                                    FileLoader.getInstance(themeInfo.account).loadFile(wallPaper.document, wallPaper, FileLoader.PRIORITY_NORMAL, 1);
-                                }
-                            } else {
-                                themeInfo.badWallpaper = true;
-                            }
-                        }));
-                    }
-                    return false;
-                }
-            }
-            themeInfo.previewParsed = true;
-            return true;
         }
 
         @Override

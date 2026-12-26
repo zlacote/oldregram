@@ -11087,41 +11087,49 @@ public class MessagesController extends BaseController implements NotificationCe
         TLRPC.TL_messages_toggleNoForwards req = new TLRPC.TL_messages_toggleNoForwards();
         req.peer = getInputPeer(-chatId);
         req.enabled = enabled;
-        getConnectionsManager().sendRequest(req, (response, error) -> {
-            if (response != null) {
-                processUpdates((TLRPC.Updates) response, false);
-                AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_CHAT));
-            }
-        }, ConnectionsManager.RequestFlagInvokeAfter);
+        sendToggleChatRequest(req, null, null);
     }
 
     public void toggleChatJoinToSend(long chatId, boolean enabled, Runnable onSuccess, Runnable onError) {
         TLRPC.TL_channels_toggleJoinToSend req = new TLRPC.TL_channels_toggleJoinToSend();
         req.channel = getInputChannel(chatId);
         req.enabled = enabled;
-        getConnectionsManager().sendRequest(req, (response, error) -> {
-            if (response != null) {
-                processUpdates((TLRPC.Updates) response, false);
-                AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_CHAT));
-                if (onSuccess != null) {
-                    onSuccess.run();
-                }
-            } else if (error != null && !"CHAT_NOT_MODIFIED".equals(error.text)) {
-                if (onError != null) {
-                    onError.run();
-                }
-            } else {
-                if (onSuccess != null) {
-                    onSuccess.run();
-                }
-            }
-        }, ConnectionsManager.RequestFlagInvokeAfter);
+        sendToggleChatRequest(req, onSuccess, onError);
     }
 
     public void toggleChatJoinRequest(long chatId, boolean enabled, Runnable onSuccess, Runnable onError) {
         TLRPC.TL_channels_toggleJoinRequest req = new TLRPC.TL_channels_toggleJoinRequest();
         req.channel = getInputChannel(chatId);
         req.enabled = enabled;
+        sendToggleChatRequest(req, onSuccess, onError);
+    }
+
+    public void toggleChannelSignatures(long chatId, boolean enabled) {
+        TLRPC.TL_channels_toggleSignatures req = new TLRPC.TL_channels_toggleSignatures();
+        req.channel = getInputChannel(chatId);
+        req.enabled = enabled;
+        sendToggleChannelRequest(req);
+    }
+
+    public void toggleChannelForum(long chatId, boolean enabled) {
+        TLRPC.TL_channels_toggleForum req = new TLRPC.TL_channels_toggleForum();
+        req.channel = getInputChannel(chatId);
+        req.enabled = enabled;
+        sendToggleChannelRequest(req);
+    }
+
+    public void toggleChannelInvitesHistory(long chatId, boolean enabled) {
+        TLRPC.TL_channels_togglePreHistoryHidden req = new TLRPC.TL_channels_togglePreHistoryHidden();
+        req.channel = getInputChannel(chatId);
+        req.enabled = enabled;
+        sendToggleChannelRequest(req);
+    }
+
+    private void sendToggleChannelRequest(TLRPC.TLObject req) {
+        sendToggleChatRequest(req, null, null);
+    }
+
+    private void sendToggleChatRequest(TLRPC.TLObject req, Runnable onSuccess, Runnable onError) {
         getConnectionsManager().sendRequest(req, (response, error) -> {
             if (response != null) {
                 processUpdates((TLRPC.Updates) response, false);
@@ -11137,42 +11145,6 @@ public class MessagesController extends BaseController implements NotificationCe
                 if (onSuccess != null) {
                     onSuccess.run();
                 }
-            }
-        }, ConnectionsManager.RequestFlagInvokeAfter);
-    }
-
-    public void toggleChannelSignatures(long chatId, boolean enabled) {
-        TLRPC.TL_channels_toggleSignatures req = new TLRPC.TL_channels_toggleSignatures();
-        req.channel = getInputChannel(chatId);
-        req.enabled = enabled;
-        getConnectionsManager().sendRequest(req, (response, error) -> {
-            if (response != null) {
-                processUpdates((TLRPC.Updates) response, false);
-                AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_CHAT));
-            }
-        }, ConnectionsManager.RequestFlagInvokeAfter);
-    }
-
-    public void toggleChannelForum(long chatId, boolean enabled) {
-        TLRPC.TL_channels_toggleForum req = new TLRPC.TL_channels_toggleForum();
-        req.channel = getInputChannel(chatId);
-        req.enabled = enabled;
-        getConnectionsManager().sendRequest(req, (response, error) -> {
-            if (response != null) {
-                processUpdates((TLRPC.Updates) response, false);
-                AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_CHAT));
-            }
-        }, ConnectionsManager.RequestFlagInvokeAfter);
-    }
-
-    public void toggleChannelInvitesHistory(long chatId, boolean enabled) {
-        TLRPC.TL_channels_togglePreHistoryHidden req = new TLRPC.TL_channels_togglePreHistoryHidden();
-        req.channel = getInputChannel(chatId);
-        req.enabled = enabled;
-        getConnectionsManager().sendRequest(req, (response, error) -> {
-            if (response != null) {
-                processUpdates((TLRPC.Updates) response, false);
-                AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_CHAT));
             }
         }, ConnectionsManager.RequestFlagInvokeAfter);
     }
@@ -13285,70 +13257,59 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private static int getUpdatePts(TLRPC.Update update) {
-        if (update instanceof TLRPC.TL_updateDeleteMessages) {
-            return ((TLRPC.TL_updateDeleteMessages) update).pts;
-        } else if (update instanceof TLRPC.TL_updateNewChannelMessage) {
-            return ((TLRPC.TL_updateNewChannelMessage) update).pts;
-        } else if (update instanceof TLRPC.TL_updateReadHistoryOutbox) {
-            return ((TLRPC.TL_updateReadHistoryOutbox) update).pts;
-        } else if (update instanceof TLRPC.TL_updateNewMessage) {
-            return ((TLRPC.TL_updateNewMessage) update).pts;
-        } else if (update instanceof TLRPC.TL_updateEditMessage) {
-            return ((TLRPC.TL_updateEditMessage) update).pts;
-        } else if (update instanceof TLRPC.TL_updateWebPage) {
-            return ((TLRPC.TL_updateWebPage) update).pts;
-        } else if (update instanceof TLRPC.TL_updateReadHistoryInbox) {
-            return ((TLRPC.TL_updateReadHistoryInbox) update).pts;
-        } else if (update instanceof TLRPC.TL_updateChannelWebPage) {
-            return ((TLRPC.TL_updateChannelWebPage) update).pts;
-        } else if (update instanceof TLRPC.TL_updateDeleteChannelMessages) {
-            return ((TLRPC.TL_updateDeleteChannelMessages) update).pts;
-        } else if (update instanceof TLRPC.TL_updateEditChannelMessage) {
-            return ((TLRPC.TL_updateEditChannelMessage) update).pts;
-        } else if (update instanceof TLRPC.TL_updateReadMessagesContents) {
-            return ((TLRPC.TL_updateReadMessagesContents) update).pts;
-        } else if (update instanceof TLRPC.TL_updateChannelTooLong) {
-            return ((TLRPC.TL_updateChannelTooLong) update).pts;
-        } else if (update instanceof TLRPC.TL_updateFolderPeers) {
-            return ((TLRPC.TL_updateFolderPeers) update).pts;
-        } else if (update instanceof TLRPC.TL_updatePinnedChannelMessages) {
-            return ((TLRPC.TL_updatePinnedChannelMessages) update).pts;
-        } else if (update instanceof TLRPC.TL_updatePinnedMessages) {
-            return ((TLRPC.TL_updatePinnedMessages) update).pts;
-        } else {
-            return 0;
-        }
+        return getUpdatePts(update, false);
     }
 
     private static int getUpdatePtsCount(TLRPC.Update update) {
+        return getUpdatePts(update, true);
+    }
+
+    private static int getUpdatePts(TLRPC.Update update, boolean count) {
+        if (update instanceof TLRPC.TL_updateChannelTooLong) {
+            return count ? 0 : ((TLRPC.TL_updateChannelTooLong) update).pts;
+        }
         if (update instanceof TLRPC.TL_updateDeleteMessages) {
-            return ((TLRPC.TL_updateDeleteMessages) update).pts_count;
+            TLRPC.TL_updateDeleteMessages u = (TLRPC.TL_updateDeleteMessages) update;
+            return count ? u.pts_count : u.pts;
         } else if (update instanceof TLRPC.TL_updateNewChannelMessage) {
-            return ((TLRPC.TL_updateNewChannelMessage) update).pts_count;
+            TLRPC.TL_updateNewChannelMessage u = (TLRPC.TL_updateNewChannelMessage) update;
+            return count ? u.pts_count : u.pts;
         } else if (update instanceof TLRPC.TL_updateReadHistoryOutbox) {
-            return ((TLRPC.TL_updateReadHistoryOutbox) update).pts_count;
+            TLRPC.TL_updateReadHistoryOutbox u = (TLRPC.TL_updateReadHistoryOutbox) update;
+            return count ? u.pts_count : u.pts;
         } else if (update instanceof TLRPC.TL_updateNewMessage) {
-            return ((TLRPC.TL_updateNewMessage) update).pts_count;
+            TLRPC.TL_updateNewMessage u = (TLRPC.TL_updateNewMessage) update;
+            return count ? u.pts_count : u.pts;
         } else if (update instanceof TLRPC.TL_updateEditMessage) {
-            return ((TLRPC.TL_updateEditMessage) update).pts_count;
+            TLRPC.TL_updateEditMessage u = (TLRPC.TL_updateEditMessage) update;
+            return count ? u.pts_count : u.pts;
         } else if (update instanceof TLRPC.TL_updateWebPage) {
-            return ((TLRPC.TL_updateWebPage) update).pts_count;
+            TLRPC.TL_updateWebPage u = (TLRPC.TL_updateWebPage) update;
+            return count ? u.pts_count : u.pts;
         } else if (update instanceof TLRPC.TL_updateReadHistoryInbox) {
-            return ((TLRPC.TL_updateReadHistoryInbox) update).pts_count;
+            TLRPC.TL_updateReadHistoryInbox u = (TLRPC.TL_updateReadHistoryInbox) update;
+            return count ? u.pts_count : u.pts;
         } else if (update instanceof TLRPC.TL_updateChannelWebPage) {
-            return ((TLRPC.TL_updateChannelWebPage) update).pts_count;
+            TLRPC.TL_updateChannelWebPage u = (TLRPC.TL_updateChannelWebPage) update;
+            return count ? u.pts_count : u.pts;
         } else if (update instanceof TLRPC.TL_updateDeleteChannelMessages) {
-            return ((TLRPC.TL_updateDeleteChannelMessages) update).pts_count;
+            TLRPC.TL_updateDeleteChannelMessages u = (TLRPC.TL_updateDeleteChannelMessages) update;
+            return count ? u.pts_count : u.pts;
         } else if (update instanceof TLRPC.TL_updateEditChannelMessage) {
-            return ((TLRPC.TL_updateEditChannelMessage) update).pts_count;
+            TLRPC.TL_updateEditChannelMessage u = (TLRPC.TL_updateEditChannelMessage) update;
+            return count ? u.pts_count : u.pts;
         } else if (update instanceof TLRPC.TL_updateReadMessagesContents) {
-            return ((TLRPC.TL_updateReadMessagesContents) update).pts_count;
+            TLRPC.TL_updateReadMessagesContents u = (TLRPC.TL_updateReadMessagesContents) update;
+            return count ? u.pts_count : u.pts;
         } else if (update instanceof TLRPC.TL_updateFolderPeers) {
-            return ((TLRPC.TL_updateFolderPeers) update).pts_count;
+            TLRPC.TL_updateFolderPeers u = (TLRPC.TL_updateFolderPeers) update;
+            return count ? u.pts_count : u.pts;
         } else if (update instanceof TLRPC.TL_updatePinnedChannelMessages) {
-            return ((TLRPC.TL_updatePinnedChannelMessages) update).pts_count;
+            TLRPC.TL_updatePinnedChannelMessages u = (TLRPC.TL_updatePinnedChannelMessages) update;
+            return count ? u.pts_count : u.pts;
         } else if (update instanceof TLRPC.TL_updatePinnedMessages) {
-            return ((TLRPC.TL_updatePinnedMessages) update).pts_count;
+            TLRPC.TL_updatePinnedMessages u = (TLRPC.TL_updatePinnedMessages) update;
+            return count ? u.pts_count : u.pts;
         } else {
             return 0;
         }

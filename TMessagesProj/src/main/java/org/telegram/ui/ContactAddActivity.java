@@ -8,10 +8,6 @@
 
 package org.telegram.ui;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.AnimatorSet;
-import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
@@ -68,6 +64,7 @@ import org.telegram.ui.LNavigation.NavigationExt;
 
 import java.io.File;
 import java.util.ArrayList;
+import org.telegram.ui.Components.AvatarProgressController;
 
 public class ContactAddActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, ImageUpdater.ImageUpdaterDelegate {
 
@@ -85,7 +82,7 @@ public class ContactAddActivity extends BaseFragment implements NotificationCent
     private Theme.ResourcesProvider resourcesProvider;
     private RadialProgressView avatarProgressView;
     private View avatarOverlay;
-    private AnimatorSet avatarAnimation;
+    private AvatarProgressController avatarProgressController;
 
     private long user_id;
     private boolean addContact;
@@ -236,6 +233,7 @@ public class ContactAddActivity extends BaseFragment implements NotificationCent
         avatarProgressView.setNoProgress(false);
         frameLayout.addView(avatarProgressView, LayoutHelper.createFrame(60, 60, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP));
 
+        avatarProgressController = new AvatarProgressController(avatarOverlay, avatarProgressView, AvatarProgressController.MODE_OVERLAY);
         showAvatarProgress(false, false);
 
         nameTextView = new TextView(context);
@@ -503,56 +501,8 @@ public class ContactAddActivity extends BaseFragment implements NotificationCent
     }
 
     private void showAvatarProgress(boolean show, boolean animated) {
-        if (avatarProgressView == null) {
-            return;
-        }
-        if (avatarAnimation != null) {
-            avatarAnimation.cancel();
-            avatarAnimation = null;
-        }
-        if (animated) {
-            avatarAnimation = new AnimatorSet();
-            if (show) {
-                avatarProgressView.setVisibility(View.VISIBLE);
-                avatarOverlay.setVisibility(View.VISIBLE);
-                avatarAnimation.playTogether(ObjectAnimator.ofFloat(avatarProgressView, View.ALPHA, 1.0f),
-                        ObjectAnimator.ofFloat(avatarOverlay, View.ALPHA, 1.0f));
-            } else {
-                avatarAnimation.playTogether(ObjectAnimator.ofFloat(avatarProgressView, View.ALPHA, 0.0f),
-                        ObjectAnimator.ofFloat(avatarOverlay, View.ALPHA, 0.0f));
-            }
-            avatarAnimation.setDuration(180);
-            avatarAnimation.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    if (avatarAnimation == null || avatarProgressView == null) {
-                        return;
-                    }
-                    if (!show) {
-                        avatarProgressView.setVisibility(View.INVISIBLE);
-                        avatarOverlay.setVisibility(View.INVISIBLE);
-                    }
-                    avatarAnimation = null;
-                }
-
-                @Override
-                public void onAnimationCancel(Animator animation) {
-                    avatarAnimation = null;
-                }
-            });
-            avatarAnimation.start();
-        } else {
-            if (show) {
-                avatarProgressView.setAlpha(1.0f);
-                avatarProgressView.setVisibility(View.VISIBLE);
-                avatarOverlay.setAlpha(1.0f);
-                avatarOverlay.setVisibility(View.VISIBLE);
-            } else {
-                avatarProgressView.setAlpha(0.0f);
-                avatarProgressView.setVisibility(View.INVISIBLE);
-                avatarOverlay.setAlpha(0.0f);
-                avatarOverlay.setVisibility(View.INVISIBLE);
-            }
+        if (avatarProgressController != null) {
+            avatarProgressController.show(show, animated);
         }
     }
 
