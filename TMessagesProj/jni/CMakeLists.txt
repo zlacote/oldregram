@@ -128,17 +128,9 @@ target_include_directories(rlottie PUBLIC
         rlottie/src/vector/freetype
         rlottie/src/vector/stb)
 
-if (${ANDROID_ABI} STREQUAL "armeabi-v7a")
-    target_compile_definitions(rlottie PUBLIC
-            USE_ARM_NEON)
-    target_sources(rlottie PRIVATE
-            rlottie/src/vector/pixman/pixman-arm-neon-asm.S)
-elseif(${ANDROID_ABI} STREQUAL "arm64-v8a")
-    target_compile_definitions(rlottie PUBLIC
-            USE_ARM_NEON __ARM64_NEON__)
-    target_sources(rlottie PRIVATE
-            rlottie/src/vector/pixman/pixman-arma64-neon-asm.S)
-endif()
+# rlottie's bundled pixman NEON assembly is GNU as-only and does not build with
+# LLVM's integrated assembler (NDK 28+ no longer ships GNU as). Use the portable
+# C++ fallback from vdrawhelper.cpp instead.
 
 #flac
 add_library(flac STATIC
