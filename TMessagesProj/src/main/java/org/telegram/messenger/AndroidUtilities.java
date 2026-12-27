@@ -5218,7 +5218,7 @@ public class AndroidUtilities {
     }
 
     public static View findScrollingChild(ViewGroup parent, float x, float y) {
-        return findScrollingChild(parent, x, y, AndroidUtilities.rectTmp);
+        return findScrollingChild(parent, x, y, AndroidUtilities.rectTmp2);
     }
 
     private static View findScrollingChild(ViewGroup parent, float x, float y, Rect rect) {
