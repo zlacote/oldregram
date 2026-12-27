@@ -120,7 +120,7 @@ public class GiftPremiumBottomSheet extends BottomSheetWithRecyclerListView {
                 BillingController.getInstance().queryProductDetails(products, (billingResult, list) -> {
                     long pricePerMonthMaxStore = 0;
 
-                    for (ProductDetails details : list) {
+                    for (ProductDetails details : list.getProductDetailsList()) {
                         for (GiftTier giftTier : giftTiers) {
                             if (giftTier.giftOption.store_product != null && giftTier.giftOption.store_product.equals(details.getProductId())) {
                                 giftTier.setGooglePlayProductDetails(details);

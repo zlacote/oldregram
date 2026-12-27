@@ -10,6 +10,7 @@
 /TMessagesProj/config/extera.jks
 /TMessagesProj/google-services.json
 /TMessagesProj/jni/CMakeLists.txt
+/TMessagesProj/jni/intro/IntroRenderer.c
 /TMessagesProj/jni/rlottie/src/vector/vdrawhelper.cpp
 /TMessagesProj/jni/rlottie/src/vector/vdrawhelper_neon.cpp
 /TMessagesProj/jni/voip/CMakeLists.txt
@@ -350,6 +351,10 @@
 /TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationSetupActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/UsersSelectActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/VoIPFragment.java
+/TMessagesProj/src/main/res/drawable-hdpi/ic_google_logo_18.png
+/TMessagesProj/src/main/res/drawable-mdpi/ic_google_logo_18.png
+/TMessagesProj/src/main/res/drawable-xhdpi/ic_google_logo_18.png
+/TMessagesProj/src/main/res/drawable-xxhdpi/ic_google_logo_18.png
 /TMessagesProj/src/main/res/layout/feed_widget_item.xml
 /TMessagesProj/src/main/res/layout/feed_widget_layout.xml
 /TMessagesProj/src/main/res/values/ayu.xml

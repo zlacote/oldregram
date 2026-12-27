@@ -3848,7 +3848,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         showEditDoneProgress(true, true);
         try {
             if ("stripe".equals(paymentForm.native_provider)) {
-                Stripe stripe = new Stripe(PaymentFormActivity.this, providerApiKey);
+                Stripe stripe = new Stripe(getParentActivity(), providerApiKey);
                 stripe.createCardToken(card, null, null, new ApiResultCallback<Token>() {
                             @Override
                             public void onSuccess(Token token) {

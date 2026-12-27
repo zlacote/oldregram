@@ -341,7 +341,7 @@ public class BillingController implements PurchasesUpdatedListener, BillingClien
             queryProductDetails(Collections.singletonList(PREMIUM_PRODUCT), (billingResult, list) -> {
                 FileLog.d("Query product details finished " + billingResult + ", " + list);
                 if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK) {
-                    for (ProductDetails details : list) {
+                    for (ProductDetails details : list.getProductDetailsList()) {
                         if (details.getProductId().equals(PREMIUM_PRODUCT_ID)) {
                             PREMIUM_PRODUCT_DETAILS = details;
                         }
