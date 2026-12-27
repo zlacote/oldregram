@@ -50,7 +50,10 @@ android {
         versionName = appVersionName
 
         buildConfigField("int", "APP_ID", localProperties.getProperty("APP_ID") ?: "0")
-        buildConfigField("String", "APP_HASH", "\"${localProperties.getProperty("APP_HASH") ?: ""}\"")
+        val appHash = localProperties.getProperty("APP_HASH")?.let {
+            if (it.length >= 2 && it.startsWith("\"") && it.endsWith("\"")) it else "\"$it\""
+        } ?: "\"\""
+        buildConfigField("String", "APP_HASH", appHash)
         buildConfigField(
             "String",
             "AYU_VERSION",
