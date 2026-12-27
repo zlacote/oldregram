@@ -183,21 +183,20 @@ public class CameraXUtils {
         boolean foundWideAngleOnPrimaryCamera = false;
         for (int i = 0; i < cameraInfoList.size(); i++) {
             CameraInfo cameraInfo = cameraInfoList.get(i);
-            String id = Camera2CameraInfo.from(cameraInfo).getCameraId();
-            CameraCharacteristics cameraCharacteristics = Camera2CameraInfo.from(cameraInfo).getCameraCharacteristicsMap().get(id);
-            if (cameraCharacteristics != null) {
-                if (cameraCharacteristics.get(CameraCharacteristics.LENS_FACING) == LENS_FACING_BACK) {
-                    availableBackCamera++;
-                    ZoomState zoomState = cameraInfo.getZoomState().getValue();
-                    if (zoomState != null && zoomState.getMinZoomRatio() < 1.0F && zoomState.getMinZoomRatio() > 0) {
-                        foundWideAngleOnPrimaryCamera = true;
-                    }
-                    float[] listLensAngle = cameraCharacteristics.get(LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
-                    if (listLensAngle.length > 0) {
-                        if (listLensAngle[0] < 3.0f && listLensAngle[0] < lowestAngledCamera) {
-                            lowestAngledCamera = listLensAngle[0];
-                            cameraId = id;
-                        }
+            Camera2CameraInfo camera2CameraInfo = Camera2CameraInfo.from(cameraInfo);
+            String id = camera2CameraInfo.getCameraId();
+            Integer lensFacing = camera2CameraInfo.getCameraCharacteristic(CameraCharacteristics.LENS_FACING);
+            if (lensFacing != null && lensFacing == LENS_FACING_BACK) {
+                availableBackCamera++;
+                ZoomState zoomState = cameraInfo.getZoomState().getValue();
+                if (zoomState != null && zoomState.getMinZoomRatio() < 1.0F && zoomState.getMinZoomRatio() > 0) {
+                    foundWideAngleOnPrimaryCamera = true;
+                }
+                float[] listLensAngle = camera2CameraInfo.getCameraCharacteristic(LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+                if (listLensAngle != null && listLensAngle.length > 0) {
+                    if (listLensAngle[0] < 3.0f && listLensAngle[0] < lowestAngledCamera) {
+                        lowestAngledCamera = listLensAngle[0];
+                        cameraId = id;
                     }
                 }
             }
