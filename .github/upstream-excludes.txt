@@ -10,7 +10,9 @@
 /TMessagesProj/config/extera.jks
 /TMessagesProj/google-services.json
 /TMessagesProj/jni/CMakeLists.txt
+/TMessagesProj/jni/audio.c
 /TMessagesProj/jni/intro/IntroRenderer.c
+/TMessagesProj/jni/jni.c
 /TMessagesProj/jni/rlottie/src/vector/vdrawhelper.cpp
 /TMessagesProj/jni/rlottie/src/vector/vdrawhelper_neon.cpp
 /TMessagesProj/jni/voip/CMakeLists.txt

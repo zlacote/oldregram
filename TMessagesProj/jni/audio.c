@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <opus.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <opusfile.h>
 #include <math.h>
