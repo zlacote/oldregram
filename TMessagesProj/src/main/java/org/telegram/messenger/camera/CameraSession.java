@@ -74,7 +74,7 @@ public class CameraSession {
         isRound = round;
 
         SharedPreferences sharedPreferences = ApplicationLoader.applicationContext.getSharedPreferences("camera", Activity.MODE_PRIVATE);
-        currentFlashMode = sharedPreferences.getString(cameraInfo.frontCamera != 0 ? "flashMode_front" : "flashMode", Camera.Parameters.FLASH_MODE_OFF);
+        currentFlashMode = sharedPreferences.getString(getFlashModePreferenceKey(), Camera.Parameters.FLASH_MODE_OFF);
 
         orientationEventListener = new OrientationEventListener(ApplicationLoader.applicationContext) {
             @Override
@@ -129,22 +129,23 @@ public class CameraSession {
         configurePhotoCamera();
     }
 
+    private String getFlashModePreferenceKey() {
+        return cameraInfo.frontCamera != 0 ? "flashMode_front" : "flashMode";
+    }
+
     public void checkFlashMode(String mode) {
         ArrayList<String> modes = CameraController.getInstance().availableFlashModes;
         if (modes.contains(currentFlashMode)) {
             return;
         }
-        currentFlashMode = mode;
-        configurePhotoCamera();
-        SharedPreferences sharedPreferences = ApplicationLoader.applicationContext.getSharedPreferences("camera", Activity.MODE_PRIVATE);
-        sharedPreferences.edit().putString(cameraInfo.frontCamera != 0 ? "flashMode_front" : "flashMode", mode).apply();
+        setCurrentFlashMode(mode);
     }
 
     public void setCurrentFlashMode(String mode) {
         currentFlashMode = mode;
         configurePhotoCamera();
         SharedPreferences sharedPreferences = ApplicationLoader.applicationContext.getSharedPreferences("camera", Activity.MODE_PRIVATE);
-        sharedPreferences.edit().putString(cameraInfo.frontCamera != 0 ? "flashMode_front" : "flashMode", mode).apply();
+        sharedPreferences.edit().putString(getFlashModePreferenceKey(), mode).apply();
     }
 
     public void setTorchEnabled(boolean enabled) {
@@ -209,51 +210,97 @@ public class CameraSession {
     }
 
     protected boolean configureRoundCamera(boolean initial) {
+        return configureCamera(true, initial);
+    }
+
+    protected void configurePhotoCamera() {
+        configureCamera(false, false);
+    }
+
+    private Camera.Parameters getCameraParameters(Camera camera) {
         try {
-            isVideo = true;
+            return camera.getParameters();
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
+        }
+    }
+
+    private int getOutputOrientation() {
+        if (jpegOrientation == OrientationEventListener.ORIENTATION_UNKNOWN) {
+            return 0;
+        }
+        if (info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) {
+            return (info.orientation - jpegOrientation + 360) % 360;
+        }
+        return (info.orientation + jpegOrientation) % 360;
+    }
+
+    private boolean configureCamera(boolean round, boolean initial) {
+        try {
+            if (round) {
+                isVideo = true;
+            }
             Camera camera = cameraInfo.camera;
             if (camera != null) {
-                Camera.Parameters params = null;
-                try {
-                    params = camera.getParameters();
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
+                Camera.Parameters params = getCameraParameters(camera);
 
                 updateCameraInfo();
                 updateRotation();
 
+                if (!round) {
+                    diffOrientation = currentOrientation - displayOrientation;
+                    if (diffOrientation < 0) {
+                        diffOrientation += 360;
+                    }
+                }
+
                 if (params != null) {
-                    if (initial && BuildVars.LOGS_ENABLED) {
+                    if (round && initial && BuildVars.LOGS_ENABLED) {
                         FileLog.d("set preview size = " + previewSize.getWidth() + " " + previewSize.getHeight());
                     }
                     params.setPreviewSize(previewSize.getWidth(), previewSize.getHeight());
-                    if (initial && BuildVars.LOGS_ENABLED) {
+                    if (round && initial && BuildVars.LOGS_ENABLED) {
                         FileLog.d("set picture size = " + pictureSize.getWidth() + " " + pictureSize.getHeight());
                     }
                     params.setPictureSize(pictureSize.getWidth(), pictureSize.getHeight());
                     params.setPictureFormat(pictureFormat);
-                    params.setRecordingHint(true);
-                    maxZoom = params.getMaxZoom();
-
-                    String desiredMode = Camera.Parameters.FOCUS_MODE_CONTINUOUS_VIDEO;
-                    if (params.getSupportedFocusModes().contains(desiredMode)) {
-                        params.setFocusMode(desiredMode);
+                    if (round) {
+                        params.setRecordingHint(true);
                     } else {
-                        desiredMode = Camera.Parameters.FOCUS_MODE_AUTO;
+                        params.setJpegQuality(100);
+                        params.setJpegThumbnailQuality(100);
+                    }
+                    maxZoom = params.getMaxZoom();
+                    params.setZoom((int) (currentZoom * maxZoom));
+
+                    if (round) {
+                        String desiredMode = Camera.Parameters.FOCUS_MODE_CONTINUOUS_VIDEO;
+                        if (params.getSupportedFocusModes().contains(desiredMode)) {
+                            params.setFocusMode(desiredMode);
+                        } else {
+                            desiredMode = Camera.Parameters.FOCUS_MODE_AUTO;
+                            if (params.getSupportedFocusModes().contains(desiredMode)) {
+                                params.setFocusMode(desiredMode);
+                            }
+                        }
+                    } else if (optimizeForBarcode) {
+                        List<String> modes = params.getSupportedSceneModes();
+                        if (modes != null && modes.contains(Camera.Parameters.SCENE_MODE_BARCODE)) {
+                            params.setSceneMode(Camera.Parameters.SCENE_MODE_BARCODE);
+                        }
+                        String desiredMode = Camera.Parameters.FOCUS_MODE_CONTINUOUS_VIDEO;
+                        if (params.getSupportedFocusModes().contains(desiredMode)) {
+                            params.setFocusMode(desiredMode);
+                        }
+                    } else {
+                        String desiredMode = Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE;
                         if (params.getSupportedFocusModes().contains(desiredMode)) {
                             params.setFocusMode(desiredMode);
                         }
                     }
 
-                    int outputOrientation = 0;
-                    if (jpegOrientation != OrientationEventListener.ORIENTATION_UNKNOWN) {
-                        if (info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) {
-                            outputOrientation = (info.orientation - jpegOrientation + 360) % 360;
-                        } else {
-                            outputOrientation = (info.orientation + jpegOrientation) % 360;
-                        }
-                    }
+                    int outputOrientation = getOutputOrientation();
                     try {
                         params.setRotation(outputOrientation);
                         if (info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) {
@@ -265,15 +312,16 @@ public class CameraSession {
                         //
                     }
                     params.setFlashMode(useTorch ? Camera.Parameters.FLASH_MODE_TORCH : currentFlashMode);
-                    params.setZoom((int) (currentZoom * maxZoom));
+
                     try {
                         camera.setParameters(params);
                     } catch (Exception e) {
-                        throw new RuntimeException(e);
-                        //
+                        if (round) {
+                            throw new RuntimeException(e);
+                        }
                     }
 
-                    if (params.getMaxNumMeteringAreas() > 0) {
+                    if (round && params.getMaxNumMeteringAreas() > 0) {
                         meteringAreaSupported = true;
                     }
                 }
@@ -283,6 +331,20 @@ public class CameraSession {
             return false;
         }
         return true;
+    }
+
+    private static int rotationToDegrees(int rotation) {
+        switch (rotation) {
+            case Surface.ROTATION_90:
+                return 90;
+            case Surface.ROTATION_180:
+                return 180;
+            case Surface.ROTATION_270:
+                return 270;
+            case Surface.ROTATION_0:
+            default:
+                return 0;
+        }
     }
 
     public void updateRotation() {
@@ -343,93 +405,12 @@ public class CameraSession {
         }
     }
 
-    protected void configurePhotoCamera() {
-        try {
-            Camera camera = cameraInfo.camera;
-            if (camera != null) {
-                Camera.Parameters params = null;
-                try {
-                    params = camera.getParameters();
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-
-                updateCameraInfo();
-                updateRotation();
-
-                diffOrientation = currentOrientation - displayOrientation;
-                if (diffOrientation < 0) {
-                    diffOrientation += 360;
-                }
-
-                if (params != null) {
-                    params.setPreviewSize(previewSize.getWidth(), previewSize.getHeight());
-                    params.setPictureSize(pictureSize.getWidth(), pictureSize.getHeight());
-                    params.setPictureFormat(pictureFormat);
-                    params.setJpegQuality(100);
-                    params.setJpegThumbnailQuality(100);
-                    maxZoom = params.getMaxZoom();
-                    params.setZoom((int) (currentZoom * maxZoom));
-
-                    if (optimizeForBarcode) {
-                        List<String> modes = params.getSupportedSceneModes();
-                        if (modes != null && modes.contains(Camera.Parameters.SCENE_MODE_BARCODE)) {
-                            params.setSceneMode(Camera.Parameters.SCENE_MODE_BARCODE);
-                        }
-                        String desiredMode = Camera.Parameters.FOCUS_MODE_CONTINUOUS_VIDEO;
-                        if (params.getSupportedFocusModes().contains(desiredMode)) {
-                            params.setFocusMode(desiredMode);
-                        }
-                    } else {
-                        String desiredMode = Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE;
-                        if (params.getSupportedFocusModes().contains(desiredMode)) {
-                            params.setFocusMode(desiredMode);
-                        }
-                    }
-
-                    int outputOrientation = 0;
-                    if (jpegOrientation != OrientationEventListener.ORIENTATION_UNKNOWN) {
-                        if (info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) {
-                            outputOrientation = (info.orientation - jpegOrientation + 360) % 360;
-                        } else {
-                            outputOrientation = (info.orientation + jpegOrientation) % 360;
-                        }
-                    }
-                    try {
-                        params.setRotation(outputOrientation);
-                        if (info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) {
-                            sameTakePictureOrientation = (360 - displayOrientation) % 360 == outputOrientation;
-                        } else {
-                            sameTakePictureOrientation = displayOrientation == outputOrientation;
-                        }
-                    } catch (Exception e) {
-                        //
-                    }
-                    params.setFlashMode(useTorch ? Camera.Parameters.FLASH_MODE_TORCH : currentFlashMode);
-
-                    try {
-                        camera.setParameters(params);
-                    } catch (Exception e) {
-                        //
-                    }
-                }
-            }
-        } catch (Throwable e) {
-            FileLog.e(e);
-        }
-    }
-
     protected void focusToRect(Rect focusRect, Rect meteringRect) {
         try {
             Camera camera = cameraInfo.camera;
             if (camera != null) {
                 camera.cancelAutoFocus();
-                Camera.Parameters parameters = null;
-                try {
-                    parameters = camera.getParameters();
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
+                Camera.Parameters parameters = getCameraParameters(camera);
 
                 if (parameters != null) {
                     parameters.setFocusMode(Camera.Parameters.FOCUS_MODE_AUTO);
@@ -479,15 +460,7 @@ public class CameraSession {
     protected void configureRecorder(int quality, MediaRecorder recorder) {
         updateCameraInfo();
 
-        int outputOrientation = 0;
-        if (jpegOrientation != OrientationEventListener.ORIENTATION_UNKNOWN) {
-            if (info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) {
-                outputOrientation = (info.orientation - jpegOrientation + 360) % 360;
-            } else {
-                outputOrientation = (info.orientation + jpegOrientation) % 360;
-            }
-        }
-        recorder.setOrientationHint(outputOrientation);
+        recorder.setOrientationHint(getOutputOrientation());
 
         int highProfile = getHigh();
         boolean canGoHigh = CamcorderProfile.hasProfile(cameraInfo.cameraId, highProfile);
@@ -517,23 +490,7 @@ public class CameraSession {
 
     private int getDisplayOrientation(Camera.CameraInfo info, boolean isStillCapture) {
         WindowManager mgr = (WindowManager) ApplicationLoader.applicationContext.getSystemService(Context.WINDOW_SERVICE);
-        int rotation = mgr.getDefaultDisplay().getRotation();
-        int degrees = 0;
-
-        switch (rotation) {
-            case Surface.ROTATION_0:
-                degrees = 0;
-                break;
-            case Surface.ROTATION_90:
-                degrees = 90;
-                break;
-            case Surface.ROTATION_180:
-                degrees = 180;
-                break;
-            case Surface.ROTATION_270:
-                degrees = 270;
-                break;
-        }
+        int degrees = rotationToDegrees(mgr.getDefaultDisplay().getRotation());
 
         int displayOrientation;
 
@@ -585,13 +542,5 @@ public class CameraSession {
             orientationEventListener.disable();
             orientationEventListener = null;
         }
-    }
-
-    public Camera.Size getCurrentPreviewSize() {
-        return cameraInfo.camera.getParameters().getPreviewSize();
-    }
-
-    public Camera.Size getCurrentPictureSize() {
-        return cameraInfo.camera.getParameters().getPictureSize();
     }
 }

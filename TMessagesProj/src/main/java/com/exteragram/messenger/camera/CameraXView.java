@@ -139,7 +139,7 @@ public class CameraXView extends BaseCameraView {
     }
 
     //ugly api behaviour after permission check
-    public void rebind() {
+    private void savePreviewPlaceholder() {
         if (isStreaming) {
             Bitmap previewBitmap = previewView.getBitmap();
             if (previewBitmap != null) {
@@ -147,6 +147,10 @@ public class CameraXView extends BaseCameraView {
                 placeholderView.setVisibility(View.VISIBLE);
             }
         }
+    }
+
+    public void rebind() {
+        savePreviewPlaceholder();
         controller.bindUseCases();
     }
 
@@ -186,24 +190,12 @@ public class CameraXView extends BaseCameraView {
     }
 
     public void switchCamera() {
-        if (isStreaming) {
-            Bitmap previewBitmap = previewView.getBitmap();
-            if (previewBitmap != null) {
-                placeholderView.setImageBitmap(previewBitmap);
-                placeholderView.setVisibility(View.VISIBLE);
-            }
-        }
+        savePreviewPlaceholder();
         controller.switchCamera();
     }
 
     public void changeEffect(@CameraXController.EffectFacing int effect) {
-        if (isStreaming) {
-            Bitmap previewBitmap = previewView.getBitmap();
-            if (previewBitmap != null) {
-                placeholderView.setImageBitmap(previewBitmap);
-                placeholderView.setVisibility(View.VISIBLE);
-            }
-        }
+        savePreviewPlaceholder();
         controller.setCameraEffect(effect);
     }
 
@@ -211,7 +203,8 @@ public class CameraXView extends BaseCameraView {
         return controller.getCameraEffect();
     }
 
-    public void startChangeEffectAnimation() {
+    private boolean prepareBlurredStub() {
+        boolean hadFirstFrame = firstFrameRendered;
         placeholderView.setVisibility(View.GONE);
         blurredStubView.animate().setListener(null).cancel();
         if (firstFrameRendered) {
@@ -222,9 +215,14 @@ public class CameraXView extends BaseCameraView {
                 blurredStubView.setBackground(drawable);
             }
         }
-        blurredStubView.setAlpha(1f);
         blurredStubView.setVisibility(View.VISIBLE);
         firstFrameRendered = false;
+        return hadFirstFrame;
+    }
+
+    public void startChangeEffectAnimation() {
+        prepareBlurredStub();
+        blurredStubView.setAlpha(1f);
         invalidate();
     }
 
@@ -232,21 +230,8 @@ public class CameraXView extends BaseCameraView {
         if (flipAnimator != null) {
             flipAnimator.cancel();
         }
-        placeholderView.setVisibility(View.GONE);
-        blurredStubView.animate().setListener(null).cancel();
-        if (firstFrameRendered) {
-            Bitmap bitmap = getTextureView().getBitmap(100, 100);
-            if (bitmap != null) {
-                Utilities.blurBitmap(bitmap, 3, 1, bitmap.getWidth(), bitmap.getHeight(), bitmap.getRowBytes());
-                Drawable drawable = new BitmapDrawable(ApplicationLoader.applicationContext.getResources(), bitmap);
-                blurredStubView.setBackground(drawable);
-            }
-            blurredStubView.setAlpha(0f);
-        } else {
-            blurredStubView.setAlpha(1f);
-        }
-        blurredStubView.setVisibility(View.VISIBLE);
-        firstFrameRendered = false;
+        boolean hadFirstFrame = prepareBlurredStub();
+        blurredStubView.setAlpha(hadFirstFrame ? 0f : 1f);
         flipHalfReached = false;
 
         flipAnimator = ValueAnimator.ofFloat(0, 1f);
@@ -451,10 +436,7 @@ public class CameraXView extends BaseCameraView {
         return controller.getPreviewSize();
     }
 
-    public float getTextureHeight(float width, float height) {
-        if (controller == null) {
-            return height;
-        }
+    private Size getScaledFrameSize(float width, float height) {
         Size previewSize = getPreviewSize();
         int frameWidth, frameHeight;
         if (worldOrientation == 90 || worldOrientation == 270) {
@@ -465,7 +447,14 @@ public class CameraXView extends BaseCameraView {
             frameHeight = previewSize.getWidth();
         }
         float s = Math.max(width / (float) frameWidth, height / (float) frameHeight);
-        return (int) (s * frameHeight);
+        return new Size((int) (s * frameWidth), (int) (s * frameHeight));
+    }
+
+    public float getTextureHeight(float width, float height) {
+        if (controller == null) {
+            return height;
+        }
+        return getScaledFrameSize(width, height).getHeight();
     }
 
     @SuppressLint("RestrictedApi")
@@ -510,18 +499,9 @@ public class CameraXView extends BaseCameraView {
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         if (controller != null) {
-            int frameWidth, frameHeight;
-            Size previewSize = getPreviewSize();
-            if (worldOrientation == 90 || worldOrientation == 270) {
-                frameWidth = previewSize.getWidth();
-                frameHeight = previewSize.getHeight();
-            } else {
-                frameWidth = previewSize.getHeight();
-                frameHeight = previewSize.getWidth();
-            }
-            float s = Math.max(MeasureSpec.getSize(widthMeasureSpec) / (float) frameWidth, MeasureSpec.getSize(heightMeasureSpec) / (float) frameHeight);
-            blurredStubView.getLayoutParams().width = (int) (s * frameWidth);
-            blurredStubView.getLayoutParams().height = (int) (s * frameHeight);
+            Size scaled = getScaledFrameSize(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec));
+            blurredStubView.getLayoutParams().width = scaled.getWidth();
+            blurredStubView.getLayoutParams().height = scaled.getHeight();
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
     }

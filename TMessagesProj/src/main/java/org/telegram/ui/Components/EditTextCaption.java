@@ -61,7 +61,6 @@ public class EditTextCaption extends EditTextBoldCursor {
     private int userNameLength;
     private int xOffset;
     private int yOffset;
-    private int triesCount = 0;
     private boolean copyPasteShowed;
     private int hintColor;
     private EditTextCaptionDelegate delegate;

@@ -235,27 +235,32 @@ public class Switch extends View {
     }
 
     private void animateToCheckedState(boolean newCheckedState) {
-        checkAnimator = ObjectAnimator.ofFloat(this, "progress", newCheckedState ? 1 : 0);
-        checkAnimator.setDuration(semHaptics ? 150 : 250);
-        checkAnimator.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                checkAnimator = null;
-            }
-        });
-        checkAnimator.start();
+        animateProperty("progress", newCheckedState, false);
     }
 
     private void animateIcon(boolean newCheckedState) {
-        iconAnimator = ObjectAnimator.ofFloat(this, "iconProgress", newCheckedState ? 1 : 0);
-        iconAnimator.setDuration(semHaptics ? 150 : 250);
-        iconAnimator.addListener(new AnimatorListenerAdapter() {
+        animateProperty("iconProgress", newCheckedState, true);
+    }
+
+    private void animateProperty(String property, boolean newCheckedState, final boolean icon) {
+        ObjectAnimator animator = ObjectAnimator.ofFloat(this, property, newCheckedState ? 1 : 0);
+        if (icon) {
+            iconAnimator = animator;
+        } else {
+            checkAnimator = animator;
+        }
+        animator.setDuration(semHaptics ? 150 : 250);
+        animator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
-                iconAnimator = null;
+                if (icon) {
+                    iconAnimator = null;
+                } else {
+                    checkAnimator = null;
+                }
             }
         });
-        iconAnimator.start();
+        animator.start();
     }
 
     @Override

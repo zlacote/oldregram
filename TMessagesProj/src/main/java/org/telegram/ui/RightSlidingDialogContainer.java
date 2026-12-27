@@ -20,7 +20,6 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AnimationNotificationsLocker;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.SharedConfig;
-import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -39,7 +38,6 @@ public abstract class RightSlidingDialogContainer extends FrameLayout {
     boolean isOpenned;
     ValueAnimator openAnimator;
     private AnimationNotificationsLocker notificationsLocker = new AnimationNotificationsLocker();
-    private int currentAccount = UserConfig.selectedAccount;
     public static long fragmentDialogId;
     boolean isPaused;
     public int fragmentViewPadding;

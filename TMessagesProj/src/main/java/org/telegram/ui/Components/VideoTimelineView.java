@@ -484,9 +484,6 @@ public class VideoTimelineView extends View {
         private TextPaint tooltipPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private long lastTime = -1;
 
-        private float tooltipAlpha;
-        private boolean showTooltip;
-        private long showTooltipStartTime;
         private float cx;
         private float scale;
         private boolean show;

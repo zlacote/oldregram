@@ -159,47 +159,30 @@ public class EmojiThemes {
         return themeItem;
     }
 
-    public static EmojiThemes createHomePreviewTheme() {
+    private static EmojiThemes createHomeTheme(String... themeNames) {
         EmojiThemes themeItem = new EmojiThemes();
         themeItem.emoji = "\uD83C\uDFE0";
-
-        ThemeItem blue = new ThemeItem();
-        blue.themeInfo = Theme.getTheme("Blue");
-        blue.accentId = 99;
-        themeItem.items.add(blue);
-
-        ThemeItem day = new ThemeItem();
-        day.themeInfo = Theme.getTheme("Day");
-        day.accentId = 9;
-        themeItem.items.add(day);
-
-        ThemeItem night = new ThemeItem();
-        night.themeInfo = Theme.getTheme("Night");
-        night.accentId = 0;
-        themeItem.items.add(night);
-
-        ThemeItem nightBlue = new ThemeItem();
-        nightBlue.themeInfo = Theme.getTheme("Dark Blue");
-        nightBlue.accentId = 0;
-        themeItem.items.add(nightBlue);
+        for (String name : themeNames) {
+            ThemeItem item = new ThemeItem();
+            item.themeInfo = Theme.getTheme(name);
+            if ("Blue".equals(name)) {
+                item.accentId = 99;
+            } else if ("Day".equals(name)) {
+                item.accentId = 9;
+            } else {
+                item.accentId = 0;
+            }
+            themeItem.items.add(item);
+        }
         return themeItem;
     }
 
+    public static EmojiThemes createHomePreviewTheme() {
+        return createHomeTheme("Blue", "Day", "Night", "Dark Blue");
+    }
+
     public static EmojiThemes createHomeQrTheme() {
-        EmojiThemes themeItem = new EmojiThemes();
-        themeItem.emoji = "\uD83C\uDFE0";
-
-        ThemeItem blue = new ThemeItem();
-        blue.themeInfo = Theme.getTheme("Blue");
-        blue.accentId = 99;
-        themeItem.items.add(blue);
-
-        ThemeItem nightBlue = new ThemeItem();
-        nightBlue.themeInfo = Theme.getTheme("Dark Blue");
-        nightBlue.accentId = 0;
-        themeItem.items.add(nightBlue);
-
-        return themeItem;
+        return createHomeTheme("Blue", "Dark Blue");
     }
 
     public void initColors() {
@@ -234,12 +217,7 @@ public class EmojiThemes {
         return items.get(index).settingsIndex;
     }
 
-    public SparseIntArray getPreviewColors(int currentAccount, int index) {
-        SparseIntArray currentColors = items.get(index).currentPreviewColors;
-        if (currentColors != null) {
-            return currentColors;
-        }
-
+    private SparseIntArray resolveThemeColors(int currentAccount, int index) {
         Theme.ThemeInfo themeInfo = getThemeInfo(index);
         Theme.ThemeAccent accent = null;
         if (themeInfo == null) {
@@ -260,25 +238,35 @@ public class EmojiThemes {
             }
         }
 
-        SparseIntArray currentColorsNoAccent;
         String[] wallpaperLink = new String[1];
-        if (themeInfo.pathToFile != null) {
-            currentColorsNoAccent = Theme.getThemeFileValues(new File(themeInfo.pathToFile), null, wallpaperLink);
-        } else if (themeInfo.assetName != null) {
-            currentColorsNoAccent = Theme.getThemeFileValues(null, themeInfo.assetName, wallpaperLink);
-        } else {
-            currentColorsNoAccent = new SparseIntArray();
-        }
-
+        SparseIntArray currentColorsNoAccent = loadThemeColors(themeInfo, wallpaperLink);
         items.get(index).wallpaperLink = wallpaperLink[0];
 
         if (accent != null) {
-            currentColors = currentColorsNoAccent.clone();
+            SparseIntArray currentColors = currentColorsNoAccent.clone();
             accent.fillAccentColors(currentColorsNoAccent, currentColors);
+            return currentColors;
+        }
+        return currentColorsNoAccent;
+    }
+
+    private static SparseIntArray loadThemeColors(Theme.ThemeInfo themeInfo, String[] wallpaperLink) {
+        if (themeInfo.pathToFile != null) {
+            return Theme.getThemeFileValues(new File(themeInfo.pathToFile), null, wallpaperLink);
+        } else if (themeInfo.assetName != null) {
+            return Theme.getThemeFileValues(null, themeInfo.assetName, wallpaperLink);
         } else {
-            currentColors = currentColorsNoAccent;
+            return new SparseIntArray();
+        }
+    }
+
+    public SparseIntArray getPreviewColors(int currentAccount, int index) {
+        SparseIntArray currentColors = items.get(index).currentPreviewColors;
+        if (currentColors != null) {
+            return currentColors;
         }
 
+        currentColors = resolveThemeColors(currentAccount, index);
         SparseIntArray fallbackKeys = Theme.getFallbackKeys();
         items.get(index).currentPreviewColors = new SparseIntArray();
         for (int i = 0; i < previewColorKeys.length; i++) {
@@ -300,41 +288,7 @@ public class EmojiThemes {
     }
 
     public SparseIntArray createColors(int currentAccount, int index) {
-        SparseIntArray currentColors;
-
-        Theme.ThemeInfo themeInfo = getThemeInfo(index);
-        Theme.ThemeAccent accent = null;
-        if (themeInfo == null) {
-            int settingsIndex = getSettingsIndex(index);
-            TLRPC.TL_theme tlTheme = getTlTheme(index);
-            Theme.ThemeInfo baseTheme = Theme.getTheme(Theme.getBaseThemeKey(tlTheme.settings.get(settingsIndex)));
-            themeInfo = new Theme.ThemeInfo(baseTheme);
-            accent = themeInfo.createNewAccent(tlTheme, currentAccount, true, settingsIndex);
-            themeInfo.setCurrentAccentId(accent.id);
-        } else {
-            if (themeInfo.themeAccentsMap != null) {
-                accent = themeInfo.themeAccentsMap.get(items.get(index).accentId);
-            }
-        }
-
-        SparseIntArray currentColorsNoAccent;
-        String[] wallpaperLink = new String[1];
-        if (themeInfo.pathToFile != null) {
-            currentColorsNoAccent = Theme.getThemeFileValues(new File(themeInfo.pathToFile), null, wallpaperLink);
-        } else if (themeInfo.assetName != null) {
-            currentColorsNoAccent = Theme.getThemeFileValues(null, themeInfo.assetName, wallpaperLink);
-        } else {
-            currentColorsNoAccent = new SparseIntArray();
-        }
-
-        items.get(index).wallpaperLink = wallpaperLink[0];
-
-        if (accent != null) {
-            currentColors = currentColorsNoAccent.clone();
-            accent.fillAccentColors(currentColorsNoAccent, currentColors);
-        } else {
-            currentColors = currentColorsNoAccent;
-        }
+        SparseIntArray currentColors = resolveThemeColors(currentAccount, index);
 
         SparseIntArray fallbackKeys = Theme.getFallbackKeys();
         for (int i = 0; i < fallbackKeys.size(); i++) {
@@ -500,21 +454,8 @@ public class EmojiThemes {
         return new Theme.ThemeInfo(themeInfo);
     }
 
-    public static void fillTlTheme(Theme.ThemeInfo themeInfo) {
-        if (themeInfo.info == null) {
-            themeInfo.info = new TLRPC.TL_theme();
-        }
-    }
-
     public static SparseIntArray getPreviewColors(Theme.ThemeInfo themeInfo) {
-        SparseIntArray currentColorsNoAccent;
-        if (themeInfo.pathToFile != null) {
-            currentColorsNoAccent = Theme.getThemeFileValues(new File(themeInfo.pathToFile), null, null);
-        } else if (themeInfo.assetName != null) {
-            currentColorsNoAccent = Theme.getThemeFileValues(null, themeInfo.assetName, null);
-        } else {
-            currentColorsNoAccent = new SparseIntArray();
-        }
+        SparseIntArray currentColorsNoAccent = loadThemeColors(themeInfo, null);
         SparseIntArray currentColors = currentColorsNoAccent.clone();
         Theme.ThemeAccent themeAccent = themeInfo.getAccent(false);
         if (themeAccent != null) {

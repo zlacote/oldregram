@@ -53,27 +53,17 @@ import java.util.regex.Matcher;
 
 public class Browser {
 
-    private static WeakReference<CustomTabsSession> customTabsCurrentSession;
     private static CustomTabsSession customTabsSession;
     private static CustomTabsClient customTabsClient;
     private static CustomTabsServiceConnection customTabsServiceConnection;
     private static String customTabsPackageToBind;
     private static WeakReference<Activity> currentCustomTabsActivity;
 
-    private static CustomTabsSession getCurrentSession() {
-        return customTabsCurrentSession == null ? null : customTabsCurrentSession.get();
-    }
-
-    private static void setCurrentSession(CustomTabsSession session) {
-        customTabsCurrentSession = new WeakReference<>(session);
-    }
-
     private static CustomTabsSession getSession() {
         if (customTabsClient == null) {
             customTabsSession = null;
         } else if (customTabsSession == null) {
             customTabsSession = customTabsClient.newSession(new NavigationCallback());
-            setCurrentSession(customTabsSession);
         }
         return customTabsSession;
     }

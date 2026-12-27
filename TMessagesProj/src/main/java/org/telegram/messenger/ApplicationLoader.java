@@ -440,18 +440,6 @@ public class ApplicationLoader extends Application {
         return false;
     }
 
-    public static boolean isConnectedToWiFi() {
-        try {
-            ensureCurrentNetworkGet(false);
-            if (currentNetworkInfo != null && (currentNetworkInfo.getType() == ConnectivityManager.TYPE_WIFI || currentNetworkInfo.getType() == ConnectivityManager.TYPE_ETHERNET) && currentNetworkInfo.getState() == NetworkInfo.State.CONNECTED) {
-                return true;
-            }
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
-        return false;
-    }
-
     public static boolean isConnectionSlow() {
         try {
             ensureCurrentNetworkGet(false);
@@ -508,24 +496,30 @@ public class ApplicationLoader extends Application {
         }
     }
 
+    private static boolean isNetworkOnlineLegacy(ConnectivityManager manager, NetworkInfo netInfo) {
+        if (netInfo != null && (netInfo.isConnectedOrConnecting() || netInfo.isAvailable())) {
+            return true;
+        }
+        netInfo = manager.getNetworkInfo(ConnectivityManager.TYPE_MOBILE);
+        if (netInfo != null && netInfo.isConnectedOrConnecting()) {
+            return true;
+        } else {
+            netInfo = manager.getNetworkInfo(ConnectivityManager.TYPE_WIFI);
+            if (netInfo != null && netInfo.isConnectedOrConnecting()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean isNetworkOnlineFast() {
         try {
             ensureCurrentNetworkGet(false);
             if (currentNetworkInfo == null) {
                 return true;
             }
-            if (currentNetworkInfo.isConnectedOrConnecting() || currentNetworkInfo.isAvailable()) {
+            if (isNetworkOnlineLegacy(connectivityManager, currentNetworkInfo)) {
                 return true;
-            }
-
-            NetworkInfo netInfo = connectivityManager.getNetworkInfo(ConnectivityManager.TYPE_MOBILE);
-            if (netInfo != null && netInfo.isConnectedOrConnecting()) {
-                return true;
-            } else {
-                netInfo = connectivityManager.getNetworkInfo(ConnectivityManager.TYPE_WIFI);
-                if (netInfo != null && netInfo.isConnectedOrConnecting()) {
-                    return true;
-                }
             }
         } catch (Exception e) {
             FileLog.e(e);
@@ -537,20 +531,8 @@ public class ApplicationLoader extends Application {
     public static boolean isNetworkOnlineRealtime() {
         try {
             ConnectivityManager connectivityManager = (ConnectivityManager) ApplicationLoader.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE);
-            NetworkInfo netInfo = connectivityManager.getActiveNetworkInfo();
-            if (netInfo != null && (netInfo.isConnectedOrConnecting() || netInfo.isAvailable())) {
+            if (isNetworkOnlineLegacy(connectivityManager, connectivityManager.getActiveNetworkInfo())) {
                 return true;
-            }
-
-            netInfo = connectivityManager.getNetworkInfo(ConnectivityManager.TYPE_MOBILE);
-
-            if (netInfo != null && netInfo.isConnectedOrConnecting()) {
-                return true;
-            } else {
-                netInfo = connectivityManager.getNetworkInfo(ConnectivityManager.TYPE_WIFI);
-                if (netInfo != null && netInfo.isConnectedOrConnecting()) {
-                    return true;
-                }
             }
         } catch (Exception e) {
             FileLog.e(e);

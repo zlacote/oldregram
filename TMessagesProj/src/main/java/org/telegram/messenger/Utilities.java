@@ -95,19 +95,6 @@ public class Utilities {
         return scaledBitmap;
     }
 
-    public static Bitmap stackBlurBitmapWithScaleFactor(Bitmap bitmap, float scaleFactor) {
-        int w = (int) Math.max(AndroidUtilities.dp(20), bitmap.getWidth() / scaleFactor);
-        int h = (int) Math.max(AndroidUtilities.dp(20) * (float) bitmap.getHeight() / bitmap.getWidth(), bitmap.getHeight() / scaleFactor);
-        Bitmap scaledBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(scaledBitmap);
-        canvas.save();
-        canvas.scale((float) scaledBitmap.getWidth() / bitmap.getWidth(), (float) scaledBitmap.getHeight() / bitmap.getHeight());
-        canvas.drawBitmap(bitmap, 0, 0, null);
-        canvas.restore();
-        Utilities.stackBlurBitmap(scaledBitmap, Math.max(10, Math.max(w, h) / 150));
-        return scaledBitmap;
-    }
-
     public static Bitmap blurWallpaper(Bitmap src) {
         if (src == null) {
             return null;
@@ -202,14 +189,6 @@ public class Utilities {
 
         }
         return val;
-    }
-
-    public static String parseIntToString(String value) {
-        Matcher matcher = pattern.matcher(value);
-        if (matcher.find()) {
-            return matcher.group(0);
-        }
-        return null;
     }
 
     public static String bytesToHex(byte[] bytes) {

@@ -234,7 +234,6 @@ public class NotificationBadge {
         private static final String INTENT_ACTION = "com.oppo.unsettledevent";
         private static final String INTENT_EXTRA_PACKAGENAME = "pakeageName";
         private static final String INTENT_EXTRA_BADGE_COUNT = "number";
-        private static final String INTENT_EXTRA_BADGE_UPGRADENUMBER = "upgradeNumber";
         private static final String INTENT_EXTRA_BADGEUPGRADE_COUNT = "app_badge_count";
         private int mCurrentTotalCount = -1;
 
@@ -520,6 +519,20 @@ public class NotificationBadge {
         }
     }
 
+    private static Badger findBadgerForPackage(String packageName) {
+        for (Class<? extends Badger> b : BADGERS) {
+            Badger shortcutBadger = null;
+            try {
+                shortcutBadger = b.newInstance();
+            } catch (Exception ignored) {
+            }
+            if (shortcutBadger != null && shortcutBadger.getSupportLaunchers().contains(packageName)) {
+                return shortcutBadger;
+            }
+        }
+        return null;
+    }
+
     private static boolean initBadger() {
         Context context = ApplicationLoader.applicationContext;
         Intent launchIntent = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
@@ -533,18 +546,7 @@ public class NotificationBadge {
         intent.addCategory(Intent.CATEGORY_HOME);
         ResolveInfo resolveInfo = context.getPackageManager().resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
         if (resolveInfo != null) {
-            String currentHomePackage = resolveInfo.activityInfo.packageName;
-            for (Class<? extends Badger> b : BADGERS) {
-                Badger shortcutBadger = null;
-                try {
-                    shortcutBadger = b.newInstance();
-                } catch (Exception ignored) {
-                }
-                if (shortcutBadger != null && shortcutBadger.getSupportLaunchers().contains(currentHomePackage)) {
-                    badger = shortcutBadger;
-                    break;
-                }
-            }
+            badger = findBadgerForPackage(resolveInfo.activityInfo.packageName);
             if (badger != null) {
                 return true;
             }
@@ -554,19 +556,7 @@ public class NotificationBadge {
         if (resolveInfos != null) {
             for (int a = 0; a < resolveInfos.size(); a++) {
                 resolveInfo = resolveInfos.get(a);
-                String currentHomePackage = resolveInfo.activityInfo.packageName;
-
-                for (Class<? extends Badger> b : BADGERS) {
-                    Badger shortcutBadger = null;
-                    try {
-                        shortcutBadger = b.newInstance();
-                    } catch (Exception ignored) {
-                    }
-                    if (shortcutBadger != null && shortcutBadger.getSupportLaunchers().contains(currentHomePackage)) {
-                        badger = shortcutBadger;
-                        break;
-                    }
-                }
+                badger = findBadgerForPackage(resolveInfo.activityInfo.packageName);
                 if (badger != null) {
                     break;
                 }

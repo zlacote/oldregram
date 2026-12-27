@@ -122,13 +122,8 @@ public class TopicCreateFragment extends BaseFragment {
                     return;
                 }
                 if (id == CREATE_ID) {
-                    String topicName = editTextBoldCursor.getText() == null ? null : editTextBoldCursor.getText().toString();
-                    if (TextUtils.isEmpty(topicName)) {
-                        Vibrator v = (Vibrator) getParentActivity().getSystemService(Context.VIBRATOR_SERVICE);
-                        if (v != null) {
-                            v.vibrate(200);
-                        }
-                        AndroidUtilities.shakeView(editTextBoldCursor);
+                    String topicName = getTopicNameOrNull();
+                    if (topicName == null) {
                         return;
                     }
 
@@ -204,19 +199,12 @@ public class TopicCreateFragment extends BaseFragment {
                     }));
                 } else if (id == EDIT_ID) {
 
-                    String topicName = editTextBoldCursor.getText() == null ? null : editTextBoldCursor.getText().toString();
-                    if (TextUtils.isEmpty(topicName)) {
-                        Vibrator v = (Vibrator) getParentActivity().getSystemService(Context.VIBRATOR_SERVICE);
-                        if (v != null) {
-                            v.vibrate(200);
-                        }
-                        AndroidUtilities.shakeView(editTextBoldCursor);
+                    String topicName = getTopicNameOrNull();
+                    if (topicName == null) {
                         return;
                     }
                     if (!topicForEdit.title.equals(topicName) || topicForEdit.icon_emoji_id != selectedEmojiDocumentId) {
-                        TLRPC.TL_channels_editForumTopic editForumRequest = new TLRPC.TL_channels_editForumTopic();
-                        editForumRequest.channel = getMessagesController().getInputChannel(chatId);
-                        editForumRequest.topic_id = topicForEdit.id;
+                        TLRPC.TL_channels_editForumTopic editForumRequest = createEditForumTopicRequest();
                         if (!topicForEdit.title.equals(topicName)) {
                             editForumRequest.title = topicName;
                             editForumRequest.flags |= 1;
@@ -234,9 +222,7 @@ public class TopicCreateFragment extends BaseFragment {
                         });
                     }
                     if (checkBoxCell != null && topicForEdit.id == 1 && !checkBoxCell.isChecked() != topicForEdit.hidden) {
-                        TLRPC.TL_channels_editForumTopic editForumRequest = new TLRPC.TL_channels_editForumTopic();
-                        editForumRequest.channel = getMessagesController().getInputChannel(chatId);
-                        editForumRequest.topic_id = topicForEdit.id;
+                        TLRPC.TL_channels_editForumTopic editForumRequest = createEditForumTopicRequest();
                         editForumRequest.hidden = !checkBoxCell.isChecked();
                         editForumRequest.flags |= 8;
                         ConnectionsManager.getInstance(currentAccount).sendRequest(editForumRequest, (response, error) -> {
@@ -501,6 +487,26 @@ public class TopicCreateFragment extends BaseFragment {
         return fragmentView;
     }
 
+    private String getTopicNameOrNull() {
+        String topicName = editTextBoldCursor.getText() == null ? null : editTextBoldCursor.getText().toString();
+        if (TextUtils.isEmpty(topicName)) {
+            Vibrator v = (Vibrator) getParentActivity().getSystemService(Context.VIBRATOR_SERVICE);
+            if (v != null) {
+                v.vibrate(200);
+            }
+            AndroidUtilities.shakeView(editTextBoldCursor);
+            return null;
+        }
+        return topicName;
+    }
+
+    private TLRPC.TL_channels_editForumTopic createEditForumTopicRequest() {
+        TLRPC.TL_channels_editForumTopic editForumRequest = new TLRPC.TL_channels_editForumTopic();
+        editForumRequest.channel = getMessagesController().getInputChannel(chatId);
+        editForumRequest.topic_id = topicForEdit.id;
+        return editForumRequest;
+    }
+
     private void selectEmoji(Long documentId, boolean free) {
         if (selectAnimatedEmojiDialog == null || replaceableIconDrawable == null) {
             return;
@@ -576,8 +582,7 @@ public class TopicCreateFragment extends BaseFragment {
     @Override
     public void onResume() {
         super.onResume();
-        editTextBoldCursor.requestFocus();
-        AndroidUtilities.showKeyboard(editTextBoldCursor);
+        showKeyboard();
         AndroidUtilities.requestAdjustResize(getParentActivity(), classGuid);
     }
 
