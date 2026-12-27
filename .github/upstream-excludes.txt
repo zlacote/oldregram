@@ -2,9 +2,11 @@
 # Paths are anchored to the repository root.
 /.github/upstream-excludes.txt
 /.github/workflows
+/.github/workflows/build.yml
 /.gitmodules
 /README.md
 /TMessagesProj/build.gradle
+/TMessagesProj/build.gradle.kts
 /TMessagesProj/config/extera.jks
 /TMessagesProj/google-services.json
 /TMessagesProj/src/main/AndroidManifest.xml
@@ -344,4 +346,7 @@
 /TMessagesProj/src/main/res/values/ayu.xml
 /TMessagesProj/src/main/res/values/extera.xml
 /TMessagesProj/src/main/res/xml/feed_widget_info.xml
+/build.gradle.kts
 /gradle.properties
+/gradle/libs.versions.toml
+/settings.gradle.kts

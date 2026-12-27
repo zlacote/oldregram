@@ -1,0 +1,94 @@
+[versions]
+agp = "9.5.3"
+googleServices = "4.6.0"
+firebaseCrashlyticsPlugin = "3.0.8"
+
+core = "1.20.0"
+palette = "1.1.0"
+exifinterface = "1.4.2"
+dynamicanimation = "1.1.0"
+multidex = "2.0.1"
+sharetarget = "1.2.0"
+interpolator = "1.0.0"
+room = "2.8.5"
+camerax = "1.7.0"
+
+playServicesMeasurement = "24.0.0"
+playServicesMaps = "20.1.0"
+playServicesAuth = "22.0.0"
+playServicesVision = "20.1.3"
+playServicesWearable = "20.0.1"
+playServicesLocation = "21.4.0"
+playServicesWallet = "20.0.0"
+
+firebaseBom = "35.3.0"
+firebaseAnalytics = "24.0.0"
+firebaseCrashlytics = "21.1.1"
+firebaseMessaging = "26.0.3"
+firebaseConfig = "24.0.2"
+firebaseDatatransport = "21.0.0"
+firebaseAppindexing = "20.0.0"
+
+checkerQual = "4.5.0"
+checkerCompatQual = "2.5.6"
+mp4parser = "1.1.22"
+stripe = "24.3.0"
+mlkitLanguageId = "17.0.6"
+billing = "9.2.1"
+gson = "2.15.0"
+guava = "33.8.0-jre"
+desugarJdkLibs = "2.1.5"
+websocketClient = "2.0.2"
+okhttp = "5.5.1"
+
+[libraries]
+androidx-core = { group = "androidx.core", name = "core", version.ref = "core" }
+androidx-palette = { group = "androidx.palette", name = "palette", version.ref = "palette" }
+androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
+androidx-dynamicanimation = { group = "androidx.dynamicanimation", name = "dynamicanimation", version.ref = "dynamicanimation" }
+androidx-multidex = { group = "androidx.multidex", name = "multidex", version.ref = "multidex" }
+androidx-sharetarget = { group = "androidx.sharetarget", name = "sharetarget", version.ref = "sharetarget" }
+androidx-interpolator = { group = "androidx.interpolator", name = "interpolator", version.ref = "interpolator" }
+
+androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
+androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+
+camerax-camera-core = { group = "androidx.camera", name = "camera-core", version.ref = "camerax" }
+camerax-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
+camerax-camera-extensions = { group = "androidx.camera", name = "camera-extensions", version.ref = "camerax" }
+camerax-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
+camerax-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
+camerax-camera-video = { group = "androidx.camera", name = "camera-video", version.ref = "camerax" }
+
+play-services-measurement = { group = "com.google.android.gms", name = "play-services-measurement", version.ref = "playServicesMeasurement" }
+play-services-maps = { group = "com.google.android.gms", name = "play-services-maps", version.ref = "playServicesMaps" }
+play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }
+play-services-vision = { group = "com.google.android.gms", name = "play-services-vision", version.ref = "playServicesVision" }
+play-services-wearable = { group = "com.google.android.gms", name = "play-services-wearable", version.ref = "playServicesWearable" }
+play-services-location = { group = "com.google.android.gms", name = "play-services-location", version.ref = "playServicesLocation" }
+play-services-wallet = { group = "com.google.android.gms", name = "play-services-wallet", version.ref = "playServicesWallet" }
+
+firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
+firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics", version.ref = "firebaseAnalytics" }
+firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics", version.ref = "firebaseCrashlytics" }
+firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging", version.ref = "firebaseMessaging" }
+firebase-config = { group = "com.google.firebase", name = "firebase-config", version.ref = "firebaseConfig" }
+firebase-datatransport = { group = "com.google.firebase", name = "firebase-datatransport", version.ref = "firebaseDatatransport" }
+firebase-appindexing = { group = "com.google.firebase", name = "firebase-appindexing", version.ref = "firebaseAppindexing" }
+
+checker-qual = { group = "org.checkerframework", name = "checker-qual", version.ref = "checkerQual" }
+checker-compat-qual = { group = "org.checkerframework", name = "checker-compat-qual", version.ref = "checkerCompatQual" }
+mp4parser-isoparser = { group = "com.googlecode.mp4parser", name = "isoparser", version.ref = "mp4parser" }
+stripe-android = { group = "com.stripe", name = "stripe-android", version.ref = "stripe" }
+mlkit-language-id = { group = "com.google.mlkit", name = "language-id", version.ref = "mlkitLanguageId" }
+billing = { group = "com.android.billingclient", name = "billing", version.ref = "billing" }
+gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
+guava = { group = "com.google.guava", name = "guava", version.ref = "guava" }
+desugar-jdk-libs = { group = "com.android.tools", name = "desugar_jdk_libs", version.ref = "desugarJdkLibs" }
+websocket-client = { group = "dev.gustavoavila", name = "java-android-websocket-client", version.ref = "websocketClient" }
+okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
+firebase-crashlytics = { id = "com.google.firebase.crashlytics", version.ref = "firebaseCrashlyticsPlugin" }
