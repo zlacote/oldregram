@@ -85,7 +85,7 @@ import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.utils.CanvasUtils;
 import org.telegram.ui.Components.AvatarProgressController;
 
-public class GroupCreateFinalActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, ImageUpdater.ImageUpdaterDelegate {
+public class GroupCreateFinalActivity extends BaseChatEditActivity {
 
     private GroupCreateAdapter adapter;
     private RecyclerListView listView;
@@ -93,9 +93,6 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
     private BackupImageView avatarImage;
     private View avatarOverlay;
     private RLottieImageView avatarEditor;
-    private AvatarProgressController avatarProgressController;
-    private RadialProgressView avatarProgressView;
-    private AvatarDrawable avatarDrawable;
     private ContextProgressView progressView;
     private AnimatorSet doneItemAnimation;
     private FrameLayout editTextContainer;
@@ -115,7 +112,6 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
     private ArrayList<Long> selectedContacts;
     private boolean createAfterUpload;
     private boolean donePressed;
-    private ImageUpdater imageUpdater;
     private String nameToSet;
     private int chatType;
     private boolean canToggleTopics;
@@ -237,24 +233,6 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
             editText.onPause();
         }
         imageUpdater.onPause();
-    }
-
-    @Override
-    public void dismissCurrentDialog() {
-        if (imageUpdater.dismissCurrentDialog(visibleDialog)) {
-            return;
-        }
-        super.dismissCurrentDialog();
-    }
-
-    @Override
-    public boolean dismissDialogOnPause(Dialog dialog) {
-        return imageUpdater.dismissDialogOnPause(dialog) && super.dismissDialogOnPause(dialog);
-    }
-
-    @Override
-    public void onRequestPermissionsResultFragment(int requestCode, String[] permissions, int[] grantResults) {
-        imageUpdater.onRequestPermissionsResultFragment(requestCode, permissions, grantResults);
     }
 
     @Override
@@ -670,22 +648,6 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
     }
 
     @Override
-    public void onUploadProgressChanged(float progress) {
-        if (avatarProgressView == null) {
-            return;
-        }
-        avatarProgressView.setProgress(progress);
-    }
-
-    @Override
-    public void didStartUpload(boolean isVideo) {
-        if (avatarProgressView == null) {
-            return;
-        }
-        avatarProgressView.setProgress(0.0f);
-    }
-
-    @Override
     public void didUploadPhoto(final TLRPC.InputFile photo, final TLRPC.InputFile video, double videoStartTimestamp, String videoPath, final TLRPC.PhotoSize bigSize, final TLRPC.PhotoSize smallSize, boolean isVideo, TLRPC.VideoSize emojiMarkup) {
         AndroidUtilities.runOnUIThread(() -> {
             if (photo != null || video != null || emojiMarkup != null) {
@@ -718,17 +680,6 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
 
     public void setDelegate(GroupCreateFinalActivityDelegate groupCreateFinalActivityDelegate) {
         delegate = groupCreateFinalActivityDelegate;
-    }
-
-    private void showAvatarProgress(boolean show, boolean animated) {
-        if (avatarProgressController != null) {
-            avatarProgressController.show(show, animated);
-        }
-    }
-
-    @Override
-    public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
-        imageUpdater.onActivityResult(requestCode, resultCode, data);
     }
 
     @Override

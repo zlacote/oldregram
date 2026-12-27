@@ -1093,42 +1093,11 @@ public class FilteredSearchView extends FrameLayout implements NotificationCente
 
         private Context mContext;
 
-        private final SharedLinkCell.SharedLinkCellDelegate sharedLinkCellDelegate = new SharedLinkCell.SharedLinkCellDelegate() {
-
-            @Override
-            public void needOpenWebView(TLRPC.WebPage webPage, MessageObject message) {
-                openWebView(webPage, message);
-            }
-
-            @Override
-            public boolean canPerformActions() {
-                return !uiCallback.actionModeShowing();
-            }
-
-            @Override
-            public void onLinkPress(String urlFinal, boolean longPress) {
-                if (longPress) {
-                    BottomSheet.Builder builder = new BottomSheet.Builder(parentActivity);
-                    builder.setTitle(urlFinal);
-                    builder.setItems(new CharSequence[]{LocaleController.getString("Open", R.string.Open), LocaleController.getString("Copy", R.string.Copy)}, (dialog, which) -> {
-                        if (which == 0) {
-                            openUrl(urlFinal);
-                        } else if (which == 1) {
-                            String url = urlFinal;
-                            if (url.startsWith("mailto:")) {
-                                url = url.substring(7);
-                            } else if (url.startsWith("tel:")) {
-                                url = url.substring(4);
-                            }
-                            AndroidUtilities.addToClipboard(url);
-                        }
-                    });
-                    parentFragment.showDialog(builder.create());
-                } else {
-                    openUrl(urlFinal);
-                }
-            }
-        };
+        private final SharedLinkCell.SharedLinkCellDelegate sharedLinkCellDelegate = SharedLinkCellDelegateHelper.create(
+                () -> parentFragment,
+                () -> !uiCallback.actionModeShowing(),
+                FilteredSearchView.this::openWebView,
+                FilteredSearchView.this::openUrl);
 
         public SharedLinksAdapter(Context context) {
             mContext = context;

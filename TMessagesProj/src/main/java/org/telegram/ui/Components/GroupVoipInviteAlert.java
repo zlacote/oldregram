@@ -513,61 +513,7 @@ public class GroupVoipInviteAlert extends UsersAlertBase {
                 final ArrayList<TLObject> participantsCopy = !ChatObject.isChannel(currentChat) && info != null ? new ArrayList<>(info.participants.participants) : null;
 
                 if (participantsCopy != null) {
-                    Utilities.searchQueue.postRunnable(() -> {
-                        String search1 = query.trim().toLowerCase();
-                        if (search1.length() == 0) {
-                            updateSearchResults(new ArrayList<>(), searchId);
-                            return;
-                        }
-                        String search2 = LocaleController.getInstance().getTranslitString(search1);
-                        if (search1.equals(search2) || search2.length() == 0) {
-                            search2 = null;
-                        }
-                        String[] search = new String[1 + (search2 != null ? 1 : 0)];
-                        search[0] = search1;
-                        if (search2 != null) {
-                            search[1] = search2;
-                        }
-                        ArrayList<TLObject> resultArray2 = new ArrayList<>();
-
-                        for (int a = 0, N = participantsCopy.size(); a < N; a++) {
-                            long userId;
-                            TLObject o = participantsCopy.get(a);
-                            if (o instanceof TLRPC.ChatParticipant) {
-                                userId = ((TLRPC.ChatParticipant) o).user_id;
-                            } else if (o instanceof TLRPC.ChannelParticipant) {
-                                userId = MessageObject.getPeerId(((TLRPC.ChannelParticipant) o).peer);
-                            } else {
-                                continue;
-                            }
-                            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(userId);
-                            if (UserObject.isUserSelf(user)) {
-                                continue;
-                            }
-
-                            String name = UserObject.getUserName(user).toLowerCase();
-                            String tName = LocaleController.getInstance().getTranslitString(name);
-                            if (name.equals(tName)) {
-                                tName = null;
-                            }
-
-                            int found = 0;
-                            String username;
-                            for (String q : search) {
-                                if (name.startsWith(q) || name.contains(" " + q) || tName != null && (tName.startsWith(q) || tName.contains(" " + q))) {
-                                    found = 1;
-                                } else if ((username = UserObject.getPublicUsername(user)) != null && username.startsWith(q)) {
-                                    found = 2;
-                                }
-
-                                if (found != 0) {
-                                    resultArray2.add(o);
-                                    break;
-                                }
-                            }
-                        }
-                        updateSearchResults(resultArray2, searchId);
-                    });
+                    ParticipantSearchHelper.searchParticipants(query, participantsCopy, MessagesController.getInstance(currentAccount), UserObject::isUserSelf, (names, resultArray2) -> updateSearchResults(resultArray2, searchId));
                 } else {
                     searchInProgress = false;
                 }

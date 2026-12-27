@@ -91,7 +91,7 @@ import org.telegram.ui.Components.TypefaceSpan;
 import java.util.ArrayList;
 import org.telegram.ui.Components.AvatarProgressController;
 
-public class ChannelCreateActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, ImageUpdater.ImageUpdaterDelegate {
+public class ChannelCreateActivity extends BaseChatEditActivity {
 
     private View doneButton;
     private CrossfadeDrawable doneButtonDrawable;
@@ -100,10 +100,6 @@ public class ChannelCreateActivity extends BaseFragment implements NotificationC
     private BackupImageView avatarImage;
     private View avatarOverlay;
     private RLottieImageView avatarEditor;
-    private AvatarProgressController avatarProgressController;
-    private RadialProgressView avatarProgressView;
-    private AvatarDrawable avatarDrawable;
-    private ImageUpdater imageUpdater;
     private OutlineTextContainerView descriptionFieldContainer;
     private EditTextBoldCursor descriptionTextView;
     private TLRPC.FileLocation avatar;
@@ -240,26 +236,6 @@ public class ChannelCreateActivity extends BaseFragment implements NotificationC
         }
         if (imageUpdater != null) {
             imageUpdater.onPause();
-        }
-    }
-
-    @Override
-    public void dismissCurrentDialog() {
-        if (imageUpdater != null && imageUpdater.dismissCurrentDialog(visibleDialog)) {
-            return;
-        }
-        super.dismissCurrentDialog();
-    }
-
-    @Override
-    public boolean dismissDialogOnPause(Dialog dialog) {
-        return (imageUpdater == null || imageUpdater.dismissDialogOnPause(dialog)) && super.dismissDialogOnPause(dialog);
-    }
-
-    @Override
-    public void onRequestPermissionsResultFragment(int requestCode, String[] permissions, int[] grantResults) {
-        if (imageUpdater != null) {
-            imageUpdater.onRequestPermissionsResultFragment(requestCode, permissions, grantResults);
         }
     }
 
@@ -983,22 +959,6 @@ public class ChannelCreateActivity extends BaseFragment implements NotificationC
     }
 
     @Override
-    public void onUploadProgressChanged(float progress) {
-        if (avatarProgressView == null) {
-            return;
-        }
-        avatarProgressView.setProgress(progress);
-    }
-
-    @Override
-    public void didStartUpload(boolean isVideo) {
-        if (avatarProgressView == null) {
-            return;
-        }
-        avatarProgressView.setProgress(0.0f);
-    }
-
-    @Override
     public void didUploadPhoto(final TLRPC.InputFile photo, final TLRPC.InputFile video, double videoStartTimestamp, String videoPath, final TLRPC.PhotoSize bigSize, final TLRPC.PhotoSize smallSize, boolean isVideo, TLRPC.VideoSize emojiMarkup) {
         AndroidUtilities.runOnUIThread(() -> {
             if (photo != null || video != null) {
@@ -1034,19 +994,6 @@ public class ChannelCreateActivity extends BaseFragment implements NotificationC
     @Override
     public String getInitialSearchString() {
         return nameTextView.getText().toString();
-    }
-
-    private void showAvatarProgress(boolean show, boolean animated) {
-        if (avatarProgressController != null) {
-            avatarProgressController.show(show, animated);
-        }
-    }
-
-    @Override
-    public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
-        if (imageUpdater != null) {
-            imageUpdater.onActivityResult(requestCode, resultCode, data);
-        }
     }
 
     @Override

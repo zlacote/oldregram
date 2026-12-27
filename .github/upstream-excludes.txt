@@ -307,3 +307,11 @@
 /TMessagesProj/src/main/java/org/telegram/ui/PrivacyControlActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/RowDiffCallback.java
 /TMessagesProj/src/main/java/org/telegram/ui/ThemeSetUrlActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/TabIndicatorRunnable.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/ScrollSlidingTextTabStrip.java
+/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/MainPreferencesActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/BaseChatEditActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/ParticipantSearchHelper.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/SharedLinkCellDelegateHelper.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/GroupVoipInviteAlert.java
+/TMessagesProj/src/main/java/org/telegram/ui/FilteredSearchView.java

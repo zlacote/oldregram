@@ -1050,45 +1050,14 @@ public class ViewPagerFixed extends FrameLayout {
         private boolean isInHiddenMode;
         private float hideProgress;
 
-        private CubicBezierInterpolator interpolator = CubicBezierInterpolator.EASE_OUT_QUINT;
-
         private SparseIntArray positionToId = new SparseIntArray(5);
         private SparseIntArray idToPosition = new SparseIntArray(5);
         private SparseIntArray positionToWidth = new SparseIntArray(5);
         private SparseIntArray positionToX = new SparseIntArray(5);
 
         private boolean animationRunning;
-        private long lastAnimationTime;
-        private float animationTime;
         private int previousPosition;
         private int previousId;
-        private Runnable animationRunnable = new Runnable() {
-            @Override
-            public void run() {
-                if (!animatingIndicator) {
-                    return;
-                }
-                long newTime = SystemClock.elapsedRealtime();
-                long dt = (newTime - lastAnimationTime);
-                if (dt > 17) {
-                    dt = 17;
-                }
-                animationTime += dt / 200.0f;
-                setAnimationIdicatorProgress(interpolator.getInterpolation(animationTime));
-                if (animationTime > 1.0f) {
-                    animationTime = 1.0f;
-                }
-                if (animationTime < 1.0f) {
-                    AndroidUtilities.runOnUIThread(animationRunnable);
-                } else {
-                    animatingIndicator = false;
-                    setEnabled(true);
-                    if (delegate != null) {
-                        delegate.onPageScrolled(1.0f);
-                    }
-                }
-            }
-        };
 
         private Theme.ResourcesProvider resourcesProvider;
 
@@ -1258,7 +1227,6 @@ public class ViewPagerFixed extends FrameLayout {
                 animatingIndicator = false;
             }
 
-            animationTime = 0;
             animatingIndicatorProgress = 0;
             animatingIndicator = true;
             setEnabled(false);
@@ -1505,7 +1473,6 @@ public class ViewPagerFixed extends FrameLayout {
                 prevLayoutWidth = r - l;
                 scrollingToChild = -1;
                 if (animatingIndicator) {
-                    AndroidUtilities.cancelRunOnUIThread(animationRunnable);
                     animatingIndicator = false;
                     setEnabled(true);
                     if (delegate != null) {

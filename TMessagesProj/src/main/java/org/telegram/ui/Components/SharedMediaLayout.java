@@ -4869,41 +4869,11 @@ public class SharedMediaLayout extends FrameLayout implements NotificationCenter
         }
     }
 
-    SharedLinkCell.SharedLinkCellDelegate sharedLinkCellDelegate = new SharedLinkCell.SharedLinkCellDelegate() {
-        @Override
-        public void needOpenWebView(TLRPC.WebPage webPage, MessageObject message) {
-            openWebView(webPage, message);
-        }
-
-        @Override
-        public boolean canPerformActions() {
-            return !isActionModeShowed;
-        }
-
-        @Override
-        public void onLinkPress(String urlFinal, boolean longPress) {
-            if (longPress) {
-                BottomSheet.Builder builder = new BottomSheet.Builder(profileActivity.getParentActivity());
-                builder.setTitle(urlFinal);
-                builder.setItems(new CharSequence[]{LocaleController.getString("Open", R.string.Open), LocaleController.getString("Copy", R.string.Copy)}, (dialog, which) -> {
-                    if (which == 0) {
-                        openUrl(urlFinal);
-                    } else if (which == 1) {
-                        String url = urlFinal;
-                        if (url.startsWith("mailto:")) {
-                            url = url.substring(7);
-                        } else if (url.startsWith("tel:")) {
-                            url = url.substring(4);
-                        }
-                        AndroidUtilities.addToClipboard(url);
-                    }
-                });
-                profileActivity.showDialog(builder.create());
-            } else {
-                openUrl(urlFinal);
-            }
-        }
-    };
+    SharedLinkCell.SharedLinkCellDelegate sharedLinkCellDelegate = SharedLinkCellDelegateHelper.create(
+            () -> profileActivity,
+            () -> !isActionModeShowed,
+            this::openWebView,
+            this::openUrl);
 
     private class SharedLinksAdapter extends RecyclerListView.SectionsAdapter {
 
@@ -6322,67 +6292,7 @@ public class SharedMediaLayout extends FrameLayout implements NotificationCenter
 
                 searchCount = 2;
                 if (participantsCopy != null) {
-                    Utilities.searchQueue.postRunnable(() -> {
-                        String search1 = query.trim().toLowerCase();
-                        if (search1.length() == 0) {
-                            updateSearchResults(new ArrayList<>(), new ArrayList<>());
-                            return;
-                        }
-                        String search2 = LocaleController.getInstance().getTranslitString(search1);
-                        if (search1.equals(search2) || search2.length() == 0) {
-                            search2 = null;
-                        }
-                        String[] search = new String[1 + (search2 != null ? 1 : 0)];
-                        search[0] = search1;
-                        if (search2 != null) {
-                            search[1] = search2;
-                        }
-                        ArrayList<CharSequence> resultArrayNames = new ArrayList<>();
-                        ArrayList<TLObject> resultArray2 = new ArrayList<>();
-
-                        for (int a = 0, N = participantsCopy.size(); a < N; a++) {
-                            long userId;
-                            TLObject o = participantsCopy.get(a);
-                            if (o instanceof TLRPC.ChatParticipant) {
-                                userId = ((TLRPC.ChatParticipant) o).user_id;
-                            } else if (o instanceof TLRPC.ChannelParticipant) {
-                                userId = MessageObject.getPeerId(((TLRPC.ChannelParticipant) o).peer);
-                            } else {
-                                continue;
-                            }
-                            TLRPC.User user = profileActivity.getMessagesController().getUser(userId);
-                            if (user.id == profileActivity.getUserConfig().getClientUserId()) {
-                                continue;
-                            }
-
-                            String name = UserObject.getUserName(user).toLowerCase();
-                            String tName = LocaleController.getInstance().getTranslitString(name);
-                            if (name.equals(tName)) {
-                                tName = null;
-                            }
-
-                            int found = 0;
-                            String username;
-                            for (String q : search) {
-                                if (name.startsWith(q) || name.contains(" " + q) || tName != null && (tName.startsWith(q) || tName.contains(" " + q))) {
-                                    found = 1;
-                                } else if ((username = UserObject.getPublicUsername(user)) != null && username.startsWith(q)) {
-                                    found = 2;
-                                }
-
-                                if (found != 0) {
-                                    if (found == 1) {
-                                        resultArrayNames.add(AndroidUtilities.generateSearchName(user.first_name, user.last_name, q));
-                                    } else {
-                                        resultArrayNames.add(AndroidUtilities.generateSearchName("@" + UserObject.getPublicUsername(user), null, "@" + q));
-                                    }
-                                    resultArray2.add(o);
-                                    break;
-                                }
-                            }
-                        }
-                        updateSearchResults(resultArrayNames, resultArray2);
-                    });
+                    ParticipantSearchHelper.searchParticipants(query, participantsCopy, profileActivity.getMessagesController(), user -> user.id == profileActivity.getUserConfig().getClientUserId(), this::updateSearchResults);
                 } else {
                     searchCount--;
                 }

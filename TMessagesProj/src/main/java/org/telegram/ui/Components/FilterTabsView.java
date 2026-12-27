@@ -854,8 +854,6 @@ public class FilterTabsView extends FrameLayout {
 
     private boolean invalidated;
 
-    private CubicBezierInterpolator interpolator = CubicBezierInterpolator.EASE_OUT_QUINT;
-
     private SparseIntArray positionToId = new SparseIntArray(5);
     private SparseIntArray positionToStableId = new SparseIntArray(5);
     private SparseIntArray idToPosition = new SparseIntArray(5);
@@ -863,41 +861,22 @@ public class FilterTabsView extends FrameLayout {
     private SparseIntArray positionToX = new SparseIntArray(5);
 
     private boolean animationRunning;
-    private long lastAnimationTime;
-    private float animationTime;
     private int previousPosition;
     private int previousId;
     DefaultItemAnimator itemAnimator;
     private Drawable lockDrawable;
     private int lockDrawableColor;
 
-    private Runnable animationRunnable = new Runnable() {
-        @Override
-        public void run() {
-            if (!animatingIndicator) {
-                return;
-            }
-            long newTime = SystemClock.elapsedRealtime();
-            long dt = (newTime - lastAnimationTime);
-            if (dt > 17) {
-                dt = 17;
-            }
-            animationTime += dt / 200.0f;
-            setAnimationIdicatorProgress(interpolator.getInterpolation(animationTime));
-            if (animationTime > 1.0f) {
-                animationTime = 1.0f;
-            }
-            if (animationTime < 1.0f) {
-                AndroidUtilities.runOnUIThread(animationRunnable);
-            } else {
+    private final TabIndicatorRunnable animationRunnable = new TabIndicatorRunnable(
+            () -> animatingIndicator,
+            this::setAnimationIdicatorProgress,
+            () -> {
                 animatingIndicator = false;
                 setEnabled(true);
                 if (delegate != null) {
                     delegate.onPageScrolled(1.0f);
                 }
-            }
-        }
-    };
+            });
 
     private float animationValue;
     private final Property<FilterTabsView, Float> COLORS = new AnimationProperties.FloatProperty<FilterTabsView>("animationValue") {
@@ -1177,16 +1156,15 @@ public class FilterTabsView extends FrameLayout {
         selectedTabId = tab.id;
 
         if (animatingIndicator) {
-            AndroidUtilities.cancelRunOnUIThread(animationRunnable);
+            animationRunnable.cancel();
             animatingIndicator = false;
         }
 
-        animationTime = 0;
         animatingIndicatorProgress = 0;
         animatingIndicator = true;
         setEnabled(false);
 
-        AndroidUtilities.runOnUIThread(animationRunnable, 16);
+        animationRunnable.start(16);
 
         if (delegate != null) {
             delegate.onPageSelected(tab, scrollingForward);
@@ -1513,7 +1491,7 @@ public class FilterTabsView extends FrameLayout {
             prevLayoutWidth = r - l;
             scrollingToChild = -1;
             if (animatingIndicator) {
-                AndroidUtilities.cancelRunOnUIThread(animationRunnable);
+                animationRunnable.cancel();
                 animatingIndicator = false;
                 setEnabled(true);
                 if (delegate != null) {

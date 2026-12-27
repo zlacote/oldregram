@@ -77,15 +77,11 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView {
     private int unactiveTextColorKey = Theme.key_actionBarTabUnactiveText;
     private int selectorColorKey = Theme.key_actionBarTabSelector;
 
-    private CubicBezierInterpolator interpolator = CubicBezierInterpolator.EASE_OUT_QUINT;
-
     private SparseIntArray positionToId = new SparseIntArray(5);
     private SparseIntArray idToPosition = new SparseIntArray(5);
     private SparseIntArray positionToWidth = new SparseIntArray(5);
 
     private boolean animationRunning;
-    private long lastAnimationTime;
-    private float animationTime;
     private int previousPosition;
 
     private int animateFromIndicaxtorX;
@@ -94,33 +90,16 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView {
     private float indicatorXAnimationDx;
     private float indicatorWidthAnimationDx;
 
-    private Runnable animationRunnable = new Runnable() {
-        @Override
-        public void run() {
-            if (!animatingIndicator) {
-                return;
-            }
-            long newTime = SystemClock.elapsedRealtime();
-            long dt = (newTime - lastAnimationTime);
-            if (dt > 17) {
-                dt = 17;
-            }
-            animationTime += dt / 200.0f;
-            setAnimationIdicatorProgress(interpolator.getInterpolation(animationTime));
-            if (animationTime > 1.0f) {
-                animationTime = 1.0f;
-            }
-            if (animationTime < 1.0f) {
-                AndroidUtilities.runOnUIThread(animationRunnable);
-            } else {
+    private final TabIndicatorRunnable animationRunnable = new TabIndicatorRunnable(
+            () -> animatingIndicator,
+            this::setAnimationIdicatorProgress,
+            () -> {
                 animatingIndicator = false;
                 setEnabled(true);
                 if (delegate != null) {
                     delegate.onPageScrolled(1.0f);
                 }
-            }
-        }
-    };
+            });
 
     public ScrollSlidingTextTabStrip(Context context) {
         this(context, null);
@@ -306,11 +285,10 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView {
                 selectedTabId = id;
 
                 if (animatingIndicator) {
-                    AndroidUtilities.cancelRunOnUIThread(animationRunnable);
+                    animationRunnable.cancel();
                     animatingIndicator = false;
                 }
 
-                animationTime = 0;
                 animatingIndicator = true;
                 animateIndicatorStartX = indicatorX;
                 animateIndicatorStartWidth = indicatorWidth;
@@ -320,7 +298,7 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView {
                 animateIndicatorToX = nextChild.getLeft() + (nextChild.getMeasuredWidth() - animateIndicatorToWidth) / 2;
                 setEnabled(false);
 
-                AndroidUtilities.runOnUIThread(animationRunnable, 16);
+                animationRunnable.start(16);
 
                 if (delegate != null) {
                     delegate.onPageSelected(id, scrollingForward);
@@ -453,7 +431,7 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView {
             prevLayoutWidth = r - l;
             scrollingToChild = -1;
             if (animatingIndicator) {
-                AndroidUtilities.cancelRunOnUIThread(animationRunnable);
+                animationRunnable.cancel();
                 animatingIndicator = false;
                 setEnabled(true);
                 if (delegate != null) {

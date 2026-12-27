@@ -11,10 +11,6 @@
 
 package com.exteragram.messenger.preferences;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.AnimatorSet;
-import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -39,13 +35,14 @@ import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.HeaderCell;
 import org.telegram.ui.Cells.TextCell;
+import org.telegram.ui.Components.ActionBarScrollHelper;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 
 public class MainPreferencesActivity extends BasePreferencesActivity {
 
     private View actionBarBackground;
-    private AnimatorSet actionBarAnimator;
+    private ActionBarScrollHelper actionBarScrollHelper;
 
     private HeaderSettingsCell headerSettingsCell;
 
@@ -135,56 +132,17 @@ public class MainPreferencesActivity extends BasePreferencesActivity {
         actionBarBackground.setAlpha(0.0f);
         frameLayout.addView(actionBarBackground, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         frameLayout.addView(actionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        actionBarScrollHelper = new ActionBarScrollHelper(actionBar, actionBarBackground, listView, layoutManager, 250);
 
         updateRowsId();
         return fragmentView;
     }
 
-    private final int[] location = new int[2];
-
     private void checkScroll(boolean animated) {
-        int first = layoutManager.findFirstVisibleItemPosition();
-        boolean show;
-        if (first != 0) {
-            show = true;
-        } else {
-            RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(first);
-            if (holder == null) {
-                show = true;
-            } else {
-                headerSettingsCell = (HeaderSettingsCell) holder.itemView;
-                headerSettingsCell.titleTextView.getLocationOnScreen(location);
-                show = location[1] + headerSettingsCell.titleTextView.getMeasuredHeight() < actionBar.getBottom();
-            }
-        }
-        boolean visible = actionBarBackground.getTag() == null;
-        if (show != visible) {
-            actionBarBackground.setTag(show ? null : 1);
-            if (actionBarAnimator != null) {
-                actionBarAnimator.cancel();
-                actionBarAnimator = null;
-            }
-            if (animated) {
-                actionBarAnimator = new AnimatorSet();
-                actionBarAnimator.playTogether(
-                        ObjectAnimator.ofFloat(actionBarBackground, View.ALPHA, show ? 1.0f : 0.0f),
-                        ObjectAnimator.ofFloat(actionBar.getTitleTextView(), View.ALPHA, show ? 1.0f : 0.0f)
-                );
-                actionBarAnimator.setDuration(250);
-                actionBarAnimator.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        if (animation.equals(actionBarAnimator)) {
-                            actionBarAnimator = null;
-                        }
-                    }
-                });
-                actionBarAnimator.start();
-            } else {
-                actionBarBackground.setAlpha(show ? 1.0f : 0.0f);
-                actionBar.getTitleTextView().setAlpha(show ? 1.0f : 0.0f);
-            }
-        }
+        actionBarScrollHelper.checkScroll(animated, view -> {
+            headerSettingsCell = (HeaderSettingsCell) view;
+            return headerSettingsCell.titleTextView;
+        });
     }
 
     @Override

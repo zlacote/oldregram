@@ -93,7 +93,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import org.telegram.ui.Components.AvatarProgressController;
 
-public class ChatEditActivity extends BaseFragment implements ImageUpdater.ImageUpdaterDelegate, NotificationCenter.NotificationCenterDelegate {
+public class ChatEditActivity extends BaseChatEditActivity {
 
     private View doneButton;
 
@@ -104,10 +104,6 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
     private LinearLayout avatarContainer;
     private BackupImageView avatarImage;
     private View avatarOverlay;
-    private AvatarProgressController avatarProgressController;
-    private RadialProgressView avatarProgressView;
-    private AvatarDrawable avatarDrawable;
-    private ImageUpdater imageUpdater;
     private EditTextEmoji nameTextView;
     private LinearLayout linearLayout;
 
@@ -405,24 +401,6 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
         if (undoView != null) {
             undoView.hide(true, 0);
         }
-    }
-
-    @Override
-    public void dismissCurrentDialog() {
-        if (imageUpdater.dismissCurrentDialog(visibleDialog)) {
-            return;
-        }
-        super.dismissCurrentDialog();
-    }
-
-    @Override
-    public boolean dismissDialogOnPause(Dialog dialog) {
-        return imageUpdater.dismissDialogOnPause(dialog) && super.dismissDialogOnPause(dialog);
-    }
-
-    @Override
-    public void onRequestPermissionsResultFragment(int requestCode, String[] permissions, int[] grantResults) {
-        imageUpdater.onRequestPermissionsResultFragment(requestCode, permissions, grantResults);
     }
 
     @Override
@@ -1348,22 +1326,6 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
     }
 
     @Override
-    public void onUploadProgressChanged(float progress) {
-        if (avatarProgressView == null) {
-            return;
-        }
-        avatarProgressView.setProgress(progress);
-    }
-
-    @Override
-    public void didStartUpload(boolean isVideo) {
-        if (avatarProgressView == null) {
-            return;
-        }
-        avatarProgressView.setProgress(0.0f);
-    }
-
-    @Override
     public void didUploadPhoto(final TLRPC.InputFile photo, final TLRPC.InputFile video, double videoStartTimestamp, String videoPath, final TLRPC.PhotoSize bigSize, final TLRPC.PhotoSize smallSize, boolean isVideo, TLRPC.VideoSize emojiMarkup) {
         AndroidUtilities.runOnUIThread(() -> {
             avatar = smallSize.location;
@@ -1601,17 +1563,6 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
             }
         }
         finishFragment();
-    }
-
-    private void showAvatarProgress(boolean show, boolean animated) {
-        if (avatarProgressController != null) {
-            avatarProgressController.show(show, animated);
-        }
-    }
-
-    @Override
-    public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
-        imageUpdater.onActivityResult(requestCode, resultCode, data);
     }
 
     @Override
