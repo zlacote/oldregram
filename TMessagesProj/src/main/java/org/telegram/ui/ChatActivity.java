@@ -7263,24 +7263,28 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
         return fragmentView;
     }
 
+    private void setupBottomActionButton(TextView button, CharSequence text, int iconRes, int paddingLeft, int compoundDrawablePadding) {
+        button.setText(text);
+        button.setGravity(Gravity.CENTER_VERTICAL);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        button.setPadding(AndroidUtilities.dp(paddingLeft), 0, AndroidUtilities.dp(21), 0);
+        button.setBackgroundDrawable(Theme.createSelectorDrawable(getThemedColor(Theme.key_actionBarActionModeDefaultSelector), 3));
+        button.setTextColor(getThemedColor(Theme.key_actionBarActionModeDefaultIcon));
+        button.setCompoundDrawablePadding(AndroidUtilities.dp(compoundDrawablePadding));
+        button.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
+        Drawable image = getContext().getResources().getDrawable(iconRes).mutate();
+        image.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_actionBarActionModeDefaultIcon), PorterDuff.Mode.MULTIPLY));
+        button.setCompoundDrawablesWithIntrinsicBounds(image, null, null, null);
+    }
+
     private void createBottomMessagesActionButtons() {
         if (replyButton != null || getContext() == null) {
             return;
         }
 
         selectButton = new TextView(getContext());
-        selectButton.setText(LocaleController.getString("Select", R.string.Select));
+        setupBottomActionButton(selectButton, LocaleController.getString("Select", R.string.Select), R.drawable.select_between, 14, 7);
         selectButton.setVisibility(View.INVISIBLE);
-        selectButton.setGravity(Gravity.CENTER_VERTICAL);
-        selectButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        selectButton.setPadding(AndroidUtilities.dp(14), 0, AndroidUtilities.dp(21), 0);
-        selectButton.setBackgroundDrawable(Theme.createSelectorDrawable(getThemedColor(Theme.key_actionBarActionModeDefaultSelector), 3));
-        selectButton.setTextColor(getThemedColor(Theme.key_actionBarActionModeDefaultIcon));
-        selectButton.setCompoundDrawablePadding(AndroidUtilities.dp(7));
-        selectButton.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
-        Drawable image = getContext().getResources().getDrawable(R.drawable.select_between).mutate();
-        image.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_actionBarActionModeDefaultIcon), PorterDuff.Mode.MULTIPLY));
-        selectButton.setCompoundDrawablesWithIntrinsicBounds(image, null, null, null);
         selectButton.setOnClickListener(v -> {
             ArrayList<Integer> ids = new ArrayList<>();
             for (int a = 1; a >= 0; a--) {
@@ -7305,18 +7309,8 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
         bottomMessagesActionContainer.addView(selectButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP));
 
         replyButton = new TextView(getContext());
-        replyButton.setText(LocaleController.getString("Reply", R.string.Reply));
+        setupBottomActionButton(replyButton, LocaleController.getString("Reply", R.string.Reply), R.drawable.input_reply, 14, 7);
         replyButton.setVisibility(View.INVISIBLE);
-        replyButton.setGravity(Gravity.CENTER_VERTICAL);
-        replyButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        replyButton.setPadding(AndroidUtilities.dp(14), 0, AndroidUtilities.dp(21), 0);
-        replyButton.setBackgroundDrawable(Theme.createSelectorDrawable(getThemedColor(Theme.key_actionBarActionModeDefaultSelector), 3));
-        replyButton.setTextColor(getThemedColor(Theme.key_actionBarActionModeDefaultIcon));
-        replyButton.setCompoundDrawablePadding(AndroidUtilities.dp(7));
-        replyButton.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
-        image = getContext().getResources().getDrawable(R.drawable.input_reply).mutate();
-        image.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_actionBarActionModeDefaultIcon), PorterDuff.Mode.MULTIPLY));
-        replyButton.setCompoundDrawablesWithIntrinsicBounds(image, null, null, null);
         replyButton.setOnClickListener(v -> {
             MessageObject messageObject = null;
             for (int a = 1; a >= 0; a--) {
@@ -7336,17 +7330,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
         bottomMessagesActionContainer.addView(replyButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP));
 
         forwardButton = new TextView(getContext());
-        forwardButton.setText(LocaleController.getString("Forward", R.string.Forward));
-        forwardButton.setGravity(Gravity.CENTER_VERTICAL);
-        forwardButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        forwardButton.setPadding(AndroidUtilities.dp(21), 0, AndroidUtilities.dp(21), 0);
-        forwardButton.setCompoundDrawablePadding(AndroidUtilities.dp(6));
-        forwardButton.setBackgroundDrawable(Theme.createSelectorDrawable(getThemedColor(Theme.key_actionBarActionModeDefaultSelector), 3));
-        forwardButton.setTextColor(getThemedColor(Theme.key_actionBarActionModeDefaultIcon));
-        forwardButton.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
-        image = getContext().getResources().getDrawable(R.drawable.input_forward).mutate();
-        image.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_actionBarActionModeDefaultIcon), PorterDuff.Mode.MULTIPLY));
-        forwardButton.setCompoundDrawablesWithIntrinsicBounds(image, null, null, null);
+        setupBottomActionButton(forwardButton, LocaleController.getString("Forward", R.string.Forward), R.drawable.input_forward, 21, 6);
         forwardButton.setOnClickListener(v -> openForward(false));
         bottomMessagesActionContainer.addView(forwardButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.RIGHT | Gravity.TOP));
     }
@@ -23386,6 +23370,12 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
         icons.add(icon);
     }
 
+    private static void addMenuItem(ArrayList<CharSequence> items, ArrayList<Integer> options, ArrayList<Integer> icons, int index, CharSequence text, int option, int icon) {
+        items.add(index, text);
+        options.add(index, option);
+        icons.add(index, icon);
+    }
+
     private void showEmojiPacksAlert(ArrayList<TLRPC.InputStickerSet> stickerSets) {
         EmojiPacksAlert alert = new EmojiPacksAlert(ChatActivity.this, getParentActivity(), themeDelegate, stickerSets);
         alert.setCalcMandatoryInsets(isKeyboardVisible());
@@ -24033,7 +24023,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                     idx = options.indexOf(OPTION_DETAILS);
                 }
 
-                addMenuItem(items, options, icons, idx, LocaleController.getString("EditsHistoryMenuText", R.string.EditsHistoryMenuText), idx, AyuConstants.OPTION_HISTORY, idx, R.drawable.msg_log);
+                addMenuItem(items, options, icons, idx, LocaleController.getString("EditsHistoryMenuText", R.string.EditsHistoryMenuText), AyuConstants.OPTION_HISTORY, R.drawable.msg_log);
             }
 
             if (message != null && message.messageOwner.ttl > 0 && !isAyuDeleted) {
@@ -24043,7 +24033,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                     idx = options.indexOf(OPTION_DETAILS);
                 }
 
-                addMenuItem(items, options, icons, idx, "TTL: " + LocaleController.formatTTLString(message.messageOwner.ttl), idx, AyuConstants.OPTION_TTL, idx, R.drawable.msg_autodelete);
+                addMenuItem(items, options, icons, idx, "TTL: " + LocaleController.formatTTLString(message.messageOwner.ttl), AyuConstants.OPTION_TTL, R.drawable.msg_autodelete);
             }
 
             if (!(options.contains(OPTION_SAVE_TO_GALLERY) || options.contains(OPTION_SAVE_TO_GALLERY2))
@@ -24055,7 +24045,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                     idx = options.indexOf(OPTION_DETAILS);
                 }
 
-                addMenuItem(items, options, icons, idx, LocaleController.getString("SaveToGallery", R.string.SaveToGallery), idx, OPTION_SAVE_TO_GALLERY, idx, R.drawable.msg_gallery);
+                addMenuItem(items, options, icons, idx, LocaleController.getString("SaveToGallery", R.string.SaveToGallery), OPTION_SAVE_TO_GALLERY, R.drawable.msg_gallery);
             }
             if (!options.contains(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC)
                     && AyuUtils.isMediaDownloadable(selectedObject, false)
@@ -24070,7 +24060,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                     idx = options.indexOf(OPTION_DETAILS);
                 }
 
-                addMenuItem(items, options, icons, idx, LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads), idx, OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC, idx, R.drawable.msg_download);
+                addMenuItem(items, options, icons, idx, LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads), OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC, R.drawable.msg_download);
             }
 
             if (!AyuConfig.sendReadPackets && !isAyuDeleted

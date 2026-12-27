@@ -59,6 +59,7 @@ import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.camera.Size;
+import org.telegram.messenger.camera.VideoThumbnailHelper;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
