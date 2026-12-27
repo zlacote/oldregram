@@ -213,8 +213,20 @@ android {
 androidComponents {
     onVariants(selector().all()) { variant ->
         val abiVersionCode = abiVersionCodes[variant.flavorName] ?: 0
+        val abis = mapOf(
+            "armv7" to "armeabi-v7a",
+            "x86" to "x86",
+            "arm64" to "arm64-v8a",
+            "x64" to "x86_64",
+            "afat" to "universal",
+            "beta" to "universal",
+        )
+        val buildTypePrefix = if (variant.flavorName == "beta") "beta-" else ""
+        val formattedDate = SimpleDateFormat("ddMMyyyy", Locale.US).format(Date())
+        val abi = abis[variant.flavorName] ?: variant.flavorName
         variant.outputs.forEach { output ->
             output.versionCode.set(appVersionCode * (if (isPmBuild == "true") 100 else 10) + abiVersionCode)
+            output.outputFileName.set("regram-${buildTypePrefix}${abi}-${formattedDate}.apk")
         }
     }
     beforeVariants(selector().all()) { variant ->
