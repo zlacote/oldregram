@@ -350,3 +350,9 @@
 /gradle.properties
 /gradle/libs.versions.toml
 /settings.gradle.kts
+/build.gradle
+/settings.gradle
+/gradlew
+/gradlew.bat
+/gradle/wrapper/gradle-wrapper.jar
+/gradle/wrapper/gradle-wrapper.properties
