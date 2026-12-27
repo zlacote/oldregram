@@ -13,29 +13,37 @@ import android.text.style.MetricAffectingSpan;
 
 public class TextPaintSpan extends MetricAffectingSpan {
 
-    private TextPaint textPaint;
+    protected TextPaint textPaint;
 
     public TextPaintSpan(TextPaint paint) {
         textPaint = paint;
     }
 
+    public TextPaint getTextPaint() {
+        return textPaint;
+    }
+
     @Override
     public void updateMeasureState(TextPaint p) {
-        p.setColor(textPaint.getColor());
-        p.setTypeface(textPaint.getTypeface());
-        p.setFlags(textPaint.getFlags());
-        p.setTextSize(textPaint.getTextSize());
-        p.baselineShift = textPaint.baselineShift;
-        p.bgColor = textPaint.bgColor;
+        if (textPaint != null) {
+            p.setColor(textPaint.getColor());
+            p.setTypeface(textPaint.getTypeface());
+            p.setFlags(textPaint.getFlags());
+            p.setTextSize(textPaint.getTextSize());
+            p.baselineShift = textPaint.baselineShift;
+            p.bgColor = textPaint.bgColor;
+        }
     }
 
     @Override
     public void updateDrawState(TextPaint p) {
-        p.setColor(textPaint.getColor());
-        p.setTypeface(textPaint.getTypeface());
-        p.setFlags(textPaint.getFlags());
-        p.setTextSize(textPaint.getTextSize());
-        p.baselineShift = textPaint.baselineShift;
-        p.bgColor = textPaint.bgColor;
+        if (textPaint != null) {
+            p.setColor(textPaint.getColor());
+            p.setTypeface(textPaint.getTypeface());
+            p.setFlags(textPaint.getFlags());
+            p.setTextSize(textPaint.getTextSize());
+            p.baselineShift = textPaint.baselineShift;
+            p.bgColor = textPaint.bgColor;
+        }
     }
 }

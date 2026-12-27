@@ -14,6 +14,8 @@ import android.widget.LinearLayout;
 
 public class SlideView extends LinearLayout {
 
+    protected Bundle currentParams;
+
     public SlideView(Context context) {
         super(context);
     }
@@ -58,6 +60,19 @@ public class SlideView extends LinearLayout {
 
     public void restoreStateParams(Bundle bundle) {
 
+    }
+
+    protected void saveCurrentParams(Bundle bundle, String key) {
+        if (currentParams != null) {
+            bundle.putBundle(key, currentParams);
+        }
+    }
+
+    protected void restoreCurrentParams(Bundle bundle, String key) {
+        currentParams = bundle.getBundle(key);
+        if (currentParams != null) {
+            setParams(currentParams, true);
+        }
     }
 
     public boolean needBackButton() {

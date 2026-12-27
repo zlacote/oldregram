@@ -23,20 +23,7 @@ import java.util.Locale;
 public class SpeedIconDrawable extends Drawable {
 
     private final AnimatedTextView.AnimatedTextDrawable textDrawable;
-    private final Drawable.Callback callback = new Callback() {
-        @Override
-        public void invalidateDrawable(@NonNull Drawable who) {
-            SpeedIconDrawable.this.invalidateSelf();
-        }
-        @Override
-        public void scheduleDrawable(@NonNull Drawable who, @NonNull Runnable what, long when) {
-            SpeedIconDrawable.this.scheduleSelf(what, when);
-        }
-        @Override
-        public void unscheduleDrawable(@NonNull Drawable who, @NonNull Runnable what) {
-            SpeedIconDrawable.this.unscheduleSelf(what);
-        }
-    };
+    private final Drawable.Callback callback = new DrawableCallback(this);
     private final Paint outlinePaint;
 
     public SpeedIconDrawable() {

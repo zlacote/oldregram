@@ -446,7 +446,7 @@ public class DrawerLayoutContainer extends FrameLayout {
 
             if ((allowOpenDrawerBySwipe || drawerOpened) && allowOpenDrawer && parentActionBarLayout.getFragmentStack().size() == 1) {
                 if (ev != null && (ev.getAction() == MotionEvent.ACTION_DOWN || ev.getAction() == MotionEvent.ACTION_MOVE) && !startedTracking && !maybeStartTracking) {
-                   View scrollingChild = findScrollingChild(this, ev.getX(),ev.getY());
+                   View scrollingChild = AndroidUtilities.findScrollingChild(this, ev.getX(),ev.getY());
                    if (scrollingChild != null) {
                        return false;
                    }
@@ -517,28 +517,6 @@ public class DrawerLayoutContainer extends FrameLayout {
             return startedTracking;
         }
         return false;
-    }
-
-    private View findScrollingChild(ViewGroup parent, float x, float y) {
-        int n = parent.getChildCount();
-        for (int i = 0; i < n; i++) {
-            View child = parent.getChildAt(i);
-            if (child.getVisibility() != View.VISIBLE) {
-                continue;
-            }
-            child.getHitRect(rect);
-            if (rect.contains((int) x, (int) y)) {
-                if (child.canScrollHorizontally(-1)) {
-                    return child;
-                } else if (child instanceof ViewGroup) {
-                    View v = findScrollingChild((ViewGroup) child, x - rect.left, y - rect.top);
-                    if (v != null) {
-                        return v;
-                    }
-                }
-            }
-        }
-        return null;
     }
 
     @Override

@@ -2125,43 +2125,32 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     }
 
     public int getBitmapWidth() {
-        Drawable drawable = getDrawable();
-        AnimatedFileDrawable animation = getAnimation();
-        if (animation != null) {
-            return imageOrientation % 360 == 0 || imageOrientation % 360 == 180 ? animation.getIntrinsicWidth() : animation.getIntrinsicHeight();
-        }
-        RLottieDrawable lottieDrawable = getLottieAnimation();
-        if (lottieDrawable != null) {
-            return lottieDrawable.getIntrinsicWidth();
-        }
-        Bitmap bitmap = getBitmap();
-        if (bitmap == null) {
-            if (staticThumbDrawable != null) {
-                return staticThumbDrawable.getIntrinsicWidth();
-            }
-            return 1;
-        }
-        return imageOrientation % 360 == 0 || imageOrientation % 360 == 180 ? bitmap.getWidth() : bitmap.getHeight();
+        return getBitmapDimension(true);
     }
 
     public int getBitmapHeight() {
+        return getBitmapDimension(false);
+    }
+
+    private int getBitmapDimension(boolean width) {
         Drawable drawable = getDrawable();
         AnimatedFileDrawable animation = getAnimation();
+        boolean rotated = imageOrientation % 360 != 0 && imageOrientation % 360 != 180;
         if (animation != null) {
-            return imageOrientation % 360 == 0 || imageOrientation % 360 == 180 ? animation.getIntrinsicHeight() : animation.getIntrinsicWidth();
+            return width != rotated ? animation.getIntrinsicWidth() : animation.getIntrinsicHeight();
         }
         RLottieDrawable lottieDrawable = getLottieAnimation();
         if (lottieDrawable != null) {
-            return lottieDrawable.getIntrinsicHeight();
+            return width ? lottieDrawable.getIntrinsicWidth() : lottieDrawable.getIntrinsicHeight();
         }
         Bitmap bitmap = getBitmap();
         if (bitmap == null) {
             if (staticThumbDrawable != null) {
-                return staticThumbDrawable.getIntrinsicHeight();
+                return width ? staticThumbDrawable.getIntrinsicWidth() : staticThumbDrawable.getIntrinsicHeight();
             }
             return 1;
         }
-        return imageOrientation % 360 == 0 || imageOrientation % 360 == 180 ? bitmap.getHeight() : bitmap.getWidth();
+        return width != rotated ? bitmap.getWidth() : bitmap.getHeight();
     }
 
     public void setVisible(boolean value, boolean invalidate) {

@@ -8,10 +8,6 @@
 
 package org.telegram.ui.Components;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.AnimatorSet;
-import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.database.Cursor;
 import android.graphics.PorterDuff;
@@ -58,8 +54,6 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
 
     private FrameLayout frameLayout;
     private SearchField searchField;
-    private View shadow;
-    private AnimatorSet shadowAnimation;
 
     private ListAdapter listAdapter;
     private SearchAdapter searchAdapter;
@@ -295,21 +289,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     int getCurrentItemTop() {
-        if (listView.getChildCount() <= 0) {
-            return Integer.MAX_VALUE;
-        }
-        View child = listView.getChildAt(0);
-        RecyclerListView.Holder holder = (RecyclerListView.Holder) listView.findContainingViewHolder(child);
-        int top = child.getTop() - AndroidUtilities.dp(8);
-        int newOffset = top > 0 && holder != null && holder.getAdapterPosition() == 0 ? top : 0;
-        if (top >= 0 && holder != null && holder.getAdapterPosition() == 0) {
-            newOffset = top;
-            runShadowAnimation(false);
-        } else {
-            runShadowAnimation(true);
-        }
-        frameLayout.setTranslationY(newOffset);
-        return newOffset + AndroidUtilities.dp(12);
+        return getListCurrentItemTop(listView, frameLayout);
     }
 
     @Override
@@ -381,40 +361,6 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             return;
         }
         super.requestLayout();
-    }
-
-    private void runShadowAnimation(final boolean show) {
-        if (show && shadow.getTag() != null || !show && shadow.getTag() == null) {
-            shadow.setTag(show ? null : 1);
-            if (show) {
-                shadow.setVisibility(View.VISIBLE);
-            }
-            if (shadowAnimation != null) {
-                shadowAnimation.cancel();
-            }
-            shadowAnimation = new AnimatorSet();
-            shadowAnimation.playTogether(ObjectAnimator.ofFloat(shadow, View.ALPHA, show ? 1.0f : 0.0f));
-            shadowAnimation.setDuration(150);
-            shadowAnimation.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    if (shadowAnimation != null && shadowAnimation.equals(animation)) {
-                        if (!show) {
-                            shadow.setVisibility(View.INVISIBLE);
-                        }
-                        shadowAnimation = null;
-                    }
-                }
-
-                @Override
-                public void onAnimationCancel(Animator animation) {
-                    if (shadowAnimation != null && shadowAnimation.equals(animation)) {
-                        shadowAnimation = null;
-                    }
-                }
-            });
-            shadowAnimation.start();
-        }
     }
 
     @Override

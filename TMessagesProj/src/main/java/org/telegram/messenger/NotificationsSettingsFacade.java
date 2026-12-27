@@ -42,39 +42,27 @@ public class NotificationsSettingsFacade {
 
 
     public int getProperty(String property, long dialogId, int topicId, int defaultValue) {
-        String key = NotificationsController.getSharedPrefKey(dialogId, topicId);
-        if (getPreferences().contains(property + key)) {
-            return getPreferences().getInt(property + key, defaultValue);
-        }
-        key = NotificationsController.getSharedPrefKey(dialogId, 0);
-        return getPreferences().getInt(property + key, defaultValue);
+        return getPreferences().getInt(getPropertyKey(property, dialogId, topicId), defaultValue);
     }
 
     public long getProperty(String property, long dialogId, int topicId, long defaultValue) {
-        String key = NotificationsController.getSharedPrefKey(dialogId, topicId);
-        if (getPreferences().contains(property + key)) {
-            return getPreferences().getLong(property + key, defaultValue);
-        }
-        key = NotificationsController.getSharedPrefKey(dialogId, 0);
-        return getPreferences().getLong(property + key, defaultValue);
+        return getPreferences().getLong(getPropertyKey(property, dialogId, topicId), defaultValue);
     }
 
     public boolean getProperty(String property, long dialogId, int topicId, boolean defaultValue) {
-        String key = NotificationsController.getSharedPrefKey(dialogId, topicId);
-        if (getPreferences().contains(property + key)) {
-            return getPreferences().getBoolean(property + key, defaultValue);
-        }
-        key = NotificationsController.getSharedPrefKey(dialogId, 0);
-        return getPreferences().getBoolean(property + key, defaultValue);
+        return getPreferences().getBoolean(getPropertyKey(property, dialogId, topicId), defaultValue);
     }
 
     public String getPropertyString(String property, long dialogId, int topicId, String defaultValue) {
-        String key = NotificationsController.getSharedPrefKey(dialogId, topicId);
-        if (getPreferences().contains(property + key)) {
-            return getPreferences().getString(property + key, defaultValue);
+        return getPreferences().getString(getPropertyKey(property, dialogId, topicId), defaultValue);
+    }
+
+    private String getPropertyKey(String property, long dialogId, int topicId) {
+        String key = property + NotificationsController.getSharedPrefKey(dialogId, topicId);
+        if (getPreferences().contains(key)) {
+            return key;
         }
-        key = NotificationsController.getSharedPrefKey(dialogId, 0);
-        return getPreferences().getString(property + key, defaultValue);
+        return property + NotificationsController.getSharedPrefKey(dialogId, 0);
     }
 
 

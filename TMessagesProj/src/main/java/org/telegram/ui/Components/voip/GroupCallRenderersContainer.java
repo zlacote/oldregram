@@ -1278,16 +1278,7 @@ public class GroupCallRenderersContainer extends FrameLayout {
     }
 
     private boolean checkPointerIds(MotionEvent ev) {
-        if (ev.getPointerCount() < 2) {
-            return false;
-        }
-        if (pointerId1 == ev.getPointerId(0) && pointerId2 == ev.getPointerId(1)) {
-            return true;
-        }
-        if (pointerId1 == ev.getPointerId(1) && pointerId2 == ev.getPointerId(0)) {
-            return true;
-        }
-        return false;
+        return AndroidUtilities.checkPointerIds(ev, pointerId1, pointerId2);
     }
 
     public void hideUi() {

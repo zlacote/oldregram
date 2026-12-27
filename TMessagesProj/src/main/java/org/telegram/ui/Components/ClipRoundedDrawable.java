@@ -12,22 +12,7 @@ import androidx.annotation.Nullable;
 
 public class ClipRoundedDrawable extends Drawable {
 
-    private Callback callback = new Callback() {
-        @Override
-        public void invalidateDrawable(@NonNull Drawable drawable) {
-            ClipRoundedDrawable.this.invalidateSelf();
-        }
-
-        @Override
-        public void scheduleDrawable(@NonNull Drawable drawable, @NonNull Runnable what, long when) {
-            ClipRoundedDrawable.this.scheduleSelf(what, when);
-        }
-
-        @Override
-        public void unscheduleDrawable(@NonNull Drawable drawable, @NonNull Runnable what) {
-            ClipRoundedDrawable.this.unscheduleSelf(what);
-        }
-    };
+    private final Drawable.Callback callback = new DrawableCallback(this);
     private Drawable drawable;
 
     public ClipRoundedDrawable() {}

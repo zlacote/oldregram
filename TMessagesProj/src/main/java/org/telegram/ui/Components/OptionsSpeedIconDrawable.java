@@ -25,20 +25,7 @@ public class OptionsSpeedIconDrawable extends Drawable {
 
     private Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    private final Drawable.Callback callback = new Callback() {
-        @Override
-        public void invalidateDrawable(@NonNull Drawable who) {
-            OptionsSpeedIconDrawable.this.invalidateSelf();
-        }
-        @Override
-        public void scheduleDrawable(@NonNull Drawable who, @NonNull Runnable what, long when) {
-            OptionsSpeedIconDrawable.this.scheduleSelf(what, when);
-        }
-        @Override
-        public void unscheduleDrawable(@NonNull Drawable who, @NonNull Runnable what) {
-            OptionsSpeedIconDrawable.this.unscheduleSelf(what);
-        }
-    };
+    private final Drawable.Callback callback = new DrawableCallback(this);
 
     private AnimatedTextView.AnimatedTextDrawable textDrawable;
     private boolean textDrawableVisible;

@@ -274,22 +274,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
         }
 
         private void dismissDim() {
-            View container = getContentView().getRootView();
-            Context context = getContentView().getContext();
-            WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
-
-            if (container.getLayoutParams() == null || !(container.getLayoutParams() instanceof WindowManager.LayoutParams)) {
-                return;
-            }
-            WindowManager.LayoutParams p = (WindowManager.LayoutParams) container.getLayoutParams();
-            try {
-                if ((p.flags & WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0) {
-                    p.flags &= ~WindowManager.LayoutParams.FLAG_DIM_BEHIND;
-                    p.dimAmount = 0.0f;
-                    wm.updateViewLayout(container, p);
-                }
-            } catch (Exception ignore) {
-            }
+            AndroidUtilities.dismissDim(this);
         }
 
         @Override

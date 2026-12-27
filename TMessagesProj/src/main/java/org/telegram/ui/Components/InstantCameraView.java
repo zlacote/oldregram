@@ -410,16 +410,7 @@ public class InstantCameraView extends FrameLayout implements NotificationCenter
     }
 
     private boolean checkPointerIds(MotionEvent ev) {
-        if (ev.getPointerCount() < 2) {
-            return false;
-        }
-        if (pointerId1 == ev.getPointerId(0) && pointerId2 == ev.getPointerId(1)) {
-            return true;
-        }
-        if (pointerId1 == ev.getPointerId(1) && pointerId2 == ev.getPointerId(0)) {
-            return true;
-        }
-        return false;
+        return AndroidUtilities.checkPointerIds(ev, pointerId1, pointerId2);
     }
 
     @Override
@@ -2326,7 +2317,7 @@ public class InstantCameraView extends FrameLayout implements NotificationCenter
                     audioEncoder.release();
                     audioEncoder = null;
 
-                    setBluetoothScoOn(false);
+                    MediaController.setBluetoothScoOn(false);
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
@@ -2457,27 +2448,8 @@ public class InstantCameraView extends FrameLayout implements NotificationCenter
             handler.exit();
         }
 
-        private void setBluetoothScoOn(boolean scoOn) {
-            AudioManager am = (AudioManager) ApplicationLoader.applicationContext.getSystemService(Context.AUDIO_SERVICE);
-            if (am.isBluetoothScoAvailableOffCall() && SharedConfig.recordViaSco || !scoOn) {
-                BluetoothAdapter btAdapter = BluetoothAdapter.getDefaultAdapter();
-                try {
-                    if (btAdapter != null && btAdapter.getProfileConnectionState(BluetoothProfile.HEADSET) == BluetoothProfile.STATE_CONNECTED || !scoOn) {
-                        if (scoOn && !am.isBluetoothScoOn()) {
-                            am.startBluetoothSco();
-                        } else if (!scoOn && am.isBluetoothScoOn()) {
-                            am.stopBluetoothSco();
-                        }
-                    }
-                } catch (SecurityException ignored) {
-                } catch (Throwable e) {
-                    FileLog.e(e);
-                }
-            }
-        }
-
         private void prepareEncoder() {
-            setBluetoothScoOn(true);
+            MediaController.setBluetoothScoOn(true);
 
             try {
                 int recordBufferSize = AudioRecord.getMinBufferSize(audioSampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);

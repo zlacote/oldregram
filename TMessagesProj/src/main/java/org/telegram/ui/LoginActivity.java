@@ -3183,7 +3183,6 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         private RLottieImageView openFragmentImageView;
         private TextView openFragmentButtonText;
 
-        private Bundle currentParams;
         private ProgressView progressView;
         private TextView prefixTextView;
 
@@ -4661,9 +4660,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             if (catchedPhone != null) {
                 bundle.putString("catchedPhone", catchedPhone);
             }
-            if (currentParams != null) {
-                bundle.putBundle("smsview_params_" + currentType, currentParams);
-            }
+            saveCurrentParams(bundle, "smsview_params_" + currentType);
             if (time != 0) {
                 bundle.putInt("time", time);
             }
@@ -4674,10 +4671,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         public void restoreStateParams(Bundle bundle) {
-            currentParams = bundle.getBundle("smsview_params_" + currentType);
-            if (currentParams != null) {
-                setParams(currentParams, true);
-            }
+            restoreCurrentParams(bundle, "smsview_params_" + currentType);
             String catched = bundle.getString("catchedPhone");
             if (catched != null) {
                 catchedPhone = catched;
@@ -4705,7 +4699,6 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         private TextView titleView;
         private RLottieImageView lockImageView;
 
-        private Bundle currentParams;
         private boolean nextPressed;
         private TLRPC.account_Password currentPassword;
         private String passwordString;
@@ -5024,17 +5017,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             if (code.length() != 0) {
                 bundle.putString("passview_code", code);
             }
-            if (currentParams != null) {
-                bundle.putBundle("passview_params", currentParams);
-            }
+            saveCurrentParams(bundle, "passview_params");
         }
 
         @Override
         public void restoreStateParams(Bundle bundle) {
-            currentParams = bundle.getBundle("passview_params");
-            if (currentParams != null) {
-                setParams(currentParams, true);
-            }
+            restoreCurrentParams(bundle, "passview_params");
             String code = bundle.getString("passview_code");
             if (code != null) {
                 codeField.setText(code);
@@ -5052,7 +5040,6 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         private TextView resetAccountText;
         private Runnable timeRunnable;
 
-        private Bundle currentParams;
         private String requestPhone;
         private String phoneHash;
         private String phoneCode;
@@ -5242,17 +5229,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         public void saveStateParams(Bundle bundle) {
-            if (currentParams != null) {
-                bundle.putBundle("resetview_params", currentParams);
-            }
+            saveCurrentParams(bundle, "resetview_params");
         }
 
         @Override
         public void restoreStateParams(Bundle bundle) {
-            currentParams = bundle.getBundle("resetview_params");
-            if (currentParams != null) {
-                setParams(currentParams, true);
-            }
+            restoreCurrentParams(bundle, "resetview_params");
         }
     }
 
@@ -5266,7 +5248,6 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         private LoginOrView loginOrView;
         private RLottieImageView inboxImageView;
 
-        private Bundle currentParams;
         private boolean nextPressed;
 
         private String phone, emailPhone;
@@ -5566,17 +5547,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             if (email != null && email.length() != 0) {
                 bundle.putString("emailsetup_email", email);
             }
-            if (currentParams != null) {
-                bundle.putBundle("emailsetup_params", currentParams);
-            }
+            saveCurrentParams(bundle, "emailsetup_params");
         }
 
         @Override
         public void restoreStateParams(Bundle bundle) {
-            currentParams = bundle.getBundle("emailsetup_params");
-            if (currentParams != null) {
-                setParams(currentParams, true);
-            }
+            restoreCurrentParams(bundle, "emailsetup_params");
             String email = bundle.getString("emailsetup_email");
             if (email != null) {
                 emailField.setText(email);
@@ -5600,7 +5576,6 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         private RLottieImageView inboxImageView;
 
         private boolean resetRequestPending;
-        private Bundle currentParams;
         private boolean nextPressed;
         private GoogleSignInAccount googleAccount;
 
@@ -6387,17 +6362,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             if (code != null && code.length() != 0) {
                 bundle.putString("emailcode_code", code);
             }
-            if (currentParams != null) {
-                bundle.putBundle("emailcode_params", currentParams);
-            }
+            saveCurrentParams(bundle, "emailcode_params");
         }
 
         @Override
         public void restoreStateParams(Bundle bundle) {
-            currentParams = bundle.getBundle("emailcode_params");
-            if (currentParams != null) {
-                setParams(currentParams, true);
-            }
+            restoreCurrentParams(bundle, "emailcode_params");
             String code = bundle.getString("emailcode_code");
             if (code != null) {
                 codeFieldContainer.setText(code);
@@ -6413,7 +6383,6 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         private TextView troubleButton;
         private RLottieImageView inboxImageView;
 
-        private Bundle currentParams;
         private String passwordString;
         private boolean nextPressed;
 
@@ -6685,17 +6654,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             if (code != null && code.length() != 0) {
                 bundle.putString("recoveryview_code", code);
             }
-            if (currentParams != null) {
-                bundle.putBundle("recoveryview_params", currentParams);
-            }
+            saveCurrentParams(bundle, "recoveryview_params");
         }
 
         @Override
         public void restoreStateParams(Bundle bundle) {
-            currentParams = bundle.getBundle("recoveryview_params");
-            if (currentParams != null) {
-                setParams(currentParams, true);
-            }
+            restoreCurrentParams(bundle, "recoveryview_params");
             String code = bundle.getString("recoveryview_code");
             if (code != null) {
                 codeFieldContainer.setText(code);
@@ -6716,7 +6680,6 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         private String newPassword;
         private String passwordString;
         private TLRPC.account_Password currentPassword;
-        private Bundle currentParams;
         private boolean nextPressed;
         private int currentStage;
 
@@ -7057,17 +7020,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         public void saveStateParams(Bundle bundle) {
-            if (currentParams != null) {
-                bundle.putBundle("recoveryview_params" + currentStage, currentParams);
-            }
+            saveCurrentParams(bundle, "recoveryview_params" + currentStage);
         }
 
         @Override
         public void restoreStateParams(Bundle bundle) {
-            currentParams = bundle.getBundle("recoveryview_params" + currentStage);
-            if (currentParams != null) {
-                setParams(currentParams, true);
-            }
+            restoreCurrentParams(bundle, "recoveryview_params" + currentStage);
         }
     }
 
@@ -7089,7 +7047,6 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         private FrameLayout editTextContainer;
         private String requestPhone;
         private String phoneHash;
-        private Bundle currentParams;
         private boolean nextPressed = false;
 
         private RLottieDrawable cameraDrawable;
@@ -7619,17 +7576,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 bundle.putString("terms", str);
                 data.cleanup();
             }
-            if (currentParams != null) {
-                bundle.putBundle("registerview_params", currentParams);
-            }
+            saveCurrentParams(bundle, "registerview_params");
         }
 
         @Override
         public void restoreStateParams(Bundle bundle) {
-            currentParams = bundle.getBundle("registerview_params");
-            if (currentParams != null) {
-                setParams(currentParams, true);
-            }
+            restoreCurrentParams(bundle, "registerview_params");
 
             try {
                 String terms = bundle.getString("terms");

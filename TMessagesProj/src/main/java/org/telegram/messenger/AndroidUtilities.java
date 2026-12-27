@@ -99,6 +99,7 @@ import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.PopupWindow;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -5182,6 +5183,64 @@ public class AndroidUtilities {
             FileLog.e(e);
         }
         return new Pair<>(0, 0);
+    }
+
+    public static boolean checkPointerIds(MotionEvent ev, int pointerId1, int pointerId2) {
+        if (ev.getPointerCount() < 2) {
+            return false;
+        }
+        if (pointerId1 == ev.getPointerId(0) && pointerId2 == ev.getPointerId(1)) {
+            return true;
+        }
+        if (pointerId1 == ev.getPointerId(1) && pointerId2 == ev.getPointerId(0)) {
+            return true;
+        }
+        return false;
+    }
+
+    public static void dismissDim(PopupWindow window) {
+        View container = window.getContentView().getRootView();
+        Context context = window.getContentView().getContext();
+        WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+
+        if (container.getLayoutParams() == null || !(container.getLayoutParams() instanceof WindowManager.LayoutParams)) {
+            return;
+        }
+        WindowManager.LayoutParams p = (WindowManager.LayoutParams) container.getLayoutParams();
+        try {
+            if ((p.flags & WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0) {
+                p.flags &= ~WindowManager.LayoutParams.FLAG_DIM_BEHIND;
+                p.dimAmount = 0.0f;
+                wm.updateViewLayout(container, p);
+            }
+        } catch (Exception ignore) {
+        }
+    }
+
+    public static View findScrollingChild(ViewGroup parent, float x, float y) {
+        return findScrollingChild(parent, x, y, AndroidUtilities.rectTmp);
+    }
+
+    private static View findScrollingChild(ViewGroup parent, float x, float y, Rect rect) {
+        int n = parent.getChildCount();
+        for (int i = 0; i < n; i++) {
+            View child = parent.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE) {
+                continue;
+            }
+            child.getHitRect(rect);
+            if (rect.contains((int) x, (int) y)) {
+                if (child.canScrollHorizontally(-1)) {
+                    return child;
+                } else if (child instanceof ViewGroup) {
+                    View v = findScrollingChild((ViewGroup) child, x - rect.left, y - rect.top, rect);
+                    if (v != null) {
+                        return v;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     public static void forEachViews(RecyclerView recyclerView, Consumer<View> consumer) {

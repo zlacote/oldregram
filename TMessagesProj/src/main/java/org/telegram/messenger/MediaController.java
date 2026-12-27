@@ -2953,7 +2953,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         } catch (Exception ignore) {}
     }
 
-    private void setBluetoothScoOn(boolean scoOn) {
+    public static void setBluetoothScoOn(boolean scoOn) {
         AudioManager am = (AudioManager) ApplicationLoader.applicationContext.getSystemService(Context.AUDIO_SERVICE);
         if (am.isBluetoothScoAvailableOffCall() && SharedConfig.recordViaSco || !scoOn) {
             BluetoothAdapter btAdapter = BluetoothAdapter.getDefaultAdapter();
