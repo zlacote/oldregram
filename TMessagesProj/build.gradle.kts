@@ -63,7 +63,7 @@ android {
             cmake {
                 arguments += listOf(
                     "-DANDROID_STL=c++_static",
-                    "-DANDROID_PLATFORM=android-21",
+                    "-DANDROID_PLATFORM=android-24",
                 )
             }
         }
@@ -135,7 +135,6 @@ android {
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             isShrinkResources = false
-            multiDexEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             ndk {
                 debugSymbolLevel = "FULL"
@@ -149,7 +148,6 @@ android {
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
-            multiDexEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             ndk {
                 debugSymbolLevel = "FULL"
@@ -243,7 +241,6 @@ dependencies {
     implementation(libs.androidx.palette)
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.dynamicanimation)
-    implementation(libs.androidx.multidex)
     implementation(libs.androidx.sharetarget)
     implementation(libs.play.services.measurement)
 

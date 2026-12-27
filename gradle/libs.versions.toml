@@ -7,7 +7,6 @@ core = "1.20.0"
 palette = "1.1.0"
 exifinterface = "1.4.2"
 dynamicanimation = "1.1.0"
-multidex = "2.0.1"
 sharetarget = "1.2.0"
 interpolator = "1.0.0"
 room = "2.8.5"
@@ -46,7 +45,6 @@ androidx-core = { group = "androidx.core", name = "core", version.ref = "core" }
 androidx-palette = { group = "androidx.palette", name = "palette", version.ref = "palette" }
 androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
 androidx-dynamicanimation = { group = "androidx.dynamicanimation", name = "dynamicanimation", version.ref = "dynamicanimation" }
-androidx-multidex = { group = "androidx.multidex", name = "multidex", version.ref = "multidex" }
 androidx-sharetarget = { group = "androidx.sharetarget", name = "sharetarget", version.ref = "sharetarget" }
 androidx-interpolator = { group = "androidx.interpolator", name = "interpolator", version.ref = "interpolator" }
 
