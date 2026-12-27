@@ -1006,51 +1006,66 @@ public class FileLoader extends BaseController {
         delegate = fileLoaderDelegate;
     }
 
-    public static String getMessageFileName(TLRPC.Message message) {
-        if (message == null) {
-            return "";
-        }
+    /**
+     * Resolves the attach object (photo size or document) for service/photo/webpage media.
+     * Document and invoice media are handled by the callers because their naming/lookup rules differ.
+     */
+    private static TLObject getMessageAttach(TLRPC.Message message) {
         if (message instanceof TLRPC.TL_messageService) {
             if (message.action.photo != null) {
                 ArrayList<TLRPC.PhotoSize> sizes = message.action.photo.sizes;
                 if (sizes.size() > 0) {
                     TLRPC.PhotoSize sizeFull = getClosestPhotoSizeWithSize(sizes, AndroidUtilities.getPhotoSize());
                     if (sizeFull != null) {
-                        return getAttachFileName(sizeFull);
+                        return sizeFull;
                     }
                 }
             }
-        } else {
-            if (MessageObject.getMedia(message) instanceof TLRPC.TL_messageMediaDocument) {
-                return getAttachFileName(MessageObject.getMedia(message).document);
-            } else if (MessageObject.getMedia(message) instanceof TLRPC.TL_messageMediaPhoto) {
-                ArrayList<TLRPC.PhotoSize> sizes = MessageObject.getMedia(message).photo.sizes;
+            return null;
+        }
+        TLRPC.MessageMedia media = MessageObject.getMedia(message);
+        if (media instanceof TLRPC.TL_messageMediaPhoto) {
+            ArrayList<TLRPC.PhotoSize> sizes = media.photo.sizes;
+            if (sizes.size() > 0) {
+                TLRPC.PhotoSize sizeFull = getClosestPhotoSizeWithSize(sizes, AndroidUtilities.getPhotoSize(), false, null, true);
+                if (sizeFull != null) {
+                    return sizeFull;
+                }
+            }
+        } else if (media instanceof TLRPC.TL_messageMediaWebPage) {
+            if (media.webpage.document != null) {
+                return media.webpage.document;
+            } else if (media.webpage.photo != null) {
+                ArrayList<TLRPC.PhotoSize> sizes = media.webpage.photo.sizes;
                 if (sizes.size() > 0) {
-                    TLRPC.PhotoSize sizeFull = getClosestPhotoSizeWithSize(sizes, AndroidUtilities.getPhotoSize(), false, null, true);
+                    TLRPC.PhotoSize sizeFull = getClosestPhotoSizeWithSize(sizes, AndroidUtilities.getPhotoSize());
                     if (sizeFull != null) {
-                        return getAttachFileName(sizeFull);
+                        return sizeFull;
                     }
-                }
-            } else if (MessageObject.getMedia(message) instanceof TLRPC.TL_messageMediaWebPage) {
-                if (MessageObject.getMedia(message).webpage.document != null) {
-                    return getAttachFileName(MessageObject.getMedia(message).webpage.document);
-                } else if (MessageObject.getMedia(message).webpage.photo != null) {
-                    ArrayList<TLRPC.PhotoSize> sizes = MessageObject.getMedia(message).webpage.photo.sizes;
-                    if (sizes.size() > 0) {
-                        TLRPC.PhotoSize sizeFull = getClosestPhotoSizeWithSize(sizes, AndroidUtilities.getPhotoSize());
-                        if (sizeFull != null) {
-                            return getAttachFileName(sizeFull);
-                        }
-                    }
-                }
-            } else if (MessageObject.getMedia(message) instanceof TLRPC.TL_messageMediaInvoice) {
-                TLRPC.WebDocument document = ((TLRPC.TL_messageMediaInvoice) MessageObject.getMedia(message)).webPhoto;
-                if (document != null) {
-                    return Utilities.MD5(document.url) + "." + ImageLoader.getHttpUrlExtension(document.url, getMimeTypePart(document.mime_type));
                 }
             }
         }
-        return "";
+        return null;
+    }
+
+    public static String getMessageFileName(TLRPC.Message message) {
+        if (message == null) {
+            return "";
+        }
+        if (!(message instanceof TLRPC.TL_messageService)) {
+            TLRPC.MessageMedia media = MessageObject.getMedia(message);
+            if (media instanceof TLRPC.TL_messageMediaDocument) {
+                return getAttachFileName(media.document);
+            } else if (media instanceof TLRPC.TL_messageMediaInvoice) {
+                TLRPC.WebDocument document = ((TLRPC.TL_messageMediaInvoice) media).webPhoto;
+                if (document != null) {
+                    return Utilities.MD5(document.url) + "." + ImageLoader.getHttpUrlExtension(document.url, getMimeTypePart(document.mime_type));
+                }
+                return "";
+            }
+        }
+        TLObject attach = getMessageAttach(message);
+        return attach != null ? getAttachFileName(attach) : "";
     }
 
     public File getPathToMessage(TLRPC.Message message) {
@@ -1061,44 +1076,21 @@ public class FileLoader extends BaseController {
         if (message == null) {
             return new File("");
         }
-        if (message instanceof TLRPC.TL_messageService) {
-            if (message.action.photo != null) {
-                ArrayList<TLRPC.PhotoSize> sizes = message.action.photo.sizes;
-                if (sizes.size() > 0) {
-                    TLRPC.PhotoSize sizeFull = getClosestPhotoSizeWithSize(sizes, AndroidUtilities.getPhotoSize());
-                    if (sizeFull != null) {
-                        return getPathToAttach(sizeFull, null, false, useFileDatabaseQueue);
-                    }
-                }
-            }
-        } else {
-            if (MessageObject.getMedia(message) instanceof TLRPC.TL_messageMediaDocument) {
-                return getPathToAttach(MessageObject.getMedia(message).document, null, !MessageObject.isSecretMedia(message) && MessageObject.getMedia(message).ttl_seconds != 0, useFileDatabaseQueue);
-            } else if (MessageObject.getMedia(message) instanceof TLRPC.TL_messageMediaPhoto) {
-                ArrayList<TLRPC.PhotoSize> sizes = MessageObject.getMedia(message).photo.sizes;
-                if (sizes.size() > 0) {
-                    TLRPC.PhotoSize sizeFull = getClosestPhotoSizeWithSize(sizes, AndroidUtilities.getPhotoSize(), false, null, true);
-                    if (sizeFull != null) {
-                        return getPathToAttach(sizeFull, null, !MessageObject.isSecretMedia(message) && MessageObject.getMedia(message).ttl_seconds != 0, useFileDatabaseQueue);
-                    }
-                }
-            } else if (MessageObject.getMedia(message) instanceof TLRPC.TL_messageMediaWebPage) {
-                if (MessageObject.getMedia(message).webpage.document != null) {
-                    return getPathToAttach(MessageObject.getMedia(message).webpage.document, null, false, useFileDatabaseQueue);
-                } else if (MessageObject.getMedia(message).webpage.photo != null) {
-                    ArrayList<TLRPC.PhotoSize> sizes = MessageObject.getMedia(message).webpage.photo.sizes;
-                    if (sizes.size() > 0) {
-                        TLRPC.PhotoSize sizeFull = getClosestPhotoSizeWithSize(sizes, AndroidUtilities.getPhotoSize());
-                        if (sizeFull != null) {
-                            return getPathToAttach(sizeFull, null, false, useFileDatabaseQueue);
-                        }
-                    }
-                }
-            } else if (MessageObject.getMedia(message) instanceof TLRPC.TL_messageMediaInvoice) {
-                return getPathToAttach(((TLRPC.TL_messageMediaInvoice) MessageObject.getMedia(message)).photo, null, true, useFileDatabaseQueue);
+        TLRPC.MessageMedia media = null;
+        if (!(message instanceof TLRPC.TL_messageService)) {
+            media = MessageObject.getMedia(message);
+            if (media instanceof TLRPC.TL_messageMediaDocument) {
+                return getPathToAttach(media.document, null, !MessageObject.isSecretMedia(message) && media.ttl_seconds != 0, useFileDatabaseQueue);
+            } else if (media instanceof TLRPC.TL_messageMediaInvoice) {
+                return getPathToAttach(((TLRPC.TL_messageMediaInvoice) media).photo, null, true, useFileDatabaseQueue);
             }
         }
-        return new File("");
+        TLObject attach = getMessageAttach(message);
+        if (attach == null) {
+            return new File("");
+        }
+        boolean forceCache = media instanceof TLRPC.TL_messageMediaPhoto && !MessageObject.isSecretMedia(message) && media.ttl_seconds != 0;
+        return getPathToAttach(attach, null, forceCache, useFileDatabaseQueue);
     }
 
     public File getPathToAttach(TLObject attach) {

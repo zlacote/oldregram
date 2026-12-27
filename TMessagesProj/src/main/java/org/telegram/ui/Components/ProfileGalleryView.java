@@ -138,12 +138,58 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
     int prevPage;
 
     public ProfileGalleryView(Context context, ActionBar parentActionBar, RecyclerListView parentListView, Callback callback) {
+        this(context, 0, parentActionBar, parentListView, null, ConnectionsManager.generateClassGuid(), false, callback);
+    }
+
+    private void checkCustomAvatar(int position, float positionOffset) {
+        float progressToCustomAvatar = 0;
+        if (customAvatarIndex >= 0 || fallbackPhotoIndex >= 0) {
+            int index = customAvatarIndex >= 0 ? customAvatarIndex : fallbackPhotoIndex;
+            int p = adapter.getRealPosition(position);
+            if (hasActiveVideo) {
+                p--;
+            }
+            if (p == index) {
+                progressToCustomAvatar = 1f - positionOffset;
+            } else if ((p - 1) % getRealCount() == index) {
+                progressToCustomAvatar = 1f - positionOffset - 1f;
+            } else if ((p + 1) % getRealCount() == index) {
+                progressToCustomAvatar = 1f - positionOffset + 1f;
+            }
+
+            if (progressToCustomAvatar > 1f) {
+                progressToCustomAvatar = 2f - progressToCustomAvatar;
+            }
+
+            progressToCustomAvatar = Utilities.clamp(progressToCustomAvatar, 1f ,0);
+        }
+        setCustomAvatarProgress(progressToCustomAvatar);
+    }
+
+    protected void setCustomAvatarProgress(float progress) {
+
+    }
+
+    public void setImagesLayerNum(int value) {
+        imagesLayerNum = value;
+    }
+
+    public ProfileGalleryView(Context context, long dialogId, ActionBar parentActionBar, RecyclerListView parentListView, ProfileActivity.AvatarImageView parentAvatarImageView, int parentClassGuid, Callback callback) {
+        this(context, dialogId, parentActionBar, parentListView, parentAvatarImageView, parentClassGuid, true, callback);
+    }
+
+    private ProfileGalleryView(Context context, long dialogId, ActionBar parentActionBar, RecyclerListView parentListView, ProfileActivity.AvatarImageView parentAvatarImageView, int parentClassGuid, boolean isProfileFragment, Callback callback) {
         super(context);
+        if (isProfileFragment) {
+            setVisibility(View.GONE);
+            setOverScrollMode(View.OVER_SCROLL_NEVER);
+        }
         setOffscreenPageLimit(2);
 
-        this.isProfileFragment = false;
+        this.isProfileFragment = isProfileFragment;
+        this.dialogId = dialogId;
         this.parentListView = parentListView;
-        this.parentClassGuid = ConnectionsManager.generateClassGuid();
+        this.parentClassGuid = parentClassGuid;
         this.parentActionBar = parentActionBar;
         this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         this.callback = callback;
@@ -154,7 +200,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
                 checkCustomAvatar(position, positionOffset);
                 if (positionOffsetPixels == 0) {
                     position = adapter.getRealPosition(position);
-                    if (hasActiveVideo) {
+                    if (!isProfileFragment && hasActiveVideo) {
                         position--;
                     }
                     BackupImageView currentView = getCurrentItemView();
@@ -166,7 +212,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
                             continue;
                         }
                         int p = adapter.getRealPosition(adapter.imageViews.indexOf(child));
-                        if (hasActiveVideo) {
+                        if (!isProfileFragment && hasActiveVideo) {
                             p--;
                         }
 
@@ -213,125 +259,16 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
             }
         });
 
-        setAdapter(adapter = new ViewPagerAdapter(getContext(), null, parentActionBar));
-
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.dialogPhotosLoaded);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.fileLoaded);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.fileLoadProgressChanged);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.reloadDialogPhotos);
-    }
-
-    private void checkCustomAvatar(int position, float positionOffset) {
-        float progressToCustomAvatar = 0;
-        if (customAvatarIndex >= 0 || fallbackPhotoIndex >= 0) {
-            int index = customAvatarIndex >= 0 ? customAvatarIndex : fallbackPhotoIndex;
-            int p = adapter.getRealPosition(position);
-            if (hasActiveVideo) {
-                p--;
-            }
-            if (p == index) {
-                progressToCustomAvatar = 1f - positionOffset;
-            } else if ((p - 1) % getRealCount() == index) {
-                progressToCustomAvatar = 1f - positionOffset - 1f;
-            } else if ((p + 1) % getRealCount() == index) {
-                progressToCustomAvatar = 1f - positionOffset + 1f;
-            }
-
-            if (progressToCustomAvatar > 1f) {
-                progressToCustomAvatar = 2f - progressToCustomAvatar;
-            }
-
-            progressToCustomAvatar = Utilities.clamp(progressToCustomAvatar, 1f ,0);
-        }
-        setCustomAvatarProgress(progressToCustomAvatar);
-    }
-
-    protected void setCustomAvatarProgress(float progress) {
-
-    }
-
-    public void setImagesLayerNum(int value) {
-        imagesLayerNum = value;
-    }
-
-    public ProfileGalleryView(Context context, long dialogId, ActionBar parentActionBar, RecyclerListView parentListView, ProfileActivity.AvatarImageView parentAvatarImageView, int parentClassGuid, Callback callback) {
-        super(context);
-        setVisibility(View.GONE);
-        setOverScrollMode(View.OVER_SCROLL_NEVER);
-        setOffscreenPageLimit(2);
-
-        this.isProfileFragment = true;
-        this.dialogId = dialogId;
-        this.parentListView = parentListView;
-        this.parentClassGuid = parentClassGuid;
-        this.parentActionBar = parentActionBar;
         setAdapter(adapter = new ViewPagerAdapter(getContext(), parentAvatarImageView, parentActionBar));
-        this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
-        this.callback = callback;
-
-        addOnPageChangeListener(new OnPageChangeListener() {
-            @Override
-            public void onPageScrolled(int position, float positionOffset, int positionOffsetPixels) {
-                checkCustomAvatar(position, positionOffset);
-                if (positionOffsetPixels == 0) {
-                    position = adapter.getRealPosition(position);
-                    BackupImageView currentView = getCurrentItemView();
-                    int count = getChildCount();
-                    for (int a = 0; a < count; a++) {
-                        View child = getChildAt(a);
-                        if (!(child instanceof BackupImageView)) {
-                            continue;
-                        }
-                        int p = adapter.getRealPosition(adapter.imageViews.indexOf(child));
-                        BackupImageView imageView = (BackupImageView) child;
-                        ImageReceiver imageReceiver = imageView.getImageReceiver();
-                        boolean currentAllow = imageReceiver.getAllowStartAnimation();
-                        if (p == position) {
-                            if (!currentAllow) {
-                                imageReceiver.setAllowStartAnimation(true);
-                                imageReceiver.startAnimation();
-                            }
-                            ImageLocation location = videoLocations.get(p);
-                            if (location != null) {
-                                FileLoader.getInstance(currentAccount).setForceStreamLoadingFile(location.location, "mp4");
-                            }
-                        } else {
-                            if (currentAllow) {
-                                AnimatedFileDrawable fileDrawable = imageReceiver.getAnimation();
-                                if (fileDrawable != null) {
-                                    ImageLocation location = videoLocations.get(p);
-                                    if (location != null) {
-                                        fileDrawable.seekTo(location.videoSeekTo, false, true);
-                                    }
-                                }
-                                imageReceiver.setAllowStartAnimation(false);
-                                imageReceiver.stopAnimation();
-                            }
-                        }
-                    }
-                }
-
-            }
-
-            @Override
-            public void onPageSelected(int position) {
-                if (position != selectedPage) {
-                    prevPage = selectedPage;
-                    selectedPage = position;
-                }
-            }
-
-            @Override
-            public void onPageScrollStateChanged(int state) {
-
-            }
-        });
 
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.dialogPhotosLoaded);
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.fileLoaded);
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.fileLoadProgressChanged);
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.reloadDialogPhotos);
-        MessagesController.getInstance(currentAccount).loadDialogPhotos(dialogId, 80, 0, true, parentClassGuid);
+
+        if (isProfileFragment) {
+            MessagesController.getInstance(currentAccount).loadDialogPhotos(dialogId, 80, 0, true, parentClassGuid);
+        }
     }
 
     public void onDestroy() {

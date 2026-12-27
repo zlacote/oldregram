@@ -203,6 +203,7 @@ import org.telegram.ui.Components.SimpleThemeDescription;
 import org.telegram.ui.Components.SizeNotifierFrameLayout;
 import org.telegram.ui.Components.StickersAlert;
 import org.telegram.ui.Components.SwipeGestureSettingsView;
+import org.telegram.ui.Components.TabsAnimationHelper;
 import org.telegram.ui.Components.UndoView;
 import org.telegram.ui.Components.ViewPagerFixed;
 
@@ -589,30 +590,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         public boolean checkTabsAnimationInProgress() {
-            if (tabsAnimationInProgress) {
-                boolean cancel = false;
-                if (backAnimation) {
-                    if (Math.abs(viewPages[0].getTranslationX()) < 1) {
-                        viewPages[0].setTranslationX(0);
-                        viewPages[1].setTranslationX(viewPages[0].getMeasuredWidth() * (animatingForward ? 1 : -1));
-                        cancel = true;
-                    }
-                } else if (Math.abs(viewPages[1].getTranslationX()) < 1) {
-                    viewPages[0].setTranslationX(viewPages[0].getMeasuredWidth() * (animatingForward ? -1 : 1));
-                    viewPages[1].setTranslationX(0);
-                    cancel = true;
+            int state = TabsAnimationHelper.checkTabsAnimationInProgress(viewPages, tabsAnimationInProgress, backAnimation, animatingForward);
+            if (state == TabsAnimationHelper.STATE_CANCELLED) {
+                showScrollbars(true);
+                if (tabsAnimation != null) {
+                    tabsAnimation.cancel();
+                    tabsAnimation = null;
                 }
-                if (cancel) {
-                    showScrollbars(true);
-                    if (tabsAnimation != null) {
-                        tabsAnimation.cancel();
-                        tabsAnimation = null;
-                    }
-                    tabsAnimationInProgress = false;
-                }
-                return tabsAnimationInProgress;
+                tabsAnimationInProgress = false;
             }
-            return false;
+            return state == TabsAnimationHelper.STATE_IN_PROGRESS;
         }
 
         public int getActionBarFullHeight() {

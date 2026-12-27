@@ -38,54 +38,27 @@ public class SegmentTree {
     }
 
     public int rMaxQ(int from, int to) {
-        if (array.length < 30) {
-            int max = Integer.MIN_VALUE;
-            if (from < 0) from = 0;
-            if (to > array.length - 1) to = array.length - 1;
-            for (int i = from; i <= to; i++) {
-                if (array[i] > max) max = array[i];
-            }
-            return max;
-        }
-        return rMaxQ(1, from, to);
-    }
-
-    private int rMaxQ(int v, int from, int to) {
-        Node n = heap[v];
-        //If you did a range update that contained this node, you can infer the Min value without going down the tree
-        if (n.pendingVal != null && contains(n.from, n.to, from, to)) {
-            return n.pendingVal;
-        }
-
-        if (contains(from, to, n.from, n.to)) {
-            return heap[v].max;
-        }
-
-        if (intersects(from, to, n.from, n.to)) {
-            propagate(v);
-            int leftMin = rMaxQ(2 * v, from, to);
-            int rightMin = rMaxQ(2 * v + 1, from, to);
-
-            return Math.max(leftMin, rightMin);
-        }
-
-        return 0;
+        return rQ(from, to, true);
     }
 
     public int rMinQ(int from, int to) {
+        return rQ(from, to, false);
+    }
+
+    private int rQ(int from, int to, boolean max) {
         if (array.length < 30) {
-            int min = Integer.MAX_VALUE;
+            int result = max ? Integer.MIN_VALUE : Integer.MAX_VALUE;
             if (from < 0) from = 0;
             if (to > array.length - 1) to = array.length - 1;
             for (int i = from; i <= to; i++) {
-                if (array[i] < min) min = array[i];
+                if (max ? array[i] > result : array[i] < result) result = array[i];
             }
-            return min;
+            return result;
         }
-        return rMinQ(1, from, to);
+        return rQ(1, from, to, max);
     }
 
-    private int rMinQ(int v, int from, int to) {
+    private int rQ(int v, int from, int to, boolean max) {
         Node n = heap[v];
         //If you did a range update that contained this node, you can infer the Min value without going down the tree
         if (n.pendingVal != null && contains(n.from, n.to, from, to)) {
@@ -93,18 +66,18 @@ public class SegmentTree {
         }
 
         if (contains(from, to, n.from, n.to)) {
-            return heap[v].min;
+            return max ? n.max : n.min;
         }
 
         if (intersects(from, to, n.from, n.to)) {
             propagate(v);
-            int leftMin = rMinQ(2 * v, from, to);
-            int rightMin = rMinQ(2 * v + 1, from, to);
+            int left = rQ(2 * v, from, to, max);
+            int right = rQ(2 * v + 1, from, to, max);
 
-            return Math.min(leftMin, rightMin);
+            return max ? Math.max(left, right) : Math.min(left, right);
         }
 
-        return Integer.MAX_VALUE;
+        return max ? 0 : Integer.MAX_VALUE;
     }
 
     private void propagate(int v) {

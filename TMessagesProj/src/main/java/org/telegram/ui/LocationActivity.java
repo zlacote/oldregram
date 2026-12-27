@@ -29,7 +29,6 @@ import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Outline;
 import android.graphics.Paint;
-import android.graphics.Point;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
@@ -104,6 +103,9 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.HintView;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.LocationMapHelper;
+import org.telegram.ui.Components.LocationMapHelper.SearchButton;
+import org.telegram.ui.Components.LocationMapHelper.VenueLocation;
 import org.telegram.ui.Components.MapPlaceholderDrawable;
 import org.telegram.ui.Components.ProximitySheet;
 import org.telegram.ui.Components.RecyclerListView;
@@ -113,7 +115,6 @@ import java.io.File;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 
@@ -232,12 +233,6 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
 
     private Runnable markAsReadRunnable;
 
-    public static class VenueLocation {
-        public int num;
-        public IMapsProvider.IMarker marker;
-        public TLRPC.TL_messageMediaVenue venue;
-    }
-
     public static class LiveLocation {
         public long id;
         public TLRPC.Message object;
@@ -248,42 +243,15 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
         public boolean hasRotation;
     }
 
-    private static class SearchButton extends TextView {
-
-        private float additionanTranslationY;
-        private float currentTranslationY;
-
-        public SearchButton(Context context) {
-            super(context);
-        }
-
-        @Override
-        public float getTranslationX() {
-            return additionanTranslationY;
-        }
-
-        @Override
-        public void setTranslationX(float translationX) {
-            additionanTranslationY = translationX;
-            updateTranslationY();
-        }
-
-        public void setTranslation(float value) {
-            currentTranslationY = value;
-            updateTranslationY();
-        }
-
-        private void updateTranslationY() {
-            setTranslationY(currentTranslationY + additionanTranslationY);
-        }
-    }
-
-    public class MapOverlayView extends FrameLayout {
-
-        private HashMap<IMapsProvider.IMarker, View> views = new HashMap<>();
+    public class MapOverlayView extends LocationMapHelper.BaseMapOverlayView {
 
         public MapOverlayView(Context context) {
             super(context);
+        }
+
+        @Override
+        protected IMapsProvider.IMap getMap() {
+            return map;
         }
 
         public void addInfoView(IMapsProvider.IMarker marker) {
@@ -391,28 +359,6 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
             views.put(marker, frameLayout);
 
             map.animateCamera(ApplicationLoader.getMapsProvider().newCameraUpdateLatLng(marker.getPosition()), 300, null);
-        }
-
-        public void removeInfoView(IMapsProvider.IMarker marker) {
-            View view = views.get(marker);
-            if (view != null) {
-                removeView(view);
-                views.remove(marker);
-            }
-        }
-
-        public void updatePositions() {
-            if (map == null) {
-                return;
-            }
-            IMapsProvider.IProjection projection = map.getProjection();
-            for (HashMap.Entry<IMapsProvider.IMarker, View> entry : views.entrySet()) {
-                IMapsProvider.IMarker marker = entry.getKey();
-                View view = entry.getValue();
-                Point point = projection.toScreenLocation(marker.getPosition());
-                view.setTranslationX(point.x - view.getMeasuredWidth() / 2);
-                view.setTranslationY(point.y - view.getMeasuredHeight() + AndroidUtilities.dp(22));
-            }
         }
     }
 
@@ -1580,31 +1526,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
     private Bitmap[] bitmapCache = new Bitmap[7];
 
     private void updatePlacesMarkers(ArrayList<TLRPC.TL_messageMediaVenue> places) {
-        if (places == null) {
-            return;
-        }
-        for (int a = 0, N = placeMarkers.size(); a < N; a++) {
-            placeMarkers.get(a).marker.remove();
-        }
-        placeMarkers.clear();
-        for (int a = 0, N = places.size(); a < N; a++) {
-            TLRPC.TL_messageMediaVenue venue = places.get(a);
-            try {
-                IMapsProvider.IMarkerOptions options = ApplicationLoader.getMapsProvider().onCreateMarkerOptions().position(new IMapsProvider.LatLng(venue.geo.lat, venue.geo._long));
-                options.icon(LocationCell.createPlaceBitmap(a, bitmapCache));
-                options.anchor(0.5f, 0.5f);
-                options.title(venue.title);
-                options.snippet(venue.address);
-                VenueLocation venueLocation = new VenueLocation();
-                venueLocation.num = a;
-                venueLocation.marker = map.addMarker(options);
-                venueLocation.venue = venue;
-                venueLocation.marker.setTag(venueLocation);
-                placeMarkers.add(venueLocation);
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
+        LocationMapHelper.updatePlacesMarkers(map, places, placeMarkers, bitmapCache);
     }
 
     private LiveLocation addUserMarker(TLRPC.Message message) {
@@ -1966,19 +1888,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
     }
 
     private void showResults() {
-        if (adapter.getItemCount() == 0) {
-            return;
-        }
-        int position = layoutManager.findFirstVisibleItemPosition();
-        if (position != 0) {
-            return;
-        }
-        View child = listView.getChildAt(0);
-        int offset = AndroidUtilities.dp(258) + child.getTop();
-        if (offset < 0 || offset > AndroidUtilities.dp(258)) {
-            return;
-        }
-        listView.smoothScrollBy(0, offset);
+        LocationMapHelper.showResults(adapter, layoutManager, listView);
     }
 
     private void updateClipView(boolean fromLayout) {

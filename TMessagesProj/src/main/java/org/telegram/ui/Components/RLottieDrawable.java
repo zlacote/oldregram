@@ -474,50 +474,22 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
     }
 
     public RLottieDrawable(File file, int w, int h, BitmapsCache.CacheOptions cacheOptions, boolean limitFps, int[] colorReplacement, int fitzModifier) {
-        width = w;
-        height = h;
-        shouldLimitFps = limitFps;
-        this.precache = cacheOptions != null;
-        this.fallbackCache = cacheOptions != null && cacheOptions.fallback;
-        this.createdForFirstFrame = cacheOptions != null && cacheOptions.firstFrame;
-        getPaint().setFlags(Paint.FILTER_BITMAP_FLAG);
-
-        this.file = file;
-        if (precache && lottieCacheGenerateQueue == null) {
-            createCacheGenQueue();
-        }
-        if (precache) {
-            args = new NativePtrArgs();
-            args.file = file.getAbsoluteFile();
-            args.json = null;
-            args.colorReplacement = colorReplacement;
-            args.fitzModifier = fitzModifier;
-            if (createdForFirstFrame) {
-                return;
-            }
-            parseLottieMetadata(file, null, metaData);
-            if (shouldLimitFps && metaData[1] < 60) {
-                shouldLimitFps = false;
-            }
-            bitmapsCache = new BitmapsCache(file, this, cacheOptions, w, h, !limitFps);
-        } else {
-            nativePtr = create(file.getAbsolutePath(), null, w, h, metaData, precache, colorReplacement, shouldLimitFps, fitzModifier);
-            if (nativePtr == 0) {
-                file.delete();
-            }
-            if (shouldLimitFps && metaData[1] < 60) {
-                shouldLimitFps = false;
-            }
-        }
-
-        timeBetweenFrames = Math.max(shouldLimitFps ? 33 : 16, (int) (1000.0f / metaData[1]));
+        this(file, null, w, h, cacheOptions, limitFps, colorReplacement, fitzModifier, true);
     }
 
     public RLottieDrawable(File file, String json, int w, int h, BitmapsCache.CacheOptions options, boolean limitFps, int[] colorReplacement, int fitzModifier) {
+        this(file, json, w, h, options, limitFps, colorReplacement, fitzModifier, false);
+    }
+
+    private RLottieDrawable(File file, String json, int w, int h, BitmapsCache.CacheOptions options, boolean limitFps, int[] colorReplacement, int fitzModifier, boolean fromFile) {
         width = w;
         height = h;
         shouldLimitFps = limitFps;
         this.precache = options != null;
+        if (fromFile) {
+            this.fallbackCache = options != null && options.fallback;
+            this.file = file;
+        }
         this.createdForFirstFrame = options != null && options.firstFrame;
         getPaint().setFlags(Paint.FILTER_BITMAP_FLAG);
         if (precache && lottieCacheGenerateQueue == null) {
@@ -546,7 +518,6 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
                 shouldLimitFps = false;
             }
         }
-
 
         timeBetweenFrames = Math.max(shouldLimitFps ? 33 : 16, (int) (1000.0f / metaData[1]));
     }

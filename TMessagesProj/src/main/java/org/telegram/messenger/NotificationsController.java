@@ -2738,6 +2738,10 @@ public class NotificationsController extends BaseController {
     }
 
     private void playInChatSound() {
+        playChatSound(true);
+    }
+
+    private void playChatSound(boolean inChat) {
         if (!inChatSoundEnabled || MediaController.getInstance().isRecordingAudio()) {
             return;
         }
@@ -2749,17 +2753,32 @@ public class NotificationsController extends BaseController {
             FileLog.e(e);
         }
 
-        try {
-            SharedPreferences preferences = getAccountInstance().getNotificationsSettings();
-            int notifyOverride = getNotifyOverride(preferences, openedDialogId, openedTopicId);
-            if (notifyOverride == 2) {
-                return;
-            }
-            notificationsQueue.postRunnable(() -> {
-                if (Math.abs(SystemClock.elapsedRealtime() - lastSoundPlay) <= 500) {
+        if (inChat) {
+            try {
+                SharedPreferences preferences = getAccountInstance().getNotificationsSettings();
+                int notifyOverride = getNotifyOverride(preferences, openedDialogId, openedTopicId);
+                if (notifyOverride == 2) {
                     return;
                 }
+            } catch (Exception e) {
+                FileLog.e(e);
+                return;
+            }
+        }
+        try {
+            notificationsQueue.postRunnable(() -> {
                 try {
+                    long now = SystemClock.elapsedRealtime();
+                    if (inChat) {
+                        if (Math.abs(now - lastSoundPlay) <= 500) {
+                            return;
+                        }
+                    } else {
+                        if (Math.abs(now - lastSoundOutPlay) <= 100) {
+                            return;
+                        }
+                        lastSoundOutPlay = now;
+                    }
                     if (soundPool == null) {
                         soundPool = new SoundPool(3, AudioManager.STREAM_SYSTEM, 0);
                         soundPool.setOnLoadCompleteListener((soundPool, sampleId, status) -> {
@@ -2772,13 +2791,24 @@ public class NotificationsController extends BaseController {
                             }
                         });
                     }
-                    if (soundIn == 0 && !soundInLoaded) {
-                        soundInLoaded = true;
-                        soundIn = soundPool.load(ApplicationLoader.applicationContext, R.raw.sound_in, 1);
+                    int sound = inChat ? soundIn : soundOut;
+                    boolean soundLoaded = inChat ? soundInLoaded : soundOutLoaded;
+                    if (sound == 0 && !soundLoaded) {
+                        if (inChat) {
+                            soundInLoaded = true;
+                        } else {
+                            soundOutLoaded = true;
+                        }
+                        sound = soundPool.load(ApplicationLoader.applicationContext, inChat ? R.raw.sound_in : R.raw.sound_out, 1);
+                        if (inChat) {
+                            soundIn = sound;
+                        } else {
+                            soundOut = sound;
+                        }
                     }
-                    if (soundIn != 0) {
+                    if (sound != 0) {
                         try {
-                            soundPool.play(soundIn, 1.0f, 1.0f, 1, 0, 1.0f);
+                            soundPool.play(sound, 1.0f, 1.0f, 1, 0, 1.0f);
                         } catch (Exception e) {
                             FileLog.e(e);
                         }
@@ -4744,49 +4774,7 @@ public class NotificationsController extends BaseController {
     }
 
     public void playOutChatSound() {
-        if (!inChatSoundEnabled || MediaController.getInstance().isRecordingAudio()) {
-            return;
-        }
-        try {
-            if (audioManager.getRingerMode() == AudioManager.RINGER_MODE_SILENT) {
-                return;
-            }
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
-        notificationsQueue.postRunnable(() -> {
-            try {
-                if (Math.abs(SystemClock.elapsedRealtime() - lastSoundOutPlay) <= 100) {
-                    return;
-                }
-                lastSoundOutPlay = SystemClock.elapsedRealtime();
-                if (soundPool == null) {
-                    soundPool = new SoundPool(3, AudioManager.STREAM_SYSTEM, 0);
-                    soundPool.setOnLoadCompleteListener((soundPool, sampleId, status) -> {
-                        if (status == 0) {
-                            try {
-                                soundPool.play(sampleId, 1.0f, 1.0f, 1, 0, 1.0f);
-                            } catch (Exception e) {
-                                FileLog.e(e);
-                            }
-                        }
-                    });
-                }
-                if (soundOut == 0 && !soundOutLoaded) {
-                    soundOutLoaded = true;
-                    soundOut = soundPool.load(ApplicationLoader.applicationContext, R.raw.sound_out, 1);
-                }
-                if (soundOut != 0) {
-                    try {
-                        soundPool.play(soundOut, 1.0f, 1.0f, 1, 0, 1.0f);
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        });
+        playChatSound(false);
     }
 
     public static final int SETTING_MUTE_HOUR = 0;

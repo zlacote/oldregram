@@ -3,12 +3,9 @@ package org.telegram.ui.Components.Premium;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Rect;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 
@@ -43,22 +40,14 @@ public class PremiumGiftTierCell extends ViewGroup {
     public PremiumGiftTierCell(@NonNull Context context) {
         super(context);
 
-        checkBox = new CheckBox2(context, 24);
-        checkBox.setDrawBackgroundAsArc(10);
-        checkBox.setColor(Theme.key_radioBackground, Theme.key_radioBackground, Theme.key_checkboxCheck);
-        addView(checkBox);
+        checkBox = PremiumTierCellUtils.createCheckBox(this, context);
 
         titleView = new TextView(context);
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         addView(titleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 0, 8, 0, 0));
 
-        discountView = new TextView(context);
-        discountView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        discountView.setTextColor(Color.WHITE);
-        discountView.setPadding(AndroidUtilities.dp(3), 0, AndroidUtilities.dp(3), 0);
-        discountView.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
-        addView(discountView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.BOTTOM, 0, 0, 0, 8));
+        discountView = PremiumTierCellUtils.createDiscountView(this, context);
 
         pricePerMonthView = new TextView(context);
         pricePerMonthView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
@@ -94,21 +83,21 @@ public class PremiumGiftTierCell extends ViewGroup {
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         AndroidUtilities.rectTmp2.set(AndroidUtilities.dp(8) + getPaddingLeft(), (int)((getMeasuredHeight() - checkBox.getMeasuredHeight()) / 2f), 0, 0);
-        checkRtlAndLayout(checkBox);
+        PremiumTierCellUtils.checkRtlAndLayout(this, checkBox);
 
         AndroidUtilities.rectTmp2.set(getMeasuredWidth() - priceTotalView.getMeasuredWidth() - AndroidUtilities.dp(16) - getPaddingRight(), (int) ((getMeasuredHeight() - priceTotalView.getMeasuredHeight()) / 2f), 0, 0);
-        checkRtlAndLayout(priceTotalView);
+        PremiumTierCellUtils.checkRtlAndLayout(this, priceTotalView);
 
         AndroidUtilities.rectTmp2.set(AndroidUtilities.dp(8 + leftPaddingToTextDp) + checkBox.getMeasuredWidth() + getPaddingLeft(), getPaddingTop(), 0, 0);
-        checkRtlAndLayout(titleView);
+        PremiumTierCellUtils.checkRtlAndLayout(this, titleView);
 
         if (discountView.getVisibility() == VISIBLE) {
             AndroidUtilities.rectTmp2.set(AndroidUtilities.dp(8 + leftPaddingToTextDp) + checkBox.getMeasuredWidth() + getPaddingLeft(), getMeasuredHeight() - discountView.getMeasuredHeight() - getPaddingBottom(), 0, 0);
-            checkRtlAndLayout(discountView);
+            PremiumTierCellUtils.checkRtlAndLayout(this, discountView);
         }
 
         AndroidUtilities.rectTmp2.set(AndroidUtilities.dp(8 + leftPaddingToTextDp + (discountView.getVisibility() == VISIBLE ? 6 : 0)) + checkBox.getMeasuredWidth() + discountView.getMeasuredWidth() + getPaddingLeft(), getMeasuredHeight() - pricePerMonthView.getMeasuredHeight() - getPaddingBottom(), 0, 0);
-        checkRtlAndLayout(pricePerMonthView);
+        PremiumTierCellUtils.checkRtlAndLayout(this, pricePerMonthView);
     }
 
     @Override
@@ -121,31 +110,14 @@ public class PremiumGiftTierCell extends ViewGroup {
             updateColors();
             updateGradient();
 
-            AndroidUtilities.rectTmp.set(priceTotalView.getLeft(), priceTotalView.getTop() + AndroidUtilities.dp(4), priceTotalView.getRight(), priceTotalView.getBottom() - AndroidUtilities.dp(4));
-            canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(8), AndroidUtilities.dp(8), paint);
-
-            AndroidUtilities.rectTmp.set(pricePerMonthView.getLeft(), AndroidUtilities.dp(42), pricePerMonthView.getRight(), AndroidUtilities.dp(54));
-            canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(8), AndroidUtilities.dp(8), paint);
-
-            AndroidUtilities.rectTmp.set(titleView.getLeft(), titleView.getTop() + AndroidUtilities.dp(4), titleView.getRight(), titleView.getBottom() - AndroidUtilities.dp(4));
-            canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(8), AndroidUtilities.dp(8), paint);
+            PremiumTierCellUtils.drawGradientRect(canvas, paint, priceTotalView, 4, 4);
+            PremiumTierCellUtils.drawGradientRect(canvas, paint, pricePerMonthView.getLeft(), AndroidUtilities.dp(42), pricePerMonthView.getRight(), AndroidUtilities.dp(54));
+            PremiumTierCellUtils.drawGradientRect(canvas, paint, titleView, 4, 4);
 
             invalidate();
         } else {
             super.dispatchDraw(canvas);
         }
-    }
-
-    private void checkRtlAndLayout(View v) {
-        Rect rect = AndroidUtilities.rectTmp2;
-        rect.right = rect.left + v.getMeasuredWidth();
-        rect.bottom = rect.top + v.getMeasuredHeight();
-        if (LocaleController.isRTL) {
-            int right = rect.right;
-            rect.right = getWidth() - rect.left;
-            rect.left = getWidth() - right;
-        }
-        v.layout(AndroidUtilities.rectTmp2.left, AndroidUtilities.rectTmp2.top, AndroidUtilities.rectTmp2.right, AndroidUtilities.rectTmp2.bottom);
     }
 
     @Override

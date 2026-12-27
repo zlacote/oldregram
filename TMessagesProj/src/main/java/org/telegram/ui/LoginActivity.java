@@ -1113,6 +1113,40 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
+    private void handlePasscodeError(SlideView slideView, CodeFieldContainer codeFieldContainer, Runnable errorColorTimeout, Runnable markErrorColorTimeoutPosted, boolean clear) {
+        if (getParentActivity() == null) {
+            return;
+        }
+        try {
+            codeFieldContainer.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        if (clear) {
+            for (CodeNumberField f : codeFieldContainer.codeField) {
+                f.setText("");
+            }
+        }
+        for (CodeNumberField f : codeFieldContainer.codeField) {
+            f.animateErrorProgress(1f);
+        }
+        codeFieldContainer.codeField[0].requestFocus();
+        AndroidUtilities.shakeViewSpring(codeFieldContainer, () -> {
+            slideView.postDelayed(() -> {
+                codeFieldContainer.isFocusSuppressed = false;
+                codeFieldContainer.codeField[0].requestFocus();
+
+                for (int a = 0; a < codeFieldContainer.codeField.length; a++) {
+                    codeFieldContainer.codeField[a].animateErrorProgress(0f);
+                }
+            }, 150);
+
+            slideView.removeCallbacks(errorColorTimeout);
+            slideView.postDelayed(errorColorTimeout, 3000);
+            markErrorColorTimeoutPosted.run();
+        });
+    }
+
     public static void needShowInvalidAlert(BaseFragment fragment, String phoneNumber, boolean banned) {
         needShowInvalidAlert(fragment, phoneNumber, null, banned);
     }
@@ -6099,35 +6133,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void onPasscodeError(boolean clear) {
-            if (getParentActivity() == null) {
-                return;
-            }
-            try {
-                codeFieldContainer.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-            } catch (Exception ignore) {}
-            if (clear) {
-                for (CodeNumberField f : codeFieldContainer.codeField) {
-                    f.setText("");
-                }
-            }
-            for (CodeNumberField f : codeFieldContainer.codeField) {
-                f.animateErrorProgress(1f);
-            }
-            codeFieldContainer.codeField[0].requestFocus();
-            AndroidUtilities.shakeViewSpring(codeFieldContainer, () -> {
-                postDelayed(()-> {
-                    codeFieldContainer.isFocusSuppressed = false;
-                    codeFieldContainer.codeField[0].requestFocus();
-
-                    for (int a = 0; a < codeFieldContainer.codeField.length; a++) {
-                        codeFieldContainer.codeField[a].animateErrorProgress(0f);
-                    }
-                }, 150);
-
-                removeCallbacks(errorColorTimeout);
-                postDelayed(errorColorTimeout, 3000);
-                postedErrorColorTimeout = true;
-            });
+            handlePasscodeError(this, codeFieldContainer, errorColorTimeout, () -> postedErrorColorTimeout = true, clear);
         }
 
         @Override
@@ -6547,37 +6553,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void onPasscodeError(boolean clear) {
-            if (getParentActivity() == null) {
-                return;
-            }
-            try {
-                codeFieldContainer.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-            if (clear) {
-                for (CodeNumberField f : codeFieldContainer.codeField) {
-                    f.setText("");
-                }
-            }
-            for (CodeNumberField f : codeFieldContainer.codeField) {
-                f.animateErrorProgress(1f);
-            }
-            codeFieldContainer.codeField[0].requestFocus();
-            AndroidUtilities.shakeViewSpring(codeFieldContainer, () -> {
-                postDelayed(()-> {
-                    codeFieldContainer.isFocusSuppressed = false;
-                    codeFieldContainer.codeField[0].requestFocus();
-
-                    for (int a = 0; a < codeFieldContainer.codeField.length; a++) {
-                        codeFieldContainer.codeField[a].animateErrorProgress(0f);
-                    }
-                }, 150);
-
-                removeCallbacks(errorColorTimeout);
-                postDelayed(errorColorTimeout, 3000);
-                postedErrorColorTimeout = true;
-            });
+            handlePasscodeError(this, codeFieldContainer, errorColorTimeout, () -> postedErrorColorTimeout = true, clear);
         }
 
         @Override

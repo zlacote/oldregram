@@ -350,40 +350,59 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
         private TLRPC.TL_pageBlockDetails parent;
     }
 
-    private class TL_pageBlockListParent extends TLRPC.PageBlock {
+    private abstract class TL_pageBlockListParentBase extends TLRPC.PageBlock {
+        protected int maxNumWidth;
+        protected int lastMaxNumCalcWidth;
+        protected int lastFontSize;
+        protected int level;
+
+        protected abstract int getItemsCount();
+        protected abstract TL_pageBlockListItemBase<?> getItem(int index);
+    }
+
+    private class TL_pageBlockListParent extends TL_pageBlockListParentBase {
         private TLRPC.TL_pageBlockList pageBlockList;
         private ArrayList<TL_pageBlockListItem> items = new ArrayList<>();
-        private int maxNumWidth;
-        private int lastMaxNumCalcWidth;
-        private int lastFontSize;
-        private int level;
+
+        @Override
+        protected int getItemsCount() {
+            return items.size();
+        }
+
+        @Override
+        protected TL_pageBlockListItemBase<?> getItem(int index) {
+            return items.get(index);
+        }
     }
 
-    private class TL_pageBlockListItem extends TLRPC.PageBlock {
-        private TL_pageBlockListParent parent;
-        private TLRPC.PageBlock blockItem;
-        private TLRPC.RichText textItem;
-        private String num;
-        private DrawingText numLayout;
-        private int index = Integer.MAX_VALUE;
+    private abstract class TL_pageBlockListItemBase<P extends TL_pageBlockListParentBase> extends TLRPC.PageBlock {
+        protected P parent;
+        protected TLRPC.PageBlock blockItem;
+        protected TLRPC.RichText textItem;
+        protected String num;
+        protected DrawingText numLayout;
+        protected int index = Integer.MAX_VALUE;
     }
 
-    private class TL_pageBlockOrderedListParent extends TLRPC.PageBlock {
+    private class TL_pageBlockListItem extends TL_pageBlockListItemBase<TL_pageBlockListParent> {
+    }
+
+    private class TL_pageBlockOrderedListParent extends TL_pageBlockListParentBase {
         private TLRPC.TL_pageBlockOrderedList pageBlockOrderedList;
         private ArrayList<TL_pageBlockOrderedListItem> items = new ArrayList<>();
-        private int maxNumWidth;
-        private int lastMaxNumCalcWidth;
-        private int lastFontSize;
-        private int level;
+
+        @Override
+        protected int getItemsCount() {
+            return items.size();
+        }
+
+        @Override
+        protected TL_pageBlockListItemBase<?> getItem(int index) {
+            return items.get(index);
+        }
     }
 
-    private class TL_pageBlockOrderedListItem extends TLRPC.PageBlock {
-        private TL_pageBlockOrderedListParent parent;
-        private TLRPC.PageBlock blockItem;
-        private TLRPC.RichText textItem;
-        private String num;
-        private DrawingText numLayout;
-        private int index = Integer.MAX_VALUE;
+    private class TL_pageBlockOrderedListItem extends TL_pageBlockListItemBase<TL_pageBlockOrderedListParent> {
     }
 
     private static class TL_pageBlockEmbedPostCaption extends TLRPC.TL_pageBlockEmbedPost {
@@ -1471,13 +1490,8 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
     }
 
     private View getLastNonListCell(View view) {
-        if (view instanceof BlockListItemCell) {
-            BlockListItemCell cell = (BlockListItemCell) view;
-            if (cell.blockLayout != null) {
-                return getLastNonListCell(cell.blockLayout.itemView);
-            }
-        } else if (view instanceof BlockOrderedListItemCell) {
-            BlockOrderedListItemCell cell = (BlockOrderedListItemCell) view;
+        if (view instanceof BlockListItemBaseCell) {
+            BlockListItemBaseCell<?> cell = (BlockListItemBaseCell<?>) view;
             if (cell.blockLayout != null) {
                 return getLastNonListCell(cell.blockLayout.itemView);
             }
@@ -1486,23 +1500,16 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
     }
 
     private boolean isListItemBlock(TLRPC.PageBlock block) {
-        return block instanceof TL_pageBlockListItem || block instanceof TL_pageBlockOrderedListItem;
+        return block instanceof TL_pageBlockListItemBase;
     }
 
     private TLRPC.PageBlock getLastNonListPageBlock(TLRPC.PageBlock block) {
-        if (block instanceof TL_pageBlockListItem) {
-            TL_pageBlockListItem blockListItem = (TL_pageBlockListItem) block;
-            if (blockListItem.blockItem != null) {
-                return getLastNonListPageBlock(blockListItem.blockItem);
+        if (block instanceof TL_pageBlockListItemBase) {
+            TLRPC.PageBlock blockItem = ((TL_pageBlockListItemBase<?>) block).blockItem;
+            if (blockItem != null) {
+                return getLastNonListPageBlock(blockItem);
             } else {
-                return blockListItem.blockItem;
-            }
-        } else if (block instanceof TL_pageBlockOrderedListItem) {
-            TL_pageBlockOrderedListItem blockListItem = (TL_pageBlockOrderedListItem) block;
-            if (blockListItem.blockItem != null) {
-                return getLastNonListPageBlock(blockListItem.blockItem);
-            } else {
-                return blockListItem.blockItem;
+                return blockItem;
             }
         }
         return block;
@@ -1534,13 +1541,8 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
     }
 
     private TLRPC.PageBlock fixListBlock(TLRPC.PageBlock parentBlock, TLRPC.PageBlock childBlock) {
-        if (parentBlock instanceof TL_pageBlockListItem) {
-            TL_pageBlockListItem blockListItem = (TL_pageBlockListItem) parentBlock;
-            blockListItem.blockItem = childBlock;
-            return parentBlock;
-        } else if (parentBlock instanceof TL_pageBlockOrderedListItem) {
-            TL_pageBlockOrderedListItem blockListItem = (TL_pageBlockOrderedListItem) parentBlock;
-            blockListItem.blockItem = childBlock;
+        if (parentBlock instanceof TL_pageBlockListItemBase) {
+            ((TL_pageBlockListItemBase<?>) parentBlock).blockItem = childBlock;
             return parentBlock;
         }
         return childBlock;
@@ -5004,21 +5006,13 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
                 setRichTextParents(null, pageBlockPhoto.caption.credit);
                 addTextBlock(pageBlockPhoto.caption.text, pageBlockPhoto);
                 addTextBlock(pageBlockPhoto.caption.credit, pageBlockPhoto);
-            } else if (block instanceof TL_pageBlockListItem) {
-                TL_pageBlockListItem pageBlockListItem = (TL_pageBlockListItem) block;
+            } else if (block instanceof TL_pageBlockListItemBase) {
+                TL_pageBlockListItemBase<?> pageBlockListItem = (TL_pageBlockListItemBase<?>) block;
                 if (pageBlockListItem.textItem != null) {
                     setRichTextParents(null, pageBlockListItem.textItem);
                     addTextBlock(pageBlockListItem.textItem, pageBlockListItem);
                 } else if (pageBlockListItem.blockItem != null) {
                     setRichTextParents(pageBlockListItem.blockItem);
-                }
-            } else if (block instanceof TL_pageBlockOrderedListItem) {
-                TL_pageBlockOrderedListItem pageBlockOrderedListItem = (TL_pageBlockOrderedListItem) block;
-                if (pageBlockOrderedListItem.textItem != null) {
-                    setRichTextParents(null, pageBlockOrderedListItem.textItem);
-                    addTextBlock(pageBlockOrderedListItem.textItem, pageBlockOrderedListItem);
-                } else if (pageBlockOrderedListItem.blockItem != null) {
-                    setRichTextParents(pageBlockOrderedListItem.blockItem);
                 }
             } else if (block instanceof TLRPC.TL_pageBlockCollage) {
                 TLRPC.TL_pageBlockCollage pageBlockCollage = (TLRPC.TL_pageBlockCollage) block;
@@ -8614,30 +8608,30 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
         }
     }
 
-    private class BlockListItemCell extends ViewGroup implements TextSelectionHelper.ArticleSelectableView {
+    private abstract class BlockListItemBaseCell<T extends TL_pageBlockListItemBase<?>> extends ViewGroup implements TextSelectionHelper.ArticleSelectableView {
 
-        private DrawingText textLayout;
-        private RecyclerView.ViewHolder blockLayout;
-        private int textX;
-        private int textY;
-        private int numOffsetY;
-        private int blockX;
-        private int blockY;
+        protected DrawingText textLayout;
+        protected RecyclerView.ViewHolder blockLayout;
+        protected int textX;
+        protected int textY;
+        protected int numOffsetY;
+        protected int blockX;
+        protected int blockY;
 
-        private boolean verticalAlign;
-        private int currentBlockType;
-        private TL_pageBlockListItem currentBlock;
-        private boolean drawDot;
+        protected boolean verticalAlign;
+        protected int currentBlockType;
+        protected T currentBlock;
+        protected boolean drawDot;
 
-        private WebpageAdapter parentAdapter;
+        protected WebpageAdapter parentAdapter;
 
-        public BlockListItemCell(Context context, WebpageAdapter adapter) {
+        public BlockListItemBaseCell(Context context, WebpageAdapter adapter) {
             super(context);
             parentAdapter = adapter;
             setWillNotDraw(false);
         }
 
-        public void setBlock(TL_pageBlockListItem block) {
+        public void setBlock(T block) {
             if (currentBlock != block) {
                 currentBlock = block;
                 if (blockLayout != null) {
@@ -8655,6 +8649,22 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
             }
             requestLayout();
         }
+
+        protected abstract boolean isOrderedList();
+
+        protected abstract int getLevelIndent();
+
+        protected abstract int getNumBaselineOffset();
+
+        protected abstract boolean resetVerticalAlignOnMeasure();
+
+        protected abstract boolean adjustNestedListTopInset();
+
+        protected abstract int getVerticalAlignTopOffset();
+
+        protected abstract boolean applyNumPrefix();
+
+        protected abstract int getNumDrawXOffset();
 
         @Override
         public boolean onTouchEvent(MotionEvent event) {
@@ -8678,8 +8688,8 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
                     currentBlock.parent.lastMaxNumCalcWidth = width;
                     currentBlock.parent.lastFontSize = SharedConfig.ivFontSize;
                     currentBlock.parent.maxNumWidth = 0;
-                    for (int a = 0, size = currentBlock.parent.items.size(); a < size; a++) {
-                        TL_pageBlockListItem item = currentBlock.parent.items.get(a);
+                    for (int a = 0, size = currentBlock.parent.getItemsCount(); a < size; a++) {
+                        TL_pageBlockListItemBase<?> item = currentBlock.parent.getItem(a);
                         if (item.num == null) {
                             continue;
                         }
@@ -8688,23 +8698,26 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
                     }
                     currentBlock.parent.maxNumWidth = Math.max(currentBlock.parent.maxNumWidth, (int) Math.ceil(listTextNumPaint.measureText("00.")));
                 }
-                drawDot = !currentBlock.parent.pageBlockList.ordered;
+                drawDot = !isOrderedList();
 
                 if (parentAdapter.isRtl) {
                     textX = AndroidUtilities.dp(18);
                 } else {
-                    textX = AndroidUtilities.dp(18 + 6) + currentBlock.parent.maxNumWidth + currentBlock.parent.level * AndroidUtilities.dp(12);
+                    textX = AndroidUtilities.dp(18 + 6) + currentBlock.parent.maxNumWidth + currentBlock.parent.level * getLevelIndent();
+                }
+                if (resetVerticalAlignOnMeasure()) {
+                    verticalAlign = false;
                 }
                 int maxWidth = width - AndroidUtilities.dp(18) - textX;
                 if (parentAdapter.isRtl) {
-                    maxWidth -= AndroidUtilities.dp(6) + currentBlock.parent.maxNumWidth + currentBlock.parent.level * AndroidUtilities.dp(12);
+                    maxWidth -= AndroidUtilities.dp(6) + currentBlock.parent.maxNumWidth + currentBlock.parent.level * getLevelIndent();
                 }
                 if (currentBlock.textItem != null) {
                     textLayout = createLayoutForText(this, null, currentBlock.textItem, maxWidth, textY, currentBlock, parentAdapter.isRtl ? StaticLayoutEx.ALIGN_RIGHT() : Layout.Alignment.ALIGN_NORMAL, parentAdapter);
                     if (textLayout != null && textLayout.getLineCount() > 0) {
                         if (currentBlock.numLayout != null && currentBlock.numLayout.getLineCount() > 0) {
                             int ascent = textLayout.getLineAscent(0);
-                            numOffsetY = (currentBlock.numLayout.getLineAscent(0) + AndroidUtilities.dp(2.5f)) - ascent;
+                            numOffsetY = (currentBlock.numLayout.getLineAscent(0) + getNumBaselineOffset()) - ascent;
                         }
                         height += textLayout.getHeight() + AndroidUtilities.dp(8);
                     }
@@ -8731,7 +8744,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
                             blockX = 0;
                             blockY = 0;
                             textY = 0;
-                            if (currentBlock.index == 0 && currentBlock.parent.level == 0) {
+                            if (adjustNestedListTopInset() && currentBlock.index == 0 && currentBlock.parent.level == 0) {
                                 height -= AndroidUtilities.dp(10);
                             }
                             maxWidth = width;
@@ -8745,13 +8758,13 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
                             BlockParagraphCell paragraphCell = (BlockParagraphCell) blockLayout.itemView;
                             if (paragraphCell.textLayout != null && paragraphCell.textLayout.getLineCount() > 0) {
                                 int ascent = paragraphCell.textLayout.getLineAscent(0);
-                                numOffsetY = (currentBlock.numLayout.getLineAscent(0) + AndroidUtilities.dp(2.5f)) - ascent;
+                                numOffsetY = (currentBlock.numLayout.getLineAscent(0) + getNumBaselineOffset()) - ascent;
                             }
                         }
                         if (currentBlock.blockItem instanceof TLRPC.TL_pageBlockDetails) {
                             verticalAlign = true;
                             blockY = 0;
-                            if (currentBlock.index == 0 && currentBlock.parent.level == 0) {
+                            if (adjustNestedListTopInset() && currentBlock.index == 0 && currentBlock.parent.level == 0) {
                                 height -= AndroidUtilities.dp(10);
                             }
                             height -= AndroidUtilities.dp(8);
@@ -8761,14 +8774,14 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
                             verticalAlign = ((BlockListItemCell) blockLayout.itemView).verticalAlign;
                         }
                         if (verticalAlign && currentBlock.numLayout != null) {
-                            textY = (blockLayout.itemView.getMeasuredHeight() - currentBlock.numLayout.getHeight()) / 2 - AndroidUtilities.dp(4);
+                            textY = (blockLayout.itemView.getMeasuredHeight() - currentBlock.numLayout.getHeight()) / 2 - getVerticalAlignTopOffset();
                             drawDot = false;
                         }
                         height += blockLayout.itemView.getMeasuredHeight();
                     }
                     height += AndroidUtilities.dp(8);
                 }
-                if (currentBlock.parent.items.get(currentBlock.parent.items.size() - 1) == currentBlock) {
+                if (currentBlock.parent.getItem(currentBlock.parent.getItemsCount() - 1) == currentBlock) {
                     height += AndroidUtilities.dp(8);
                 }
                 if (currentBlock.index == 0 && currentBlock.parent.level == 0) {
@@ -8777,6 +8790,9 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
                 if (textLayout != null) {
                     textLayout.x = textX;
                     textLayout.y = textY;
+                    if (applyNumPrefix() && currentBlock.numLayout != null) {
+                        textLayout.prefix = currentBlock.numLayout.textLayout.getText();
+                    }
                 }
                 if (blockLayout != null && blockLayout.itemView instanceof TextSelectionHelper.ArticleSelectableView) {
                     textSelectionHelper.arrayList.clear();
@@ -8811,243 +8827,9 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
             if (currentBlock.numLayout != null) {
                 canvas.save();
                 if (parentAdapter.isRtl) {
-                    canvas.translate(width - AndroidUtilities.dp(15) - currentBlock.parent.maxNumWidth - currentBlock.parent.level * AndroidUtilities.dp(12), textY + numOffsetY - (drawDot ? AndroidUtilities.dp(1) : 0));
+                    canvas.translate(width - getNumDrawXOffset() - currentBlock.parent.maxNumWidth - currentBlock.parent.level * getLevelIndent(), textY + numOffsetY - (drawDot ? AndroidUtilities.dp(1) : 0));
                 } else {
-                    canvas.translate(AndroidUtilities.dp(15) + currentBlock.parent.maxNumWidth - (int) Math.ceil(currentBlock.numLayout.getLineWidth(0)) + currentBlock.parent.level * AndroidUtilities.dp(12), textY + numOffsetY - (drawDot ? AndroidUtilities.dp(1) : 0));
-                }
-                currentBlock.numLayout.draw(canvas, this);
-                canvas.restore();
-            }
-            if (textLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(canvas,this);
-                textLayout.draw(canvas, this);
-                canvas.restore();
-            }
-        }
-
-        @Override
-        public void invalidate() {
-            super.invalidate();
-            if (blockLayout != null) {
-                blockLayout.itemView.invalidate();
-            }
-        }
-
-        @Override
-        public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
-            super.onInitializeAccessibilityNodeInfo(info);
-            info.setEnabled(true);
-            setTextLayoutAccessibility(info, textLayout);
-        }
-
-        @Override
-        public void fillTextLayoutBlocks(ArrayList<TextSelectionHelper.TextLayoutBlock> blocks) {
-            if (blockLayout != null && blockLayout.itemView instanceof TextSelectionHelper.ArticleSelectableView) {
-                ((TextSelectionHelper.ArticleSelectableView) blockLayout.itemView).fillTextLayoutBlocks(blocks);
-            }
-            if (textLayout != null) {
-                blocks.add(textLayout);
-            }
-        }
-    }
-
-    private class BlockOrderedListItemCell extends ViewGroup implements TextSelectionHelper.ArticleSelectableView {
-
-        private DrawingText textLayout;
-        private RecyclerView.ViewHolder blockLayout;
-        private int textX;
-        private int textY;
-        private int numOffsetY;
-        private int blockX;
-        private int blockY;
-
-        private int currentBlockType;
-        private boolean verticalAlign;
-
-        private TL_pageBlockOrderedListItem currentBlock;
-
-        private WebpageAdapter parentAdapter;
-
-        public BlockOrderedListItemCell(Context context, WebpageAdapter adapter) {
-            super(context);
-            parentAdapter = adapter;
-            setWillNotDraw(false);
-        }
-
-        public void setBlock(TL_pageBlockOrderedListItem block) {
-            if (currentBlock != block) {
-                currentBlock = block;
-                if (blockLayout != null) {
-                    removeView(blockLayout.itemView);
-                    blockLayout = null;
-                }
-                if (currentBlock.blockItem != null) {
-                    currentBlockType = parentAdapter.getTypeForBlock(currentBlock.blockItem);
-                    blockLayout = parentAdapter.onCreateViewHolder(this, currentBlockType);
-                    addView(blockLayout.itemView);
-                }
-            }
-            if (currentBlock.blockItem != null) {
-                parentAdapter.bindBlockToHolder(currentBlockType, blockLayout, currentBlock.blockItem, 0, 0);
-            }
-            requestLayout();
-        }
-
-        @Override
-        public boolean onTouchEvent(MotionEvent event) {
-            if (checkLayoutForLinks(parentAdapter, event, this, textLayout, textX, textY)) {
-                return true;
-            }
-            return super.onTouchEvent(event);
-        }
-
-        @SuppressLint("NewApi")
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int width = MeasureSpec.getSize(widthMeasureSpec);
-            int height = 0;
-
-            if (currentBlock != null) {
-                textLayout = null;
-                textY = currentBlock.index == 0 && currentBlock.parent.level == 0 ? AndroidUtilities.dp(10) : 0;
-                numOffsetY = 0;
-                if (currentBlock.parent.lastMaxNumCalcWidth != width || currentBlock.parent.lastFontSize != SharedConfig.ivFontSize) {
-                    currentBlock.parent.lastMaxNumCalcWidth = width;
-                    currentBlock.parent.lastFontSize = SharedConfig.ivFontSize;
-                    currentBlock.parent.maxNumWidth = 0;
-                    for (int a = 0, size = currentBlock.parent.items.size(); a < size; a++) {
-                        TL_pageBlockOrderedListItem item = currentBlock.parent.items.get(a);
-                        if (item.num == null) {
-                            continue;
-                        }
-                        item.numLayout = createLayoutForText(this, item.num, null, width - AndroidUtilities.dp(36 + 18), textY, currentBlock, parentAdapter);
-                        currentBlock.parent.maxNumWidth = Math.max(currentBlock.parent.maxNumWidth, (int) Math.ceil(item.numLayout.getLineWidth(0)));
-                    }
-                    currentBlock.parent.maxNumWidth = Math.max(currentBlock.parent.maxNumWidth, (int) Math.ceil(listTextNumPaint.measureText("00.")));
-                }
-                if (parentAdapter.isRtl) {
-                    textX = AndroidUtilities.dp(18);
-                } else {
-                    textX = AndroidUtilities.dp(18 + 6) + currentBlock.parent.maxNumWidth + currentBlock.parent.level * AndroidUtilities.dp(20);
-                }
-                verticalAlign = false;
-                int maxWidth = width - AndroidUtilities.dp(18) - textX;
-                if (parentAdapter.isRtl) {
-                    maxWidth -= AndroidUtilities.dp(6) + currentBlock.parent.maxNumWidth + currentBlock.parent.level * AndroidUtilities.dp(20);
-                }
-                if (currentBlock.textItem != null) {
-                    textLayout = createLayoutForText(this, null, currentBlock.textItem, maxWidth, textY, currentBlock, parentAdapter.isRtl ? StaticLayoutEx.ALIGN_RIGHT() : Layout.Alignment.ALIGN_NORMAL, parentAdapter);
-                    if (textLayout != null && textLayout.getLineCount() > 0) {
-                        if (currentBlock.numLayout != null && currentBlock.numLayout.getLineCount() > 0) {
-                            int ascent = textLayout.getLineAscent(0);
-                            numOffsetY = currentBlock.numLayout.getLineAscent(0) - ascent;
-                        }
-                        height += textLayout.getHeight() + AndroidUtilities.dp(8);
-                    }
-                } else if (currentBlock.blockItem != null) {
-                    blockX = textX;
-                    blockY = textY;
-                    if (blockLayout != null) {
-                        if (blockLayout.itemView instanceof BlockParagraphCell) {
-                            blockY -= AndroidUtilities.dp(8);
-                            if (!parentAdapter.isRtl) {
-                                blockX -= AndroidUtilities.dp(18);
-                            }
-                            maxWidth += AndroidUtilities.dp(18);
-                            height -= AndroidUtilities.dp(8);
-                        } else if (blockLayout.itemView instanceof BlockHeaderCell ||
-                                blockLayout.itemView instanceof BlockSubheaderCell ||
-                                blockLayout.itemView instanceof BlockTitleCell ||
-                                blockLayout.itemView instanceof BlockSubtitleCell) {
-                            if (!parentAdapter.isRtl) {
-                                blockX -= AndroidUtilities.dp(18);
-                            }
-                            maxWidth += AndroidUtilities.dp(18);
-                        } else if (isListItemBlock(currentBlock.blockItem)) {
-                            blockX = 0;
-                            blockY = 0;
-                            textY = 0;
-                            maxWidth = width;
-                            height -= AndroidUtilities.dp(8);
-                        } else if (blockLayout.itemView instanceof BlockTableCell) {
-                            blockX -= AndroidUtilities.dp(18);
-                            maxWidth += AndroidUtilities.dp(36);
-                        }
-                        blockLayout.itemView.measure(MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-                        if (blockLayout.itemView instanceof BlockParagraphCell && currentBlock.numLayout != null && currentBlock.numLayout.getLineCount() > 0) {
-                            BlockParagraphCell paragraphCell = (BlockParagraphCell) blockLayout.itemView;
-                            if (paragraphCell.textLayout != null && paragraphCell.textLayout.getLineCount() > 0) {
-                                int ascent = paragraphCell.textLayout.getLineAscent(0);
-                                numOffsetY = currentBlock.numLayout.getLineAscent(0) - ascent;
-                            }
-                        }
-                        if (currentBlock.blockItem instanceof TLRPC.TL_pageBlockDetails) {
-                            verticalAlign = true;
-                            blockY = 0;
-                            height -= AndroidUtilities.dp(8);
-                        } else if (blockLayout.itemView instanceof BlockOrderedListItemCell) {
-                            verticalAlign = ((BlockOrderedListItemCell) blockLayout.itemView).verticalAlign;
-                        } else if (blockLayout.itemView instanceof BlockListItemCell) {
-                            verticalAlign = ((BlockListItemCell) blockLayout.itemView).verticalAlign;
-                        }
-                        if (verticalAlign && currentBlock.numLayout != null) {
-                            textY = (blockLayout.itemView.getMeasuredHeight() - currentBlock.numLayout.getHeight()) / 2;
-                        }
-                        height += blockLayout.itemView.getMeasuredHeight();
-                    }
-                    height += AndroidUtilities.dp(8);
-                }
-                if (currentBlock.parent.items.get(currentBlock.parent.items.size() - 1) == currentBlock) {
-                    height += AndroidUtilities.dp(8);
-                }
-                if (currentBlock.index == 0 && currentBlock.parent.level == 0) {
-                    height += AndroidUtilities.dp(10);
-                }
-                if (textLayout != null) {
-                    textLayout.x = textX;
-                    textLayout.y = textY;
-                    if (currentBlock.numLayout != null) {
-                        textLayout.prefix = currentBlock.numLayout.textLayout.getText();
-                    }
-                }
-                if (blockLayout != null && blockLayout.itemView instanceof TextSelectionHelper.ArticleSelectableView) {
-                    textSelectionHelper.arrayList.clear();
-                    ((TextSelectionHelper.ArticleSelectableView) blockLayout.itemView).fillTextLayoutBlocks(textSelectionHelper.arrayList);
-                    for (TextSelectionHelper.TextLayoutBlock block : textSelectionHelper.arrayList) {
-                        if (block instanceof DrawingText) {
-                            ((DrawingText)block).x += blockX;
-                            ((DrawingText)block).y += blockY;
-                        }
-                    }
-                }
-            } else {
-                height = 1;
-            }
-
-            setMeasuredDimension(width, height);
-        }
-
-        @Override
-        protected void onLayout(boolean changed, int l, int t, int r, int b) {
-            if (blockLayout != null) {
-                blockLayout.itemView.layout(blockX, blockY, blockX + blockLayout.itemView.getMeasuredWidth(), blockY + blockLayout.itemView.getMeasuredHeight());
-            }
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            if (currentBlock == null) {
-                return;
-            }
-            int width = getMeasuredWidth();
-            if (currentBlock.numLayout != null) {
-                canvas.save();
-                if (parentAdapter.isRtl) {
-                    canvas.translate(width - AndroidUtilities.dp(18) - currentBlock.parent.maxNumWidth - currentBlock.parent.level * AndroidUtilities.dp(20), textY + numOffsetY);
-                } else {
-                    canvas.translate(AndroidUtilities.dp(18) + currentBlock.parent.maxNumWidth - (int) Math.ceil(currentBlock.numLayout.getLineWidth(0)) + currentBlock.parent.level * AndroidUtilities.dp(20), textY + numOffsetY);
+                    canvas.translate(getNumDrawXOffset() + currentBlock.parent.maxNumWidth - (int) Math.ceil(currentBlock.numLayout.getLineWidth(0)) + currentBlock.parent.level * getLevelIndent(), textY + numOffsetY - (drawDot ? AndroidUtilities.dp(1) : 0));
                 }
                 currentBlock.numLayout.draw(canvas, this);
                 canvas.restore();
@@ -9084,6 +8866,100 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
             if (textLayout != null) {
                 blocks.add(textLayout);
             }
+        }
+    }
+
+    private class BlockListItemCell extends BlockListItemBaseCell<TL_pageBlockListItem> {
+
+        public BlockListItemCell(Context context, WebpageAdapter adapter) {
+            super(context, adapter);
+        }
+
+        @Override
+        protected boolean isOrderedList() {
+            return currentBlock.parent.pageBlockList.ordered;
+        }
+
+        @Override
+        protected int getLevelIndent() {
+            return AndroidUtilities.dp(12);
+        }
+
+        @Override
+        protected int getNumBaselineOffset() {
+            return AndroidUtilities.dp(2.5f);
+        }
+
+        @Override
+        protected boolean resetVerticalAlignOnMeasure() {
+            return false;
+        }
+
+        @Override
+        protected boolean adjustNestedListTopInset() {
+            return true;
+        }
+
+        @Override
+        protected int getVerticalAlignTopOffset() {
+            return AndroidUtilities.dp(4);
+        }
+
+        @Override
+        protected boolean applyNumPrefix() {
+            return false;
+        }
+
+        @Override
+        protected int getNumDrawXOffset() {
+            return AndroidUtilities.dp(15);
+        }
+    }
+
+    private class BlockOrderedListItemCell extends BlockListItemBaseCell<TL_pageBlockOrderedListItem> {
+
+        public BlockOrderedListItemCell(Context context, WebpageAdapter adapter) {
+            super(context, adapter);
+        }
+
+        @Override
+        protected boolean isOrderedList() {
+            return true;
+        }
+
+        @Override
+        protected int getLevelIndent() {
+            return AndroidUtilities.dp(20);
+        }
+
+        @Override
+        protected int getNumBaselineOffset() {
+            return 0;
+        }
+
+        @Override
+        protected boolean resetVerticalAlignOnMeasure() {
+            return true;
+        }
+
+        @Override
+        protected boolean adjustNestedListTopInset() {
+            return false;
+        }
+
+        @Override
+        protected int getVerticalAlignTopOffset() {
+            return 0;
+        }
+
+        @Override
+        protected boolean applyNumPrefix() {
+            return true;
+        }
+
+        @Override
+        protected int getNumDrawXOffset() {
+            return AndroidUtilities.dp(18);
         }
     }
 
@@ -9430,24 +9306,34 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
         }
     }
 
-    private class BlockHeaderCell extends View implements TextSelectionHelper.ArticleSelectableView {
+    private abstract class BlockTextHeaderCell<T extends TLRPC.PageBlock> extends View implements TextSelectionHelper.ArticleSelectableView {
 
-        private DrawingText textLayout;
-        private int textX = AndroidUtilities.dp(18);
-        private int textY = AndroidUtilities.dp(8);
+        protected DrawingText textLayout;
+        protected int textX = AndroidUtilities.dp(18);
+        protected int textY;
 
-        private TLRPC.TL_pageBlockHeader currentBlock;
+        protected T currentBlock;
 
-        private WebpageAdapter parentAdapter;
+        protected WebpageAdapter parentAdapter;
 
-        public BlockHeaderCell(Context context, WebpageAdapter adapter) {
+        public BlockTextHeaderCell(Context context, WebpageAdapter adapter) {
             super(context);
             parentAdapter = adapter;
         }
 
-        public void setBlock(TLRPC.TL_pageBlockHeader block) {
+        public void setBlock(T block) {
             currentBlock = block;
             requestLayout();
+        }
+
+        protected abstract TLRPC.RichText getText();
+
+        protected boolean isFirst() {
+            return false;
+        }
+
+        protected String getAccessibilityLabel() {
+            return null;
         }
 
         @Override
@@ -9462,7 +9348,13 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
             int height = 0;
 
             if (currentBlock != null) {
-                textLayout = createLayoutForText(this, null, currentBlock.text, width - AndroidUtilities.dp(36), textY, currentBlock, parentAdapter.isRtl ? StaticLayoutEx.ALIGN_RIGHT() : Layout.Alignment.ALIGN_NORMAL, parentAdapter);
+                if (isFirst()) {
+                    height += AndroidUtilities.dp(8);
+                    textY = AndroidUtilities.dp(16);
+                } else {
+                    textY = AndroidUtilities.dp(8);
+                }
+                textLayout = createLayoutForText(this, null, getText(), width - AndroidUtilities.dp(36), textY, currentBlock, parentAdapter.isRtl ? StaticLayoutEx.ALIGN_RIGHT() : Layout.Alignment.ALIGN_NORMAL, parentAdapter);
                 if (textLayout != null) {
                     height += AndroidUtilities.dp(8 + 8) + textLayout.getHeight();
                     textLayout.x = textX;
@@ -9492,8 +9384,11 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setEnabled(true);
-            setTextLayoutAccessibility(info, textLayout, LocaleController.getString("AccDescrIVHeading", R.string.AccDescrIVHeading));
+            String label = getAccessibilityLabel();
+            if (label != null) {
+                info.setEnabled(true);
+                setTextLayoutAccessibility(info, textLayout, label);
+            }
         }
 
         @Override
@@ -9501,6 +9396,24 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
             if (textLayout != null) {
                 blocks.add(textLayout);
             }
+        }
+    }
+
+    private class BlockHeaderCell extends BlockTextHeaderCell<TLRPC.TL_pageBlockHeader> {
+
+        public BlockHeaderCell(Context context, WebpageAdapter adapter) {
+            super(context, adapter);
+            textY = AndroidUtilities.dp(8);
+        }
+
+        @Override
+        protected TLRPC.RichText getText() {
+            return currentBlock.text;
+        }
+
+        @Override
+        protected String getAccessibilityLabel() {
+            return LocaleController.getString("AccDescrIVHeading", R.string.AccDescrIVHeading);
         }
     }
 
@@ -9525,77 +9438,21 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
         }
     }
 
-    private class BlockSubtitleCell extends View implements TextSelectionHelper.ArticleSelectableView {
-
-        private DrawingText textLayout;
-        private int textX = AndroidUtilities.dp(18);
-        private int textY = AndroidUtilities.dp(8);
-
-        private TLRPC.TL_pageBlockSubtitle currentBlock;
-
-        private WebpageAdapter parentAdapter;
+    private class BlockSubtitleCell extends BlockTextHeaderCell<TLRPC.TL_pageBlockSubtitle> {
 
         public BlockSubtitleCell(Context context, WebpageAdapter adapter) {
-            super(context);
-            parentAdapter = adapter;
-        }
-
-        public void setBlock(TLRPC.TL_pageBlockSubtitle block) {
-            currentBlock = block;
-            requestLayout();
+            super(context, adapter);
+            textY = AndroidUtilities.dp(8);
         }
 
         @Override
-        public boolean onTouchEvent(MotionEvent event) {
-            return checkLayoutForLinks(parentAdapter, event, this, textLayout, textX, textY) || super.onTouchEvent(event);
-        }
-
-        @SuppressLint("NewApi")
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int width = MeasureSpec.getSize(widthMeasureSpec);
-            int height = 0;
-
-            if (currentBlock != null) {
-                textLayout = createLayoutForText(this, null, currentBlock.text, width - AndroidUtilities.dp(36), textY, currentBlock, parentAdapter.isRtl ? StaticLayoutEx.ALIGN_RIGHT() : Layout.Alignment.ALIGN_NORMAL, parentAdapter);
-                if (textLayout != null) {
-                    height += AndroidUtilities.dp(8 + 8) + textLayout.getHeight();
-                    textLayout.x = textX;
-                    textLayout.y = textY;
-                }
-            } else {
-                height = 1;
-            }
-
-            setMeasuredDimension(width, height);
+        protected TLRPC.RichText getText() {
+            return currentBlock.text;
         }
 
         @Override
-        protected void onDraw(Canvas canvas) {
-            if (currentBlock == null) {
-                return;
-            }
-            if (textLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(canvas, this);
-                textLayout.draw(canvas, this);
-                canvas.restore();
-            }
-        }
-
-        @Override
-        public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
-            super.onInitializeAccessibilityNodeInfo(info);
-            info.setEnabled(true);
-            setTextLayoutAccessibility(info, textLayout, LocaleController.getString("AccDescrIVHeading", R.string.AccDescrIVHeading));
-        }
-
-        @Override
-        public void fillTextLayoutBlocks(ArrayList<TextSelectionHelper.TextLayoutBlock> blocks) {
-            if (textLayout != null) {
-                blocks.add(textLayout);
-            }
+        protected String getAccessibilityLabel() {
+            return LocaleController.getString("AccDescrIVHeading", R.string.AccDescrIVHeading);
         }
     }
 
@@ -10696,156 +10553,42 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
         }
     }
 
-    private class BlockTitleCell extends View implements TextSelectionHelper.ArticleSelectableView {
-
-        private DrawingText textLayout;
-
-        private TLRPC.TL_pageBlockTitle currentBlock;
-        private int textX = AndroidUtilities.dp(18);
-        private int textY;
-
-        private WebpageAdapter parentAdapter;
+    private class BlockTitleCell extends BlockTextHeaderCell<TLRPC.TL_pageBlockTitle> {
 
         public BlockTitleCell(Context context, WebpageAdapter adapter) {
-            super(context);
-            parentAdapter = adapter;
-        }
-
-        public void setBlock(TLRPC.TL_pageBlockTitle block) {
-            currentBlock = block;
-            requestLayout();
+            super(context, adapter);
         }
 
         @Override
-        public boolean onTouchEvent(MotionEvent event) {
-            return checkLayoutForLinks(parentAdapter, event, this, textLayout, textX, textY) || super.onTouchEvent(event);
-        }
-
-        @SuppressLint("NewApi")
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int width = MeasureSpec.getSize(widthMeasureSpec);
-            int height = 0;
-
-            if (currentBlock != null) {
-                if (currentBlock.first) {
-                    height += AndroidUtilities.dp(8);
-                    textY = AndroidUtilities.dp(16);
-                } else {
-                    textY = AndroidUtilities.dp(8);
-                }
-                textLayout = createLayoutForText(this, null, currentBlock.text, width - AndroidUtilities.dp(36), textY, currentBlock, parentAdapter.isRtl ? StaticLayoutEx.ALIGN_RIGHT() : Layout.Alignment.ALIGN_NORMAL, parentAdapter);
-                if (textLayout != null) {
-                    height += AndroidUtilities.dp(8 + 8) + textLayout.getHeight();
-                    textLayout.x = textX;
-                    textLayout.y = textY;
-                }
-            } else {
-                height = 1;
-            }
-
-            setMeasuredDimension(width, height);
+        protected TLRPC.RichText getText() {
+            return currentBlock.text;
         }
 
         @Override
-        protected void onDraw(Canvas canvas) {
-            if (currentBlock == null) {
-                return;
-            }
-            if (textLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(canvas,this);
-                textLayout.draw(canvas, this);
-                canvas.restore();
-            }
+        protected boolean isFirst() {
+            return currentBlock.first;
         }
 
         @Override
-        public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
-            super.onInitializeAccessibilityNodeInfo(info);
-            info.setEnabled(true);
-            setTextLayoutAccessibility(info, textLayout, LocaleController.getString("AccDescrIVTitle", R.string.AccDescrIVTitle));
-        }
-
-        @Override
-        public void fillTextLayoutBlocks(ArrayList<TextSelectionHelper.TextLayoutBlock> blocks) {
-            if (textLayout != null) {
-                blocks.add(textLayout);
-            }
+        protected String getAccessibilityLabel() {
+            return LocaleController.getString("AccDescrIVTitle", R.string.AccDescrIVTitle);
         }
     }
 
-    private class BlockKickerCell extends View implements TextSelectionHelper.ArticleSelectableView {
-
-        private DrawingText textLayout;
-
-        private TLRPC.TL_pageBlockKicker currentBlock;
-        private int textX = AndroidUtilities.dp(18);
-        private int textY;
-
-        private WebpageAdapter parentAdapter;
+    private class BlockKickerCell extends BlockTextHeaderCell<TLRPC.TL_pageBlockKicker> {
 
         public BlockKickerCell(Context context, WebpageAdapter adapter) {
-            super(context);
-            parentAdapter = adapter;
-        }
-
-        public void setBlock(TLRPC.TL_pageBlockKicker block) {
-            currentBlock = block;
-            requestLayout();
+            super(context, adapter);
         }
 
         @Override
-        public boolean onTouchEvent(MotionEvent event) {
-            return checkLayoutForLinks(parentAdapter, event, this, textLayout, textX, textY) || super.onTouchEvent(event);
-        }
-
-        @SuppressLint("NewApi")
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int width = MeasureSpec.getSize(widthMeasureSpec);
-            int height = 0;
-
-            if (currentBlock != null) {
-                if (currentBlock.first) {
-                    textY = AndroidUtilities.dp(16);
-                    height += AndroidUtilities.dp(8);
-                } else {
-                    textY = AndroidUtilities.dp(8);
-                }
-                textLayout = createLayoutForText(this, null, currentBlock.text, width - AndroidUtilities.dp(36), textY, currentBlock, parentAdapter.isRtl ? StaticLayoutEx.ALIGN_RIGHT() : Layout.Alignment.ALIGN_NORMAL, parentAdapter);
-                if (textLayout != null) {
-                    height += AndroidUtilities.dp(8 + 8) + textLayout.getHeight();
-                    textLayout.x = textX;
-                    textLayout.y = textY;
-                }
-            } else {
-                height = 1;
-            }
-
-            setMeasuredDimension(width, height);
+        protected TLRPC.RichText getText() {
+            return currentBlock.text;
         }
 
         @Override
-        protected void onDraw(Canvas canvas) {
-            if (currentBlock == null) {
-                return;
-            }
-            if (textLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(canvas, this);
-                textLayout.draw(canvas, this);
-                canvas.restore();
-            }
-        }
-
-        @Override
-        public void fillTextLayoutBlocks(ArrayList<TextSelectionHelper.TextLayoutBlock> blocks) {
-            if (textLayout != null) {
-                blocks.add(textLayout);
-            }
+        protected boolean isFirst() {
+            return currentBlock.first;
         }
     }
 
@@ -11054,77 +10797,21 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
         }
     }
 
-    private class BlockSubheaderCell extends View implements TextSelectionHelper.ArticleSelectableView{
-
-        private DrawingText textLayout;
-        private int textX = AndroidUtilities.dp(18);
-        private int textY = AndroidUtilities.dp(8);
-
-        private TLRPC.TL_pageBlockSubheader currentBlock;
-
-        private WebpageAdapter parentAdapter;
+    private class BlockSubheaderCell extends BlockTextHeaderCell<TLRPC.TL_pageBlockSubheader> {
 
         public BlockSubheaderCell(Context context, WebpageAdapter adapter) {
-            super(context);
-            parentAdapter = adapter;
-        }
-
-        public void setBlock(TLRPC.TL_pageBlockSubheader block) {
-            currentBlock = block;
-            requestLayout();
+            super(context, adapter);
+            textY = AndroidUtilities.dp(8);
         }
 
         @Override
-        public boolean onTouchEvent(MotionEvent event) {
-            return checkLayoutForLinks(parentAdapter, event, this, textLayout, textX, textY) || super.onTouchEvent(event);
-        }
-
-        @SuppressLint("NewApi")
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int width = MeasureSpec.getSize(widthMeasureSpec);
-            int height = 0;
-
-            if (currentBlock != null) {
-                textLayout = createLayoutForText(this, null, currentBlock.text, width - AndroidUtilities.dp(36), textY, currentBlock, parentAdapter.isRtl ? StaticLayoutEx.ALIGN_RIGHT() : Layout.Alignment.ALIGN_NORMAL, parentAdapter);
-                if (textLayout != null) {
-                    height += AndroidUtilities.dp(8 + 8) + textLayout.getHeight();
-                    textLayout.x = textX;
-                    textLayout.y = textY;
-                }
-            } else {
-                height = 1;
-            }
-
-            setMeasuredDimension(width, height);
+        protected TLRPC.RichText getText() {
+            return currentBlock.text;
         }
 
         @Override
-        protected void onDraw(Canvas canvas) {
-            if (currentBlock == null) {
-                return;
-            }
-            if (textLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(canvas, this);
-                textLayout.draw(canvas, this);
-                canvas.restore();
-            }
-        }
-
-        @Override
-        public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
-            super.onInitializeAccessibilityNodeInfo(info);
-            info.setEnabled(true);
-            setTextLayoutAccessibility(info, textLayout, LocaleController.getString("AccDescrIVHeading", R.string.AccDescrIVHeading));
-        }
-
-        @Override
-        public void fillTextLayoutBlocks(ArrayList<TextSelectionHelper.TextLayoutBlock> blocks) {
-            if (textLayout != null) {
-                blocks.add(textLayout);
-            }
+        protected String getAccessibilityLabel() {
+            return LocaleController.getString("AccDescrIVHeading", R.string.AccDescrIVHeading);
         }
     }
 
@@ -11415,18 +11102,10 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
                 if (imageReceiver != null) {
                     return imageReceiver;
                 }
-            } else if (view instanceof BlockListItemCell) {
-                BlockListItemCell blockListItemCell = (BlockListItemCell) view;
+            } else if (view instanceof BlockListItemBaseCell) {
+                BlockListItemBaseCell<?> blockListItemCell = (BlockListItemBaseCell<?>) view;
                 if (blockListItemCell.blockLayout != null) {
                     ImageReceiver imageReceiver = getImageReceiverView(blockListItemCell.blockLayout.itemView, pageBlock, coords);
-                    if (imageReceiver != null) {
-                        return imageReceiver;
-                    }
-                }
-            } else if (view instanceof BlockOrderedListItemCell) {
-                BlockOrderedListItemCell blockOrderedListItemCell = (BlockOrderedListItemCell) view;
-                if (blockOrderedListItemCell.blockLayout != null) {
-                    ImageReceiver imageReceiver = getImageReceiverView(blockOrderedListItemCell.blockLayout.itemView, pageBlock, coords);
                     if (imageReceiver != null) {
                         return imageReceiver;
                     }

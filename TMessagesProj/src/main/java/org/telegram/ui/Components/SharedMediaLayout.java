@@ -3450,29 +3450,15 @@ public class SharedMediaLayout extends FrameLayout implements NotificationCenter
     }
 
     public boolean checkTabsAnimationInProgress() {
-        if (tabsAnimationInProgress) {
-            boolean cancel = false;
-            if (backAnimation) {
-                if (Math.abs(mediaPages[0].getTranslationX()) < 1) {
-                    mediaPages[0].setTranslationX(0);
-                    mediaPages[1].setTranslationX(mediaPages[0].getMeasuredWidth() * (animatingForward ? 1 : -1));
-                    cancel = true;
-                }
-            } else if (Math.abs(mediaPages[1].getTranslationX()) < 1) {
-                mediaPages[0].setTranslationX(mediaPages[0].getMeasuredWidth() * (animatingForward ? -1 : 1));
-                mediaPages[1].setTranslationX(0);
-                cancel = true;
+        int state = TabsAnimationHelper.checkTabsAnimationInProgress(mediaPages, tabsAnimationInProgress, backAnimation, animatingForward);
+        if (state == TabsAnimationHelper.STATE_CANCELLED) {
+            if (tabsAnimation != null) {
+                tabsAnimation.cancel();
+                tabsAnimation = null;
             }
-            if (cancel) {
-                if (tabsAnimation != null) {
-                    tabsAnimation.cancel();
-                    tabsAnimation = null;
-                }
-                tabsAnimationInProgress = false;
-            }
-            return tabsAnimationInProgress;
+            tabsAnimationInProgress = false;
         }
-        return false;
+        return state == TabsAnimationHelper.STATE_IN_PROGRESS;
     }
 
     @Override

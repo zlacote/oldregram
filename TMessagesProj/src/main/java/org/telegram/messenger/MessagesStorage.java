@@ -1708,6 +1708,24 @@ public class MessagesStorage extends BaseController {
         });
     }
 
+    private ArrayList<MessageObject> loadGroupedMessages(long dialogId, long groupId) {
+        SQLiteCursor cursor = database.queryFinalized(String.format(Locale.US, "SELECT data FROM messages_v2 WHERE uid = %s AND group_id = %s ORDER BY date DESC", dialogId, groupId));
+        ArrayList<MessageObject> messageObjects = null;
+        while (cursor.next()) {
+            NativeByteBuffer data = cursor.byteBufferValue(0);
+            TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+            if (message != null) {
+                message.readAttachPath(data, UserConfig.getInstance(currentAccount).clientUserId);
+            }
+            if (messageObjects == null) {
+                messageObjects = new ArrayList<>();
+            }
+            messageObjects.add(new MessageObject(currentAccount, message, false, false));
+        }
+        cursor.dispose();
+        return messageObjects;
+    }
+
     public void loadGroupedMessagesForTopicUpdates(ArrayList<TopicsController.TopicUpdate> topics) {
         if (topics == null) {
             return;
@@ -1732,21 +1750,7 @@ public class MessagesStorage extends BaseController {
             for (int i = 0; i < topicsByGroupedId.size(); i++) {
                 long groupId = topicsByGroupedId.keyAt(i);
                 ArrayList<TopicsController.TopicUpdate> topicsToUpdate = topicsByGroupedId.valueAt(i);
-                SQLiteCursor cursor = database.queryFinalized(String.format(Locale.US, "SELECT data FROM messages_v2 WHERE uid = %s AND group_id = %s ORDER BY date DESC", topicsToUpdate.get(0).dialogId, groupId));
-
-                ArrayList<MessageObject> messageObjects = null;
-                while (cursor.next()) {
-                    NativeByteBuffer data = cursor.byteBufferValue(0);
-                    TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
-                    if (message != null) {
-                        message.readAttachPath(data, UserConfig.getInstance(currentAccount).clientUserId);
-                    }
-                    if (messageObjects == null) {
-                        messageObjects = new ArrayList<>();
-                    }
-                    messageObjects.add(new MessageObject(currentAccount, message, false, false));
-                }
-                cursor.dispose();
+                ArrayList<MessageObject> messageObjects = loadGroupedMessages(topicsToUpdate.get(0).dialogId, groupId);
                 for (int k = 0; k < topicsToUpdate.size(); k++) {
                     topicsToUpdate.get(k).groupedMessages = messageObjects;
                 }
@@ -1782,21 +1786,7 @@ public class MessagesStorage extends BaseController {
             for (int i = 0; i < topicsByGroupedId.size(); i++) {
                 long groupId = topicsByGroupedId.keyAt(i);
                 ArrayList<TLRPC.TL_forumTopic> topicsToUpdate = topicsByGroupedId.valueAt(i);
-                SQLiteCursor cursor = database.queryFinalized(String.format(Locale.US, "SELECT data FROM messages_v2 WHERE uid = %s AND group_id = %s ORDER BY date DESC", dialogId, groupId));
-
-                ArrayList<MessageObject> messageObjects = null;
-                while (cursor.next()) {
-                    NativeByteBuffer data = cursor.byteBufferValue(0);
-                    TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
-                    if (message != null) {
-                        message.readAttachPath(data, UserConfig.getInstance(currentAccount).clientUserId);
-                    }
-                    if (messageObjects == null) {
-                        messageObjects = new ArrayList<>();
-                    }
-                    messageObjects.add(new MessageObject(currentAccount, message, false, false));
-                }
-                cursor.dispose();
+                ArrayList<MessageObject> messageObjects = loadGroupedMessages(dialogId, groupId);
                 for (int k = 0; k < topicsToUpdate.size(); k++) {
                     topicsToUpdate.get(k).groupedMessages = messageObjects;
                 }
@@ -6270,13 +6260,13 @@ public class MessagesStorage extends BaseController {
         });
     }
 
-    public void saveChatLinksCount(long chatId, int linksCount) {
+    private void updateChatSettingInt(String column, long chatId, int value) {
         storageQueue.postRunnable(() -> {
             SQLitePreparedStatement state = null;
             try {
-                state = database.executeFast("UPDATE chat_settings_v2 SET links = ? WHERE uid = ?");
+                state = database.executeFast("UPDATE chat_settings_v2 SET " + column + " = ? WHERE uid = ?");
                 state.requery();
-                state.bindInteger(1, linksCount);
+                state.bindInteger(1, value);
                 state.bindLong(2, chatId);
                 state.step();
                 state.dispose();
@@ -6289,6 +6279,10 @@ public class MessagesStorage extends BaseController {
                 }
             }
         });
+    }
+
+    public void saveChatLinksCount(long chatId, int linksCount) {
+        updateChatSettingInt("links", chatId, linksCount);
     }
 
     public void updateChatInfo(TLRPC.ChatFull info, boolean ifExist) {
@@ -6382,24 +6376,7 @@ public class MessagesStorage extends BaseController {
     }
 
     public void updateChatOnlineCount(long channelId, int onlineCount) {
-        storageQueue.postRunnable(() -> {
-            SQLitePreparedStatement state = null;
-            try {
-                state = database.executeFast("UPDATE chat_settings_v2 SET online = ? WHERE uid = ?");
-                state.requery();
-                state.bindInteger(1, onlineCount);
-                state.bindLong(2, channelId);
-                state.step();
-                state.dispose();
-                state = null;
-            } catch (Exception e) {
-                checkSQLException(e);
-            } finally {
-                if (state != null) {
-                    state.dispose();
-                }
-            }
-        });
+        updateChatSettingInt("online", channelId, onlineCount);
     }
 
     public void updatePinnedMessages(long dialogId, ArrayList<Integer> ids, boolean pin, int totalCount, int maxId, boolean end, HashMap<Integer, MessageObject> messages) {

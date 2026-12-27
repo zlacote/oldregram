@@ -38,6 +38,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.Components.AnimatedFileDrawable;
@@ -163,53 +164,46 @@ public class AvatarPreviewer {
     public static class Data {
 
         public static Data of(TLRPC.User user, int classGuid, MenuItem... menuItems) {
-            final ImageLocation imageLocation = ImageLocation.getForUserOrChat(user, ImageLocation.TYPE_BIG);
-            final ImageLocation thumbImageLocation = ImageLocation.getForUserOrChat(user, ImageLocation.TYPE_SMALL);
-            final String thumbFilter = thumbImageLocation != null && thumbImageLocation.photoSize instanceof TLRPC.TL_photoStrippedSize ? "b" : null;
-            return new Data(imageLocation, thumbImageLocation, null, null, thumbFilter, null, null, user, menuItems, new UserInfoLoadTask(user, classGuid));
+            return ofUserOrChat(user, menuItems, new UserInfoLoadTask(user, classGuid));
         }
 
         public static Data of(TLRPC.UserFull userFull, MenuItem... menuItems) {
-            final ImageLocation imageLocation = ImageLocation.getForUserOrChat(userFull.user, ImageLocation.TYPE_BIG);
-            final ImageLocation thumbImageLocation = ImageLocation.getForUserOrChat(userFull.user, ImageLocation.TYPE_SMALL);
-            final String thumbFilter = thumbImageLocation != null && thumbImageLocation.photoSize instanceof TLRPC.TL_photoStrippedSize ? "b" : null;
-            final ImageLocation videoLocation;
-            final String videoFileName;
-            if (userFull.profile_photo != null && !userFull.profile_photo.video_sizes.isEmpty()) {
-                final TLRPC.VideoSize videoSize = userFull.profile_photo.video_sizes.get(0);
-                videoLocation = ImageLocation.getForPhoto(videoSize, userFull.profile_photo);
-                videoFileName = FileLoader.getAttachFileName(videoSize);
-            } else {
-                videoLocation = null;
-                videoFileName = null;
-            }
-            final String videoFilter = videoLocation != null && videoLocation.imageType == FileLoader.IMAGE_TYPE_ANIMATION ? ImageLoader.AUTOPLAY_FILTER : null;
-            return new Data(imageLocation, thumbImageLocation, videoLocation, null, thumbFilter, videoFilter, videoFileName, userFull.user, menuItems, null);
+            return ofUserOrChatFull(userFull.user, userFull.profile_photo, menuItems);
         }
 
         public static Data of(TLRPC.Chat chat, int classGuid, MenuItem... menuItems) {
-            final ImageLocation imageLocation = ImageLocation.getForUserOrChat(chat, ImageLocation.TYPE_BIG);
-            final ImageLocation thumbImageLocation = ImageLocation.getForUserOrChat(chat, ImageLocation.TYPE_SMALL);
-            final String thumbFilter = thumbImageLocation != null && thumbImageLocation.photoSize instanceof TLRPC.TL_photoStrippedSize ? "b" : null;
-            return new Data(imageLocation, thumbImageLocation, null, null, thumbFilter, null, null, chat, menuItems, new ChatInfoLoadTask(chat, classGuid));
+            return ofUserOrChat(chat, menuItems, new ChatInfoLoadTask(chat, classGuid));
         }
 
         public static Data of(TLRPC.Chat chat, TLRPC.ChatFull chatFull, MenuItem... menuItems) {
-            final ImageLocation imageLocation = ImageLocation.getForUserOrChat(chat, ImageLocation.TYPE_BIG);
-            final ImageLocation thumbImageLocation = ImageLocation.getForUserOrChat(chat, ImageLocation.TYPE_SMALL);
-            final String thumbFilter = thumbImageLocation != null && thumbImageLocation.photoSize instanceof TLRPC.TL_photoStrippedSize ? "b" : null;
+            return ofUserOrChatFull(chat, chatFull.chat_photo, menuItems);
+        }
+
+        private static Data ofUserOrChat(TLObject object, MenuItem[] menuItems, InfoLoadTask<?, ?> infoLoadTask) {
+            final ImageLocation imageLocation = ImageLocation.getForUserOrChat(object, ImageLocation.TYPE_BIG);
+            final ImageLocation thumbImageLocation = ImageLocation.getForUserOrChat(object, ImageLocation.TYPE_SMALL);
+            return new Data(imageLocation, thumbImageLocation, null, null, getThumbFilter(thumbImageLocation), null, null, object, menuItems, infoLoadTask);
+        }
+
+        private static Data ofUserOrChatFull(TLObject object, TLRPC.Photo photo, MenuItem[] menuItems) {
+            final ImageLocation imageLocation = ImageLocation.getForUserOrChat(object, ImageLocation.TYPE_BIG);
+            final ImageLocation thumbImageLocation = ImageLocation.getForUserOrChat(object, ImageLocation.TYPE_SMALL);
             final ImageLocation videoLocation;
             final String videoFileName;
-            if (chatFull.chat_photo != null && !chatFull.chat_photo.video_sizes.isEmpty()) {
-                final TLRPC.VideoSize videoSize = chatFull.chat_photo.video_sizes.get(0);
-                videoLocation = ImageLocation.getForPhoto(videoSize, chatFull.chat_photo);
+            if (photo != null && !photo.video_sizes.isEmpty()) {
+                final TLRPC.VideoSize videoSize = photo.video_sizes.get(0);
+                videoLocation = ImageLocation.getForPhoto(videoSize, photo);
                 videoFileName = FileLoader.getAttachFileName(videoSize);
             } else {
                 videoLocation = null;
                 videoFileName = null;
             }
             final String videoFilter = videoLocation != null && videoLocation.imageType == FileLoader.IMAGE_TYPE_ANIMATION ? ImageLoader.AUTOPLAY_FILTER : null;
-            return new Data(imageLocation, thumbImageLocation, videoLocation, null, thumbFilter, videoFilter, videoFileName, chat, menuItems, null);
+            return new Data(imageLocation, thumbImageLocation, videoLocation, null, getThumbFilter(thumbImageLocation), videoFilter, videoFileName, object, menuItems, null);
+        }
+
+        private static String getThumbFilter(ImageLocation thumbImageLocation) {
+            return thumbImageLocation != null && thumbImageLocation.photoSize instanceof TLRPC.TL_photoStrippedSize ? "b" : null;
         }
 
         private final ImageLocation imageLocation;
