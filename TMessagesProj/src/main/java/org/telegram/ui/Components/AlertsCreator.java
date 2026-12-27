@@ -136,6 +136,88 @@ public class AlertsCreator {
     public final static int PERMISSIONS_REQUEST_TOP_ICON_SIZE = 72;
     public final static int NEW_DENY_DIALOG_TOP_ICON_SIZE = 52;
 
+    private static void startApplicationDetailsSettings(Context context) {
+        try {
+            Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
+            context.startActivity(intent);
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    private static void setTopViewOutline(FrameLayout frameLayout, float radius) {
+        frameLayout.setClipToOutline(true);
+        frameLayout.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getMeasuredWidth(), view.getMeasuredHeight() + AndroidUtilities.dp(6), radius);
+            }
+        });
+    }
+
+    private static void setupScheduleTimePickers(LinearLayout linearLayout, NumberPicker hourPicker, NumberPicker minutePicker, NumberPicker.OnValueChangeListener onValueChangeListener) {
+        hourPicker.setMinValue(0);
+        hourPicker.setMaxValue(23);
+        linearLayout.addView(hourPicker, LayoutHelper.createLinear(0, 54 * 5, 0.2f));
+        hourPicker.setFormatter(value -> String.format("%02d", value));
+        hourPicker.setOnValueChangedListener(onValueChangeListener);
+
+        minutePicker.setMinValue(0);
+        minutePicker.setMaxValue(59);
+        minutePicker.setValue(0);
+        minutePicker.setFormatter(value -> String.format("%02d", value));
+        linearLayout.addView(minutePicker, LayoutHelper.createLinear(0, 54 * 5, 0.3f));
+        minutePicker.setOnValueChangedListener(onValueChangeListener);
+    }
+
+    private static void restoreScheduleDate(Calendar calendar, long currentDate, NumberPicker dayPicker, NumberPicker hourPicker, NumberPicker minutePicker) {
+        if (currentDate > 0 && currentDate != 0x7FFFFFFE) {
+            currentDate *= 1000;
+            calendar.setTimeInMillis(System.currentTimeMillis());
+            calendar.set(Calendar.MINUTE, 0);
+            calendar.set(Calendar.SECOND, 0);
+            calendar.set(Calendar.MILLISECOND, 0);
+            calendar.set(Calendar.HOUR_OF_DAY, 0);
+            int days = (int) ((currentDate - calendar.getTimeInMillis()) / (24 * 60 * 60 * 1000));
+            calendar.setTimeInMillis(currentDate);
+            if (days >= 0) {
+                minutePicker.setValue(calendar.get(Calendar.MINUTE));
+                hourPicker.setValue(calendar.get(Calendar.HOUR_OF_DAY));
+                dayPicker.setValue(days);
+            }
+        }
+    }
+
+    private static int getSelectedScheduleTime(Calendar calendar, NumberPicker dayPicker, NumberPicker hourPicker, NumberPicker minutePicker, boolean setSeconds) {
+        calendar.setTimeInMillis(System.currentTimeMillis() + (long) dayPicker.getValue() * 24 * 3600 * 1000);
+        calendar.set(Calendar.HOUR_OF_DAY, hourPicker.getValue());
+        calendar.set(Calendar.MINUTE, minutePicker.getValue());
+        if (setSeconds) {
+            calendar.set(Calendar.SECOND, 0);
+        }
+        return (int) (calendar.getTimeInMillis() / 1000);
+    }
+
+    private static TLRPC.ReportReason createReportReason(int type) {
+        if (type == REPORT_TYPE_SPAM) {
+            return new TLRPC.TL_inputReportReasonSpam();
+        } else if (type == REPORT_TYPE_FAKE_ACCOUNT) {
+            return new TLRPC.TL_inputReportReasonFake();
+        } else if (type == REPORT_TYPE_VIOLENCE) {
+            return new TLRPC.TL_inputReportReasonViolence();
+        } else if (type == REPORT_TYPE_CHILD_ABUSE) {
+            return new TLRPC.TL_inputReportReasonChildAbuse();
+        } else if (type == REPORT_TYPE_PORNOGRAPHY) {
+            return new TLRPC.TL_inputReportReasonPornography();
+        } else if (type == REPORT_TYPE_ILLEGAL_DRUGS) {
+            return new TLRPC.TL_inputReportReasonIllegalDrugs();
+        } else if (type == REPORT_TYPE_PERSONAL_DETAILS) {
+            return new TLRPC.TL_inputReportReasonPersonalDetails();
+        }
+        return null;
+    }
+
     private static TextView createEmojiMessageTextView(Context context) {
         TextView messageTextView = new TextView(context) {
             @Override
@@ -381,13 +463,7 @@ public class AlertsCreator {
                         LocaleController.getString("PermissionNoLocationPeopleNearby", R.string.PermissionNoLocationPeopleNearby)))
                 .setTopAnimation(R.raw.permission_request_location, PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, Theme.getColor(Theme.key_dialogTopBackground))
                 .setPositiveButton(LocaleController.getString("PermissionOpenSettings", R.string.PermissionOpenSettings), (dialogInterface, i) -> {
-                    try {
-                        Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                        intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
-                        ctx.startActivity(intent);
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
+                    startApplicationDetailsSettings(ctx);
                 })
                 .setNegativeButton(LocaleController.getString("ContactsPermissionAlertNotNow", R.string.ContactsPermissionAlertNotNow), null)
                 .create();
@@ -400,13 +476,7 @@ public class AlertsCreator {
                         R.string.AllowBackgroundActivityInfoOneUIBelowS : R.string.AllowBackgroundActivityInfo)))
                 .setTopAnimation(R.raw.permission_request_apk, PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, Theme.getColor(Theme.key_dialogTopBackground))
                 .setPositiveButton(LocaleController.getString(R.string.PermissionOpenSettings), (dialogInterface, i) -> {
-                    try {
-                        Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                        intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
-                        ctx.startActivity(intent);
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
+                    startApplicationDetailsSettings(ctx);
                 })
                 .setNegativeButton(LocaleController.getString("ContactsPermissionAlertNotNow", R.string.ContactsPermissionAlertNotNow), null)
                 .setOnDismissListener(dialog -> SharedConfig.BackgroundActivityPrefs.increaseDismissedCount())
@@ -431,13 +501,7 @@ public class AlertsCreator {
                 .setMessage(AndroidUtilities.replaceTags(showSettings ? titleWithHint : title))
                 .setPositiveButton(LocaleController.getString(showSettings ? R.string.PermissionOpenSettings : R.string.BotWebViewRequestAllow), (dialogInterface, i) -> {
                     if (finalShowSettings) {
-                        try {
-                            Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                            intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
-                            ctx.startActivity(intent);
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        }
+                        startApplicationDetailsSettings(ctx);
                     } else {
                         gotCallback.set(true);
                         callback.accept(true);
@@ -2031,17 +2095,7 @@ public class AlertsCreator {
             message = LocaleController.formatString("CallTo", R.string.CallTo, UserObject.getUserName(user));
         }
 
-        TextView messageTextView = new TextView(context) {
-            @Override
-            public void setText(CharSequence text, BufferType type) {
-                text = Emoji.replaceEmoji(text, getPaint().getFontMetricsInt(), false);
-                super.setText(text, type);
-            }
-        };
-        NotificationCenter.listenEmojiLoading(messageTextView);
-        messageTextView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        messageTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        messageTextView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
+        TextView messageTextView = createEmojiMessageTextView(context);
         messageTextView.setText(AndroidUtilities.replaceTags(message));
 
         AvatarDrawable avatarDrawable = new AvatarDrawable();
@@ -2054,15 +2108,7 @@ public class AlertsCreator {
         imageView.setForUserOrChat(user, avatarDrawable);
         frameLayout.addView(imageView, LayoutHelper.createFrame(40, 40, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 22, 5, 22, 0));
 
-        TextView textView = new TextView(context);
-        textView.setTextColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem));
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-        textView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
-        textView.setLines(1);
-        textView.setMaxLines(1);
-        textView.setSingleLine(true);
-        textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
-        textView.setEllipsize(TextUtils.TruncateAt.END);
+        TextView textView = createDialogTitleTextView(context);
         textView.setText(title);
         frameLayout.addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, (LocaleController.isRTL ? 21 : 76), 11, (LocaleController.isRTL ? 76 : 21), 0));
         frameLayout.addView(messageTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 24, 57, 24, 9));
@@ -2397,29 +2443,6 @@ public class AlertsCreator {
         buttonTextView.setOnClickListener((v) -> {
             bottomSheet.dismiss();
         });
-    }
-
-    public static void showDiscardTopicDialog(BaseFragment baseFragment, Theme.ResourcesProvider resourcesProvider, Runnable onDiscard) {
-        if (baseFragment == null || baseFragment.getParentActivity() == null) {
-            return;
-        }
-        AlertDialog.Builder builder = new AlertDialog.Builder(baseFragment.getParentActivity(), resourcesProvider);
-        builder.setTitle(LocaleController.getString("DiscardTopic", R.string.DiscardTopic));
-        builder.setMessage(LocaleController.getString("DiscardTopicMessage", R.string.DiscardTopicMessage));
-        builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface dialog, int which) {
-                dialog.dismiss();
-            }
-        });
-        builder.setPositiveButton(LocaleController.getString("Discard", R.string.Discard), new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface dialog, int which) {
-                dialog.dismiss();
-                onDiscard.run();
-            }
-        });
-        baseFragment.showDialog(builder.create());
     }
 
     public static void createContactInviteDialog(BaseFragment parentFragment, String fisrtName, String lastName, String phone) {
@@ -2929,34 +2952,9 @@ public class AlertsCreator {
         };
         dayPicker.setOnValueChangedListener(onValueChangeListener);
 
-        hourPicker.setMinValue(0);
-        hourPicker.setMaxValue(23);
-        linearLayout.addView(hourPicker, LayoutHelper.createLinear(0, 54 * 5, 0.2f));
-        hourPicker.setFormatter(value -> String.format("%02d", value));
-        hourPicker.setOnValueChangedListener(onValueChangeListener);
+        setupScheduleTimePickers(linearLayout, hourPicker, minutePicker, onValueChangeListener);
 
-        minutePicker.setMinValue(0);
-        minutePicker.setMaxValue(59);
-        minutePicker.setValue(0);
-        minutePicker.setFormatter(value -> String.format("%02d", value));
-        linearLayout.addView(minutePicker, LayoutHelper.createLinear(0, 54 * 5, 0.3f));
-        minutePicker.setOnValueChangedListener(onValueChangeListener);
-
-        if (currentDate > 0 && currentDate != 0x7FFFFFFE) {
-            currentDate *= 1000;
-            calendar.setTimeInMillis(System.currentTimeMillis());
-            calendar.set(Calendar.MINUTE, 0);
-            calendar.set(Calendar.SECOND, 0);
-            calendar.set(Calendar.MILLISECOND, 0);
-            calendar.set(Calendar.HOUR_OF_DAY, 0);
-            int days = (int) ((currentDate - calendar.getTimeInMillis()) / (24 * 60 * 60 * 1000));
-            calendar.setTimeInMillis(currentDate);
-            if (days >= 0) {
-                minutePicker.setValue(calendar.get(Calendar.MINUTE));
-                hourPicker.setValue(calendar.get(Calendar.HOUR_OF_DAY));
-                dayPicker.setValue(days);
-            }
-        }
+        restoreScheduleDate(calendar, currentDate, dayPicker, hourPicker, minutePicker);
         final boolean[] canceled = {true};
 
         checkScheduleDate(buttonTextView, null, selfUserId == dialogId ? 1 : 0, dayPicker, hourPicker, minutePicker);
@@ -2971,13 +2969,7 @@ public class AlertsCreator {
         buttonTextView.setOnClickListener(v -> {
             canceled[0] = false;
             boolean setSeconds = checkScheduleDate(null, null, selfUserId == dialogId ? 1 : 0, dayPicker, hourPicker, minutePicker);
-            calendar.setTimeInMillis(System.currentTimeMillis() + (long) dayPicker.getValue() * 24 * 3600 * 1000);
-            calendar.set(Calendar.HOUR_OF_DAY, hourPicker.getValue());
-            calendar.set(Calendar.MINUTE, minutePicker.getValue());
-            if (setSeconds) {
-                calendar.set(Calendar.SECOND, 0);
-            }
-            datePickerDelegate.didSelectDate(true, (int) (calendar.getTimeInMillis() / 1000));
+            datePickerDelegate.didSelectDate(true, getSelectedScheduleTime(calendar, dayPicker, hourPicker, minutePicker, setSeconds));
             builder.getDismissRunnable().run();
         });
 
@@ -3078,34 +3070,9 @@ public class AlertsCreator {
         };
         dayPicker.setOnValueChangedListener(onValueChangeListener);
 
-        hourPicker.setMinValue(0);
-        hourPicker.setMaxValue(23);
-        linearLayout.addView(hourPicker, LayoutHelper.createLinear(0, 54 * 5, 0.2f));
-        hourPicker.setFormatter(value -> String.format("%02d", value));
-        hourPicker.setOnValueChangedListener(onValueChangeListener);
+        setupScheduleTimePickers(linearLayout, hourPicker, minutePicker, onValueChangeListener);
 
-        minutePicker.setMinValue(0);
-        minutePicker.setMaxValue(59);
-        minutePicker.setValue(0);
-        minutePicker.setFormatter(value -> String.format("%02d", value));
-        linearLayout.addView(minutePicker, LayoutHelper.createLinear(0, 54 * 5, 0.3f));
-        minutePicker.setOnValueChangedListener(onValueChangeListener);
-
-        if (currentDate > 0 && currentDate != 0x7FFFFFFE) {
-            currentDate *= 1000;
-            calendar.setTimeInMillis(System.currentTimeMillis());
-            calendar.set(Calendar.MINUTE, 0);
-            calendar.set(Calendar.SECOND, 0);
-            calendar.set(Calendar.MILLISECOND, 0);
-            calendar.set(Calendar.HOUR_OF_DAY, 0);
-            int days = (int) ((currentDate - calendar.getTimeInMillis()) / (24 * 60 * 60 * 1000));
-            calendar.setTimeInMillis(currentDate);
-            if (days >= 0) {
-                minutePicker.setValue(calendar.get(Calendar.MINUTE));
-                hourPicker.setValue(calendar.get(Calendar.HOUR_OF_DAY));
-                dayPicker.setValue(days);
-            }
-        }
+        restoreScheduleDate(calendar, currentDate, dayPicker, hourPicker, minutePicker);
 
         checkScheduleDate(null, null, 0, dayPicker, hourPicker, minutePicker);
 
@@ -3114,13 +3081,7 @@ public class AlertsCreator {
         container.addView(buttonTextView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.LEFT | Gravity.BOTTOM, 16, 15, 16, 16));
         buttonTextView.setOnClickListener(v -> {
             boolean setSeconds = checkScheduleDate(null, null, 0, dayPicker, hourPicker, minutePicker);
-            calendar.setTimeInMillis(System.currentTimeMillis() + (long) dayPicker.getValue() * 24 * 3600 * 1000);
-            calendar.set(Calendar.HOUR_OF_DAY, hourPicker.getValue());
-            calendar.set(Calendar.MINUTE, minutePicker.getValue());
-            if (setSeconds) {
-                calendar.set(Calendar.SECOND, 0);
-            }
-            selectedListener.onDateSelected((int) (calendar.getTimeInMillis() / 1000));
+            selectedListener.onDateSelected(getSelectedScheduleTime(calendar, dayPicker, hourPicker, minutePicker, setSeconds));
             builder.getDismissRunnable().run();
         });
 
@@ -3401,40 +3362,6 @@ public class AlertsCreator {
 
         showPickerSheet(builder, container, datePickerColors);
         return builder;
-    }
-
-    private static void checkMuteForButton(NumberPicker dayPicker, NumberPicker hourPicker, TextView buttonTextView, boolean animated) {
-        StringBuilder stringBuilder = new StringBuilder();
-        if (dayPicker.getValue() != 0) {
-            stringBuilder.append(dayPicker.getValue()).append(LocaleController.getString("SecretChatTimerDays", R.string.SecretChatTimerDays));
-        }
-        if (hourPicker.getValue() != 0) {
-            if (stringBuilder.length() > 0) {
-                stringBuilder.append(" ");
-            }
-            stringBuilder.append(hourPicker.getValue()).append(LocaleController.getString("SecretChatTimerHours", R.string.SecretChatTimerHours));
-        }
-        if (stringBuilder.length() == 0) {
-            buttonTextView.setText(LocaleController.getString("ChooseTimeForMute", R.string.ChooseTimeForMute));
-            if (buttonTextView.isEnabled()) {
-                buttonTextView.setEnabled(false);
-                if (animated) {
-                    buttonTextView.animate().alpha(0.5f);
-                } else {
-                    buttonTextView.setAlpha(0.5f);
-                }
-            }
-        } else {
-            buttonTextView.setText(LocaleController.formatString("MuteForButton", R.string.MuteForButton, stringBuilder.toString()));
-            if (!buttonTextView.isEnabled()) {
-                buttonTextView.setEnabled(true);
-                if (animated) {
-                    buttonTextView.animate().alpha(1f);
-                } else {
-                    buttonTextView.setAlpha(1f);
-                }
-            }
-        }
     }
 
     private static void checkCalendarDate(long minDate, NumberPicker dayPicker, NumberPicker monthPicker, NumberPicker yearPicker) {
@@ -3779,39 +3706,13 @@ public class AlertsCreator {
                 request.peer = peer;
                 request.id.add(messageId);
                 request.message = "";
-                if (type == REPORT_TYPE_SPAM) {
-                    request.reason = new TLRPC.TL_inputReportReasonSpam();
-                } else if (type == REPORT_TYPE_VIOLENCE) {
-                    request.reason = new TLRPC.TL_inputReportReasonViolence();
-                } else if (type == REPORT_TYPE_CHILD_ABUSE) {
-                    request.reason = new TLRPC.TL_inputReportReasonChildAbuse();
-                } else if (type == REPORT_TYPE_PORNOGRAPHY) {
-                    request.reason = new TLRPC.TL_inputReportReasonPornography();
-                } else if (type == REPORT_TYPE_ILLEGAL_DRUGS) {
-                    request.reason = new TLRPC.TL_inputReportReasonIllegalDrugs();
-                } else if (type == REPORT_TYPE_PERSONAL_DETAILS) {
-                    request.reason = new TLRPC.TL_inputReportReasonPersonalDetails();
-                }
+                request.reason = createReportReason(type);
                 req = request;
             } else {
                 TLRPC.TL_account_reportPeer request = new TLRPC.TL_account_reportPeer();
                 request.peer = peer;
                 request.message = "";
-                if (type == REPORT_TYPE_SPAM) {
-                    request.reason = new TLRPC.TL_inputReportReasonSpam();
-                } else if (type == REPORT_TYPE_FAKE_ACCOUNT) {
-                    request.reason = new TLRPC.TL_inputReportReasonFake();
-                } else if (type == REPORT_TYPE_VIOLENCE) {
-                    request.reason = new TLRPC.TL_inputReportReasonViolence();
-                } else if (type == REPORT_TYPE_CHILD_ABUSE) {
-                    request.reason = new TLRPC.TL_inputReportReasonChildAbuse();
-                } else if (type == REPORT_TYPE_PORNOGRAPHY) {
-                    request.reason = new TLRPC.TL_inputReportReasonPornography();
-                } else if (type == REPORT_TYPE_ILLEGAL_DRUGS) {
-                    request.reason = new TLRPC.TL_inputReportReasonIllegalDrugs();
-                } else if (type == REPORT_TYPE_PERSONAL_DETAILS) {
-                    request.reason = new TLRPC.TL_inputReportReasonPersonalDetails();
-                }
+                request.reason = createReportReason(type);
                 req = request;
             }
             ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req, (response, error) -> {
@@ -4313,13 +4214,7 @@ public class AlertsCreator {
         String svg = RLottieDrawable.readRes(null, Theme.getCurrentTheme().isDark() ? R.raw.permission_map_dark : R.raw.permission_map);
         String pinSvg = RLottieDrawable.readRes(null, Theme.getCurrentTheme().isDark() ? R.raw.permission_pin_dark : R.raw.permission_pin);
         FrameLayout frameLayout = new FrameLayout(activity);
-        frameLayout.setClipToOutline(true);
-        frameLayout.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getMeasuredWidth(), view.getMeasuredHeight() + AndroidUtilities.dp(6), AndroidUtilities.dp(6));
-            }
-        });
+        setTopViewOutline(frameLayout, AndroidUtilities.dp(6));
 
         View background = new View(activity);
         background.setBackground(SvgHelper.getDrawable(svg));
@@ -4351,13 +4246,7 @@ public class AlertsCreator {
         AlertDialog.Builder builder = new AlertDialog.Builder(activity);
         String svg = RLottieDrawable.readRes(null, R.raw.gigagroup);
         FrameLayout frameLayout = new FrameLayout(activity);
-        frameLayout.setClipToOutline(true);
-        frameLayout.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getMeasuredWidth(), view.getMeasuredHeight() + AndroidUtilities.dp(6), AndroidUtilities.dp(6));
-            }
-        });
+        setTopViewOutline(frameLayout, AndroidUtilities.dp(6));
         float aspectRatio = 372f / 936f;
         View background = new View(activity);
         background.setBackground(new BitmapDrawable(SvgHelper.getBitmap(svg, AndroidUtilities.dp(320), AndroidUtilities.dp(320 * aspectRatio), false)));
@@ -4378,13 +4267,7 @@ public class AlertsCreator {
 
         FrameLayout frameLayout = new FrameLayout(activity);
         frameLayout.setBackground(new GradientDrawable(GradientDrawable.Orientation.BL_TR, new int[]{0xFF22364F, 0xFF22526A}));
-        frameLayout.setClipToOutline(true);
-        frameLayout.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getMeasuredWidth(), view.getMeasuredHeight() + AndroidUtilities.dp(6), AndroidUtilities.dpf2(6));
-            }
-        });
+        setTopViewOutline(frameLayout, AndroidUtilities.dpf2(6));
 
         float aspectRatio = 472f / 936f;
         View background = new View(activity);
@@ -4426,13 +4309,7 @@ public class AlertsCreator {
             }
         };
         frameLayout.setBackground(new GradientDrawable(GradientDrawable.Orientation.BL_TR, new int[]{0xFF192A3D, 0xFF19514E}));
-        frameLayout.setClipToOutline(true);
-        frameLayout.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getMeasuredWidth(), view.getMeasuredHeight() + AndroidUtilities.dp(6), AndroidUtilities.dpf2(6));
-            }
-        });
+        setTopViewOutline(frameLayout, AndroidUtilities.dpf2(6));
 
 
         float aspectRatio = 540f / 936f;

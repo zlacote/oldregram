@@ -7,7 +7,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
-import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
@@ -128,10 +127,6 @@ public class AvatarPreviewer {
         }
     }
 
-    public boolean isVisible() {
-        return visible;
-    }
-
     public void onTouchEvent(MotionEvent event) {
         if (layout != null) {
             layout.onTouchEvent(event);
@@ -182,7 +177,7 @@ public class AvatarPreviewer {
         private static Data ofUserOrChat(TLObject object, MenuItem[] menuItems, InfoLoadTask<?, ?> infoLoadTask) {
             final ImageLocation imageLocation = ImageLocation.getForUserOrChat(object, ImageLocation.TYPE_BIG);
             final ImageLocation thumbImageLocation = ImageLocation.getForUserOrChat(object, ImageLocation.TYPE_SMALL);
-            return new Data(imageLocation, thumbImageLocation, null, null, getThumbFilter(thumbImageLocation), null, null, object, menuItems, infoLoadTask);
+            return new Data(imageLocation, thumbImageLocation, null, getThumbFilter(thumbImageLocation), null, null, object, menuItems, infoLoadTask);
         }
 
         private static Data ofUserOrChatFull(TLObject object, TLRPC.Photo photo, MenuItem[] menuItems) {
@@ -199,7 +194,7 @@ public class AvatarPreviewer {
                 videoFileName = null;
             }
             final String videoFilter = videoLocation != null && videoLocation.imageType == FileLoader.IMAGE_TYPE_ANIMATION ? ImageLoader.AUTOPLAY_FILTER : null;
-            return new Data(imageLocation, thumbImageLocation, videoLocation, null, getThumbFilter(thumbImageLocation), videoFilter, videoFileName, object, menuItems, null);
+            return new Data(imageLocation, thumbImageLocation, videoLocation, getThumbFilter(thumbImageLocation), videoFilter, videoFileName, object, menuItems, null);
         }
 
         private static String getThumbFilter(ImageLocation thumbImageLocation) {
@@ -209,7 +204,6 @@ public class AvatarPreviewer {
         private final ImageLocation imageLocation;
         private final ImageLocation thumbImageLocation;
         private final ImageLocation videoLocation;
-        private final String imageFilter;
         private final String thumbImageFilter;
         private final String videoFilter;
         private final String videoFileName;
@@ -217,11 +211,10 @@ public class AvatarPreviewer {
         private final MenuItem[] menuItems;
         private final InfoLoadTask<?, ?> infoLoadTask;
 
-        private Data(ImageLocation imageLocation, ImageLocation thumbImageLocation, ImageLocation videoLocation, String imageFilter, String thumbImageFilter, String videoFilter, String videoFileName, Object parentObject, MenuItem[] menuItems, InfoLoadTask<?, ?> infoLoadTask) {
+        private Data(ImageLocation imageLocation, ImageLocation thumbImageLocation, ImageLocation videoLocation, String thumbImageFilter, String videoFilter, String videoFileName, Object parentObject, MenuItem[] menuItems, InfoLoadTask<?, ?> infoLoadTask) {
             this.imageLocation = imageLocation;
             this.thumbImageLocation = thumbImageLocation;
             this.videoLocation = videoLocation;
-            this.imageFilter = imageFilter;
             this.thumbImageFilter = thumbImageFilter;
             this.videoFilter = videoFilter;
             this.videoFileName = videoFileName;
@@ -331,8 +324,6 @@ public class AvatarPreviewer {
         private static final float ANIM_DURATION = 150f;
 
         private final int radialProgressSize = AndroidUtilities.dp(64f);
-        private final int[] coords = new int[2];
-        private final Rect rect = new Rect();
 
         private final Interpolator interpolator = new AccelerateDecelerateInterpolator();
         private final ColorDrawable backgroundDrawable = new ColorDrawable(0x71000000);
@@ -626,7 +617,7 @@ public class AvatarPreviewer {
             }
 
             imageReceiver.setCurrentAccount(UserConfig.selectedAccount);
-            imageReceiver.setImage(data.videoLocation, data.videoFilter, data.imageLocation, data.imageFilter, data.thumbImageLocation, data.thumbImageFilter, null, 0, null, data.parentObject, 1);
+            imageReceiver.setImage(data.videoLocation, data.videoFilter, data.imageLocation, null, data.thumbImageLocation, data.thumbImageFilter, null, 0, null, data.parentObject, 1);
             setShowing(true);
         }
 

@@ -889,19 +889,8 @@ public class MessageObject {
         createMessageSendInfo();
         generateCaption();
         if (generateLayout) {
-            TextPaint paint;
-            if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGame) {
-                paint = Theme.chat_msgGameTextPaint;
-            } else {
-                paint = Theme.chat_msgTextPaint;
-            }
-            int[] emojiOnly = allowsBigEmoji() ? new int[1] : null;
-            messageText = Emoji.replaceEmoji(messageText, paint.getFontMetricsInt(), AndroidUtilities.dp(20), false, emojiOnly);
-            messageText = replaceAnimatedEmoji(messageText, paint.getFontMetricsInt());
-            if (emojiOnly != null && emojiOnly[0] > 1) {
-                replaceEmojiToLottieFrame(messageText, emojiOnly);
-            }
-            checkEmojiOnly(emojiOnly);
+            TextPaint paint = getMessageTextPaint();
+            processEmojiMessageText(paint);
             checkBigAnimatedEmoji();
             setType();
             createPathThumb();
@@ -1013,10 +1002,6 @@ public class MessageObject {
                 messageObjects.add(dateObj);
             }
         }
-    }
-
-    public void checkForScam() {
-
     }
 
     private void checkEmojiOnly(int[] emojiOnly) {
@@ -1317,68 +1302,7 @@ public class MessageObject {
             if (n == null) {
                 n = new TLRPC.TL_chatBannedRights();
             }
-            if (o.send_messages != n.send_messages) {
-                rights.append('\n');
-                added = true;
-                rights.append('\n').append(!n.send_messages ? '+' : '-').append(' ');
-                rights.append(LocaleController.getString("EventLogRestrictedSendMessages", R.string.EventLogRestrictedSendMessages));
-            }
-            if (o.send_stickers != n.send_stickers || o.send_inline != n.send_inline || o.send_gifs != n.send_gifs || o.send_games != n.send_games) {
-                if (!added) {
-                    rights.append('\n');
-                    added = true;
-                }
-                rights.append('\n').append(!n.send_stickers ? '+' : '-').append(' ');
-                rights.append(LocaleController.getString("EventLogRestrictedSendStickers", R.string.EventLogRestrictedSendStickers));
-            }
-            if (o.send_media != n.send_media) {
-                if (!added) {
-                    rights.append('\n');
-                    added = true;
-                }
-                rights.append('\n').append(!n.send_media ? '+' : '-').append(' ');
-                rights.append(LocaleController.getString("EventLogRestrictedSendMedia", R.string.EventLogRestrictedSendMedia));
-            }
-            if (o.send_polls != n.send_polls) {
-                if (!added) {
-                    rights.append('\n');
-                    added = true;
-                }
-                rights.append('\n').append(!n.send_polls ? '+' : '-').append(' ');
-                rights.append(LocaleController.getString("EventLogRestrictedSendPolls", R.string.EventLogRestrictedSendPolls));
-            }
-            if (o.embed_links != n.embed_links) {
-                if (!added) {
-                    rights.append('\n');
-                    added = true;
-                }
-                rights.append('\n').append(!n.embed_links ? '+' : '-').append(' ');
-                rights.append(LocaleController.getString("EventLogRestrictedSendEmbed", R.string.EventLogRestrictedSendEmbed));
-            }
-
-            if (o.change_info != n.change_info) {
-                if (!added) {
-                    rights.append('\n');
-                    added = true;
-                }
-                rights.append('\n').append(!n.change_info ? '+' : '-').append(' ');
-                rights.append(LocaleController.getString("EventLogRestrictedChangeInfo", R.string.EventLogRestrictedChangeInfo));
-            }
-            if (o.invite_users != n.invite_users) {
-                if (!added) {
-                    rights.append('\n');
-                    added = true;
-                }
-                rights.append('\n').append(!n.invite_users ? '+' : '-').append(' ');
-                rights.append(LocaleController.getString("EventLogRestrictedInviteUsers", R.string.EventLogRestrictedInviteUsers));
-            }
-            if (o.pin_messages != n.pin_messages) {
-                if (!added) {
-                    rights.append('\n');
-                }
-                rights.append('\n').append(!n.pin_messages ? '+' : '-').append(' ');
-                rights.append(LocaleController.getString("EventLogRestrictedPinMessages", R.string.EventLogRestrictedPinMessages));
-            }
+            added = appendRestrictedRights(rights, added, o, n, false);
             messageText = rights.toString();
         } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantToggleBan) {
             TLRPC.TL_channelAdminLogEventActionParticipantToggleBan action = (TLRPC.TL_channelAdminLogEventActionParticipantToggleBan) event.action;
@@ -1445,79 +1369,7 @@ public class MessageObject {
                 if (n == null) {
                     n = new TLRPC.TL_chatBannedRights();
                 }
-                if (o.view_messages != n.view_messages) {
-                    rights.append('\n');
-                    added = true;
-                    rights.append('\n').append(!n.view_messages ? '+' : '-').append(' ');
-                    rights.append(LocaleController.getString("EventLogRestrictedReadMessages", R.string.EventLogRestrictedReadMessages));
-                }
-                if (o.send_messages != n.send_messages) {
-                    if (!added) {
-                        rights.append('\n');
-                        added = true;
-                    }
-                    rights.append('\n').append(!n.send_messages ? '+' : '-').append(' ');
-                    rights.append(LocaleController.getString("EventLogRestrictedSendMessages", R.string.EventLogRestrictedSendMessages));
-                }
-                if (o.send_stickers != n.send_stickers ||
-                        o.send_inline != n.send_inline ||
-                        o.send_gifs != n.send_gifs ||
-                        o.send_games != n.send_games) {
-                    if (!added) {
-                        rights.append('\n');
-                        added = true;
-                    }
-                    rights.append('\n').append(!n.send_stickers ? '+' : '-').append(' ');
-                    rights.append(LocaleController.getString("EventLogRestrictedSendStickers", R.string.EventLogRestrictedSendStickers));
-                }
-                if (o.send_media != n.send_media) {
-                    if (!added) {
-                        rights.append('\n');
-                        added = true;
-                    }
-                    rights.append('\n').append(!n.send_media ? '+' : '-').append(' ');
-                    rights.append(LocaleController.getString("EventLogRestrictedSendMedia", R.string.EventLogRestrictedSendMedia));
-                }
-                if (o.send_polls != n.send_polls) {
-                    if (!added) {
-                        rights.append('\n');
-                        added = true;
-                    }
-                    rights.append('\n').append(!n.send_polls ? '+' : '-').append(' ');
-                    rights.append(LocaleController.getString("EventLogRestrictedSendPolls", R.string.EventLogRestrictedSendPolls));
-                }
-                if (o.embed_links != n.embed_links) {
-                    if (!added) {
-                        rights.append('\n');
-                        added = true;
-                    }
-                    rights.append('\n').append(!n.embed_links ? '+' : '-').append(' ');
-                    rights.append(LocaleController.getString("EventLogRestrictedSendEmbed", R.string.EventLogRestrictedSendEmbed));
-                }
-
-                if (o.change_info != n.change_info) {
-                    if (!added) {
-                        rights.append('\n');
-                        added = true;
-                    }
-                    rights.append('\n').append(!n.change_info ? '+' : '-').append(' ');
-                    rights.append(LocaleController.getString("EventLogRestrictedChangeInfo", R.string.EventLogRestrictedChangeInfo));
-                }
-                if (o.invite_users != n.invite_users) {
-                    if (!added) {
-                        rights.append('\n');
-                        added = true;
-                    }
-                    rights.append('\n').append(!n.invite_users ? '+' : '-').append(' ');
-                    rights.append(LocaleController.getString("EventLogRestrictedInviteUsers", R.string.EventLogRestrictedInviteUsers));
-                }
-                if (o.pin_messages != n.pin_messages) {
-                    if (!added) {
-                        rights.append('\n');
-                    }
-                    rights.append('\n').append(!n.pin_messages ? '+' : '-').append(' ');
-                    rights.append(LocaleController.getString("EventLogRestrictedPinMessages", R.string.EventLogRestrictedPinMessages));
-                }
+                added = appendRestrictedRights(rights, added, o, n, true);
                 messageText = rights.toString();
             } else {
                 String str;
@@ -2107,20 +1959,8 @@ public class MessageObject {
             messageText = "";
         }
 
-        TextPaint paint;
-        if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGame) {
-            paint = Theme.chat_msgGameTextPaint;
-        } else {
-            paint = Theme.chat_msgTextPaint;
-        }
-
-        int[] emojiOnly = allowsBigEmoji() ? new int[1] : null;
-        messageText = Emoji.replaceEmoji(messageText, paint.getFontMetricsInt(), AndroidUtilities.dp(20), false, emojiOnly);
-        messageText = replaceAnimatedEmoji(messageText, paint.getFontMetricsInt());
-        if (emojiOnly != null && emojiOnly[0] > 1) {
-            replaceEmojiToLottieFrame(messageText, emojiOnly);
-        }
-        checkEmojiOnly(emojiOnly);
+        TextPaint paint = getMessageTextPaint();
+        processEmojiMessageText(paint);
 
         setType();
         measureInlineBotButtons();
@@ -2157,10 +1997,6 @@ public class MessageObject {
             }
             spoiledLoginCode = true;
         }
-    }
-
-    public boolean didSpoilLoginCode() {
-        return spoiledLoginCode;
     }
 
     private CharSequence getStringFrom(TLRPC.ChatReactions reactions) {
@@ -2279,22 +2115,27 @@ public class MessageObject {
             return;
         }
         messageText = text;
-        ArrayList<TLRPC.MessageEntity> entities = translated && messageOwner.translatedText != null ? messageOwner.translatedText.entities : messageOwner.entities;
-        TextPaint paint;
+        TextPaint paint = getMessageTextPaint();
+        processEmojiMessageText(paint);
+        generateLayout();
+        setType();
+    }
+
+    private TextPaint getMessageTextPaint() {
         if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGame) {
-            paint = Theme.chat_msgGameTextPaint;
-        } else {
-            paint = Theme.chat_msgTextPaint;
+            return Theme.chat_msgGameTextPaint;
         }
+        return Theme.chat_msgTextPaint;
+    }
+
+    private void processEmojiMessageText(TextPaint paint) {
         int[] emojiOnly = allowsBigEmoji() ? new int[1] : null;
         messageText = Emoji.replaceEmoji(messageText, paint.getFontMetricsInt(), AndroidUtilities.dp(20), false, emojiOnly);
-        messageText = replaceAnimatedEmoji(messageText, entities, paint.getFontMetricsInt());
+        messageText = replaceAnimatedEmoji(messageText, paint.getFontMetricsInt());
         if (emojiOnly != null && emojiOnly[0] > 1) {
             replaceEmojiToLottieFrame(messageText, emojiOnly);
         }
         checkEmojiOnly(emojiOnly);
-        generateLayout();
-        setType();
     }
 
     private boolean allowsBigEmoji() {
@@ -2571,12 +2412,27 @@ public class MessageObject {
         return type == TYPE_POLL;
     }
 
-    public boolean canUnvote() {
+    private static boolean appendRestrictedRight(StringBuilder rights, boolean added, boolean changed, boolean newValue, String resKey, int resId) {
+        if (changed) {
+            if (!added) {
+                rights.append('\n');
+                added = true;
+            }
+            rights.append('\n').append(!newValue ? '+' : '-').append(' ');
+            rights.append(LocaleController.getString(resKey, resId));
+        }
+        return added;
+    }
+
+    private boolean hasChosenPollAnswer(boolean checkQuiz) {
         if (type != TYPE_POLL) {
             return false;
         }
         TLRPC.TL_messageMediaPoll mediaPoll = (TLRPC.TL_messageMediaPoll) getMedia(messageOwner);
-        if (mediaPoll.results == null || mediaPoll.results.results.isEmpty() || mediaPoll.poll.quiz) {
+        if (mediaPoll.results == null || mediaPoll.results.results.isEmpty()) {
+            return false;
+        }
+        if (checkQuiz && mediaPoll.poll.quiz) {
             return false;
         }
         for (int a = 0, N = mediaPoll.results.results.size(); a < N; a++) {
@@ -2588,21 +2444,12 @@ public class MessageObject {
         return false;
     }
 
+    public boolean canUnvote() {
+        return hasChosenPollAnswer(true);
+    }
+
     public boolean isVoted() {
-        if (type != TYPE_POLL) {
-            return false;
-        }
-        TLRPC.TL_messageMediaPoll mediaPoll = (TLRPC.TL_messageMediaPoll) getMedia(messageOwner);
-        if (mediaPoll.results == null || mediaPoll.results.results.isEmpty()) {
-            return false;
-        }
-        for (int a = 0, N = mediaPoll.results.results.size(); a < N; a++) {
-            TLRPC.TL_pollAnswerVoters answer = mediaPoll.results.results.get(a);
-            if (answer.chosen) {
-                return true;
-            }
-        }
-        return false;
+        return hasChosenPollAnswer(false);
     }
 
     public boolean isSponsored() {
@@ -2808,6 +2655,94 @@ public class MessageObject {
         return chat;
     }
 
+    private static boolean appendRestrictedRights(StringBuilder rights, boolean added, TLRPC.TL_chatBannedRights o, TLRPC.TL_chatBannedRights n, boolean includeRead) {
+        if (includeRead) {
+            added = appendRestrictedRight(rights, added, o.view_messages != n.view_messages, n.view_messages, "EventLogRestrictedReadMessages", R.string.EventLogRestrictedReadMessages);
+        }
+        added = appendRestrictedRight(rights, added, o.send_messages != n.send_messages, n.send_messages, "EventLogRestrictedSendMessages", R.string.EventLogRestrictedSendMessages);
+        added = appendRestrictedRight(rights, added, o.send_stickers != n.send_stickers || o.send_inline != n.send_inline || o.send_gifs != n.send_gifs || o.send_games != n.send_games, n.send_stickers, "EventLogRestrictedSendStickers", R.string.EventLogRestrictedSendStickers);
+        added = appendRestrictedRight(rights, added, o.send_media != n.send_media, n.send_media, "EventLogRestrictedSendMedia", R.string.EventLogRestrictedSendMedia);
+        added = appendRestrictedRight(rights, added, o.send_polls != n.send_polls, n.send_polls, "EventLogRestrictedSendPolls", R.string.EventLogRestrictedSendPolls);
+        added = appendRestrictedRight(rights, added, o.embed_links != n.embed_links, n.embed_links, "EventLogRestrictedSendEmbed", R.string.EventLogRestrictedSendEmbed);
+        added = appendRestrictedRight(rights, added, o.change_info != n.change_info, n.change_info, "EventLogRestrictedChangeInfo", R.string.EventLogRestrictedChangeInfo);
+        added = appendRestrictedRight(rights, added, o.invite_users != n.invite_users, n.invite_users, "EventLogRestrictedInviteUsers", R.string.EventLogRestrictedInviteUsers);
+        added = appendRestrictedRight(rights, added, o.pin_messages != n.pin_messages, n.pin_messages, "EventLogRestrictedPinMessages", R.string.EventLogRestrictedPinMessages);
+        return added;
+    }
+
+    private void applyWallpaperAction(TLRPC.TL_messageActionSetChatWallPaper wallPaper) {
+        contentType = 1;
+        type = TYPE_ACTION_WALLPAPER;
+        photoThumbs = new ArrayList<>();
+        if (wallPaper.wallpaper.document != null) {
+            photoThumbs.addAll(wallPaper.wallpaper.document.thumbs);
+            photoThumbsObject = wallPaper.wallpaper.document;
+        }
+    }
+
+    private void setMessageLifetimeText(int ttl, TLRPC.User fromUser) {
+        if (ttl != 0) {
+            if (isOut()) {
+                messageText = LocaleController.formatString("MessageLifetimeChangedOutgoing", R.string.MessageLifetimeChangedOutgoing, LocaleController.formatTTLString(ttl));
+            } else {
+                messageText = LocaleController.formatString("MessageLifetimeChanged", R.string.MessageLifetimeChanged, UserObject.getFirstName(fromUser), LocaleController.formatTTLString(ttl));
+            }
+        } else {
+            if (isOut()) {
+                messageText = LocaleController.getString("MessageLifetimeYouRemoved", R.string.MessageLifetimeYouRemoved);
+            } else {
+                messageText = LocaleController.formatString("MessageLifetimeRemoved", R.string.MessageLifetimeRemoved, UserObject.getFirstName(fromUser));
+            }
+        }
+    }
+
+    private void setScreenshotText(TLObject fromObject) {
+        if (isOut()) {
+            messageText = LocaleController.formatString("ActionTakeScreenshootYou", R.string.ActionTakeScreenshootYou);
+        } else {
+            messageText = replaceWithLink(LocaleController.getString("ActionTakeScreenshoot", R.string.ActionTakeScreenshoot), "un1", fromObject);
+        }
+    }
+
+    private void applyDocumentThumbs(TLRPC.Document document, boolean update, boolean alwaysRecreate) {
+        if (!isDocumentHasThumb(document)) {
+            return;
+        }
+        if (alwaysRecreate ? !update : (!update || photoThumbs == null)) {
+            photoThumbs = new ArrayList<>();
+            photoThumbs.addAll(document.thumbs);
+        } else if (photoThumbs != null && !photoThumbs.isEmpty()) {
+            updatePhotoSizeLocations(photoThumbs, document.thumbs);
+        }
+        photoThumbsObject = document;
+    }
+
+    private void removeOwnRecentReaction(ReactionsLayoutInBubble.VisibleReaction visibleReaction) {
+        if (messageOwner.reactions.can_see_list) {
+            for (int i = 0; i < messageOwner.reactions.recent_reactions.size(); i++) {
+                if (MessageObject.getPeerId(messageOwner.reactions.recent_reactions.get(i).peer_id) == UserConfig.getInstance(currentAccount).getClientUserId() && ReactionsUtils.compare(messageOwner.reactions.recent_reactions.get(i).reaction, visibleReaction)) {
+                    messageOwner.reactions.recent_reactions.remove(i);
+                    i--;
+                }
+            }
+        }
+    }
+
+    private static StaticLayout createStaticLayout(CharSequence text, TextPaint paint, int width, float lineSpacing, float lineAdd, Layout.Alignment align, int emojiOnlyCount) {
+        StaticLayout.Builder builder = StaticLayout.Builder.obtain(text, 0, text.length(), paint, width)
+                .setLineSpacing(lineAdd, lineSpacing)
+                .setBreakStrategy(StaticLayout.BREAK_STRATEGY_HIGH_QUALITY)
+                .setHyphenationFrequency(StaticLayout.HYPHENATION_FREQUENCY_NONE)
+                .setAlignment(align);
+        if (emojiOnlyCount > 0) {
+            builder.setIncludePad(false);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                builder.setUseLineSpacingFromFallbacks(false);
+            }
+        }
+        return builder.build();
+    }
+
     private void updateMessageText(AbstractMap<Long, TLRPC.User> users, AbstractMap<Long, TLRPC.Chat> chats, LongSparseArray<TLRPC.User> sUsers, LongSparseArray<TLRPC.Chat> sChats) {
         TLRPC.User fromUser = null;
         TLRPC.Chat fromChat = null;
@@ -2839,14 +2774,7 @@ public class MessageObject {
                         }
                     }
                 } else if (messageOwner.action instanceof TLRPC.TL_messageActionSetChatWallPaper) {
-                    contentType = 1;
-                    type = TYPE_ACTION_WALLPAPER;
-                    TLRPC.TL_messageActionSetChatWallPaper wallPaper = (TLRPC.TL_messageActionSetChatWallPaper) messageOwner.action;
-                    photoThumbs = new ArrayList<>();
-                    if (wallPaper.wallpaper.document != null) {
-                        photoThumbs.addAll(wallPaper.wallpaper.document.thumbs);
-                        photoThumbsObject = wallPaper.wallpaper.document;
-                    }
+                    applyWallpaperAction((TLRPC.TL_messageActionSetChatWallPaper) messageOwner.action);
                     TLRPC.User user = getUser(users, sUsers, isOutOwner() ? 0 : getDialogId());
                     if (user != null) {
                         if (user.id == UserConfig.getInstance(currentAccount).clientUserId) {
@@ -3106,19 +3034,7 @@ public class MessageObject {
                         }
                     }
                 } else if (messageOwner.action instanceof TLRPC.TL_messageActionTTLChange) {
-                    if (messageOwner.action.ttl != 0) {
-                        if (isOut()) {
-                            messageText = LocaleController.formatString("MessageLifetimeChangedOutgoing", R.string.MessageLifetimeChangedOutgoing, LocaleController.formatTTLString(messageOwner.action.ttl));
-                        } else {
-                            messageText = LocaleController.formatString("MessageLifetimeChanged", R.string.MessageLifetimeChanged, UserObject.getFirstName(fromUser), LocaleController.formatTTLString(messageOwner.action.ttl));
-                        }
-                    } else {
-                        if (isOut()) {
-                            messageText = LocaleController.getString("MessageLifetimeYouRemoved", R.string.MessageLifetimeYouRemoved);
-                        } else {
-                            messageText = LocaleController.formatString("MessageLifetimeRemoved", R.string.MessageLifetimeRemoved, UserObject.getFirstName(fromUser));
-                        }
-                    }
+                    setMessageLifetimeText(messageOwner.action.ttl, fromUser);
                 } else if (messageOwner.action instanceof TLRPC.TL_messageActionRequestedPeer) {
                     TLRPC.Peer peer = ((TLRPC.TL_messageActionRequestedPeer) messageOwner.action).peer;
                     TLObject peerObject = null;
@@ -3212,33 +3128,13 @@ public class MessageObject {
                     messageText = LocaleController.formatString("NotificationContactNewPhoto", R.string.NotificationContactNewPhoto, UserObject.getUserName(fromUser));
                 } else if (messageOwner.action instanceof TLRPC.TL_messageEncryptedAction) {
                     if (messageOwner.action.encryptedAction instanceof TLRPC.TL_decryptedMessageActionScreenshotMessages) {
-                        if (isOut()) {
-                            messageText = LocaleController.formatString("ActionTakeScreenshootYou", R.string.ActionTakeScreenshootYou);
-                        } else {
-                            messageText = replaceWithLink(LocaleController.getString("ActionTakeScreenshoot", R.string.ActionTakeScreenshoot), "un1", fromObject);
-                        }
+                        setScreenshotText(fromObject);
                     } else if (messageOwner.action.encryptedAction instanceof TLRPC.TL_decryptedMessageActionSetMessageTTL) {
                         TLRPC.TL_decryptedMessageActionSetMessageTTL action = (TLRPC.TL_decryptedMessageActionSetMessageTTL) messageOwner.action.encryptedAction;
-                        if (action.ttl_seconds != 0) {
-                            if (isOut()) {
-                                messageText = LocaleController.formatString("MessageLifetimeChangedOutgoing", R.string.MessageLifetimeChangedOutgoing, LocaleController.formatTTLString(action.ttl_seconds));
-                            } else {
-                                messageText = LocaleController.formatString("MessageLifetimeChanged", R.string.MessageLifetimeChanged, UserObject.getFirstName(fromUser), LocaleController.formatTTLString(action.ttl_seconds));
-                            }
-                        } else {
-                            if (isOut()) {
-                                messageText = LocaleController.getString("MessageLifetimeYouRemoved", R.string.MessageLifetimeYouRemoved);
-                            } else {
-                                messageText = LocaleController.formatString("MessageLifetimeRemoved", R.string.MessageLifetimeRemoved, UserObject.getFirstName(fromUser));
-                            }
-                        }
+                        setMessageLifetimeText(action.ttl_seconds, fromUser);
                     }
                 } else if (messageOwner.action instanceof TLRPC.TL_messageActionScreenshotTaken) {
-                    if (isOut()) {
-                        messageText = LocaleController.formatString("ActionTakeScreenshootYou", R.string.ActionTakeScreenshootYou);
-                    } else {
-                        messageText = replaceWithLink(LocaleController.getString("ActionTakeScreenshoot", R.string.ActionTakeScreenshoot), "un1", fromObject);
-                    }
+                    setScreenshotText(fromObject);
                 } else if (messageOwner.action instanceof TLRPC.TL_messageActionCreatedBroadcastList) {
                     messageText = LocaleController.formatString("YouCreatedBroadcastList", R.string.YouCreatedBroadcastList);
                 } else if (messageOwner.action instanceof TLRPC.TL_messageActionChannelCreate) {
@@ -3693,14 +3589,7 @@ public class MessageObject {
                 contentType = 1;
                 type = TYPE_TEXT;
             } else if (messageOwner.action instanceof TLRPC.TL_messageActionSetChatWallPaper) {
-                contentType = 1;
-                type = TYPE_ACTION_WALLPAPER;
-                TLRPC.TL_messageActionSetChatWallPaper wallPaper = (TLRPC.TL_messageActionSetChatWallPaper) messageOwner.action;
-                photoThumbs = new ArrayList<>();
-                if (wallPaper.wallpaper.document != null) {
-                    photoThumbs.addAll(wallPaper.wallpaper.document.thumbs);
-                    photoThumbsObject = wallPaper.wallpaper.document;
-                }
+                applyWallpaperAction((TLRPC.TL_messageActionSetChatWallPaper) messageOwner.action);
             } else if (messageOwner.action instanceof TLRPC.TL_messageActionSuggestProfilePhoto) {
                 contentType = 1;
                 type = TYPE_SUGGEST_PHOTO;
@@ -3751,19 +3640,8 @@ public class MessageObject {
         }
         if (!layoutCreated) {
             layoutCreated = true;
-            TextPaint paint;
-            if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGame) {
-                paint = Theme.chat_msgGameTextPaint;
-            } else {
-                paint = Theme.chat_msgTextPaint;
-            }
-            int[] emojiOnly = allowsBigEmoji() ? new int[1] : null;
-            messageText = Emoji.replaceEmoji(messageText, paint.getFontMetricsInt(), AndroidUtilities.dp(20), false, emojiOnly);
-            messageText = replaceAnimatedEmoji(messageText, paint.getFontMetricsInt());
-            if (emojiOnly != null && emojiOnly[0] > 1) {
-                replaceEmojiToLottieFrame(messageText, emojiOnly);
-            }
-            checkEmojiOnly(emojiOnly);
+            TextPaint paint = getMessageTextPaint();
+            processEmojiMessageText(paint);
             checkBigAnimatedEmoji();
             setType();
             return true;
@@ -3992,29 +3870,9 @@ public class MessageObject {
                 }
                 photoThumbsObject = getMedia(messageOwner).photo;
             } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaDocument) {
-                TLRPC.Document document = getDocument();
-                if (isDocumentHasThumb(document)) {
-                    if (!update || photoThumbs == null) {
-                        photoThumbs = new ArrayList<>();
-                        photoThumbs.addAll(document.thumbs);
-                    } else if (!photoThumbs.isEmpty()) {
-                        updatePhotoSizeLocations(photoThumbs, document.thumbs);
-                    }
-                    photoThumbsObject = document;
-                }
+                applyDocumentThumbs(getDocument(), update, false);
             } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGame) {
-                TLRPC.Document document = getMedia(messageOwner).game.document;
-                if (document != null) {
-                    if (isDocumentHasThumb(document)) {
-                        if (!update) {
-                            photoThumbs = new ArrayList<>();
-                            photoThumbs.addAll(document.thumbs);
-                        } else if (photoThumbs != null && !photoThumbs.isEmpty()) {
-                            updatePhotoSizeLocations(photoThumbs, document.thumbs);
-                        }
-                        photoThumbsObject = document;
-                    }
-                }
+                applyDocumentThumbs(getMedia(messageOwner).game.document, update, true);
                 TLRPC.Photo photo = getMedia(messageOwner).game.photo;
                 if (photo != null) {
                     if (!update || photoThumbs2 == null) {
@@ -4041,15 +3899,7 @@ public class MessageObject {
                     }
                     photoThumbsObject = photo;
                 } else if (document != null) {
-                    if (isDocumentHasThumb(document)) {
-                        if (!update) {
-                            photoThumbs = new ArrayList<>();
-                            photoThumbs.addAll(document.thumbs);
-                        } else if (photoThumbs != null && !photoThumbs.isEmpty()) {
-                            updatePhotoSizeLocations(photoThumbs, document.thumbs);
-                        }
-                        photoThumbsObject = document;
-                    }
+                    applyDocumentThumbs(document, update, true);
                 }
             }
         }
@@ -5100,31 +4950,14 @@ public class MessageObject {
 
         StaticLayout textLayout;
 
-        TextPaint paint;
-        if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGame) {
-            paint = Theme.chat_msgGameTextPaint;
-        } else {
-            paint = Theme.chat_msgTextPaint;
-        }
+        TextPaint paint = getMessageTextPaint();
 
         final float lineSpacing = 1f;
         final float lineAdd = totalAnimatedEmojiCount >= 4 ? -1 : 0;
         Layout.Alignment align = Layout.Alignment.ALIGN_NORMAL; //type == TYPE_EMOJIS && isOut() ? Layout.Alignment.ALIGN_OPPOSITE : Layout.Alignment.ALIGN_NORMAL;
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                StaticLayout.Builder builder =
-                        StaticLayout.Builder.obtain(messageText, 0, messageText.length(), paint, maxWidth)
-                                .setLineSpacing(lineAdd, lineSpacing)
-                                .setBreakStrategy(StaticLayout.BREAK_STRATEGY_HIGH_QUALITY)
-                                .setHyphenationFrequency(StaticLayout.HYPHENATION_FREQUENCY_NONE)
-                                .setAlignment(align);
-                if (emojiOnlyCount > 0) {
-                    builder.setIncludePad(false);
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        builder.setUseLineSpacingFromFallbacks(false);
-                    }
-                }
-                textLayout = builder.build();
+                textLayout = createStaticLayout(messageText, paint, maxWidth, lineSpacing, lineAdd, align, emojiOnlyCount);
             } else {
                 textLayout = new StaticLayout(messageText, paint, maxWidth, align, lineSpacing, lineAdd, false);
             }
@@ -5190,19 +5023,7 @@ public class MessageObject {
                 try {
                     SpannableStringBuilder sb = SpannableStringBuilder.valueOf(messageText.subSequence(startCharacter, endCharacter));
                     if (hasUrls && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                        StaticLayout.Builder builder =
-                                StaticLayout.Builder.obtain(sb, 0, sb.length(), paint, maxWidth + AndroidUtilities.dp(2))
-                                        .setLineSpacing(lineAdd, lineSpacing)
-                                        .setBreakStrategy(StaticLayout.BREAK_STRATEGY_HIGH_QUALITY)
-                                        .setHyphenationFrequency(StaticLayout.HYPHENATION_FREQUENCY_NONE)
-                                        .setAlignment(align);
-                        if (emojiOnlyCount > 0) {
-                            builder.setIncludePad(false);
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                                builder.setUseLineSpacingFromFallbacks(false);
-                            }
-                        }
-                        block.textLayout = builder.build();
+                        block.textLayout = createStaticLayout(sb, paint, maxWidth + AndroidUtilities.dp(2), lineSpacing, lineAdd, align, emojiOnlyCount);
                     } else {
                         block.textLayout = new StaticLayout(sb, 0, sb.length(), paint, maxWidth, align, lineSpacing, lineAdd, false);
                     }
@@ -5485,15 +5306,6 @@ public class MessageObject {
         return null;
     }
 
-    public static String getPeerObjectName(TLObject object) {
-        if (object instanceof TLRPC.User) {
-            return UserObject.getUserName((TLRPC.User) object);
-        } else if (object instanceof TLRPC.Chat) {
-            return ((TLRPC.Chat) object).title;
-        }
-        return "DELETED";
-    }
-
     public boolean isFromUser() {
         return messageOwner.from_id instanceof TLRPC.TL_peerUser && !messageOwner.post;
     }
@@ -5517,10 +5329,6 @@ public class MessageObject {
 
     public void setIsRead() {
         messageOwner.unread = false;
-    }
-
-    public int getUnradFlags() {
-        return getUnreadFlags(messageOwner);
     }
 
     public static int getUnreadFlags(TLRPC.Message message) {
@@ -5604,15 +5412,6 @@ public class MessageObject {
 
     public boolean shouldEncryptPhotoOrVideo() {
         return shouldEncryptPhotoOrVideo(messageOwner);
-    }
-
-    public static boolean isSecretPhotoOrVideo(TLRPC.Message message) {
-        if (message instanceof TLRPC.TL_message_secret) {
-            return (getMedia(message) instanceof TLRPC.TL_messageMediaPhoto || isRoundVideoMessage(message) || isVideoMessage(message)) && message.ttl > 0 && message.ttl <= 60;
-        } else if (message instanceof TLRPC.TL_message) {
-            return (getMedia(message) instanceof TLRPC.TL_messageMediaPhoto || getMedia(message) instanceof TLRPC.TL_messageMediaDocument) && getMedia(message).ttl_seconds != 0;
-        }
-        return false;
     }
 
     public static boolean isSecretMedia(TLRPC.Message message) {
@@ -7230,21 +7029,6 @@ public class MessageObject {
         }
     }
 
-    public void createMediaThumbs() {
-        if (isVideo()) {
-            TLRPC.Document document = getDocument();
-            TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 50);
-            TLRPC.PhotoSize qualityThumb = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 320);
-            mediaThumb = ImageLocation.getForDocument(qualityThumb, document);
-            mediaSmallThumb = ImageLocation.getForDocument(thumb, document);
-        } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaPhoto && getMedia(messageOwner).photo != null && !photoThumbs.isEmpty()) {
-            TLRPC.PhotoSize currentPhotoObjectThumb = FileLoader.getClosestPhotoSizeWithSize(photoThumbs, 50);
-            TLRPC.PhotoSize currentPhotoObject = FileLoader.getClosestPhotoSizeWithSize(photoThumbs, 320, false, currentPhotoObjectThumb, false);
-            mediaThumb = ImageLocation.getForObject(currentPhotoObject, photoThumbsObject);
-            mediaSmallThumb = ImageLocation.getForObject(currentPhotoObjectThumb, photoThumbsObject);
-        }
-    }
-
     public boolean hasHighlightedWords() {
         return highlightedWords != null && !highlightedWords.isEmpty();
     }
@@ -7309,14 +7093,7 @@ public class MessageObject {
                     messageOwner.reactions.results.remove(newReaction);
                 }
             }
-            if (messageOwner.reactions.can_see_list) {
-                for (int i = 0; i < messageOwner.reactions.recent_reactions.size(); i++) {
-                    if (MessageObject.getPeerId(messageOwner.reactions.recent_reactions.get(i).peer_id) == UserConfig.getInstance(currentAccount).getClientUserId() && ReactionsUtils.compare(messageOwner.reactions.recent_reactions.get(i).reaction, visibleReaction)) {
-                        messageOwner.reactions.recent_reactions.remove(i);
-                        i--;
-                    }
-                }
-            }
+            removeOwnRecentReaction(visibleReaction);
             reactionsChanged = true;
             return false;
         }
@@ -7335,15 +7112,7 @@ public class MessageObject {
                 messageOwner.reactions.results.remove(choosenReaction);
             }
             choosenReactions.remove(choosenReaction);
-
-            if (messageOwner.reactions.can_see_list) {
-                for (int i = 0; i < messageOwner.reactions.recent_reactions.size(); i++) {
-                    if (MessageObject.getPeerId(messageOwner.reactions.recent_reactions.get(i).peer_id) == UserConfig.getInstance(currentAccount).getClientUserId() && ReactionsUtils.compare(messageOwner.reactions.recent_reactions.get(i).reaction, visibleReaction)) {
-                        messageOwner.reactions.recent_reactions.remove(i);
-                        i--;
-                    }
-                }
-            }
+            removeOwnRecentReaction(visibleReaction);
         }
         if (newReaction == null) {
             newReaction = new TLRPC.TL_reactionCount();

@@ -189,6 +189,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ClipRoundedDrawable.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/CloseProgressDrawable.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/CountryHintHelper.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/Crop/CropTransform.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/CrossfadeDrawable.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/DialogsItemAnimator.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/DoubleTapReactionCell.java
@@ -307,6 +308,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/FilterChatlistActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/FilteredSearchView.java
 /TMessagesProj/src/main/java/org/telegram/ui/FiltersSetupActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/GroupCallTabletGridAdapter.java
 /TMessagesProj/src/main/java/org/telegram/ui/GroupCreateActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/GroupCreateFinalActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/GroupCreateUiHelper.java
