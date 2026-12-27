@@ -64,7 +64,6 @@ import java.util.ArrayList;
 import java.util.Iterator;
 
 import androidx.collection.LongSparseArray;
-import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -124,10 +123,6 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		private TextView emptyTextView2;
 		private View progressView;
 		private RLottieImageView imageView;
-
-		public EmptyTextProgressView(Context context) {
-			this(context, null);
-		}
 
 		public EmptyTextProgressView(Context context, View progressView) {
 			super(context);
@@ -210,12 +205,8 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 			for (MessageObject msg : arr) {
 				if (msg.messageOwner.action instanceof TLRPC.TL_messageActionPhoneCall) {
 					long fromId = msg.getFromChatId();
-					long userID = fromId == getUserConfig().getClientUserId() ? msg.messageOwner.peer_id.user_id : fromId;
-					int callType = fromId == getUserConfig().getClientUserId() ? TYPE_OUT : TYPE_IN;
-					TLRPC.PhoneCallDiscardReason reason = msg.messageOwner.action.reason;
-					if (callType == TYPE_IN && (reason instanceof TLRPC.TL_phoneCallDiscardReasonMissed || reason instanceof TLRPC.TL_phoneCallDiscardReasonBusy)) {
-						callType = TYPE_MISSED;
-					}
+					long userID = getCallUserId(msg.messageOwner, fromId);
+					int callType = getCallType(msg.messageOwner, fromId);
 					if (calls.size() > 0) {
 						CallLogRow topRow = calls.get(0);
 						if (topRow.user.id == userID && topRow.type == callType) {
@@ -224,12 +215,8 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 							continue;
 						}
 					}
-					CallLogRow row = new CallLogRow();
-					row.calls = new ArrayList<>();
+					CallLogRow row = createCallLogRow(msg.messageOwner, fromId, getMessagesController().getUser(userID));
 					row.calls.add(msg.messageOwner);
-					row.user = getMessagesController().getUser(userID);
-					row.type = callType;
-					row.video = msg.isVideoCall();
 					calls.add(0, row);
 					listViewAdapter.notifyItemInserted(0);
 				}
@@ -742,6 +729,28 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		animator.start();
 	}
 
+	private CallLogRow createCallLogRow(TLRPC.Message message, long fromId, TLRPC.User user) {
+		CallLogRow row = new CallLogRow();
+		row.calls = new ArrayList<>();
+		row.user = user;
+		row.type = getCallType(message, fromId);
+		row.video = message.action != null && message.action.video;
+		return row;
+	}
+
+	private long getCallUserId(TLRPC.Message message, long fromId) {
+		return fromId == getUserConfig().getClientUserId() ? message.peer_id.user_id : fromId;
+	}
+
+	private int getCallType(TLRPC.Message message, long fromId) {
+		int callType = fromId == getUserConfig().getClientUserId() ? TYPE_OUT : TYPE_IN;
+		TLRPC.PhoneCallDiscardReason reason = message.action != null ? message.action.reason : null;
+		if (callType == TYPE_IN && (reason instanceof TLRPC.TL_phoneCallDiscardReasonMissed || reason instanceof TLRPC.TL_phoneCallDiscardReasonBusy)) {
+			callType = TYPE_MISSED;
+		}
+		return callType;
+	}
+
 	private void getCalls(int max_id, final int count) {
 		if (loading) {
 			return;
@@ -775,24 +784,14 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 					if (msg.action == null || msg.action instanceof TLRPC.TL_messageActionHistoryClear) {
 						continue;
 					}
-					int callType = MessageObject.getFromChatId(msg) == getUserConfig().getClientUserId() ? TYPE_OUT : TYPE_IN;
-					TLRPC.PhoneCallDiscardReason reason = msg.action.reason;
-					if (callType == TYPE_IN && (reason instanceof TLRPC.TL_phoneCallDiscardReasonMissed || reason instanceof TLRPC.TL_phoneCallDiscardReasonBusy)) {
-						callType = TYPE_MISSED;
-					}
-
 					long fromId = MessageObject.getFromChatId(msg);
-					long userID = fromId == getUserConfig().getClientUserId() ? msg.peer_id.user_id : fromId;
+					long userID = getCallUserId(msg, fromId);
+					int callType = getCallType(msg, fromId);
 					if (currentRow == null || currentRow.user.id != userID || currentRow.type != callType) {
 						if (currentRow != null && !calls.contains(currentRow)) {
 							calls.add(currentRow);
 						}
-						CallLogRow row = new CallLogRow();
-						row.calls = new ArrayList<>();
-						row.user = users.get(userID);
-						row.type = callType;
-						row.video = msg.action != null && msg.action.video;
-						currentRow = row;
+						currentRow = createCallLogRow(msg, fromId, users.get(userID));
 					}
 					currentRow.calls.add(msg);
 				}
@@ -850,7 +849,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		}
 	}
 
-	private class ListAdapter extends RecyclerListView.SelectionAdapter {
+	private class ListAdapter extends LogActivityAdapter {
 
 		private Context mContext;
 		private int activeHeaderRow;
@@ -861,13 +860,13 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		private int callsEndRow;
 		private int loadingCallsRow;
 		private int sectionRow;
-		private int rowsCount;
 
 		public ListAdapter(Context context) {
 			mContext = context;
 		}
 
-		private void updateRows() {
+		@Override
+		protected void updateRows() {
 			activeHeaderRow = -1;
 			callsHeaderRow = -1;
 			activeStartRow = -1;
@@ -899,74 +898,9 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		}
 
 		@Override
-		public void notifyDataSetChanged() {
-			updateRows();
-			super.notifyDataSetChanged();
-		}
-
-		@Override
-		public void notifyItemChanged(int position) {
-			updateRows();
-			super.notifyItemChanged(position);
-		}
-
-		@Override
-		public void notifyItemChanged(int position, @Nullable Object payload) {
-			updateRows();
-			super.notifyItemChanged(position, payload);
-		}
-
-		@Override
-		public void notifyItemRangeChanged(int positionStart, int itemCount) {
-			updateRows();
-			super.notifyItemRangeChanged(positionStart, itemCount);
-		}
-
-		@Override
-		public void notifyItemRangeChanged(int positionStart, int itemCount, @Nullable Object payload) {
-			updateRows();
-			super.notifyItemRangeChanged(positionStart, itemCount, payload);
-		}
-
-		@Override
-		public void notifyItemInserted(int position) {
-			updateRows();
-			super.notifyItemInserted(position);
-		}
-
-		@Override
-		public void notifyItemMoved(int fromPosition, int toPosition) {
-			updateRows();
-			super.notifyItemMoved(fromPosition, toPosition);
-		}
-
-		@Override
-		public void notifyItemRangeInserted(int positionStart, int itemCount) {
-			updateRows();
-			super.notifyItemRangeInserted(positionStart, itemCount);
-		}
-
-		@Override
-		public void notifyItemRemoved(int position) {
-			updateRows();
-			super.notifyItemRemoved(position);
-		}
-
-		@Override
-		public void notifyItemRangeRemoved(int positionStart, int itemCount) {
-			updateRows();
-			super.notifyItemRangeRemoved(positionStart, itemCount);
-		}
-
-		@Override
 		public boolean isEnabled(RecyclerView.ViewHolder holder) {
 			int type = holder.getItemViewType();
 			return type == 0 || type == 4;
-		}
-
-		@Override
-		public int getItemCount() {
-			return rowsCount;
 		}
 
 		@Override

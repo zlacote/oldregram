@@ -1,7 +1,5 @@
 package org.telegram.ui.Components;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.Configuration;
@@ -17,7 +15,6 @@ import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
-import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.core.math.MathUtils;
@@ -25,12 +22,8 @@ import androidx.core.view.GestureDetectorCompat;
 import androidx.dynamicanimation.animation.FloatValueHolder;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
-import androidx.recyclerview.widget.ChatListItemAnimator;
 
-import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.ContactsController;
-import org.telegram.messenger.FileLog;
 import org.telegram.messenger.GenericProvider;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaDataController;
@@ -44,14 +37,11 @@ import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
-import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 
 public class ChatAttachAlertBotWebViewLayout extends ChatAttachAlert.AttachAlertLayout implements NotificationCenter.NotificationCenterDelegate {
-    private final static int POLL_PERIOD = 60000;
-
     private BotWebViewContainer webViewContainer;
     private ValueAnimator webViewScrollAnimator;
 
@@ -86,37 +76,16 @@ public class ChatAttachAlertBotWebViewLayout extends ChatAttachAlert.AttachAlert
     private boolean destroyed;
     private Runnable pollRunnable = () -> {
         if (!destroyed) {
-            TLRPC.TL_messages_prolongWebView prolongWebView = new TLRPC.TL_messages_prolongWebView();
-            prolongWebView.bot = MessagesController.getInstance(currentAccount).getInputUser(botId);
-            prolongWebView.peer = MessagesController.getInstance(currentAccount).getInputPeer(peerId);
-            prolongWebView.query_id = queryId;
-            prolongWebView.silent = silent;
-            if (replyToMsgId != 0) {
-                prolongWebView.reply_to_msg_id = replyToMsgId;
-                prolongWebView.flags |= 1;
-            }
-
-            if (peerId < 0) {
-                TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(-peerId);
-                if (chatFull != null) {
-                    TLRPC.Peer peer = chatFull.default_send_as;
-                    if (peer != null) {
-                        prolongWebView.send_as = MessagesController.getInstance(currentAccount).getInputPeer(peer);
-                        prolongWebView.flags |= 8192;
-                    }
-                }
-            }
-
-            ConnectionsManager.getInstance(currentAccount).sendRequest(prolongWebView, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            BotWebViewUtils.requestProlongWebView(currentAccount, botId, peerId, queryId, silent, replyToMsgId, error -> {
                 if (destroyed) {
                     return;
                 }
                 if (error != null) {
                     parentAlert.dismiss();
                 } else {
-                    AndroidUtilities.runOnUIThread(this.pollRunnable, POLL_PERIOD);
+                    AndroidUtilities.runOnUIThread(this.pollRunnable, BotWebViewUtils.POLL_PERIOD);
                 }
-            }));
+            });
         }
     };
 
@@ -142,18 +111,7 @@ public class ChatAttachAlertBotWebViewLayout extends ChatAttachAlert.AttachAlert
                     parentAlert.baseFragment.presentFragment(new ChatActivity(bundle));
                     parentAlert.dismiss();
                 } else if (id == R.id.menu_reload_page) {
-                    if (webViewContainer.getWebView() != null) {
-                        webViewContainer.getWebView().animate().cancel();
-                        webViewContainer.getWebView().animate().alpha(0).start();
-                    }
-
-                    progressView.setLoadProgress(0);
-                    progressView.setAlpha(1f);
-                    progressView.setVisibility(VISIBLE);
-
-                    webViewContainer.setBotUser(MessagesController.getInstance(currentAccount).getUser(botId));
-                    webViewContainer.loadFlickerAndSettingsItem(currentAccount, botId, settingsItem);
-                    webViewContainer.reload();
+                    BotWebViewUtils.reloadWebView(webViewContainer, progressView, currentAccount, botId, settingsItem);
                 } else if (id == R.id.menu_delete_bot) {
                     for (TLRPC.TL_attachMenuBot bot : MediaDataController.getInstance(currentAccount).getAttachMenuBots().bots) {
                         if (bot.bot_id == botId) {
@@ -202,23 +160,7 @@ public class ChatAttachAlertBotWebViewLayout extends ChatAttachAlert.AttachAlert
         addView(swipeContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         addView(progressView = new WebProgressView(context, resourcesProvider), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 0, 0, 0, 84));
 
-        webViewContainer.setWebViewProgressListener(progress -> {
-            progressView.setLoadProgressAnimated(progress);
-            if (progress == 1f) {
-                ValueAnimator animator = ValueAnimator.ofFloat(1, 0).setDuration(200);
-                animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
-                animator.addUpdateListener(animation -> progressView.setAlpha((Float) animation.getAnimatedValue()));
-                animator.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        progressView.setVisibility(GONE);
-                    }
-                });
-                animator.start();
-
-                requestEnableKeyboard();
-            }
-        });
+        BotWebViewUtils.attachProgressListener(webViewContainer, progressView, this::requestEnableKeyboard);
 
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.didSetNewTheme);
     }
@@ -234,26 +176,7 @@ public class ChatAttachAlertBotWebViewLayout extends ChatAttachAlert.AttachAlert
     }
 
     public boolean onCheckDismissByUser() {
-        if (needCloseConfirmation) {
-            String botName = null;
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(botId);
-            if (user != null) {
-                botName = ContactsController.formatName(user.first_name, user.last_name);
-            }
-            AlertDialog dialog = new AlertDialog.Builder(getContext())
-                    .setTitle(botName)
-                    .setMessage(LocaleController.getString(R.string.BotWebViewChangesMayNotBeSaved))
-                    .setPositiveButton(LocaleController.getString(R.string.BotWebViewCloseAnyway), (dialog2, which) -> parentAlert.dismiss())
-                    .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
-                    .create();
-            dialog.show();
-            TextView textView = (TextView) dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-            textView.setTextColor(getThemedColor(Theme.key_text_RedBold));
-            return false;
-        } else {
-            parentAlert.dismiss();
-            return true;
-        }
+        return BotWebViewUtils.checkCloseConfirmation(getContext(), currentAccount, botId, needCloseConfirmation, getThemedColor(Theme.key_text_RedBold), () -> parentAlert.dismiss());
     }
 
     public void setCustomBackground(int customBackground) {
@@ -322,23 +245,9 @@ public class ChatAttachAlertBotWebViewLayout extends ChatAttachAlert.AttachAlert
             if (webViewContainer.getWebView() != null) {
                 int fromY = webViewContainer.getWebView().getScrollY();
                 int toY = fromY + (oldh - contentHeight);
-                webViewScrollAnimator = ValueAnimator.ofInt(fromY, toY).setDuration(250);
-                webViewScrollAnimator.setInterpolator(ChatListItemAnimator.DEFAULT_INTERPOLATOR);
-                webViewScrollAnimator.addUpdateListener(animation -> {
-                    int val = (int) animation.getAnimatedValue();
-                    if (webViewContainer.getWebView() != null) {
-                        webViewContainer.getWebView().setScrollY(val);
-                    }
-                });
-                webViewScrollAnimator.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        if (webViewContainer.getWebView() != null) {
-                            webViewContainer.getWebView().setScrollY(toY);
-                        }
-                        if (animation == webViewScrollAnimator) {
-                            webViewScrollAnimator = null;
-                        }
+                webViewScrollAnimator = BotWebViewUtils.createWebViewScrollAnimator(webViewContainer, fromY, toY, animator -> {
+                    if (animator == webViewScrollAnimator) {
+                        webViewScrollAnimator = null;
                     }
                 });
                 webViewScrollAnimator.start();
@@ -458,22 +367,7 @@ public class ChatAttachAlertBotWebViewLayout extends ChatAttachAlert.AttachAlert
             req.flags |= 1;
         }
 
-        try {
-            JSONObject jsonObject = new JSONObject();
-            jsonObject.put("bg_color", getThemedColor(Theme.key_dialogBackground));
-            jsonObject.put("secondary_bg_color", getThemedColor(Theme.key_windowBackgroundGray));
-            jsonObject.put("text_color", getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
-            jsonObject.put("hint_color", getThemedColor(Theme.key_windowBackgroundWhiteHintText));
-            jsonObject.put("link_color", getThemedColor(Theme.key_windowBackgroundWhiteLinkText));
-            jsonObject.put("button_color", getThemedColor(Theme.key_featuredStickers_addButton));
-            jsonObject.put("button_text_color", getThemedColor(Theme.key_featuredStickers_buttonText));
-
-            req.theme_params = new TLRPC.TL_dataJSON();
-            req.theme_params.data = jsonObject.toString();
-            req.flags |= 4;
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
+        BotWebViewUtils.fillThemeParams(req, Theme.key_dialogBackground, this::getThemedColor);
 
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (response instanceof TLRPC.TL_webViewResultUrl) {

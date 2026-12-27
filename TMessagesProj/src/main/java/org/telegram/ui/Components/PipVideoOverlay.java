@@ -16,10 +16,8 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
 import android.os.Build;
 import android.view.Gravity;
@@ -28,7 +26,6 @@ import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
-import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
@@ -271,22 +268,11 @@ public class PipVideoOverlay {
     }
 
     private int getSuggestedWidth() {
-        return getSuggestedWidth(getRatio());
-    }
-
-    private static int getSuggestedWidth(float ratio) {
-        if (ratio >= 1) {
-            return (int) (Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y) * 0.35f);
-        }
-        return (int) (Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y) * 0.6f);
+        return PipOverlayUtils.getSuggestedWidth(getRatio());
     }
 
     private int getSuggestedHeight() {
-        return getSuggestedHeight(getRatio());
-    }
-
-    private static int getSuggestedHeight(float ratio) {
-        return (int) (getSuggestedWidth(ratio) * ratio);
+        return PipOverlayUtils.getSuggestedHeight(getRatio());
     }
 
     private float getRatio() {
@@ -493,15 +479,15 @@ public class PipVideoOverlay {
             float savedPipX = instance.getPipConfig().getPipX(), savedPipY = instance.getPipConfig().getPipY();
             float scaleFactor = instance.getPipConfig().getScaleFactor();
 
-            rect.width = getSuggestedWidth(ratio) * scaleFactor;
-            rect.height = getSuggestedHeight(ratio) * scaleFactor;
+            rect.width = PipOverlayUtils.getSuggestedWidth(ratio) * scaleFactor;
+            rect.height = PipOverlayUtils.getSuggestedHeight(ratio) * scaleFactor;
             if (savedPipX != -1) {
-                rect.x = savedPipX + rect.width / 2f >= AndroidUtilities.displaySize.x / 2f ? AndroidUtilities.displaySize.x - rect.width - AndroidUtilities.dp(SIDE_PADDING_DP) : AndroidUtilities.dp(SIDE_PADDING_DP);
+                rect.x = PipOverlayUtils.getXPositionForCenter(savedPipX + rect.width / 2f, rect.width);
             } else {
                 rect.x = AndroidUtilities.displaySize.x - rect.width - AndroidUtilities.dp(SIDE_PADDING_DP);
             }
             if (savedPipY != -1) {
-                rect.y = MathUtils.clamp(savedPipY, AndroidUtilities.dp(SIDE_PADDING_DP), AndroidUtilities.displaySize.y - AndroidUtilities.dp(SIDE_PADDING_DP) - rect.height) + AndroidUtilities.statusBarHeight;
+                rect.y = PipOverlayUtils.clampY(savedPipY, rect.height) + AndroidUtilities.statusBarHeight;
             } else {
                 rect.y = AndroidUtilities.dp(SIDE_PADDING_DP) + AndroidUtilities.statusBarHeight;
             }
@@ -575,7 +561,7 @@ public class PipVideoOverlay {
                     contentFrameLayout.requestLayout();
                 });
 
-                float finalX = detector.getFocusX() >= AndroidUtilities.displaySize.x / 2f ? AndroidUtilities.displaySize.x - pipWidth - AndroidUtilities.dp(SIDE_PADDING_DP) : AndroidUtilities.dp(SIDE_PADDING_DP);
+                float finalX = PipOverlayUtils.getXPositionForCenter(detector.getFocusX(), pipWidth);
                 if (!pipXSpring.isRunning()) {
                     pipXSpring.setStartValue(pipX)
                             .getSpring()
@@ -585,7 +571,7 @@ public class PipVideoOverlay {
                 }
                 pipXSpring.start();
 
-                float finalY = MathUtils.clamp(detector.getFocusY() - pipHeight / 2f, AndroidUtilities.dp(SIDE_PADDING_DP), AndroidUtilities.displaySize.y - pipHeight - AndroidUtilities.dp(SIDE_PADDING_DP));
+                float finalY = PipOverlayUtils.clampY(detector.getFocusY() - pipHeight / 2f, pipHeight);
                 if (!pipYSpring.isRunning()) {
                     pipYSpring.setStartValue(pipY)
                             .getSpring()
@@ -774,13 +760,13 @@ public class PipVideoOverlay {
                     pipXSpring.setStartVelocity(velocityX)
                             .setStartValue(pipX)
                             .getSpring()
-                            .setFinalPosition(pipX + pipWidth / 2f + velocityX / 7f >= AndroidUtilities.displaySize.x / 2f ? AndroidUtilities.displaySize.x - pipWidth - AndroidUtilities.dp(SIDE_PADDING_DP) : AndroidUtilities.dp(SIDE_PADDING_DP));
+                            .setFinalPosition(PipOverlayUtils.getXPositionForCenter(pipX + pipWidth / 2f + velocityX / 7f, pipWidth));
                     pipXSpring.start();
 
                     pipYSpring.setStartVelocity(velocityX)
                             .setStartValue(pipY)
                             .getSpring()
-                            .setFinalPosition(MathUtils.clamp(pipY + velocityY / 10f, AndroidUtilities.dp(SIDE_PADDING_DP), AndroidUtilities.displaySize.y - pipHeight - AndroidUtilities.dp(SIDE_PADDING_DP)));
+                            .setFinalPosition(PipOverlayUtils.clampY(pipY + velocityY / 10f, pipHeight));
                     pipYSpring.start();
                     return true;
                 }
@@ -817,7 +803,7 @@ public class PipVideoOverlay {
                         if (onSideToDismiss) {
                             pipXSpring.addEndListener((animation, canceled, value, velocity) -> {
                                 if (!canceled) {
-                                    pipXSpring.getSpring().setFinalPosition(newPipX + pipWidth / 2f >= AndroidUtilities.displaySize.x / 2f ? AndroidUtilities.displaySize.x - pipWidth - AndroidUtilities.dp(SIDE_PADDING_DP) : AndroidUtilities.dp(SIDE_PADDING_DP));
+                                    pipXSpring.getSpring().setFinalPosition(PipOverlayUtils.getXPositionForCenter(newPipX + pipWidth / 2f, pipWidth));
                                 }
                             });
 
@@ -897,14 +883,14 @@ public class PipVideoOverlay {
                         if (!pipXSpring.isRunning()) {
                             pipXSpring.setStartValue(pipX)
                                     .getSpring()
-                                    .setFinalPosition(pipX + pipWidth / 2f >= AndroidUtilities.displaySize.x / 2f ? AndroidUtilities.displaySize.x - pipWidth - AndroidUtilities.dp(SIDE_PADDING_DP) : AndroidUtilities.dp(SIDE_PADDING_DP));
+                                    .setFinalPosition(PipOverlayUtils.getXPositionForCenter(pipX + pipWidth / 2f, pipWidth));
                             pipXSpring.start();
                         }
 
                         if (!pipYSpring.isRunning()) {
                             pipYSpring.setStartValue(pipY)
                                     .getSpring()
-                                    .setFinalPosition(MathUtils.clamp(pipY, AndroidUtilities.dp(SIDE_PADDING_DP), AndroidUtilities.displaySize.y - pipHeight - AndroidUtilities.dp(SIDE_PADDING_DP)));
+                                    .setFinalPosition(PipOverlayUtils.clampY(pipY, pipHeight));
                             pipYSpring.start();
                         }
                     }
@@ -918,18 +904,20 @@ public class PipVideoOverlay {
                 pipConfig = null;
 
                 if (pipWidth != getSuggestedWidth() * scaleFactor || pipHeight != getSuggestedHeight() * scaleFactor) {
-                    windowLayoutParams.width = pipWidth = (int) (getSuggestedWidth() * scaleFactor);
-                    windowLayoutParams.height = pipHeight = (int) (getSuggestedHeight() * scaleFactor);
+                    float newWidth = getSuggestedWidth() * scaleFactor;
+                    float newHeight = getSuggestedHeight() * scaleFactor;
+                    windowLayoutParams.width = pipWidth = (int) newWidth;
+                    windowLayoutParams.height = pipHeight = (int) newHeight;
                     windowManager.updateViewLayout(contentView, windowLayoutParams);
 
                     pipXSpring.setStartValue(pipX)
                             .getSpring()
-                            .setFinalPosition(pipX + (getSuggestedWidth() * scaleFactor) / 2f >= AndroidUtilities.displaySize.x / 2f ? AndroidUtilities.displaySize.x - (getSuggestedWidth() * scaleFactor) - AndroidUtilities.dp(SIDE_PADDING_DP) : AndroidUtilities.dp(SIDE_PADDING_DP));
+                            .setFinalPosition(PipOverlayUtils.getXPositionForCenter(pipX + newWidth / 2f, newWidth));
                     pipXSpring.start();
 
                     pipYSpring.setStartValue(pipY)
                             .getSpring()
-                            .setFinalPosition(MathUtils.clamp(pipY, AndroidUtilities.dp(SIDE_PADDING_DP), AndroidUtilities.displaySize.y - (getSuggestedHeight() * scaleFactor) - AndroidUtilities.dp(SIDE_PADDING_DP)));
+                            .setFinalPosition(PipOverlayUtils.clampY(pipY, newHeight));
                     pipYSpring.start();
                 }
             }
@@ -969,14 +957,7 @@ public class PipVideoOverlay {
             }
         };
         contentView.addView(contentFrameLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        contentFrameLayout.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getMeasuredWidth(), view.getMeasuredHeight(), AndroidUtilities.dp(ROUNDED_CORNERS_DP));
-            }
-        });
-        contentFrameLayout.setClipToOutline(true);
-        contentFrameLayout.setBackgroundColor(Theme.getColor(Theme.key_voipgroup_actionBar));
+        PipOverlayUtils.configureRoundedContentFrame(contentFrameLayout, ROUNDED_CORNERS_DP);
 
         innerView = pipContentView;
         if (innerView.getParent() != null) {
@@ -1008,24 +989,7 @@ public class PipVideoOverlay {
         scrim.setBackgroundColor(0x4C000000);
         controlsView.addView(scrim, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
-        int padding = AndroidUtilities.dp(8);
-        int margin = 4;
-        int buttonSize = 38;
-
-        ImageView closeButton = new ImageView(context);
-        closeButton.setImageResource(R.drawable.pip_video_close);
-        closeButton.setColorFilter(Theme.getColor(Theme.key_voipgroup_actionBarItems), PorterDuff.Mode.MULTIPLY);
-        closeButton.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector)));
-        closeButton.setPadding(padding, padding, padding, padding);
-        closeButton.setOnClickListener(v -> dimissAndDestroy());
-        controlsView.addView(closeButton, LayoutHelper.createFrame(buttonSize, buttonSize, Gravity.RIGHT, 0, margin, margin, 0));
-
-        ImageView expandButton = new ImageView(context);
-        expandButton.setImageResource(R.drawable.pip_video_expand);
-        expandButton.setColorFilter(Theme.getColor(Theme.key_voipgroup_actionBarItems), PorterDuff.Mode.MULTIPLY);
-        expandButton.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector)));
-        expandButton.setPadding(padding, padding, padding, padding);
-        expandButton.setOnClickListener(v -> {
+        PipOverlayUtils.addPipControlButtons(controlsView, context, v -> dimissAndDestroy(), v -> {
             boolean isResumedByActivityManager = true;
 
             ActivityManager activityManager = (ActivityManager) v.getContext().getSystemService(Context.ACTIVITY_SERVICE);
@@ -1048,9 +1012,9 @@ public class PipVideoOverlay {
                     photoViewer.exitFromPip();
                 }
             }
-        });
-        controlsView.addView(expandButton, LayoutHelper.createFrame(buttonSize, buttonSize, Gravity.RIGHT, 0, margin, buttonSize + margin + 6, 0));
+        }, true);
 
+        int buttonSize = 38;
         playPauseButton = new ImageView(context);
         playPauseButton.setColorFilter(Theme.getColor(Theme.key_voipgroup_actionBarItems), PorterDuff.Mode.MULTIPLY);
         playPauseButton.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector)));
@@ -1088,16 +1052,20 @@ public class PipVideoOverlay {
 
         windowManager = (WindowManager) (inAppOnly ? activity : ApplicationLoader.applicationContext).getSystemService(Context.WINDOW_SERVICE);
 
-        windowLayoutParams = createWindowLayoutParams(inAppOnly);
+        windowLayoutParams = PipOverlayUtils.createWindowLayoutParams(
+                !inAppOnly && AndroidUtilities.checkInlinePermissions(ApplicationLoader.applicationContext),
+                WindowManager.LayoutParams.LAST_APPLICATION_WINDOW,
+                FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        );
         windowLayoutParams.width = pipWidth;
         windowLayoutParams.height = pipHeight;
         if (savedPipX != -1) {
-            windowLayoutParams.x = (int) (pipX = savedPipX + pipWidth / 2f >= AndroidUtilities.displaySize.x / 2f ? AndroidUtilities.displaySize.x - pipWidth - AndroidUtilities.dp(SIDE_PADDING_DP) : AndroidUtilities.dp(SIDE_PADDING_DP));
+            windowLayoutParams.x = (int) (pipX = PipOverlayUtils.getXPositionForCenter(savedPipX + pipWidth / 2f, pipWidth));
         } else {
             windowLayoutParams.x = (int) (pipX = AndroidUtilities.displaySize.x - pipWidth - AndroidUtilities.dp(SIDE_PADDING_DP));
         }
         if (savedPipY != -1) {
-            windowLayoutParams.y = (int) (pipY = MathUtils.clamp(savedPipY, AndroidUtilities.dp(SIDE_PADDING_DP), AndroidUtilities.displaySize.y - AndroidUtilities.dp(SIDE_PADDING_DP) - pipHeight));
+            windowLayoutParams.y = (int) (pipY = PipOverlayUtils.clampY(savedPipY, pipHeight));
         } else {
             windowLayoutParams.y = (int) (pipY = AndroidUtilities.dp(SIDE_PADDING_DP));
         }
@@ -1124,27 +1092,6 @@ public class PipVideoOverlay {
             set.start();
         }
         return true;
-    }
-
-    @SuppressLint("WrongConstant")
-    private WindowManager.LayoutParams createWindowLayoutParams(boolean inAppOnly) {
-        WindowManager.LayoutParams windowLayoutParams = new WindowManager.LayoutParams();
-        windowLayoutParams.gravity = Gravity.TOP | Gravity.LEFT;
-        windowLayoutParams.format = PixelFormat.TRANSLUCENT;
-
-        if (!inAppOnly && AndroidUtilities.checkInlinePermissions(ApplicationLoader.applicationContext)) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                windowLayoutParams.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
-            } else {
-                windowLayoutParams.type = WindowManager.LayoutParams.TYPE_SYSTEM_ALERT;
-            }
-        } else {
-            windowLayoutParams.type = WindowManager.LayoutParams.LAST_APPLICATION_WINDOW;
-        }
-
-        windowLayoutParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
-
-        return windowLayoutParams;
     }
 
     private final class VideoProgressView extends View {

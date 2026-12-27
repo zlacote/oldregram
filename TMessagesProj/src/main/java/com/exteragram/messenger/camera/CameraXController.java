@@ -469,55 +469,14 @@ public class CameraXController {
     }
 
     private void finishRecordingVideo(final File path, boolean mirror) {
-        MediaMetadataRetriever mediaMetadataRetriever = null;
-        long duration = 0;
-        try {
-            mediaMetadataRetriever = new MediaMetadataRetriever();
-            mediaMetadataRetriever.setDataSource(path.getAbsolutePath());
-            String d = mediaMetadataRetriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
-            if (d != null) {
-                duration = (int) Math.ceil(Long.parseLong(d) / 1000.0f);
-            }
-        } catch (Exception e) {
-            FileLog.e(e);
-        } finally {
-            try {
-                if (mediaMetadataRetriever != null) {
-                    mediaMetadataRetriever.release();
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
+        final CameraXView.VideoSavedCallback callback = videoSavedCallback;
+        if (callback == null) {
+            VideoThumbnailHelper.finishRecordingVideo(path.getAbsolutePath(), mirror, ApplicationLoader.applicationContext.getResources(), null);
+            return;
         }
-        Bitmap bitmap = SendMessagesHelper.createVideoThumbnail(path.getAbsolutePath(), MediaStore.Video.Thumbnails.MINI_KIND);
-        if (mirror) {
-            Bitmap b = Bitmap.createBitmap(bitmap.getWidth(), bitmap.getHeight(), Bitmap.Config.ARGB_8888);
-            Canvas canvas = new Canvas(b);
-            canvas.scale(-1, 1, b.getWidth() >> 1, b.getHeight() >> 1);
-            canvas.drawBitmap(bitmap, 0, 0, null);
-            bitmap.recycle();
-            bitmap = b;
-        }
-        String fileName = Integer.MIN_VALUE + "_" + SharedConfig.getLastLocalId() + ".jpg";
-        final File cacheFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), fileName);
-        try {
-            FileOutputStream stream = new FileOutputStream(cacheFile);
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
-        } catch (Throwable e) {
-            FileLog.e(e);
-        }
-        SharedConfig.saveConfig();
-        final long durationFinal = duration;
-        final Bitmap bitmapFinal = bitmap;
-        AndroidUtilities.runOnUIThread(() -> {
-            if (videoSavedCallback != null) {
-                String cachePath = cacheFile.getAbsolutePath();
-                if (bitmapFinal != null) {
-                    ImageLoader.getInstance().putImageToCache(new BitmapDrawable(ApplicationLoader.applicationContext.getResources(), bitmapFinal), Utilities.MD5(cachePath), false);
-                }
-                videoSavedCallback.onFinishVideoRecording(cachePath, durationFinal);
-                videoSavedCallback = null;
-            }
+        VideoThumbnailHelper.finishRecordingVideo(path.getAbsolutePath(), mirror, ApplicationLoader.applicationContext.getResources(), (cachePath, durationFinal) -> {
+            callback.onFinishVideoRecording(cachePath, durationFinal);
+            videoSavedCallback = null;
         });
     }
 

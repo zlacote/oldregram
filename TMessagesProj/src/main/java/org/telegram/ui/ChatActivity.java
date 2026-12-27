@@ -2874,11 +2874,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                 chatMessageCellsCache.add(new ChatMessageCell(context, true, themeDelegate));
             }
         }
-        for (int a = 1; a >= 0; a--) {
-            selectedMessagesIds[a].clear();
-            selectedMessagesCanCopyIds[a].clear();
-            selectedMessagesCanStarIds[a].clear();
-        }
+        clearSelectedMessagesIds();
         scheduledOrNoSoundHint = null;
         infoTopView = null;
         aspectRatioFrameLayout = null;
@@ -2982,10 +2978,8 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                         for (int b = 0; b < selectedMessagesIds[a].size(); b++) {
                             messageObjects.add(selectedMessagesIds[a].valueAt(b));
                         }
-                        selectedMessagesIds[a].clear();
-                        selectedMessagesCanCopyIds[a].clear();
-                        selectedMessagesCanStarIds[a].clear();
                     }
+                    clearSelectedMessagesIds();
                     boolean isMusic = canSaveMusicCount > 0;
                     hideActionMode();
                     updatePinnedMessageView(true);
@@ -3110,10 +3104,8 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                             }
                             messageObject = messagesDict[a].get(ids.get(0));
                         }
-                        selectedMessagesIds[a].clear();
-                        selectedMessagesCanCopyIds[a].clear();
-                        selectedMessagesCanStarIds[a].clear();
                     }
+                    clearSelectedMessagesIds();
                     startEditingMessageObject(messageObject);
                     hideActionMode();
                     updatePinnedMessageView(true);
@@ -7331,10 +7323,8 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                 if (messageObject == null && selectedMessagesIds[a].size() != 0) {
                     messageObject = messagesDict[a].get(selectedMessagesIds[a].keyAt(0));
                 }
-                selectedMessagesIds[a].clear();
-                selectedMessagesCanCopyIds[a].clear();
-                selectedMessagesCanStarIds[a].clear();
             }
+            clearSelectedMessagesIds();
             hideActionMode();
             if (messageObject != null && (messageObject.messageOwner.id > 0 || messageObject.messageOwner.id < 0 && currentEncryptedChat != null)) {
                 showFieldPanelForReply(messageObject);
@@ -8996,28 +8986,15 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
 
         if (chatListView != null && chatLayoutManager != null && chatAdapter != null) {
             if (chatListView.getPaddingTop() != p) {
-                int top = 0;
-                MessageObject scrollToMessageObject = null;
-                for (int i = 0; i < chatListView.getChildCount(); i++) {
-                    View v = chatListView.getChildAt(i);
-                    if (v instanceof ChatMessageCell) {
-                        scrollToMessageObject = ((ChatMessageCell) v).getMessageObject();
-                        top = getScrollingOffsetForView(v);
-                        break;
-                    } else if (v instanceof ChatActionCell) {
-                        scrollToMessageObject = ((ChatActionCell) v).getMessageObject();
-                        top = getScrollingOffsetForView(v);
-                        break;
-                    }
-                }
+                ChatScrollAnchor anchor = findFirstVisibleScrollAnchor();
 
                 chatListView.setPadding(0, p, 0, AndroidUtilities.dp(3) + blurredViewBottomOffset);
 
-                if (scrollToMessageObject != null) {
+                if (anchor.messageObject != null) {
                     chatAdapter.updateRowsSafe();
-                    int index = messages.indexOf(scrollToMessageObject);
+                    int index = messages.indexOf(anchor.messageObject);
                     if (index >= 0) {
-                        chatLayoutManager.scrollToPositionWithOffset(chatAdapter.messagesStartRow + index, top);
+                        chatLayoutManager.scrollToPositionWithOffset(chatAdapter.messagesStartRow + index, anchor.top);
                     }
                 }
 
@@ -11543,6 +11520,38 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
         if (chatAdapter != null) {
             chatAdapter.notifyDataSetChanged(false);
         }
+    }
+
+    private boolean clearChatDataKeepingScrollTarget() {
+        int startLoadFrom = startLoadFromMessageId;
+        boolean needSelect = needSelectFromMessageId;
+        int unreadAfterId = createUnreadMessageAfterId;
+        boolean createUnreadLoading = createUnreadMessageAfterIdLoading;
+        clearChatData();
+        if (chatMode == 0) {
+            createUnreadMessageAfterId = unreadAfterId;
+            startLoadFromMessageId = startLoadFrom;
+            needSelectFromMessageId = needSelect;
+        }
+        return createUnreadLoading;
+    }
+
+    private MessageObject removeMessageFromChat(int messageId) {
+        MessageObject removed = messagesDict[0].get(messageId);
+        messagesDict[0].remove(messageId);
+        if (removed != null) {
+            int index = messages.indexOf(removed);
+            messages.remove(index);
+            ArrayList<MessageObject> dayArr = messagesByDays.get(removed.dateKey);
+            dayArr.remove(removed);
+            if (dayArr.isEmpty()) {
+                messagesByDays.remove(removed.dateKey);
+                if (index >= 0 && index < messages.size()) {
+                    messages.remove(index);
+                }
+            }
+        }
+        return removed;
     }
 
     public void scrollToLastMessage(boolean skipSponsored, boolean top) {
@@ -15462,16 +15471,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                         return;
                     }
                 }
-                int startLoadFrom = startLoadFromMessageId;
-                boolean needSelect = needSelectFromMessageId;
-                int unreadAfterId = createUnreadMessageAfterId;
-                createUnreadLoading = createUnreadMessageAfterIdLoading;
-                clearChatData();
-                if (chatMode == 0) {
-                    createUnreadMessageAfterId = unreadAfterId;
-                    startLoadFromMessageId = startLoadFrom;
-                    needSelectFromMessageId = needSelect;
-                }
+                createUnreadLoading = clearChatDataKeepingScrollTarget();
             }
 
             loadsCount++;
@@ -15552,16 +15552,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                         }
                         showScrollToMessageError = false;
                     }
-                    int startLoadFrom = startLoadFromMessageId;
-                    boolean needSelect = needSelectFromMessageId;
-                    int unreadAfterId = createUnreadMessageAfterId;
-                    createUnreadLoading = createUnreadMessageAfterIdLoading;
-                    clearChatData();
-                    if (chatMode == 0) {
-                        createUnreadMessageAfterId = unreadAfterId;
-                        startLoadFromMessageId = startLoadFrom;
-                        needSelectFromMessageId = needSelect;
-                    }
+                    createUnreadLoading = clearChatDataKeepingScrollTarget();
                 }
             }
 
@@ -16202,27 +16193,14 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                     startLoadFromMessageId = 0;
                 }
                 if (newRowsCount > 0) {
-                    int top = 0;
-                    MessageObject scrollToMessageObject = null;
-                    for (int i = 0; i < chatListView.getChildCount(); i++) {
-                        View v = chatListView.getChildAt(i);
-                        if (v instanceof ChatMessageCell) {
-                            scrollToMessageObject = ((ChatMessageCell) v).getMessageObject();
-                            top = getScrollingOffsetForView(v);
-                            break;
-                        } else if (v instanceof ChatActionCell) {
-                            scrollToMessageObject = ((ChatActionCell) v).getMessageObject();
-                            top = getScrollingOffsetForView(v);
-                            break;
-                        }
-                    }
+                    ChatScrollAnchor anchor = findFirstVisibleScrollAnchor();
 
                     if (!postponedScroll) {
                         chatAdapter.notifyItemRangeInserted(1, newRowsCount);
-                        if (scrollToMessageObject != null) {
-                            int scrollToIndex = messages.indexOf(scrollToMessageObject);
+                        if (anchor.messageObject != null) {
+                            int scrollToIndex = messages.indexOf(anchor.messageObject);
                             if (scrollToIndex > 0) {
-                                chatLayoutManager.scrollToPositionWithOffset(chatAdapter.messagesStartRow + scrollToIndex, top);
+                                chatLayoutManager.scrollToPositionWithOffset(chatAdapter.messagesStartRow + scrollToIndex, anchor.top);
                             }
                         }
                     }
@@ -16313,20 +16291,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                         }
                     } else {
                         if (newRowsCount != 0) {
-                            int top = 0;
-                            MessageObject scrollToMessageObject = null;
-                            for (int i = 0; i < chatListView.getChildCount(); i++) {
-                                View v = chatListView.getChildAt(i);
-                                if (v instanceof ChatMessageCell) {
-                                    scrollToMessageObject = ((ChatMessageCell) v).getMessageObject();
-                                    top = getScrollingOffsetForView(v);
-                                    break;
-                                } else if (v instanceof ChatActionCell) {
-                                    scrollToMessageObject = ((ChatActionCell) v).getMessageObject();
-                                    top = getScrollingOffsetForView(v);
-                                    break;
-                                }
-                            }
+                            ChatScrollAnchor anchor = findFirstVisibleScrollAnchor();
                             int insertStart = chatAdapter.messagesEndRow;
                             int loadingUpRow = chatAdapter.loadingUpRow;
                             chatAdapter.updateRowsInternal();
@@ -16342,10 +16307,10 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                                     chatAdapter.notifyItemRangeInserted(insertStart, newRowsCount);
                                 }
                             }
-                            if (!postponedScroll && scrollToMessageObject != null) {
-                                int scrollToIndex = messages.indexOf(scrollToMessageObject);
+                            if (!postponedScroll && anchor.messageObject != null) {
+                                int scrollToIndex = messages.indexOf(anchor.messageObject);
                                 if (scrollToIndex > 0) {
-                                    chatLayoutManager.scrollToPositionWithOffset(chatAdapter.messagesStartRow + scrollToIndex, top);
+                                    chatLayoutManager.scrollToPositionWithOffset(chatAdapter.messagesStartRow + scrollToIndex, anchor.top);
                                 }
                             }
                         } else if (chatAdapter.loadingUpRow >= 0 && endReached[loadIndex] && (loadIndex == 0 && mergeDialogId == 0 || loadIndex == 1)) {
@@ -16946,22 +16911,9 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                 }
                 Integer newMsgId = (Integer) args[1];
                 if (!newMsgId.equals(msgId) && messagesDict[0].indexOfKey(newMsgId) >= 0) {
-                    MessageObject removed = messagesDict[0].get(msgId);
-                    messagesDict[0].remove(msgId);
-                    if (removed != null) {
-                        int index = messages.indexOf(removed);
-                        messages.remove(index);
-                        ArrayList<MessageObject> dayArr = messagesByDays.get(removed.dateKey);
-                        dayArr.remove(obj);
-                        if (dayArr.isEmpty()) {
-                            messagesByDays.remove(obj.dateKey);
-                            if (index >= 0 && index < messages.size()) {
-                                messages.remove(index);
-                            }
-                        }
-                        if (chatAdapter != null) {
-                            chatAdapter.notifyDataSetChanged(true);
-                        }
+                    MessageObject removed = removeMessageFromChat(msgId);
+                    if (removed != null && chatAdapter != null) {
+                        chatAdapter.notifyDataSetChanged(true);
                     }
                     return;
                 }
@@ -18655,6 +18607,28 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
         return chatListView.getMeasuredHeight() - v.getBottom() - chatListView.getPaddingBottom();
     }
 
+    private static class ChatScrollAnchor {
+        MessageObject messageObject;
+        int top;
+    }
+
+    private ChatScrollAnchor findFirstVisibleScrollAnchor() {
+        ChatScrollAnchor anchor = new ChatScrollAnchor();
+        for (int i = 0; i < chatListView.getChildCount(); i++) {
+            View v = chatListView.getChildAt(i);
+            if (v instanceof ChatMessageCell) {
+                anchor.messageObject = ((ChatMessageCell) v).getMessageObject();
+                anchor.top = getScrollingOffsetForView(v);
+                break;
+            } else if (v instanceof ChatActionCell) {
+                anchor.messageObject = ((ChatActionCell) v).getMessageObject();
+                anchor.top = getScrollingOffsetForView(v);
+                break;
+            }
+        }
+        return anchor;
+    }
+
     private boolean updateMessageTranslation(MessageObject messageObject) {
         if (messageObject == null || messageObject.messageOwner == null) {
             return false;
@@ -19049,10 +19023,8 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
             }
             maxDate[a] = Integer.MIN_VALUE;
             minDate[a] = 0;
-            selectedMessagesIds[a].clear();
-            selectedMessagesCanCopyIds[a].clear();
-            selectedMessagesCanStarIds[a].clear();
         }
+        clearSelectedMessagesIds();
         hideActionMode();
         updatePinnedMessageView(true);
 
@@ -19487,19 +19459,8 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                 int placeToPaste = -1;
                 int messageId = obj.getId();
                 if (chatMode == MODE_SCHEDULED && messagesDict[0].indexOfKey(messageId) >= 0) {
-                    MessageObject removed = messagesDict[0].get(messageId);
-                    messagesDict[0].remove(messageId);
+                    MessageObject removed = removeMessageFromChat(messageId);
                     if (removed != null) {
-                        int index = messages.indexOf(removed);
-                        messages.remove(index);
-                        ArrayList<MessageObject> dayArr = messagesByDays.get(removed.dateKey);
-                        dayArr.remove(removed);
-                        if (dayArr.isEmpty()) {
-                            messagesByDays.remove(removed.dateKey);
-                            if (index >= 0 && index < messages.size()) {
-                                messages.remove(index);
-                            }
-                        }
                         if (removed.hasValidGroupId()) {
                             MessageObject.GroupedMessages groupedMessages = groupedMessagesMap.get(removed.getGroupId());
                             groupedMessages.messages.remove(removed);
@@ -19911,24 +19872,11 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
         if (chatListView == null || chatLayoutManager == null || chatLayoutManager.hasPendingScrollPosition()) {
             return;
         }
-        int top = 0;
-        MessageObject scrollToMessageObject = null;
-        for (int i = 0; i < chatListView.getChildCount(); i++) {
-            View v = chatListView.getChildAt(i);
-            if (v instanceof ChatMessageCell) {
-                scrollToMessageObject = ((ChatMessageCell) v).getMessageObject();
-                top = getScrollingOffsetForView(v);
-                break;
-            } else if (v instanceof ChatActionCell) {
-                scrollToMessageObject = ((ChatActionCell) v).getMessageObject();
-                top = getScrollingOffsetForView(v);
-                break;
-            }
-        }
-        if (scrollToMessageObject != null) {
-            int scrollToIndex = messages.indexOf(scrollToMessageObject);
+        ChatScrollAnchor anchor = findFirstVisibleScrollAnchor();
+        if (anchor.messageObject != null) {
+            int scrollToIndex = messages.indexOf(anchor.messageObject);
             if (scrollToIndex > 0) {
-                chatLayoutManager.scrollToPositionWithOffset(chatAdapter.messagesStartRow + scrollToIndex, top);
+                chatLayoutManager.scrollToPositionWithOffset(chatAdapter.messagesStartRow + scrollToIndex, anchor.top);
             }
         }
     }
@@ -23432,6 +23380,42 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
         return createMenu(v, single, listView, x, y, true);
     }
 
+    private static void addMenuItem(ArrayList<CharSequence> items, ArrayList<Integer> options, ArrayList<Integer> icons, CharSequence text, int option, int icon) {
+        items.add(text);
+        options.add(option);
+        icons.add(icon);
+    }
+
+    private void showEmojiPacksAlert(ArrayList<TLRPC.InputStickerSet> stickerSets) {
+        EmojiPacksAlert alert = new EmojiPacksAlert(ChatActivity.this, getParentActivity(), themeDelegate, stickerSets);
+        alert.setCalcMandatoryInsets(isKeyboardVisible());
+        showDialog(alert);
+    }
+
+    private void showEmojiPacksAlertFromPopup(ArrayList<TLRPC.InputStickerSet> stickerSets) {
+        EmojiPacksAlert alert = new EmojiPacksAlert(ChatActivity.this, getParentActivity(), themeDelegate, stickerSets) {
+            @Override
+            public void dismiss() {
+                super.dismiss();
+                dimBehindView(false);
+            }
+        };
+        alert.setCalcMandatoryInsets(isKeyboardVisible());
+        alert.setDimBehind(false);
+        closeMenu(false);
+        showDialog(alert);
+    }
+
+    private void openReactionProfile(long userId, int messageId) {
+        Bundle args = new Bundle();
+        args.putLong("user_id", userId);
+        args.putInt("report_reaction_message_id", messageId);
+        args.putLong("report_reaction_from_dialog_id", dialog_id);
+        ProfileActivity fragment = new ProfileActivity(args);
+        presentFragment(fragment);
+        closeMenu();
+    }
+
     private CharSequence getMessageCaption(MessageObject messageObject, MessageObject.GroupedMessages group) {
         return getMessageCaption(messageObject, group, null);
     }
@@ -23557,11 +23541,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
         forwardingMessage = null;
         forwardingMessageGroup = null;
         selectedObjectToEditCaption = null;
-        for (int a = 1; a >= 0; a--) {
-            selectedMessagesCanCopyIds[a].clear();
-            selectedMessagesCanStarIds[a].clear();
-            selectedMessagesIds[a].clear();
-        }
+        clearSelectedMessagesIds();
         hideActionMode();
 //        updatePinnedMessageView(true);
 
@@ -23645,9 +23625,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
             View optionsView = null;
 
             if (AndroidUtilities.isAccessibilityScreenReaderEnabled() && message.messageOwner != null && message.messageOwner.from_id != null && message.messageOwner.from_id.user_id != getUserConfig().clientUserId) {
-                items.add(LocaleController.getString(R.string.OpenProfile));
-                options.add(OPTION_OPEN_PROFILE);
-                icons.add(R.drawable.msg_user_search);
+                addMenuItem(items, options, icons, LocaleController.getString(R.string.OpenProfile), OPTION_OPEN_PROFILE, R.drawable.msg_user_search);
             }
 
 //            if (!getUserConfig().isPremium() && !getMessagesController().premiumLocked && message.getDocument() != null && message.getDocument().size >= 300 * 1024 * 1024 && FileLoader.getInstance(currentAccount).isLoadingFile(FileLoader.getAttachFileName(message.getDocument()))) {
@@ -23725,120 +23703,74 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                 }
 
                 if (message.isSponsored() && !getMessagesController().premiumLocked) {
-                    items.add(LocaleController.getString("HideAd", R.string.HideAd));
-                    options.add(OPTION_HIDE_SPONSORED_MESSAGE);
-                    icons.add(R.drawable.msg_block2);
+                    addMenuItem(items, options, icons, LocaleController.getString("HideAd", R.string.HideAd), OPTION_HIDE_SPONSORED_MESSAGE, R.drawable.msg_block2);
                 }
                 if (type == -1) {
                     if ((selectedObject.type == MessageObject.TYPE_TEXT || selectedObject.isAnimatedEmoji() || selectedObject.isAnimatedEmojiStickers() || getMessageCaption(selectedObject, selectedObjectGroup) != null) && !noforwards) {
-                        items.add(LocaleController.getString("Copy", R.string.Copy));
-                        options.add(OPTION_COPY);
-                        icons.add(R.drawable.msg_copy);
+                        addMenuItem(items, options, icons, LocaleController.getString("Copy", R.string.Copy), OPTION_COPY, R.drawable.msg_copy);
                     }
-                    items.add(LocaleController.getString("CancelSending", R.string.CancelSending));
-                    options.add(OPTION_CANCEL_SENDING);
-                    icons.add(R.drawable.msg_delete);
+                    addMenuItem(items, options, icons, LocaleController.getString("CancelSending", R.string.CancelSending), OPTION_CANCEL_SENDING, R.drawable.msg_delete);
                 } else if (type == 0) {
-                    items.add(LocaleController.getString("Retry", R.string.Retry));
-                    options.add(OPTION_RETRY);
-                    icons.add(R.drawable.msg_retry);
-                    items.add(LocaleController.getString("Delete", R.string.Delete));
-                    options.add(OPTION_DELETE);
-                    icons.add(selectedObject.messageOwner.ttl_period != 0 ? R.drawable.msg_delete_auto : R.drawable.msg_delete);
+                    addMenuItem(items, options, icons, LocaleController.getString("Retry", R.string.Retry), OPTION_RETRY, R.drawable.msg_retry);
+                    addMenuItem(items, options, icons, LocaleController.getString("Delete", R.string.Delete), OPTION_DELETE, selectedObject.messageOwner.ttl_period != 0 ? R.drawable.msg_delete_auto : R.drawable.msg_delete);
                 } else if (type == 1) {
                     if (currentChat != null) {
                         if (allowChatActions) {
-                            items.add(LocaleController.getString("Reply", R.string.Reply));
-                            options.add(OPTION_REPLY);
-                            icons.add(R.drawable.msg_reply);
+                            addMenuItem(items, options, icons, LocaleController.getString("Reply", R.string.Reply), OPTION_REPLY, R.drawable.msg_reply);
                         }
                         if (!isThreadChat() && chatMode != MODE_SCHEDULED && primaryMessage != null && primaryMessage.hasReplies() && currentChat.megagroup && primaryMessage.canViewThread()) {
-                            items.add(LocaleController.formatPluralString("ViewReplies", primaryMessage.getRepliesCount()));
-                            options.add(OPTION_VIEW_REPLIES_OR_THREAD);
-                            icons.add(R.drawable.msg_viewreplies);
+                            addMenuItem(items, options, icons, LocaleController.formatPluralString("ViewReplies", primaryMessage.getRepliesCount()), OPTION_VIEW_REPLIES_OR_THREAD, R.drawable.msg_viewreplies);
                         }
                         if (selectedObject != null && selectedObject.messageOwner != null && selectedObject.messageOwner.action == null && currentChat != null && currentChat.forum && !isTopic && selectedObject.messageOwner != null && selectedObject.messageOwner.reply_to != null && selectedObject.messageOwner.reply_to.forum_topic) {
-                            items.add(LocaleController.getString("ViewInTopic", R.string.ViewInTopic));
-                            options.add(OPTION_VIEW_IN_TOPIC);
-                            icons.add(R.drawable.msg_viewintopic);
+                            addMenuItem(items, options, icons, LocaleController.getString("ViewInTopic", R.string.ViewInTopic), OPTION_VIEW_IN_TOPIC, R.drawable.msg_viewintopic);
                         }
                         if (allowUnpin) {
-                            items.add(LocaleController.getString("UnpinMessage", R.string.UnpinMessage));
-                            options.add(OPTION_UNPIN);
-                            icons.add(R.drawable.msg_unpin);
+                            addMenuItem(items, options, icons, LocaleController.getString("UnpinMessage", R.string.UnpinMessage), OPTION_UNPIN, R.drawable.msg_unpin);
                         } else if (allowPin) {
-                            items.add(LocaleController.getString("PinMessage", R.string.PinMessage));
-                            options.add(OPTION_PIN);
-                            icons.add(R.drawable.msg_pin);
+                            addMenuItem(items, options, icons, LocaleController.getString("PinMessage", R.string.PinMessage), OPTION_PIN, R.drawable.msg_pin);
                         }
                         if (selectedObject != null && selectedObject.contentType == 0) {
                             if (messageTextToTranslate != null && messageTextToTranslate.length() > 0 && !selectedObject.isAnimatedEmoji() && !selectedObject.isDice()) {
-                                items.add(LocaleController.getString("TranslateMessage", R.string.TranslateMessage));
-                                options.add(OPTION_TRANSLATE);
-                                icons.add(R.drawable.msg_translate);
+                                addMenuItem(items, options, icons, LocaleController.getString("TranslateMessage", R.string.TranslateMessage), OPTION_TRANSLATE, R.drawable.msg_translate);
                             }
                         }
                         if (message.canEditMessage(currentChat)) {
-                            items.add(LocaleController.getString("Edit", R.string.Edit));
-                            options.add(OPTION_EDIT);
-                            icons.add(R.drawable.msg_edit);
+                            addMenuItem(items, options, icons, LocaleController.getString("Edit", R.string.Edit), OPTION_EDIT, R.drawable.msg_edit);
                         }
                         if (ExteraConfig.showReportButton && selectedObject.contentType == 0 && !selectedObject.isMediaEmptyWebpage() && selectedObject.getId() > 0 && !selectedObject.isOut() && (currentChat != null || currentUser != null && currentUser.bot)) {
-                            items.add(LocaleController.getString("ReportChat", R.string.ReportChat));
-                            options.add(OPTION_REPORT_CHAT);
-                            icons.add(R.drawable.msg_report);
+                            addMenuItem(items, options, icons, LocaleController.getString("ReportChat", R.string.ReportChat), OPTION_REPORT_CHAT, R.drawable.msg_report);
                         }
                     } else {
                         if (selectedObject.getId() > 0 && allowChatActions) {
-                            items.add(LocaleController.getString("Reply", R.string.Reply));
-                            options.add(OPTION_REPLY);
-                            icons.add(R.drawable.msg_reply);
+                            addMenuItem(items, options, icons, LocaleController.getString("Reply", R.string.Reply), OPTION_REPLY, R.drawable.msg_reply);
                         }
                     }
                     if (message.canDeleteMessage(chatMode == MODE_SCHEDULED, currentChat) && (threadMessageObjects == null || !threadMessageObjects.contains(message)) && !(message != null && message.messageOwner != null && message.messageOwner.action instanceof TLRPC.TL_messageActionTopicCreate)) {
-                        items.add(LocaleController.getString("Delete", R.string.Delete));
-                        options.add(OPTION_DELETE);
-                        icons.add(selectedObject.messageOwner.ttl_period != 0 ? R.drawable.msg_delete_auto : R.drawable.msg_delete);
+                        addMenuItem(items, options, icons, LocaleController.getString("Delete", R.string.Delete), OPTION_DELETE, selectedObject.messageOwner.ttl_period != 0 ? R.drawable.msg_delete_auto : R.drawable.msg_delete);
                     }
                 } else if (type == 20) {
-                    items.add(LocaleController.getString("Retry", R.string.Retry));
-                    options.add(OPTION_RETRY);
-                    icons.add(R.drawable.msg_retry);
+                    addMenuItem(items, options, icons, LocaleController.getString("Retry", R.string.Retry), OPTION_RETRY, R.drawable.msg_retry);
                     if (!noforwards) {
-                        items.add(LocaleController.getString("Copy", R.string.Copy));
-                        options.add(OPTION_COPY);
-                        icons.add(R.drawable.msg_copy);
+                        addMenuItem(items, options, icons, LocaleController.getString("Copy", R.string.Copy), OPTION_COPY, R.drawable.msg_copy);
                     }
-                    items.add(LocaleController.getString("Delete", R.string.Delete));
-                    options.add(OPTION_DELETE);
-                    icons.add(selectedObject.messageOwner.ttl_period != 0 ? R.drawable.msg_delete_auto : R.drawable.msg_delete);
+                    addMenuItem(items, options, icons, LocaleController.getString("Delete", R.string.Delete), OPTION_DELETE, selectedObject.messageOwner.ttl_period != 0 ? R.drawable.msg_delete_auto : R.drawable.msg_delete);
                 } else {
                     if (currentEncryptedChat == null) {
                         if (chatMode == MODE_SCHEDULED) {
-                            items.add(LocaleController.getString("MessageScheduleSend", R.string.MessageScheduleSend));
-                            options.add(OPTION_SEND_NOW);
-                            icons.add(R.drawable.msg_send);
+                            addMenuItem(items, options, icons, LocaleController.getString("MessageScheduleSend", R.string.MessageScheduleSend), OPTION_SEND_NOW, R.drawable.msg_send);
                         }
                         if (selectedObject.messageOwner.action instanceof TLRPC.TL_messageActionPhoneCall) {
                             TLRPC.TL_messageActionPhoneCall call = (TLRPC.TL_messageActionPhoneCall) message.messageOwner.action;
-                            items.add((call.reason instanceof TLRPC.TL_phoneCallDiscardReasonMissed || call.reason instanceof TLRPC.TL_phoneCallDiscardReasonBusy) && !message.isOutOwner() ? LocaleController.getString("CallBack", R.string.CallBack) : LocaleController.getString("CallAgain", R.string.CallAgain));
-                            options.add(OPTION_CALL_AGAIN);
-                            icons.add(R.drawable.msg_callback);
+                            addMenuItem(items, options, icons, (call.reason instanceof TLRPC.TL_phoneCallDiscardReasonMissed || call.reason instanceof TLRPC.TL_phoneCallDiscardReasonBusy) && !message.isOutOwner() ? LocaleController.getString("CallBack", R.string.CallBack) : LocaleController.getString("CallAgain", R.string.CallAgain), OPTION_CALL_AGAIN, R.drawable.msg_callback);
                             if (VoIPHelper.canRateCall(call)) {
-                                items.add(LocaleController.getString("CallMessageReportProblem", R.string.CallMessageReportProblem));
-                                options.add(OPTION_RATE_CALL);
-                                icons.add(R.drawable.msg_fave);
+                                addMenuItem(items, options, icons, LocaleController.getString("CallMessageReportProblem", R.string.CallMessageReportProblem), OPTION_RATE_CALL, R.drawable.msg_fave);
                             }
                         }
                         if (allowChatActions) {
-                            items.add(LocaleController.getString("Reply", R.string.Reply));
-                            options.add(OPTION_REPLY);
-                            icons.add(R.drawable.msg_reply);
+                            addMenuItem(items, options, icons, LocaleController.getString("Reply", R.string.Reply), OPTION_REPLY, R.drawable.msg_reply);
                         }
                         if ((selectedObject.type == MessageObject.TYPE_TEXT || selectedObject.isDice() || selectedObject.isAnimatedEmoji() || selectedObject.isAnimatedEmojiStickers() || getMessageCaption(selectedObject, selectedObjectGroup) != null) && !noforwards) {
-                            items.add(LocaleController.getString("Copy", R.string.Copy));
-                            options.add(OPTION_COPY);
-                            icons.add(R.drawable.msg_copy);
+                            addMenuItem(items, options, icons, LocaleController.getString("Copy", R.string.Copy), OPTION_COPY, R.drawable.msg_copy);
                         }
                         if (!isThreadChat() && chatMode != MODE_SCHEDULED && currentChat != null && primaryMessage != null && (currentChat.has_link || primaryMessage.hasReplies()) && currentChat.megagroup && primaryMessage.canViewThread()) {
                             if (primaryMessage.hasReplies()) {
@@ -23850,22 +23782,16 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                             icons.add(R.drawable.msg_viewreplies);
                         }
                         if (!selectedObject.isSponsored() && chatMode != MODE_SCHEDULED && ChatObject.isChannel(currentChat) && selectedObject.getDialogId() != mergeDialogId) {
-                            items.add(LocaleController.getString("CopyLink", R.string.CopyLink));
-                            options.add(OPTION_COPY_LINK);
-                            icons.add(R.drawable.msg_link);
+                            addMenuItem(items, options, icons, LocaleController.getString("CopyLink", R.string.CopyLink), OPTION_COPY_LINK, R.drawable.msg_link);
                         }
                         if (selectedObject != null && selectedObject.messageOwner != null && selectedObject.messageOwner.action == null && currentChat != null && currentChat.forum && !isTopic && selectedObject.messageOwner != null && selectedObject.messageOwner.reply_to != null && selectedObject.messageOwner.reply_to.forum_topic) {
-                            items.add(LocaleController.getString("ViewInTopic", R.string.ViewInTopic));
-                            options.add(OPTION_VIEW_IN_TOPIC);
-                            icons.add(R.drawable.msg_viewintopic);
+                            addMenuItem(items, options, icons, LocaleController.getString("ViewInTopic", R.string.ViewInTopic), OPTION_VIEW_IN_TOPIC, R.drawable.msg_viewintopic);
                         }
                         if (type == 2) {
                             if (chatMode != MODE_SCHEDULED) {
                                 if (selectedObject.type == MessageObject.TYPE_POLL && !message.isPollClosed()) {
                                     if (message.canUnvote()) {
-                                        items.add(LocaleController.getString("Unvote", R.string.Unvote));
-                                        options.add(OPTION_UNVOTE);
-                                        icons.add(R.drawable.msg_unvote);
+                                        addMenuItem(items, options, icons, LocaleController.getString("Unvote", R.string.Unvote), OPTION_UNVOTE, R.drawable.msg_unvote);
                                     }
                                     if (!message.isForwarded() && (
                                             message.isOut() && (!ChatObject.isChannel(currentChat) || currentChat.megagroup) ||
@@ -23879,135 +23805,79 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                                         icons.add(R.drawable.msg_pollstop);
                                     }
                                 } else if (selectedObject.isMusic() && !noforwards) {
-                                    items.add(LocaleController.getString("SaveToMusic", R.string.SaveToMusic));
-                                    options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
-                                    icons.add(R.drawable.msg_download);
+                                    addMenuItem(items, options, icons, LocaleController.getString("SaveToMusic", R.string.SaveToMusic), OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC, R.drawable.msg_download);
                                 } else if (selectedObject.isDocument() && !noforwards) {
-                                    items.add(LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads));
-                                    options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
-                                    icons.add(R.drawable.msg_download);
+                                    addMenuItem(items, options, icons, LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads), OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC, R.drawable.msg_download);
                                 }
                             }
                         } else if (type == 3 && !noforwards) {
                             if (selectedObject.messageOwner.media instanceof TLRPC.TL_messageMediaWebPage && MessageObject.isNewGifDocument(selectedObject.messageOwner.media.webpage.document)) {
-                                items.add(LocaleController.getString("SaveToGIFs", R.string.SaveToGIFs));
-                                options.add(OPTION_ADD_TO_GIFS);
-                                icons.add(R.drawable.msg_gif);
+                                addMenuItem(items, options, icons, LocaleController.getString("SaveToGIFs", R.string.SaveToGIFs), OPTION_ADD_TO_GIFS, R.drawable.msg_gif);
                             }
                         } else if (type == 4) {
                             if (!selectedObject.needDrawBluredPreview() && selectedObject.getDocument() != null && ExteraConfig.showClearButton) {
-                                items.add(LocaleController.getString("Clear", R.string.Clear));
-                                options.add(OPTION_CLEAR_FROM_CACHE);
-                                icons.add(R.drawable.msg_clear);
+                                addMenuItem(items, options, icons, LocaleController.getString("Clear", R.string.Clear), OPTION_CLEAR_FROM_CACHE, R.drawable.msg_clear);
                             }
                             if (!noforwards && !selectedObject.hasRevealedExtendedMedia()) {
                                 if (selectedObject.isVideo()) {
                                     if (!selectedObject.needDrawBluredPreview()) {
-                                        items.add(LocaleController.getString("SaveToGallery", R.string.SaveToGallery));
-                                        options.add(OPTION_SAVE_TO_GALLERY);
-                                        icons.add(R.drawable.msg_gallery);
-                                        items.add(LocaleController.getString("ShareFile", R.string.ShareFile));
-                                        options.add(OPTION_SHARE);
-                                        icons.add(R.drawable.msg_shareout);
+                                        addMenuItem(items, options, icons, LocaleController.getString("SaveToGallery", R.string.SaveToGallery), OPTION_SAVE_TO_GALLERY, R.drawable.msg_gallery);
+                                        addMenuItem(items, options, icons, LocaleController.getString("ShareFile", R.string.ShareFile), OPTION_SHARE, R.drawable.msg_shareout);
                                     }
                                 } else if (selectedObject.isMusic()) {
-                                    items.add(LocaleController.getString("SaveToMusic", R.string.SaveToMusic));
-                                    options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
-                                    icons.add(R.drawable.msg_download);
-                                    items.add(LocaleController.getString("ShareFile", R.string.ShareFile));
-                                    options.add(OPTION_SHARE);
-                                    icons.add(R.drawable.msg_shareout);
+                                    addMenuItem(items, options, icons, LocaleController.getString("SaveToMusic", R.string.SaveToMusic), OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC, R.drawable.msg_download);
+                                    addMenuItem(items, options, icons, LocaleController.getString("ShareFile", R.string.ShareFile), OPTION_SHARE, R.drawable.msg_shareout);
                                 } else if (selectedObject.getDocument() != null) {
                                     if (MessageObject.isNewGifDocument(selectedObject.getDocument())) {
-                                        items.add(LocaleController.getString("SaveToGIFs", R.string.SaveToGIFs));
-                                        options.add(OPTION_ADD_TO_GIFS);
-                                        icons.add(R.drawable.msg_gif);
+                                        addMenuItem(items, options, icons, LocaleController.getString("SaveToGIFs", R.string.SaveToGIFs), OPTION_ADD_TO_GIFS, R.drawable.msg_gif);
                                     }
-                                    items.add(LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads));
-                                    options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
-                                    icons.add(R.drawable.msg_download);
-                                    items.add(LocaleController.getString("ShareFile", R.string.ShareFile));
-                                    options.add(OPTION_SHARE);
-                                    icons.add(R.drawable.msg_shareout);
+                                    addMenuItem(items, options, icons, LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads), OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC, R.drawable.msg_download);
+                                    addMenuItem(items, options, icons, LocaleController.getString("ShareFile", R.string.ShareFile), OPTION_SHARE, R.drawable.msg_shareout);
                                 } else {
                                     if (!selectedObject.needDrawBluredPreview()) {
-                                        items.add(LocaleController.getString("SaveToGallery", R.string.SaveToGallery));
-                                        options.add(OPTION_SAVE_TO_GALLERY);
-                                        icons.add(R.drawable.msg_gallery);
+                                        addMenuItem(items, options, icons, LocaleController.getString("SaveToGallery", R.string.SaveToGallery), OPTION_SAVE_TO_GALLERY, R.drawable.msg_gallery);
                                         if (ExteraConfig.showCopyPhotoButton) {
-                                            items.add(LocaleController.getString("CopyPhoto", R.string.CopyPhoto));
-                                            options.add(OPTION_COPY_PHOTO);
-                                            icons.add(R.drawable.msg_copy_photo);
+                                            addMenuItem(items, options, icons, LocaleController.getString("CopyPhoto", R.string.CopyPhoto), OPTION_COPY_PHOTO, R.drawable.msg_copy_photo);
                                         }
                                     }
                                 }
                             }
                         } else if (type == 5) {
-                            items.add(LocaleController.getString("ApplyLocalizationFile", R.string.ApplyLocalizationFile));
-                            options.add(OPTION_APPLY_LOCALIZATION_OR_THEME);
-                            icons.add(R.drawable.msg_language);
+                            addMenuItem(items, options, icons, LocaleController.getString("ApplyLocalizationFile", R.string.ApplyLocalizationFile), OPTION_APPLY_LOCALIZATION_OR_THEME, R.drawable.msg_language);
                             if (!noforwards) {
-                                items.add(LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads));
-                                options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
-                                icons.add(R.drawable.msg_download);
-                                items.add(LocaleController.getString("ShareFile", R.string.ShareFile));
-                                options.add(OPTION_SHARE);
-                                icons.add(R.drawable.msg_shareout);
+                                addMenuItem(items, options, icons, LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads), OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC, R.drawable.msg_download);
+                                addMenuItem(items, options, icons, LocaleController.getString("ShareFile", R.string.ShareFile), OPTION_SHARE, R.drawable.msg_shareout);
                             }
                         } else if (type == 10) {
-                            items.add(LocaleController.getString("ApplyThemeFile", R.string.ApplyThemeFile));
-                            options.add(OPTION_APPLY_LOCALIZATION_OR_THEME);
-                            icons.add(R.drawable.msg_theme);
+                            addMenuItem(items, options, icons, LocaleController.getString("ApplyThemeFile", R.string.ApplyThemeFile), OPTION_APPLY_LOCALIZATION_OR_THEME, R.drawable.msg_theme);
                             if (!noforwards) {
-                                items.add(LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads));
-                                options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
-                                icons.add(R.drawable.msg_download);
-                                items.add(LocaleController.getString("ShareFile", R.string.ShareFile));
-                                options.add(OPTION_SHARE);
-                                icons.add(R.drawable.msg_shareout);
+                                addMenuItem(items, options, icons, LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads), OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC, R.drawable.msg_download);
+                                addMenuItem(items, options, icons, LocaleController.getString("ShareFile", R.string.ShareFile), OPTION_SHARE, R.drawable.msg_shareout);
                             }
                         } else if (type == 6) {
                             if (ExteraConfig.showClearButton) {
-                                items.add(LocaleController.getString("Clear", R.string.Clear));
-                                options.add(OPTION_CLEAR_FROM_CACHE);
-                                icons.add(R.drawable.msg_clear);
+                                addMenuItem(items, options, icons, LocaleController.getString("Clear", R.string.Clear), OPTION_CLEAR_FROM_CACHE, R.drawable.msg_clear);
                             }
                             if (!noforwards && !selectedObject.hasRevealedExtendedMedia()) {
-                                items.add(LocaleController.getString("SaveToGallery", R.string.SaveToGallery));
-                                options.add(OPTION_SAVE_TO_GALLERY2);
-                                icons.add(R.drawable.msg_gallery);
-                                items.add(LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads));
-                                options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
-                                icons.add(R.drawable.msg_download);
-                                items.add(LocaleController.getString("ShareFile", R.string.ShareFile));
-                                options.add(OPTION_SHARE);
-                                icons.add(R.drawable.msg_shareout);
+                                addMenuItem(items, options, icons, LocaleController.getString("SaveToGallery", R.string.SaveToGallery), OPTION_SAVE_TO_GALLERY2, R.drawable.msg_gallery);
+                                addMenuItem(items, options, icons, LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads), OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC, R.drawable.msg_download);
+                                addMenuItem(items, options, icons, LocaleController.getString("ShareFile", R.string.ShareFile), OPTION_SHARE, R.drawable.msg_shareout);
                             }
                         } else if (type == 7) {
                             if (selectedObject.isMask()) {
-                                items.add(LocaleController.getString("AddToMasks", R.string.AddToMasks));
-                                options.add(OPTION_ADD_TO_STICKERS_OR_MASKS);
-                                icons.add(R.drawable.msg_sticker);
+                                addMenuItem(items, options, icons, LocaleController.getString("AddToMasks", R.string.AddToMasks), OPTION_ADD_TO_STICKERS_OR_MASKS, R.drawable.msg_sticker);
                             } else {
-                                items.add(LocaleController.getString("AddToStickers", R.string.AddToStickers));
-                                options.add(OPTION_ADD_TO_STICKERS_OR_MASKS);
-                                icons.add(R.drawable.msg_sticker);
+                                addMenuItem(items, options, icons, LocaleController.getString("AddToStickers", R.string.AddToStickers), OPTION_ADD_TO_STICKERS_OR_MASKS, R.drawable.msg_sticker);
                                 TLRPC.Document document = selectedObject.getDocument();
                                 if (!getMediaDataController().isStickerInFavorites(document)) {
                                     if (getMediaDataController().canAddStickerToFavorites() && MessageObject.isStickerHasSet(document)) {
-                                        items.add(LocaleController.getString("AddToFavorites", R.string.AddToFavorites));
-                                        options.add(OPTION_ADD_STICKER_TO_FAVORITES);
-                                        icons.add(R.drawable.msg_fave);
+                                        addMenuItem(items, options, icons, LocaleController.getString("AddToFavorites", R.string.AddToFavorites), OPTION_ADD_STICKER_TO_FAVORITES, R.drawable.msg_fave);
                                     }
                                 } else {
-                                    items.add(LocaleController.getString("DeleteFromFavorites", R.string.DeleteFromFavorites));
-                                    options.add(OPTION_DELETE_STICKER_FROM_FAVORITES);
-                                    icons.add(R.drawable.msg_unfave);
+                                    addMenuItem(items, options, icons, LocaleController.getString("DeleteFromFavorites", R.string.DeleteFromFavorites), OPTION_DELETE_STICKER_FROM_FAVORITES, R.drawable.msg_unfave);
                                 }
                                 if (MessageObject.isStaticStickerDocument(selectedObject.getDocument()) && ExteraConfig.showCopyPhotoButton) {
-                                    items.add(LocaleController.getString("CopySticker", R.string.CopySticker));
-                                    options.add(OPTION_COPY_PHOTO);
-                                    icons.add(R.drawable.msg_copy_photo);
+                                    addMenuItem(items, options, icons, LocaleController.getString("CopySticker", R.string.CopySticker), OPTION_COPY_PHOTO, R.drawable.msg_copy_photo);
                                 }
                             }
                         } else if (type == 8) {
@@ -24017,66 +23887,44 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                                 user = MessagesController.getInstance(currentAccount).getUser(uid);
                             }
                             if (user != null && user.id != getUserConfig().getClientUserId() && getContactsController().contactsDict.get(user.id) == null) {
-                                items.add(LocaleController.getString("AddContactTitle", R.string.AddContactTitle));
-                                options.add(OPTION_ADD_CONTACT);
-                                icons.add(R.drawable.msg_addcontact);
+                                addMenuItem(items, options, icons, LocaleController.getString("AddContactTitle", R.string.AddContactTitle), OPTION_ADD_CONTACT, R.drawable.msg_addcontact);
                             }
                             if (!TextUtils.isEmpty(selectedObject.messageOwner.media.phone_number)) {
                                 if (!noforwards) {
-                                    items.add(LocaleController.getString("Copy", R.string.Copy));
-                                    options.add(OPTION_COPY_PHONE_NUMBER);
-                                    icons.add(R.drawable.msg_copy);
+                                    addMenuItem(items, options, icons, LocaleController.getString("Copy", R.string.Copy), OPTION_COPY_PHONE_NUMBER, R.drawable.msg_copy);
                                 }
-                                items.add(LocaleController.getString("Call", R.string.Call));
-                                options.add(OPTION_CALL);
-                                icons.add(R.drawable.msg_callback);
+                                addMenuItem(items, options, icons, LocaleController.getString("Call", R.string.Call), OPTION_CALL, R.drawable.msg_callback);
                             }
                         } else if (type == 9) {
                             TLRPC.Document document = selectedObject.getDocument();
                             if (!getMediaDataController().isStickerInFavorites(document)) {
                                 if (MessageObject.isStickerHasSet(document)) {
-                                    items.add(LocaleController.getString("AddToFavorites", R.string.AddToFavorites));
-                                    options.add(OPTION_ADD_STICKER_TO_FAVORITES);
-                                    icons.add(R.drawable.msg_fave);
+                                    addMenuItem(items, options, icons, LocaleController.getString("AddToFavorites", R.string.AddToFavorites), OPTION_ADD_STICKER_TO_FAVORITES, R.drawable.msg_fave);
                                 }
                             } else {
-                                items.add(LocaleController.getString("DeleteFromFavorites", R.string.DeleteFromFavorites));
-                                options.add(OPTION_DELETE_STICKER_FROM_FAVORITES);
-                                icons.add(R.drawable.msg_unfave);
+                                addMenuItem(items, options, icons, LocaleController.getString("DeleteFromFavorites", R.string.DeleteFromFavorites), OPTION_DELETE_STICKER_FROM_FAVORITES, R.drawable.msg_unfave);
                             }
                             if (MessageObject.isStaticStickerDocument(selectedObject.getDocument()) && ExteraConfig.showCopyPhotoButton) {
-                                items.add(LocaleController.getString("CopySticker", R.string.CopySticker));
-                                options.add(OPTION_COPY_PHOTO);
-                                icons.add(R.drawable.msg_copy_photo);
+                                addMenuItem(items, options, icons, LocaleController.getString("CopySticker", R.string.CopySticker), OPTION_COPY_PHOTO, R.drawable.msg_copy_photo);
                             }
                         }
                         if (!selectedObject.isSponsored() && chatMode != MODE_SCHEDULED && (!selectedObject.needDrawBluredPreview() || selectedObject.hasExtendedMediaPreview()) &&
                                 !selectedObject.isLiveLocation() && selectedObject.type != MessageObject.TYPE_PHONE_CALL && !noforwards &&
                                 selectedObject.type != MessageObject.TYPE_GIFT_PREMIUM && selectedObject.type != MessageObject.TYPE_SUGGEST_PHOTO && !selectedObject.isWallpaperAction()) {
-                            items.add(LocaleController.getString("Forward", R.string.Forward));
-                            options.add(OPTION_FORWARD);
-                            icons.add(R.drawable.msg_forward);
+                            addMenuItem(items, options, icons, LocaleController.getString("Forward", R.string.Forward), OPTION_FORWARD, R.drawable.msg_forward);
                             if (ExteraConfig.showSaveMessageButton && !UserObject.isUserSelf(currentUser)) {
-                                items.add(LocaleController.getString("Save", R.string.Save));
-                                options.add(OPTION_SAVE_MESSAGE);
-                                icons.add(R.drawable.msg_saved);
+                                addMenuItem(items, options, icons, LocaleController.getString("Save", R.string.Save), OPTION_SAVE_MESSAGE, R.drawable.msg_saved);
                             }
                         }
                         if (chatMode != MODE_SCHEDULED) {
                             if (ExteraConfig.showHistoryButton && currentChat != null && chatMode == 0 && !currentChat.broadcast && !(threadMessageObjects != null && threadMessageObjects.contains(message))) {
-                                items.add(LocaleController.getString("MessageHistory", R.string.MessageHistory));
-                                options.add(OPTION_HISTORY);
-                                icons.add(R.drawable.msg_recent);
+                                addMenuItem(items, options, icons, LocaleController.getString("MessageHistory", R.string.MessageHistory), OPTION_HISTORY, R.drawable.msg_recent);
                             }
                         }
                         if (allowUnpin) {
-                            items.add(LocaleController.getString("UnpinMessage", R.string.UnpinMessage));
-                            options.add(OPTION_UNPIN);
-                            icons.add(R.drawable.msg_unpin);
+                            addMenuItem(items, options, icons, LocaleController.getString("UnpinMessage", R.string.UnpinMessage), OPTION_UNPIN, R.drawable.msg_unpin);
                         } else if (allowPin) {
-                            items.add(LocaleController.getString("PinMessage", R.string.PinMessage));
-                            options.add(OPTION_PIN);
-                            icons.add(R.drawable.msg_pin);
+                            addMenuItem(items, options, icons, LocaleController.getString("PinMessage", R.string.PinMessage), OPTION_PIN, R.drawable.msg_pin);
                         }
                         boolean canViewStats = false;
                         if (message.messageOwner.views > 0 && message.messageOwner.forwards > 0) {
@@ -24088,53 +23936,35 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                             }
                         }
                         if (canViewStats) {
-                            items.add(LocaleController.getString("ViewStats", R.string.ViewStats));
-                            options.add(OPTION_STATISTICS);
-                            icons.add(R.drawable.msg_stats);
+                            addMenuItem(items, options, icons, LocaleController.getString("ViewStats", R.string.ViewStats), OPTION_STATISTICS, R.drawable.msg_stats);
                         }
                         if (selectedObject != null && selectedObject.contentType == 0) {
                             if (messageTextToTranslate != null && messageTextToTranslate.length() > 0 && !selectedObject.isAnimatedEmoji() && !selectedObject.isDice()) {
-                                items.add(LocaleController.getString("TranslateMessage", R.string.TranslateMessage));
-                                options.add(OPTION_TRANSLATE);
-                                icons.add(R.drawable.msg_translate);
+                                addMenuItem(items, options, icons, LocaleController.getString("TranslateMessage", R.string.TranslateMessage), OPTION_TRANSLATE, R.drawable.msg_translate);
                             }
                         }
                         if (allowEdit) {
-                            items.add(LocaleController.getString("Edit", R.string.Edit));
-                            options.add(OPTION_EDIT);
-                            icons.add(R.drawable.msg_edit);
+                            addMenuItem(items, options, icons, LocaleController.getString("Edit", R.string.Edit), OPTION_EDIT, R.drawable.msg_edit);
                         }
                         if (chatMode == MODE_SCHEDULED && selectedObject.canEditMessageScheduleTime(currentChat)) {
-                            items.add(LocaleController.getString("MessageScheduleEditTime", R.string.MessageScheduleEditTime));
-                            options.add(OPTION_EDIT_SCHEDULE_TIME);
-                            icons.add(R.drawable.msg_calendar2);
+                            addMenuItem(items, options, icons, LocaleController.getString("MessageScheduleEditTime", R.string.MessageScheduleEditTime), OPTION_EDIT_SCHEDULE_TIME, R.drawable.msg_calendar2);
                         }
                         if (chatMode != MODE_SCHEDULED && selectedObject.contentType == 0 && selectedObject.getId() > 0 && !selectedObject.isOut() && (currentChat != null || currentUser != null && currentUser.bot)) {
                             if (UserObject.isReplyUser(currentUser)) {
-                                items.add(LocaleController.getString("BlockContact", R.string.BlockContact));
-                                options.add(OPTION_REPORT_CHAT);
-                                icons.add(R.drawable.msg_block2);
+                                addMenuItem(items, options, icons, LocaleController.getString("BlockContact", R.string.BlockContact), OPTION_REPORT_CHAT, R.drawable.msg_block2);
                             } else if (ExteraConfig.showReportButton) {
-                                items.add(LocaleController.getString("ReportChat", R.string.ReportChat));
-                                options.add(OPTION_REPORT_CHAT);
-                                icons.add(R.drawable.msg_report);
+                                addMenuItem(items, options, icons, LocaleController.getString("ReportChat", R.string.ReportChat), OPTION_REPORT_CHAT, R.drawable.msg_report);
                             }
                         }
                         if (message.canDeleteMessage(chatMode == MODE_SCHEDULED, currentChat) && (threadMessageObjects == null || !threadMessageObjects.contains(message))) {
-                            items.add(LocaleController.getString("Delete", R.string.Delete));
-                            options.add(OPTION_DELETE);
-                            icons.add(selectedObject.messageOwner.ttl_period != 0 ? R.drawable.msg_delete_auto : R.drawable.msg_delete);
+                            addMenuItem(items, options, icons, LocaleController.getString("Delete", R.string.Delete), OPTION_DELETE, selectedObject.messageOwner.ttl_period != 0 ? R.drawable.msg_delete_auto : R.drawable.msg_delete);
                         }
                     } else {
                         if (allowChatActions) {
-                            items.add(LocaleController.getString("Reply", R.string.Reply));
-                            options.add(OPTION_REPLY);
-                            icons.add(R.drawable.msg_reply);
+                            addMenuItem(items, options, icons, LocaleController.getString("Reply", R.string.Reply), OPTION_REPLY, R.drawable.msg_reply);
                         }
                         if ((selectedObject.type == MessageObject.TYPE_TEXT || selectedObject.isAnimatedEmoji() || selectedObject.isAnimatedEmojiStickers() || getMessageCaption(selectedObject, selectedObjectGroup) != null) && !noforwards) {
-                            items.add(LocaleController.getString("Copy", R.string.Copy));
-                            options.add(OPTION_COPY);
-                            icons.add(R.drawable.msg_copy);
+                            addMenuItem(items, options, icons, LocaleController.getString("Copy", R.string.Copy), OPTION_COPY, R.drawable.msg_copy);
                         }
                         if (!isThreadChat() && chatMode != MODE_SCHEDULED && currentChat != null && primaryMessage != null && (currentChat.has_link || primaryMessage.hasReplies()) && currentChat.megagroup && primaryMessage.canViewThread()) {
                             if (primaryMessage.hasReplies()) {
@@ -24146,49 +23976,27 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                             icons.add(R.drawable.msg_viewreplies);
                         }
                         if (selectedObject != null && selectedObject.messageOwner != null && selectedObject.messageOwner.action == null && currentChat != null && currentChat.forum && !isTopic && selectedObject.messageOwner != null && selectedObject.messageOwner.reply_to != null && selectedObject.messageOwner.reply_to.forum_topic) {
-                            items.add(LocaleController.getString("ViewInTopic", R.string.ViewInTopic));
-                            options.add(OPTION_VIEW_IN_TOPIC);
-                            icons.add(R.drawable.msg_viewintopic);
+                            addMenuItem(items, options, icons, LocaleController.getString("ViewInTopic", R.string.ViewInTopic), OPTION_VIEW_IN_TOPIC, R.drawable.msg_viewintopic);
                         }
                         if (type == 4 && !noforwards && !selectedObject.hasRevealedExtendedMedia()) {
                             if (selectedObject.isVideo()) {
-                                items.add(LocaleController.getString("SaveToGallery", R.string.SaveToGallery));
-                                options.add(OPTION_SAVE_TO_GALLERY);
-                                icons.add(R.drawable.msg_gallery);
-                                items.add(LocaleController.getString("ShareFile", R.string.ShareFile));
-                                options.add(OPTION_SHARE);
-                                icons.add(R.drawable.msg_shareout);
+                                addMenuItem(items, options, icons, LocaleController.getString("SaveToGallery", R.string.SaveToGallery), OPTION_SAVE_TO_GALLERY, R.drawable.msg_gallery);
+                                addMenuItem(items, options, icons, LocaleController.getString("ShareFile", R.string.ShareFile), OPTION_SHARE, R.drawable.msg_shareout);
                             } else if (selectedObject.isMusic()) {
-                                items.add(LocaleController.getString("SaveToMusic", R.string.SaveToMusic));
-                                options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
-                                icons.add(R.drawable.msg_download);
-                                items.add(LocaleController.getString("ShareFile", R.string.ShareFile));
-                                options.add(OPTION_SHARE);
-                                icons.add(R.drawable.msg_shareout);
+                                addMenuItem(items, options, icons, LocaleController.getString("SaveToMusic", R.string.SaveToMusic), OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC, R.drawable.msg_download);
+                                addMenuItem(items, options, icons, LocaleController.getString("ShareFile", R.string.ShareFile), OPTION_SHARE, R.drawable.msg_shareout);
                             } else if (!selectedObject.isVideo() && selectedObject.getDocument() != null) {
-                                items.add(LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads));
-                                options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
-                                icons.add(R.drawable.msg_download);
-                                items.add(LocaleController.getString("ShareFile", R.string.ShareFile));
-                                options.add(OPTION_SHARE);
-                                icons.add(R.drawable.msg_shareout);
+                                addMenuItem(items, options, icons, LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads), OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC, R.drawable.msg_download);
+                                addMenuItem(items, options, icons, LocaleController.getString("ShareFile", R.string.ShareFile), OPTION_SHARE, R.drawable.msg_shareout);
                             } else {
-                                items.add(LocaleController.getString("SaveToGallery", R.string.SaveToGallery));
-                                options.add(OPTION_SAVE_TO_GALLERY);
-                                icons.add(R.drawable.msg_gallery);
+                                addMenuItem(items, options, icons, LocaleController.getString("SaveToGallery", R.string.SaveToGallery), OPTION_SAVE_TO_GALLERY, R.drawable.msg_gallery);
                             }
                         } else if (type == 5) {
-                            items.add(LocaleController.getString("ApplyLocalizationFile", R.string.ApplyLocalizationFile));
-                            options.add(OPTION_APPLY_LOCALIZATION_OR_THEME);
-                            icons.add(R.drawable.msg_language);
+                            addMenuItem(items, options, icons, LocaleController.getString("ApplyLocalizationFile", R.string.ApplyLocalizationFile), OPTION_APPLY_LOCALIZATION_OR_THEME, R.drawable.msg_language);
                         } else if (type == 10) {
-                            items.add(LocaleController.getString("ApplyThemeFile", R.string.ApplyThemeFile));
-                            options.add(OPTION_APPLY_LOCALIZATION_OR_THEME);
-                            icons.add(R.drawable.msg_theme);
+                            addMenuItem(items, options, icons, LocaleController.getString("ApplyThemeFile", R.string.ApplyThemeFile), OPTION_APPLY_LOCALIZATION_OR_THEME, R.drawable.msg_theme);
                         } else if (type == 7) {
-                            items.add(LocaleController.getString("AddToStickers", R.string.AddToStickers));
-                            options.add(OPTION_ADD_TO_STICKERS_OR_MASKS);
-                            icons.add(R.drawable.msg_sticker);
+                            addMenuItem(items, options, icons, LocaleController.getString("AddToStickers", R.string.AddToStickers), OPTION_ADD_TO_STICKERS_OR_MASKS, R.drawable.msg_sticker);
                         } else if (type == 8) {
                             long uid = selectedObject.messageOwner.media.user_id;
                             TLRPC.User user = null;
@@ -24196,30 +24004,20 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                                 user = MessagesController.getInstance(currentAccount).getUser(uid);
                             }
                             if (user != null && user.id != getUserConfig().getClientUserId() && getContactsController().contactsDict.get(user.id) == null) {
-                                items.add(LocaleController.getString("AddContactTitle", R.string.AddContactTitle));
-                                options.add(OPTION_ADD_CONTACT);
-                                icons.add(R.drawable.msg_addcontact);
+                                addMenuItem(items, options, icons, LocaleController.getString("AddContactTitle", R.string.AddContactTitle), OPTION_ADD_CONTACT, R.drawable.msg_addcontact);
                             }
                             if (!TextUtils.isEmpty(selectedObject.messageOwner.media.phone_number)) {
                                 if (!noforwards) {
-                                    items.add(LocaleController.getString("Copy", R.string.Copy));
-                                    options.add(OPTION_COPY_PHONE_NUMBER);
-                                    icons.add(R.drawable.msg_copy);
+                                    addMenuItem(items, options, icons, LocaleController.getString("Copy", R.string.Copy), OPTION_COPY_PHONE_NUMBER, R.drawable.msg_copy);
                                 }
-                                items.add(LocaleController.getString("Call", R.string.Call));
-                                options.add(OPTION_CALL);
-                                icons.add(R.drawable.msg_callback);
+                                addMenuItem(items, options, icons, LocaleController.getString("Call", R.string.Call), OPTION_CALL, R.drawable.msg_callback);
                             }
                         }
-                        items.add(LocaleController.getString("Delete", R.string.Delete));
-                        options.add(OPTION_DELETE);
-                        icons.add(selectedObject.messageOwner.ttl_period != 0 ? R.drawable.msg_delete_auto : R.drawable.msg_delete);
+                        addMenuItem(items, options, icons, LocaleController.getString("Delete", R.string.Delete), OPTION_DELETE, selectedObject.messageOwner.ttl_period != 0 ? R.drawable.msg_delete_auto : R.drawable.msg_delete);
                     }
                 }
                 if (!selectedObject.isSponsored() && ExteraConfig.showDetailsButton) {
-                    items.add(LocaleController.getString("Details", R.string.Details));
-                    options.add(OPTION_DETAILS);
-                    icons.add(R.drawable.msg_info);
+                    addMenuItem(items, options, icons, LocaleController.getString("Details", R.string.Details), OPTION_DETAILS, R.drawable.msg_info);
                 }
             }
 
@@ -24235,9 +24033,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                     idx = options.indexOf(OPTION_DETAILS);
                 }
 
-                items.add(idx, LocaleController.getString("EditsHistoryMenuText", R.string.EditsHistoryMenuText));
-                options.add(idx, AyuConstants.OPTION_HISTORY);
-                icons.add(idx, R.drawable.msg_log);
+                addMenuItem(items, options, icons, idx, LocaleController.getString("EditsHistoryMenuText", R.string.EditsHistoryMenuText), idx, AyuConstants.OPTION_HISTORY, idx, R.drawable.msg_log);
             }
 
             if (message != null && message.messageOwner.ttl > 0 && !isAyuDeleted) {
@@ -24247,9 +24043,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                     idx = options.indexOf(OPTION_DETAILS);
                 }
 
-                items.add(idx, "TTL: " + LocaleController.formatTTLString(message.messageOwner.ttl));
-                options.add(idx, AyuConstants.OPTION_TTL);
-                icons.add(idx, R.drawable.msg_autodelete);
+                addMenuItem(items, options, icons, idx, "TTL: " + LocaleController.formatTTLString(message.messageOwner.ttl), idx, AyuConstants.OPTION_TTL, idx, R.drawable.msg_autodelete);
             }
 
             if (!(options.contains(OPTION_SAVE_TO_GALLERY) || options.contains(OPTION_SAVE_TO_GALLERY2))
@@ -24261,9 +24055,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                     idx = options.indexOf(OPTION_DETAILS);
                 }
 
-                items.add(idx, LocaleController.getString("SaveToGallery", R.string.SaveToGallery));
-                options.add(idx, OPTION_SAVE_TO_GALLERY);
-                icons.add(idx, R.drawable.msg_gallery);
+                addMenuItem(items, options, icons, idx, LocaleController.getString("SaveToGallery", R.string.SaveToGallery), idx, OPTION_SAVE_TO_GALLERY, idx, R.drawable.msg_gallery);
             }
             if (!options.contains(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC)
                     && AyuUtils.isMediaDownloadable(selectedObject, false)
@@ -24278,9 +24070,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                     idx = options.indexOf(OPTION_DETAILS);
                 }
 
-                items.add(idx, LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads));
-                options.add(idx, OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
-                icons.add(idx, R.drawable.msg_download);
+                addMenuItem(items, options, icons, idx, LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads), idx, OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC, idx, R.drawable.msg_download);
             }
 
             if (!AyuConfig.sendReadPackets && !isAyuDeleted
@@ -24288,9 +24078,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                     && message.messageOwner.from_id != null
                     && message.messageOwner.from_id.user_id != getAccountInstance().getUserConfig().getClientUserId()
             ) {
-                items.add(LocaleController.getString("ReadUntilMenuText", R.string.ReadUntilMenuText));
-                options.add(AyuConstants.OPTION_READ_UNTIL);
-                icons.add(R.drawable.msg_view_file);
+                addMenuItem(items, options, icons, LocaleController.getString("ReadUntilMenuText", R.string.ReadUntilMenuText), AyuConstants.OPTION_READ_UNTIL, R.drawable.msg_view_file);
             }
             // --- AyuGram menu
 
@@ -24451,26 +24239,10 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                                 ReactedUsersListView v = new ReactedUsersListView(container.getContext(), themeDelegate, currentAccount, message, reactionCount, false)
                                         .setSeenUsers(reactedView.getSeenUsers())
                                         .setOnCustomEmojiSelectedListener((reactedUsersListView1, customEmojiStickerSets) -> {
-                                            EmojiPacksAlert alert = new EmojiPacksAlert(ChatActivity.this, getParentActivity(), themeDelegate, customEmojiStickerSets) {
-                                                @Override
-                                                public void dismiss() {
-                                                    super.dismiss();
-                                                    dimBehindView(false);
-                                                }
-                                            };
-                                            alert.setCalcMandatoryInsets(isKeyboardVisible());
-                                            alert.setDimBehind(false);
-                                            closeMenu(false);
-                                            showDialog(alert);
+                                            showEmojiPacksAlertFromPopup(customEmojiStickerSets);
                                         })
                                         .setOnProfileSelectedListener((view, userId, messagePeerReaction) -> {
-                                            Bundle args = new Bundle();
-                                            args.putLong("user_id", userId);
-                                            args.putInt("report_reaction_message_id", message.getId());
-                                            args.putLong("report_reaction_from_dialog_id", dialog_id);
-                                            ProfileActivity fragment = new ProfileActivity(args);
-                                            presentFragment(fragment);
-                                            closeMenu();
+                                            openReactionProfile(userId, message.getId());
                                         }).setOnHeightChangedListener((view, newHeight) -> {
                                             cachedHeights.put(position, head + newHeight);
                                             if (pager.getCurrentItem() == position)
@@ -24536,26 +24308,10 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                         reactedUsersListView = new ReactedUsersListView(contentView.getContext(), themeDelegate, currentAccount, message, null, false)
                                 .setSeenUsers(reactedView.getSeenUsers())
                                 .setOnCustomEmojiSelectedListener((reactedUsersListView1, customEmojiStickerSets) -> {
-                                    EmojiPacksAlert alert = new EmojiPacksAlert(ChatActivity.this, getParentActivity(), themeDelegate, customEmojiStickerSets) {
-                                        @Override
-                                        public void dismiss() {
-                                            super.dismiss();
-                                            dimBehindView(false);
-                                        }
-                                    };
-                                    alert.setCalcMandatoryInsets(isKeyboardVisible());
-                                    alert.setDimBehind(false);
-                                    closeMenu(false);
-                                    showDialog(alert);
+                                    showEmojiPacksAlertFromPopup(customEmojiStickerSets);
                                 })
                                 .setOnProfileSelectedListener((view, userId, messagePeerReaction) -> {
-                                    Bundle args = new Bundle();
-                                    args.putLong("user_id", userId);
-                                    args.putInt("report_reaction_message_id", message.getId());
-                                    args.putLong("report_reaction_from_dialog_id", dialog_id);
-                                    ProfileActivity fragment = new ProfileActivity(args);
-                                    presentFragment(fragment);
-                                    closeMenu();
+                                    openReactionProfile(userId, message.getId());
                                 }).setOnHeightChangedListener((view, newHeight) -> popupLayout.getSwipeBack().setNewForegroundHeight(foregroundIndex[0], AndroidUtilities.dp(44 + 8) + newHeight, true));
                         reactedView.setSeenCallback(reactedUsersListView::setSeenUsers);
                         linearLayout.addView(reactedUsersListView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f));
@@ -25207,17 +24963,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
 
                             View button = new MessageContainsEmojiButton(currentAccount, contentView.getContext(), themeDelegate, stickerSets, MessageContainsEmojiButton.EMOJI_TYPE);
                             button.setOnClickListener(e -> {
-                                EmojiPacksAlert alert = new EmojiPacksAlert(ChatActivity.this, getParentActivity(), themeDelegate, stickerSets) {
-                                    @Override
-                                    public void dismiss() {
-                                        super.dismiss();
-                                        dimBehindView(false);
-                                    }
-                                };
-                                alert.setCalcMandatoryInsets(isKeyboardVisible());
-                                alert.setDimBehind(false);
-                                closeMenu(false);
-                                showDialog(alert);
+                                showEmojiPacksAlertFromPopup(stickerSets);
                             });
                             popupLayout.addView(button, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
                         }
@@ -26654,11 +26400,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
             forwardingMessage = null;
             forwardingMessageGroup = null;
         } else {
-            for (int a = 1; a >= 0; a--) {
-                selectedMessagesCanCopyIds[a].clear();
-                selectedMessagesCanStarIds[a].clear();
-                selectedMessagesIds[a].clear();
-            }
+            clearSelectedMessagesIds();
             hideActionMode();
             updatePinnedMessageView(true);
             updateVisibleRows();
@@ -26815,12 +26557,16 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
         clearSelectionMode(false);
     }
 
-    public void clearSelectionMode(boolean suppressUpdateMessageObject) {
+    private void clearSelectedMessagesIds() {
         for (int a = 1; a >= 0; a--) {
             selectedMessagesIds[a].clear();
             selectedMessagesCanCopyIds[a].clear();
             selectedMessagesCanStarIds[a].clear();
         }
+    }
+
+    public void clearSelectionMode(boolean suppressUpdateMessageObject) {
+        clearSelectedMessagesIds();
         hideActionMode();
         updatePinnedMessageView(true);
         updateVisibleRows(suppressUpdateMessageObject);
@@ -29152,19 +28898,27 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
             notifyDataSetChanged(false);
         }
 
-        @Override
-        public void notifyItemChanged(int position) {
+        private void prepareItemNotify() {
             if (!fragmentBeginToShow) {
                 chatListView.setItemAnimator(null);
             } else if (chatListView.getItemAnimator() != chatListItemAnimator) {
                 chatListView.setItemAnimator(chatListItemAnimator);
             }
             updateRowsInternal();
+        }
+
+        private void notifySafely(Runnable notifyAction) {
             try {
-                super.notifyItemChanged(position);
+                notifyAction.run();
             } catch (Exception e) {
                 FileLog.e(e);
             }
+        }
+
+        @Override
+        public void notifyItemChanged(int position) {
+            prepareItemNotify();
+            notifySafely(() -> super.notifyItemChanged(position));
         }
 
         @Override
@@ -29172,17 +28926,8 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("notify item range changed " + positionStart + ":" + itemCount);
             }
-            if (!fragmentBeginToShow) {
-                chatListView.setItemAnimator(null);
-            } else if (chatListView.getItemAnimator() != chatListItemAnimator) {
-                chatListView.setItemAnimator(chatListItemAnimator);
-            }
-            updateRowsInternal();
-            try {
-                super.notifyItemRangeChanged(positionStart, itemCount);
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
+            prepareItemNotify();
+            notifySafely(() -> super.notifyItemRangeChanged(positionStart, itemCount));
         }
 
         @Override
@@ -29190,17 +28935,8 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("notify item inserted " + position);
             }
-            if (!fragmentBeginToShow) {
-                chatListView.setItemAnimator(null);
-            } else if (chatListView.getItemAnimator() != chatListItemAnimator) {
-                chatListView.setItemAnimator(chatListItemAnimator);
-            }
-            updateRowsInternal();
-            try {
-                super.notifyItemInserted(position);
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
+            prepareItemNotify();
+            notifySafely(() -> super.notifyItemInserted(position));
         }
 
         @Override
@@ -29208,17 +28944,8 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("notify item moved" + fromPosition + ":"  + toPosition);
             }
-            if (!fragmentBeginToShow) {
-                chatListView.setItemAnimator(null);
-            } else if (chatListView.getItemAnimator() != chatListItemAnimator) {
-                chatListView.setItemAnimator(chatListItemAnimator);
-            }
-            updateRowsInternal();
-            try {
-                super.notifyItemMoved(fromPosition, toPosition);
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
+            prepareItemNotify();
+            notifySafely(() -> super.notifyItemMoved(fromPosition, toPosition));
         }
 
         @Override
@@ -29226,12 +28953,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("notify item range inserted" + positionStart + ":" + itemCount);
             }
-            if (!fragmentBeginToShow) {
-                chatListView.setItemAnimator(null);
-            } else if (chatListView.getItemAnimator() != chatListItemAnimator) {
-                chatListView.setItemAnimator(chatListItemAnimator);
-            }
-            updateRowsInternal();
+            prepareItemNotify();
             if (positionStart == 1 && itemCount > 0) {
                 int lastPosition = positionStart + itemCount;
                 if (lastPosition >= messagesStartRow && lastPosition < messagesEndRow) {
@@ -29242,11 +28964,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                     }
                 }
             }
-            try {
-                super.notifyItemRangeInserted(positionStart, itemCount);
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
+            notifySafely(() -> super.notifyItemRangeInserted(positionStart, itemCount));
         }
 
         @Override
@@ -29254,17 +28972,8 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("notify item removed " + position);
             }
-            if (!fragmentBeginToShow) {
-                chatListView.setItemAnimator(null);
-            } else if (chatListView.getItemAnimator() != chatListItemAnimator) {
-                chatListView.setItemAnimator(chatListItemAnimator);
-            }
-            updateRowsInternal();
-            try {
-                super.notifyItemRemoved(position);
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
+            prepareItemNotify();
+            notifySafely(() -> super.notifyItemRemoved(position));
         }
 
         @Override
@@ -29272,17 +28981,8 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("notify item range removed" + positionStart + ":" + itemCount);
             }
-            if (!fragmentBeginToShow) {
-                chatListView.setItemAnimator(null);
-            } else if (chatListView.getItemAnimator() != chatListItemAnimator) {
-                chatListView.setItemAnimator(chatListItemAnimator);
-            }
-            updateRowsInternal();
-            try {
-                super.notifyItemRangeRemoved(positionStart, itemCount);
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
+            prepareItemNotify();
+            notifySafely(() -> super.notifyItemRangeRemoved(positionStart, itemCount));
         }
 
         @Override
@@ -29939,26 +29639,10 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                     cell.getLocationInWindow(loc);
                     scrimPopupContainerLayout.addView(new ReactedUsersListView(getParentActivity(), themeDelegate, currentAccount, cell.getPrimaryMessageObject(), reaction, false)
                             .setOnCustomEmojiSelectedListener((reactedUsersListView1, customEmojiStickerSets) -> {
-                                EmojiPacksAlert alert = new EmojiPacksAlert(ChatActivity.this, getParentActivity(), themeDelegate, customEmojiStickerSets) {
-                                    @Override
-                                    public void dismiss() {
-                                        super.dismiss();
-                                        dimBehindView(false);
-                                    }
-                                };
-                                alert.setCalcMandatoryInsets(isKeyboardVisible());
-                                alert.setDimBehind(false);
-                                closeMenu(false);
-                                showDialog(alert);
+                                showEmojiPacksAlertFromPopup(customEmojiStickerSets);
                             })
                             .setOnProfileSelectedListener((view1, userId, messagePeerReaction) -> {
-                                Bundle args = new Bundle();
-                                args.putLong("user_id", userId);
-                                args.putInt("report_reaction_message_id", cell.getMessageObject().getId());
-                                args.putLong("report_reaction_from_dialog_id", dialog_id);
-                                ProfileActivity fragment = new ProfileActivity(args);
-                                presentFragment(fragment);
-                                closeMenu();
+                                openReactionProfile(userId, cell.getMessageObject().getId());
                             }), LayoutHelper.createFrame(240, LayoutHelper.WRAP_CONTENT));
 
                     scrimPopupWindow = new ActionBarPopupWindow(scrimPopupContainerLayout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT) {
@@ -30120,9 +29804,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
             Bulletin bulletin = BulletinFactory.of(ChatActivity.this).createContainsEmojiBulletin(document, false, set -> {
                 ArrayList<TLRPC.InputStickerSet> inputSets = new ArrayList<>(1);
                 inputSets.add(set);
-                EmojiPacksAlert alert = new EmojiPacksAlert(ChatActivity.this, getParentActivity(), themeDelegate, inputSets);
-                alert.setCalcMandatoryInsets(isKeyboardVisible());
-                showDialog(alert);
+                showEmojiPacksAlert(inputSets);
             });
             if (bulletin != null) {
                 bulletin.show();
@@ -30273,9 +29955,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
             } else if (MessageObject.isAnimatedEmoji(message.getDocument()) && MessageObject.getInputStickerSet(message.getDocument()) != null) {
                 ArrayList<TLRPC.InputStickerSet> inputSets = new ArrayList<>(1);
                 inputSets.add(MessageObject.getInputStickerSet(message.getDocument()));
-                EmojiPacksAlert alert = new EmojiPacksAlert(ChatActivity.this, getParentActivity(), themeDelegate, inputSets);
-                alert.setCalcMandatoryInsets(isKeyboardVisible());
-                showDialog(alert);
+                showEmojiPacksAlert(inputSets);
             } else if (message.getInputStickerSet() != null) {
                 StickersAlert alert = new StickersAlert(getParentActivity(), ChatActivity.this, message.getInputStickerSet(), null, bottomOverlayChat.getVisibility() != View.VISIBLE && (currentChat == null || ChatObject.canSendStickers(currentChat)) ? chatActivityEnterView : null, themeDelegate);
                 alert.setCalcMandatoryInsets(isKeyboardVisible());

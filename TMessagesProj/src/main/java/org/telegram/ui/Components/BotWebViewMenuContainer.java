@@ -1,7 +1,5 @@
 package org.telegram.ui.Components;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
@@ -14,19 +12,14 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
-import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.core.graphics.ColorUtils;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
-import androidx.recyclerview.widget.ChatListItemAnimator;
 
-import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.DialogObject;
-import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
@@ -40,7 +33,6 @@ import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
-import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
@@ -52,8 +44,6 @@ import java.util.Locale;
 import java.util.Objects;
 
 public class BotWebViewMenuContainer extends FrameLayout implements NotificationCenter.NotificationCenterDelegate {
-    private final static int POLL_PERIOD = 60000;
-
     private final static SimpleFloatPropertyCompat<BotWebViewMenuContainer> ACTION_BAR_TRANSITION_PROGRESS_VALUE = new SimpleFloatPropertyCompat<BotWebViewMenuContainer>("actionBarTransitionProgress", obj -> obj.actionBarTransitionProgress, (obj, value) -> {
         obj.actionBarTransitionProgress = value;
         obj.invalidate();
@@ -109,21 +99,16 @@ public class BotWebViewMenuContainer extends FrameLayout implements Notification
 
     private Runnable pollRunnable = () -> {
         if (!dismissed) {
-            TLRPC.TL_messages_prolongWebView prolongWebView = new TLRPC.TL_messages_prolongWebView();
-            prolongWebView.bot = MessagesController.getInstance(currentAccount).getInputUser(botId);
-            prolongWebView.peer = MessagesController.getInstance(currentAccount).getInputPeer(botId);
-            prolongWebView.query_id = queryId;
-
-            ConnectionsManager.getInstance(currentAccount).sendRequest(prolongWebView, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            BotWebViewUtils.requestProlongWebView(currentAccount, botId, botId, queryId, false, 0, error -> {
                 if (dismissed) {
                     return;
                 }
                 if (error != null) {
                     dismiss();
                 } else {
-                    AndroidUtilities.runOnUIThread(this.pollRunnable, POLL_PERIOD);
+                    AndroidUtilities.runOnUIThread(this.pollRunnable, BotWebViewUtils.POLL_PERIOD);
                 }
-            }));
+            });
         }
     };
 
@@ -363,21 +348,7 @@ public class BotWebViewMenuContainer extends FrameLayout implements Notification
         addView(swipeContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP, 0, 24, 0, 0));
 
         addView(progressView = new ChatAttachAlertBotWebViewLayout.WebProgressView(context, parentEnterView.getParentFragment().getResourceProvider()), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 0, 0, 0, 5));
-        webViewContainer.setWebViewProgressListener(progress -> {
-            progressView.setLoadProgressAnimated(progress);
-            if (progress == 1f) {
-                ValueAnimator animator = ValueAnimator.ofFloat(1, 0).setDuration(200);
-                animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
-                animator.addUpdateListener(animation -> progressView.setAlpha((Float) animation.getAnimatedValue()));
-                animator.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        progressView.setVisibility(GONE);
-                    }
-                });
-                animator.start();
-            }
-        });
+        BotWebViewUtils.attachProgressListener(webViewContainer, progressView, null);
 
         setWillNotDraw(false);
     }
@@ -424,26 +395,7 @@ public class BotWebViewMenuContainer extends FrameLayout implements Notification
     }
 
     public static boolean checkCloseConfirmation(Context context, int currentAccount, long botId, boolean needCloseConfirmation, int redButtonColor, Runnable onDismiss) {
-        if (needCloseConfirmation) {
-            String botName = null;
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(botId);
-            if (user != null) {
-                botName = ContactsController.formatName(user.first_name, user.last_name);
-            }
-            AlertDialog dialog = new AlertDialog.Builder(context)
-                    .setTitle(botName)
-                    .setMessage(LocaleController.getString(R.string.BotWebViewChangesMayNotBeSaved))
-                    .setPositiveButton(LocaleController.getString(R.string.BotWebViewCloseAnyway), (dialog2, which) -> onDismiss.run())
-                    .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
-                    .create();
-            dialog.show();
-            TextView textView = (TextView) dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-            textView.setTextColor(redButtonColor);
-            return false;
-        } else {
-            onDismiss.run();
-            return true;
-        }
+        return BotWebViewUtils.checkCloseConfirmation(context, currentAccount, botId, needCloseConfirmation, redButtonColor, onDismiss);
     }
 
     private void animateBotButton(boolean isVisible) {
@@ -509,19 +461,8 @@ public class BotWebViewMenuContainer extends FrameLayout implements Notification
                                     onCheckDismissByUser();
                                 }
                             } else if (id == R.id.menu_reload_page) {
-                                if (webViewContainer.getWebView() != null) {
-                                    webViewContainer.getWebView().animate().cancel();
-                                    webViewContainer.getWebView().animate().alpha(0).start();
-                                }
-
                                 isLoaded = false;
-                                progressView.setLoadProgress(0);
-                                progressView.setAlpha(1f);
-                                progressView.setVisibility(VISIBLE);
-
-                                webViewContainer.setBotUser(MessagesController.getInstance(currentAccount).getUser(botId));
-                                webViewContainer.loadFlickerAndSettingsItem(currentAccount, botId, settingsItem);
-                                webViewContainer.reload();
+                                BotWebViewUtils.reloadWebView(webViewContainer, progressView, currentAccount, botId, settingsItem);
                             } else if (id == R.id.menu_settings) {
                                 webViewContainer.onSettingsButtonPressed();
                             }
@@ -587,23 +528,9 @@ public class BotWebViewMenuContainer extends FrameLayout implements Notification
             if (webViewContainer.getWebView() != null) {
                 int fromY = webViewContainer.getWebView().getScrollY();
                 int toY = fromY + (oldh - contentHeight);
-                webViewScrollAnimator = ValueAnimator.ofInt(fromY, toY).setDuration(250);
-                webViewScrollAnimator.setInterpolator(ChatListItemAnimator.DEFAULT_INTERPOLATOR);
-                webViewScrollAnimator.addUpdateListener(animation -> {
-                    int val = (int) animation.getAnimatedValue();
-                    if (webViewContainer.getWebView() != null) {
-                        webViewContainer.getWebView().setScrollY(val);
-                    }
-                });
-                webViewScrollAnimator.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        if (webViewContainer.getWebView() != null) {
-                            webViewContainer.getWebView().setScrollY(toY);
-                        }
-                        if (animation == webViewScrollAnimator) {
-                            webViewScrollAnimator = null;
-                        }
+                webViewScrollAnimator = BotWebViewUtils.createWebViewScrollAnimator(webViewContainer, fromY, toY, animator -> {
+                    if (animator == webViewScrollAnimator) {
+                        webViewScrollAnimator = null;
                     }
                 });
                 webViewScrollAnimator.start();
@@ -747,22 +674,7 @@ public class BotWebViewMenuContainer extends FrameLayout implements Notification
         req.url = botUrl;
         req.flags |= 2;
 
-        try {
-            JSONObject jsonObject = new JSONObject();
-            jsonObject.put("bg_color", getColor(Theme.key_windowBackgroundWhite));
-            jsonObject.put("secondary_bg_color", getColor(Theme.key_windowBackgroundGray));
-            jsonObject.put("text_color", getColor(Theme.key_windowBackgroundWhiteBlackText));
-            jsonObject.put("hint_color", getColor(Theme.key_windowBackgroundWhiteHintText));
-            jsonObject.put("link_color", getColor(Theme.key_windowBackgroundWhiteLinkText));
-            jsonObject.put("button_color", getColor(Theme.key_featuredStickers_addButton));
-            jsonObject.put("button_text_color", getColor(Theme.key_featuredStickers_buttonText));
-
-            req.theme_params = new TLRPC.TL_dataJSON();
-            req.theme_params.data = jsonObject.toString();
-            req.flags |= 4;
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
+        BotWebViewUtils.fillThemeParams(req, Theme.key_windowBackgroundWhite, this::getColor);
         req.from_bot_menu = true;
 
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -774,7 +686,7 @@ public class BotWebViewMenuContainer extends FrameLayout implements Notification
                 webViewContainer.loadUrl(currentAccount, resultUrl.url);
                 swipeContainer.setWebView(webViewContainer.getWebView());
 
-                AndroidUtilities.runOnUIThread(pollRunnable, POLL_PERIOD);
+                AndroidUtilities.runOnUIThread(pollRunnable, BotWebViewUtils.POLL_PERIOD);
             }
         }));
     }
@@ -836,21 +748,7 @@ public class BotWebViewMenuContainer extends FrameLayout implements Notification
 
         webViewContainer = new BotWebViewContainer(getContext(), parentEnterView.getParentFragment().getResourceProvider(), getColor(Theme.key_windowBackgroundWhite));
         webViewContainer.setDelegate(webViewDelegate);
-        webViewContainer.setWebViewProgressListener(progress -> {
-            progressView.setLoadProgressAnimated(progress);
-            if (progress == 1f) {
-                ValueAnimator animator = ValueAnimator.ofFloat(1, 0).setDuration(200);
-                animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
-                animator.addUpdateListener(animation -> progressView.setAlpha((Float) animation.getAnimatedValue()));
-                animator.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        progressView.setVisibility(GONE);
-                    }
-                });
-                animator.start();
-            }
-        });
+        BotWebViewUtils.attachProgressListener(webViewContainer, progressView, null);
         swipeContainer.addView(webViewContainer);
         isLoaded = false;
 

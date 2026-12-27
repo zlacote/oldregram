@@ -1172,6 +1172,12 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
     private final static int OPTION_RESTRICT = 33;
     private final static int OPTION_REPORT_FALSE_POSITIVE = 34;
 
+    private static void addMenuOption(ArrayList<CharSequence> items, ArrayList<Integer> icons, ArrayList<Integer> options, String text, int textRes, int iconRes, int option) {
+        items.add(LocaleController.getString(text, textRes));
+        icons.add(iconRes);
+        options.add(option);
+    }
+
     private boolean createMenu(View v) {
         return createMenu(v, 0, 0);
     }
@@ -1229,18 +1235,14 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 bulletin.show();
                 return true;
             }
-            items.add(LocaleController.getString("ReportFalsePositive", R.string.ReportFalsePositive));
-            icons.add(R.drawable.msg_notspam);
-            options.add(OPTION_REPORT_FALSE_POSITIVE);
+            addMenuOption(items, icons, options, "ReportFalsePositive", R.string.ReportFalsePositive, R.drawable.msg_notspam, OPTION_REPORT_FALSE_POSITIVE);
             items.add(null);
             icons.add(null);
             options.add(null);
         }
 
         if (selectedObject.type == MessageObject.TYPE_TEXT || selectedObject.caption != null) {
-            items.add(LocaleController.getString("Copy", R.string.Copy));
-            icons.add(R.drawable.msg_copy);
-            options.add(OPTION_COPY);
+            addMenuOption(items, icons, options, "Copy", R.string.Copy, R.drawable.msg_copy, OPTION_COPY);
         }
         if (type == 1) {
             if (selectedObject.currentEvent != null && selectedObject.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionChangeStickerSet) {
@@ -1271,80 +1273,42 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             }
         } else if (type == 3) {
             if (selectedObject.messageOwner.media instanceof TLRPC.TL_messageMediaWebPage && MessageObject.isNewGifDocument(selectedObject.messageOwner.media.webpage.document)) {
-                items.add(LocaleController.getString("SaveToGIFs", R.string.SaveToGIFs));
-                icons.add(R.drawable.msg_gif);
-                options.add(OPTION_SAVE_TO_GIFS);
+                addMenuOption(items, icons, options, "SaveToGIFs", R.string.SaveToGIFs, R.drawable.msg_gif, OPTION_SAVE_TO_GIFS);
             }
         } else if (type == 4) {
             if (selectedObject.isVideo()) {
-                items.add(LocaleController.getString("SaveToGallery", R.string.SaveToGallery));
-                icons.add(R.drawable.msg_gallery);
-                options.add(OPTION_SAVE_TO_GALLERY);
-                items.add(LocaleController.getString("ShareFile", R.string.ShareFile));
-                icons.add(R.drawable.msg_share);
-                options.add(OPTION_SHARE);
+                addMenuOption(items, icons, options, "SaveToGallery", R.string.SaveToGallery, R.drawable.msg_gallery, OPTION_SAVE_TO_GALLERY);
+                addMenuOption(items, icons, options, "ShareFile", R.string.ShareFile, R.drawable.msg_share, OPTION_SHARE);
             } else if (selectedObject.isMusic()) {
-                items.add(LocaleController.getString("SaveToMusic", R.string.SaveToMusic));
-                icons.add(R.drawable.msg_download);
-                options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
-                items.add(LocaleController.getString("ShareFile", R.string.ShareFile));
-                icons.add(R.drawable.msg_share);
-                options.add(OPTION_SHARE);
+                addMenuOption(items, icons, options, "SaveToMusic", R.string.SaveToMusic, R.drawable.msg_download, OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
+                addMenuOption(items, icons, options, "ShareFile", R.string.ShareFile, R.drawable.msg_share, OPTION_SHARE);
             } else if (selectedObject.getDocument() != null) {
                 if (MessageObject.isNewGifDocument(selectedObject.getDocument())) {
-                    items.add(LocaleController.getString("SaveToGIFs", R.string.SaveToGIFs));
-                    icons.add(R.drawable.msg_gif);
-                    options.add(OPTION_SAVE_TO_GIFS);
+                    addMenuOption(items, icons, options, "SaveToGIFs", R.string.SaveToGIFs, R.drawable.msg_gif, OPTION_SAVE_TO_GIFS);
                 }
-                items.add(LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads));
-                icons.add(R.drawable.msg_download);
-                options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
-                items.add(LocaleController.getString("ShareFile", R.string.ShareFile));
-                icons.add(R.drawable.msg_share);
-                options.add(OPTION_SHARE);
+                addMenuOption(items, icons, options, "SaveToDownloads", R.string.SaveToDownloads, R.drawable.msg_download, OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
+                addMenuOption(items, icons, options, "ShareFile", R.string.ShareFile, R.drawable.msg_share, OPTION_SHARE);
             } else {
-                items.add(LocaleController.getString("SaveToGallery", R.string.SaveToGallery));
-                icons.add(R.drawable.msg_gallery);
-                options.add(OPTION_SAVE_TO_GALLERY);
+                addMenuOption(items, icons, options, "SaveToGallery", R.string.SaveToGallery, R.drawable.msg_gallery, OPTION_SAVE_TO_GALLERY);
             }
         } else if (type == 5) {
-            items.add(LocaleController.getString("ApplyLocalizationFile", R.string.ApplyLocalizationFile));
-            icons.add(R.drawable.msg_language);
-            options.add(OPTION_APPLY_FILE);
-            items.add(LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads));
-            icons.add(R.drawable.msg_download);
-            options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
-            items.add(LocaleController.getString("ShareFile", R.string.ShareFile));
-            icons.add(R.drawable.msg_share);
-            options.add(OPTION_SHARE);
+            addMenuOption(items, icons, options, "ApplyLocalizationFile", R.string.ApplyLocalizationFile, R.drawable.msg_language, OPTION_APPLY_FILE);
+            addMenuOption(items, icons, options, "SaveToDownloads", R.string.SaveToDownloads, R.drawable.msg_download, OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
+            addMenuOption(items, icons, options, "ShareFile", R.string.ShareFile, R.drawable.msg_share, OPTION_SHARE);
         } else if (type == 10) {
-            items.add(LocaleController.getString("ApplyThemeFile", R.string.ApplyThemeFile));
-            icons.add(R.drawable.msg_theme);
-            options.add(OPTION_APPLY_FILE);
-            items.add(LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads));
-            icons.add(R.drawable.msg_download);
-            options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
-            items.add(LocaleController.getString("ShareFile", R.string.ShareFile));
-            icons.add(R.drawable.msg_share);
-            options.add(OPTION_SHARE);
+            addMenuOption(items, icons, options, "ApplyThemeFile", R.string.ApplyThemeFile, R.drawable.msg_theme, OPTION_APPLY_FILE);
+            addMenuOption(items, icons, options, "SaveToDownloads", R.string.SaveToDownloads, R.drawable.msg_download, OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
+            addMenuOption(items, icons, options, "ShareFile", R.string.ShareFile, R.drawable.msg_share, OPTION_SHARE);
         } else if (type == 6) {
-            items.add(LocaleController.getString("SaveToGallery", R.string.SaveToGallery));
-            icons.add(R.drawable.msg_gallery);
-            options.add(OPTION_SAVE_TO_GALLERY2);
-            items.add(LocaleController.getString("SaveToDownloads", R.string.SaveToDownloads));
-            icons.add(R.drawable.msg_download);
-            options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
-            items.add(LocaleController.getString("ShareFile", R.string.ShareFile));
-            icons.add(R.drawable.msg_share);
-            options.add(OPTION_SHARE);
+            addMenuOption(items, icons, options, "SaveToGallery", R.string.SaveToGallery, R.drawable.msg_gallery, OPTION_SAVE_TO_GALLERY2);
+            addMenuOption(items, icons, options, "SaveToDownloads", R.string.SaveToDownloads, R.drawable.msg_download, OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
+            addMenuOption(items, icons, options, "ShareFile", R.string.ShareFile, R.drawable.msg_share, OPTION_SHARE);
         } else if (type == 7) {
             if (selectedObject.isMask()) {
-                items.add(LocaleController.getString("AddToMasks", R.string.AddToMasks));
+                addMenuOption(items, icons, options, "AddToMasks", R.string.AddToMasks, R.drawable.msg_sticker, OPTION_SAVE_STICKER);
             } else {
-                items.add(LocaleController.getString("AddToStickers", R.string.AddToStickers));
+                addMenuOption(items, icons, options, "AddToStickers", R.string.AddToStickers, R.drawable.msg_sticker, OPTION_SAVE_STICKER);
             }
-            icons.add(R.drawable.msg_sticker);
-            options.add(OPTION_SAVE_STICKER);
         } else if (type == 8) {
             long uid = selectedObject.messageOwner.media.user_id;
             TLRPC.User user = null;
@@ -1352,17 +1316,11 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 user = MessagesController.getInstance(currentAccount).getUser(uid);
             }
             if (user != null && user.id != UserConfig.getInstance(currentAccount).getClientUserId() && ContactsController.getInstance(currentAccount).contactsDict.get(user.id) == null) {
-                items.add(LocaleController.getString("AddContactTitle", R.string.AddContactTitle));
-                icons.add(R.drawable.msg_addcontact);
-                options.add(OPTION_ADD_CONTACT);
+                addMenuOption(items, icons, options, "AddContactTitle", R.string.AddContactTitle, R.drawable.msg_addcontact, OPTION_ADD_CONTACT);
             }
             if (!TextUtils.isEmpty(selectedObject.messageOwner.media.phone_number)) {
-                items.add(LocaleController.getString("Copy", R.string.Copy));
-                icons.add(R.drawable.msg_copy);
-                options.add(OPTION_COPY_PHONE);
-                items.add(LocaleController.getString("Call", R.string.Call));
-                icons.add(R.drawable.msg_calls);
-                options.add(OPTION_CALL);
+                addMenuOption(items, icons, options, "Copy", R.string.Copy, R.drawable.msg_copy, OPTION_COPY_PHONE);
+                addMenuOption(items, icons, options, "Call", R.string.Call, R.drawable.msg_calls, OPTION_CALL);
             }
         }
 
@@ -1491,9 +1449,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 callbackSent = true;
                 getMessagesController().checkIsInChat(true, currentChat, user, (isInChat, rights, rank) -> {
                     if (isInChat) {
-                        items.add(LocaleController.getString("BanUser", R.string.BanUser));
-                        icons.add(R.drawable.msg_block2);
-                        options.add(OPTION_RESTRICT);
+                        addMenuOption(items, icons, options, "BanUser", R.string.BanUser, R.drawable.msg_block2, OPTION_RESTRICT);
                     }
                     AndroidUtilities.runOnUIThread(proceed);
                 });
@@ -1581,6 +1537,66 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         roundVideoContainer.setVisibility(View.INVISIBLE);
     }
 
+    private String getSelectedObjectPath() {
+        String path = selectedObject.messageOwner.attachPath;
+        if (path != null && path.length() > 0 && !new File(path).exists()) {
+            path = null;
+        }
+        if (path == null || path.length() == 0) {
+            path = getFileLoader().getPathToMessage(selectedObject.messageOwner).toString();
+        }
+        return path;
+    }
+
+    private boolean checkStoragePermission() {
+        if (Build.VERSION.SDK_INT >= 23 && (Build.VERSION.SDK_INT <= 28 || BuildVars.NO_SCOPED_STORAGE) && getParentActivity().checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            getParentActivity().requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 4);
+            selectedObject = null;
+            return false;
+        }
+        return true;
+    }
+
+    private void showIncorrectFileDialog(String messageKey, int messageRes) {
+        if (getParentActivity() == null) {
+            selectedObject = null;
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+        builder.setTitle(LocaleController.getString("AppName", R.string.AppName));
+        builder.setMessage(LocaleController.getString(messageKey, messageRes));
+        builder.setPositiveButton(LocaleController.getString("OK", R.string.OK), null);
+        showDialog(builder.create());
+    }
+
+    private File getMessageLocalFile(TLRPC.Message message) {
+        if (message.attachPath != null && message.attachPath.length() != 0) {
+            File f = new File(message.attachPath);
+            if (f.exists()) {
+                return f;
+            }
+        }
+        File f = getFileLoader().getPathToMessage(message);
+        return f.exists() ? f : null;
+    }
+
+    private void saveScrollPositionForRecreate() {
+        if (chatLayoutManager != null) {
+            int lastPosition = chatLayoutManager.findLastVisibleItemPosition();
+            if (lastPosition < chatLayoutManager.getItemCount() - 1) {
+                scrollToPositionOnRecreate = chatLayoutManager.findFirstVisibleItemPosition();
+                RecyclerListView.Holder holder = (RecyclerListView.Holder) chatListView.findViewHolderForAdapterPosition(scrollToPositionOnRecreate);
+                if (holder != null) {
+                    scrollToOffsetOnRecreate = holder.itemView.getTop();
+                } else {
+                    scrollToPositionOnRecreate = -1;
+                }
+            } else {
+                scrollToPositionOnRecreate = -1;
+            }
+        }
+    }
+
     private void processSelectedOption(int option) {
         closeMenu();
         if (selectedObject == null) {
@@ -1593,20 +1609,9 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 break;
             }
             case OPTION_SAVE_TO_GALLERY: {
-                String path = selectedObject.messageOwner.attachPath;
-                if (path != null && path.length() > 0) {
-                    File temp = new File(path);
-                    if (!temp.exists()) {
-                        path = null;
-                    }
-                }
-                if (path == null || path.length() == 0) {
-                    path = getFileLoader().getPathToMessage(selectedObject.messageOwner).toString();
-                }
+                String path = getSelectedObjectPath();
                 if (selectedObject.type == MessageObject.TYPE_VIDEO || selectedObject.type == MessageObject.TYPE_PHOTO) {
-                    if (Build.VERSION.SDK_INT >= 23 && (Build.VERSION.SDK_INT <= 28 || BuildVars.NO_SCOPED_STORAGE) && getParentActivity().checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                        getParentActivity().requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 4);
-                        selectedObject = null;
+                    if (!checkStoragePermission()) {
                         return;
                     }
                     MediaController.saveFile(path, getParentActivity(), selectedObject.type == MessageObject.TYPE_VIDEO ? 1 : 0, null, null);
@@ -1614,79 +1619,29 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 break;
             }
             case OPTION_APPLY_FILE: {
-                File locFile = null;
-                if (selectedObject.messageOwner.attachPath != null && selectedObject.messageOwner.attachPath.length() != 0) {
-                    File f = new File(selectedObject.messageOwner.attachPath);
-                    if (f.exists()) {
-                        locFile = f;
-                    }
-                }
-                if (locFile == null) {
-                    File f = getFileLoader().getPathToMessage(selectedObject.messageOwner);
-                    if (f.exists()) {
-                        locFile = f;
-                    }
-                }
+                File locFile = getMessageLocalFile(selectedObject.messageOwner);
                 if (locFile != null) {
                     if (locFile.getName().toLowerCase().endsWith("attheme")) {
-                        if (chatLayoutManager != null) {
-                            int lastPosition = chatLayoutManager.findLastVisibleItemPosition();
-                            if (lastPosition < chatLayoutManager.getItemCount() - 1) {
-                                scrollToPositionOnRecreate = chatLayoutManager.findFirstVisibleItemPosition();
-                                RecyclerListView.Holder holder = (RecyclerListView.Holder) chatListView.findViewHolderForAdapterPosition(scrollToPositionOnRecreate);
-                                if (holder != null) {
-                                    scrollToOffsetOnRecreate = holder.itemView.getTop();
-                                } else {
-                                    scrollToPositionOnRecreate = -1;
-                                }
-                            } else {
-                                scrollToPositionOnRecreate = -1;
-                            }
-                        }
+                        saveScrollPositionForRecreate();
                         Theme.ThemeInfo themeInfo = Theme.applyThemeFile(locFile, selectedObject.getDocumentName(), null, true);
                         if (themeInfo != null) {
                             presentFragment(new ThemePreviewActivity(themeInfo));
                         } else {
                             scrollToPositionOnRecreate = -1;
-                            if (getParentActivity() == null) {
-                                selectedObject = null;
-                                return;
-                            }
-                            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-                            builder.setTitle(LocaleController.getString("AppName", R.string.AppName));
-                            builder.setMessage(LocaleController.getString("IncorrectTheme", R.string.IncorrectTheme));
-                            builder.setPositiveButton(LocaleController.getString("OK", R.string.OK), null);
-                            showDialog(builder.create());
+                            showIncorrectFileDialog("IncorrectTheme", R.string.IncorrectTheme);
                         }
                     } else {
                         if (LocaleController.getInstance().applyLanguageFile(locFile, currentAccount)) {
                             presentFragment(new LanguageSelectActivity());
                         } else {
-                            if (getParentActivity() == null) {
-                                selectedObject = null;
-                                return;
-                            }
-                            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-                            builder.setTitle(LocaleController.getString("AppName", R.string.AppName));
-                            builder.setMessage(LocaleController.getString("IncorrectLocalization", R.string.IncorrectLocalization));
-                            builder.setPositiveButton(LocaleController.getString("OK", R.string.OK), null);
-                            showDialog(builder.create());
+                            showIncorrectFileDialog("IncorrectLocalization", R.string.IncorrectLocalization);
                         }
                     }
                 }
                 break;
             }
             case OPTION_SHARE: {
-                String path = selectedObject.messageOwner.attachPath;
-                if (path != null && path.length() > 0) {
-                    File temp = new File(path);
-                    if (!temp.exists()) {
-                        path = null;
-                    }
-                }
-                if (path == null || path.length() == 0) {
-                    path = getFileLoader().getPathToMessage(selectedObject.messageOwner).toString();
-                }
+                String path = getSelectedObjectPath();
                 Intent intent = new Intent(Intent.ACTION_SEND);
                 intent.setType(selectedObject.getDocument().mime_type);
                 if (Build.VERSION.SDK_INT >= 24) {
@@ -1707,19 +1662,8 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 break;
             }
             case OPTION_SAVE_TO_GALLERY2: {
-                String path = selectedObject.messageOwner.attachPath;
-                if (path != null && path.length() > 0) {
-                    File temp = new File(path);
-                    if (!temp.exists()) {
-                        path = null;
-                    }
-                }
-                if (path == null || path.length() == 0) {
-                    path = getFileLoader().getPathToMessage(selectedObject.messageOwner).toString();
-                }
-                if (Build.VERSION.SDK_INT >= 23 && (Build.VERSION.SDK_INT <= 28 || BuildVars.NO_SCOPED_STORAGE) && getParentActivity().checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                    getParentActivity().requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 4);
-                    selectedObject = null;
+                String path = getSelectedObjectPath();
+                if (!checkStoragePermission()) {
                     return;
                 }
                 MediaController.saveFile(path, getParentActivity(), 0, null, null);
@@ -1730,25 +1674,14 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 break;
             }
             case OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC: {
-                if (Build.VERSION.SDK_INT >= 23 && (Build.VERSION.SDK_INT <= 28 || BuildVars.NO_SCOPED_STORAGE) && getParentActivity().checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                    getParentActivity().requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 4);
-                    selectedObject = null;
+                if (!checkStoragePermission()) {
                     return;
                 }
                 String fileName = FileLoader.getDocumentFileName(selectedObject.getDocument());
                 if (TextUtils.isEmpty(fileName)) {
                     fileName = selectedObject.getFileName();
                 }
-                String path = selectedObject.messageOwner.attachPath;
-                if (path != null && path.length() > 0) {
-                    File temp = new File(path);
-                    if (!temp.exists()) {
-                        path = null;
-                    }
-                }
-                if (path == null || path.length() == 0) {
-                    path = getFileLoader().getPathToMessage(selectedObject.messageOwner).toString();
-                }
+                String path = getSelectedObjectPath();
                 MediaController.saveFile(path, getParentActivity(), selectedObject.isMusic() ? 3 : 2, fileName, selectedObject.getDocument() != null ? selectedObject.getDocument().mime_type : "");
                 break;
             }
@@ -1837,19 +1770,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     }
                 }
             } else if ((!messageObject.isRoundVideo() || messageObject.isRoundVideo() && BuildVars.DEBUG_VERSION) && (messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaPhoto || messageObject.getDocument() != null || messageObject.isMusic() || messageObject.isVideo())) {
-                boolean canSave = false;
-                if (messageObject.messageOwner.attachPath != null && messageObject.messageOwner.attachPath.length() != 0) {
-                    File f = new File(messageObject.messageOwner.attachPath);
-                    if (f.exists()) {
-                        canSave = true;
-                    }
-                }
-                if (!canSave) {
-                    File f = getFileLoader().getPathToMessage(messageObject.messageOwner);
-                    if (f.exists()) {
-                        canSave = true;
-                    }
-                }
+                boolean canSave = getMessageLocalFile(messageObject.messageOwner) != null;
                 if (canSave) {
                     if (messageObject.getDocument() != null) {
                         String mime = messageObject.getDocument().mime_type;
@@ -2019,12 +1940,29 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         }
     }
 
+    private void updateViewVisiblePart(View view) {
+        if (view instanceof ChatMessageCell) {
+            ChatMessageCell messageCell = (ChatMessageCell) view;
+            int height = chatListView.getMeasuredHeight();
+            int top = messageCell.getTop();
+            int viewTop = top >= 0 ? 0 : -top;
+            int viewBottom = messageCell.getMeasuredHeight();
+            if (viewBottom > height) {
+                viewBottom = viewTop + height;
+            }
+            messageCell.setVisiblePart(viewTop, viewBottom - viewTop, contentView.getHeightWithKeyboard() - AndroidUtilities.dp(48) - chatListView.getTop(), 0, view.getY() + actionBar.getMeasuredHeight() - contentView.getBackgroundTranslationY(), contentView.getMeasuredWidth(), contentView.getBackgroundSizeY(), 0, 0);
+        } else if (view instanceof ChatActionCell) {
+            if (actionBar != null && contentView != null) {
+                ((ChatActionCell) view).setVisiblePart(view.getY() + actionBar.getMeasuredHeight() - contentView.getBackgroundTranslationY(), contentView.getBackgroundSizeY());
+            }
+        }
+    }
+
     private void updateMessagesVisiblePart() {
         if (chatListView == null) {
             return;
         }
         int count = chatListView.getChildCount();
-        int height = chatListView.getMeasuredHeight();
         int minPositionHolder = Integer.MAX_VALUE;
         int minPositionDateHolder = Integer.MAX_VALUE;
         View minDateChild = null;
@@ -2033,17 +1971,12 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         boolean foundTextureViewMessage = false;
         for (int a = 0; a < count; a++) {
             View view = chatListView.getChildAt(a);
+            if (view instanceof ChatMessageCell || view instanceof ChatActionCell) {
+                updateViewVisiblePart(view);
+            }
             if (view instanceof ChatMessageCell) {
                 ChatMessageCell messageCell = (ChatMessageCell) view;
                 int top = messageCell.getTop();
-                int bottom = messageCell.getBottom();
-                int viewTop = top >= 0 ? 0 : -top;
-                int viewBottom = messageCell.getMeasuredHeight();
-                if (viewBottom > height) {
-                    viewBottom = viewTop + height;
-                }
-                messageCell.setVisiblePart(viewTop, viewBottom - viewTop, contentView.getHeightWithKeyboard() - AndroidUtilities.dp(48) - chatListView.getTop(), 0, view.getY() + actionBar.getMeasuredHeight() - contentView.getBackgroundTranslationY(), contentView.getMeasuredWidth(), contentView.getBackgroundSizeY(), 0, 0);
-
                 MessageObject messageObject = messageCell.getMessageObject();
                 if (roundVideoContainer != null && messageObject.isRoundVideo() && MediaController.getInstance().isPlayingMessage(messageObject)) {
                     ImageReceiver imageReceiver = messageCell.getPhotoImage();
@@ -2053,9 +1986,6 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     roundVideoContainer.invalidate();
                     foundTextureViewMessage = true;
                 }
-            } else if (view instanceof ChatActionCell) {
-                ChatActionCell cell = (ChatActionCell) view;
-                cell.setVisiblePart(view.getY() + actionBar.getMeasuredHeight() - contentView.getBackgroundTranslationY(), contentView.getBackgroundSizeY());
             }
             if (view.getBottom() <= chatListView.getPaddingTop()) {
                 continue;
@@ -2273,10 +2203,9 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         }
     }
 
-    public class ChatActivityAdapter extends RecyclerView.Adapter {
+    public class ChatActivityAdapter extends LogActivityAdapter {
 
         private Context mContext;
-        private int rowCount;
         private int loadingUpRow;
         private int messagesStartRow;
         private int messagesEndRow;
@@ -2285,17 +2214,18 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             mContext = context;
         }
 
+        @Override
         public void updateRows() {
-            rowCount = 0;
+            rowsCount = 0;
             if (!messages.isEmpty()) {
                 if (!endReached) {
-                    loadingUpRow = rowCount++;
+                    loadingUpRow = rowsCount++;
                 } else {
                     loadingUpRow = -1;
                 }
-                messagesStartRow = rowCount;
-                rowCount += messages.size();
-                messagesEndRow = rowCount;
+                messagesStartRow = rowsCount;
+                rowsCount += messages.size();
+                messagesEndRow = rowsCount;
             } else {
                 loadingUpRow = -1;
                 messagesStartRow = -1;
@@ -2304,8 +2234,13 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         }
 
         @Override
-        public int getItemCount() {
-            return rowCount;
+        public boolean isEnabled(RecyclerView.ViewHolder holder) {
+            return false;
+        }
+
+        @Override
+        protected void onNotifyException(Exception e) {
+            FileLog.e(e);
         }
 
         @Override
@@ -2562,33 +2497,8 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                             presentFragment(fragment);
                         } else if (message.type == MessageObject.TYPE_FILE || message.type == MessageObject.TYPE_TEXT) {
                             if (message.getDocumentName().toLowerCase().endsWith("attheme")) {
-                                File locFile = null;
-                                if (message.messageOwner.attachPath != null && message.messageOwner.attachPath.length() != 0) {
-                                    File f = new File(message.messageOwner.attachPath);
-                                    if (f.exists()) {
-                                        locFile = f;
-                                    }
-                                }
-                                if (locFile == null) {
-                                    File f = getFileLoader().getPathToMessage(message.messageOwner);
-                                    if (f.exists()) {
-                                        locFile = f;
-                                    }
-                                }
-                                if (chatLayoutManager != null) {
-                                    int lastPosition = chatLayoutManager.findLastVisibleItemPosition();
-                                    if (lastPosition < chatLayoutManager.getItemCount() - 1) {
-                                        scrollToPositionOnRecreate = chatLayoutManager.findFirstVisibleItemPosition();
-                                        RecyclerListView.Holder holder = (RecyclerListView.Holder) chatListView.findViewHolderForAdapterPosition(scrollToPositionOnRecreate);
-                                        if (holder != null) {
-                                            scrollToOffsetOnRecreate = holder.itemView.getTop();
-                                        } else {
-                                            scrollToPositionOnRecreate = -1;
-                                        }
-                                    } else {
-                                        scrollToPositionOnRecreate = -1;
-                                    }
-                                }
+                                File locFile = getMessageLocalFile(message.messageOwner);
+                                saveScrollPositionForRecreate();
                                 Theme.ThemeInfo themeInfo = Theme.applyThemeFile(locFile, message.getDocumentName(), null, true);
                                 if (themeInfo != null) {
                                     presentFragment(new ThemePreviewActivity(themeInfo));
@@ -2811,24 +2721,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     @Override
                     public boolean onPreDraw() {
                         view.getViewTreeObserver().removeOnPreDrawListener(this);
-
-                        int height = chatListView.getMeasuredHeight();
-                        int top = view.getTop();
-                        int bottom = view.getBottom();
-                        int viewTop = top >= 0 ? 0 : -top;
-                        int viewBottom = view.getMeasuredHeight();
-                        if (viewBottom > height) {
-                            viewBottom = viewTop + height;
-                        }
-
-                        if (holder.itemView instanceof ChatMessageCell) {
-                            ((ChatMessageCell) view).setVisiblePart(viewTop, viewBottom - viewTop, contentView.getHeightWithKeyboard() - AndroidUtilities.dp(48) - chatListView.getTop(), 0, view.getY() + actionBar.getMeasuredHeight() - contentView.getBackgroundTranslationY(), contentView.getMeasuredWidth(), contentView.getBackgroundSizeY(), 0, 0);
-                        } else if (holder.itemView instanceof ChatActionCell) {
-                            if (actionBar != null && contentView != null) {
-                                ((ChatActionCell) view).setVisiblePart(view.getY() + actionBar.getMeasuredHeight() - contentView.getBackgroundTranslationY(), contentView.getBackgroundSizeY());
-                            }
-                        }
-
+                        updateViewVisiblePart(view);
                         return true;
                     }
                 });
@@ -2852,85 +2745,6 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             notifyItemChanged(messagesStartRow + messages.size() - index - 1);
         }
 
-        @Override
-        public void notifyDataSetChanged() {
-            updateRows();
-            try {
-                super.notifyDataSetChanged();
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
-
-        @Override
-        public void notifyItemChanged(int position) {
-            updateRows();
-            try {
-                super.notifyItemChanged(position);
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
-
-        @Override
-        public void notifyItemRangeChanged(int positionStart, int itemCount) {
-            updateRows();
-            try {
-                super.notifyItemRangeChanged(positionStart, itemCount);
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
-
-        @Override
-        public void notifyItemInserted(int position) {
-            updateRows();
-            try {
-                super.notifyItemInserted(position);
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
-
-        @Override
-        public void notifyItemMoved(int fromPosition, int toPosition) {
-            updateRows();
-            try {
-                super.notifyItemMoved(fromPosition, toPosition);
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
-
-        @Override
-        public void notifyItemRangeInserted(int positionStart, int itemCount) {
-            updateRows();
-            try {
-                super.notifyItemRangeInserted(positionStart, itemCount);
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
-
-        @Override
-        public void notifyItemRemoved(int position) {
-            updateRows();
-            try {
-                super.notifyItemRemoved(position);
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
-
-        @Override
-        public void notifyItemRangeRemoved(int positionStart, int itemCount) {
-            updateRows();
-            try {
-                super.notifyItemRangeRemoved(positionStart, itemCount);
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
     }
 
     private void showInviteLinkBottomSheet(TLRPC.TL_messages_exportedChatInvite invite, HashMap<Long, TLRPC.User> usersMap) {
@@ -2945,60 +2759,25 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
 
             @Override
             public void linkRevoked(TLRPC.TL_chatInviteExported invite) {
-                TLRPC.TL_channelAdminLogEvent event = new TLRPC.TL_channelAdminLogEvent();
-                int size = messages.size();
                 invite.revoked = true;
                 TLRPC.TL_channelAdminLogEventActionExportedInviteRevoke revokeAction = new TLRPC.TL_channelAdminLogEventActionExportedInviteRevoke();
                 revokeAction.invite = invite;
-                event.action = revokeAction;
-                event.date = (int) (System.currentTimeMillis() / 1000L);
-                event.user_id = getAccountInstance().getUserConfig().clientUserId;
-                MessageObject messageObject = new MessageObject(currentAccount, event, messages, messagesByDays, currentChat, mid, true);
-                if (messageObject.contentType < 0) {
-                    return;
-                }
-                int addCount = messages.size() - size;
-                if (addCount > 0) {
-                    chatListItemAnimator.setShouldAnimateEnterFromBottom(true);
-                    chatAdapter.notifyItemRangeInserted(chatAdapter.messagesEndRow, addCount);
-                    moveScrollToLastMessage();
-                }
-                invitesCache.remove(invite.link);
+                addInviteLogEvent(createLocalAdminLogEvent(revokeAction), invite);
             }
 
             @Override
             public void onLinkDeleted(TLRPC.TL_chatInviteExported invite) {
-                int size = messages.size();
-                int messagesEndRow = chatAdapter.messagesEndRow;
-                TLRPC.TL_channelAdminLogEvent event = new TLRPC.TL_channelAdminLogEvent();
                 TLRPC.TL_channelAdminLogEventActionExportedInviteDelete deleteAction = new TLRPC.TL_channelAdminLogEventActionExportedInviteDelete();
                 deleteAction.invite = invite;
-                event.action = deleteAction;
-                event.date = (int) (System.currentTimeMillis() / 1000L);
-                event.user_id = getAccountInstance().getUserConfig().clientUserId;
-                MessageObject messageObject = new MessageObject(currentAccount, event, messages, messagesByDays, currentChat, mid, true);
-                if (messageObject.contentType < 0) {
-                    return;
-                }
-                int addCount = messages.size() - size;
-                if (addCount > 0) {
-                    chatListItemAnimator.setShouldAnimateEnterFromBottom(true);
-                    chatAdapter.notifyItemRangeInserted(chatAdapter.messagesEndRow, addCount);
-                    moveScrollToLastMessage();
-                }
-
-                invitesCache.remove(invite.link);
+                addInviteLogEvent(createLocalAdminLogEvent(deleteAction), invite);
             }
 
             @Override
             public void onLinkEdited(TLRPC.TL_chatInviteExported invite) {
-                TLRPC.TL_channelAdminLogEvent event = new TLRPC.TL_channelAdminLogEvent();
                 TLRPC.TL_channelAdminLogEventActionExportedInviteEdit editAction = new TLRPC.TL_channelAdminLogEventActionExportedInviteEdit();
                 editAction.new_invite = invite;
                 editAction.prev_invite = invite;
-                event.action = editAction;
-                event.date = (int) (System.currentTimeMillis() / 1000L);
-                event.user_id = getAccountInstance().getUserConfig().clientUserId;
+                TLRPC.TL_channelAdminLogEvent event = createLocalAdminLogEvent(editAction);
                 MessageObject messageObject = new MessageObject(currentAccount, event, messages, messagesByDays, currentChat, mid, true);
                 if (messageObject.contentType < 0) {
                     return;
@@ -3009,6 +2788,29 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
 
         });
         inviteLinkBottomSheet.show();
+    }
+
+    private TLRPC.TL_channelAdminLogEvent createLocalAdminLogEvent(TLRPC.ChannelAdminLogEventAction action) {
+        TLRPC.TL_channelAdminLogEvent event = new TLRPC.TL_channelAdminLogEvent();
+        event.action = action;
+        event.date = (int) (System.currentTimeMillis() / 1000L);
+        event.user_id = getAccountInstance().getUserConfig().clientUserId;
+        return event;
+    }
+
+    private void addInviteLogEvent(TLRPC.TL_channelAdminLogEvent event, TLRPC.TL_chatInviteExported invite) {
+        int size = messages.size();
+        MessageObject messageObject = new MessageObject(currentAccount, event, messages, messagesByDays, currentChat, mid, true);
+        if (messageObject.contentType < 0) {
+            return;
+        }
+        int addCount = messages.size() - size;
+        if (addCount > 0) {
+            chatListItemAnimator.setShouldAnimateEnterFromBottom(true);
+            chatAdapter.notifyItemRangeInserted(chatAdapter.messagesEndRow, addCount);
+            moveScrollToLastMessage();
+        }
+        invitesCache.remove(invite.link);
     }
 
     @Override
@@ -3025,12 +2827,8 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_SUBMENUITEM, null, null, null, null, Theme.key_actionBarDefaultSubmenuItem));
         themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_SUBMENUITEM | ThemeDescription.FLAG_IMAGECOLOR, null, null, null, null, Theme.key_actionBarDefaultSubmenuItemIcon));
 
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_actionBarDefault));
-        themeDescriptions.add(new ThemeDescription(chatListView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_actionBarDefault));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_ITEMSCOLOR, null, null, null, null, Theme.key_actionBarDefaultIcon));
         themeDescriptions.add(new ThemeDescription(avatarContainer.getTitleTextView(), ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_actionBarDefaultTitle));
         themeDescriptions.add(new ThemeDescription(avatarContainer.getSubtitleTextView(), ThemeDescription.FLAG_TEXTCOLOR, null, new Paint[]{Theme.chat_statusPaint, Theme.chat_statusRecordPaint}, null, null, Theme.key_actionBarDefaultSubtitle, null));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_SELECTORCOLOR, null, null, null, null, Theme.key_actionBarDefaultSelector));
 
         themeDescriptions.add(new ThemeDescription(chatListView, 0, new Class[]{ChatMessageCell.class}, null, Theme.avatarDrawables, null, Theme.key_avatar_text));
         themeDescriptions.add(new ThemeDescription(chatListView, 0, new Class[]{ChatMessageCell.class}, null, null, null, Theme.key_avatar_backgroundRed));

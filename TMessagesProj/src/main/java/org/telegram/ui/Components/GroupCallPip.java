@@ -10,7 +10,6 @@ import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.PixelFormat;
 import android.os.Build;
 import android.os.SystemClock;
 import android.view.Gravity;
@@ -811,27 +810,14 @@ public class GroupCallPip implements NotificationCenter.NotificationCenterDelega
     }
 
     private static WindowManager.LayoutParams createWindowLayoutParams(Context context) {
-        WindowManager.LayoutParams windowLayoutParams = new WindowManager.LayoutParams();
-
+        WindowManager.LayoutParams windowLayoutParams = PipOverlayUtils.createWindowLayoutParams(
+                AndroidUtilities.checkInlinePermissions(context),
+                WindowManager.LayoutParams.LAST_APPLICATION_WINDOW,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
+                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        );
         windowLayoutParams.height = AndroidUtilities.dp(105);
         windowLayoutParams.width = AndroidUtilities.dp(105);
-
-        windowLayoutParams.gravity = Gravity.TOP | Gravity.LEFT;
-        windowLayoutParams.format = PixelFormat.TRANSLUCENT;
-
-        if (AndroidUtilities.checkInlinePermissions(context)) {
-            if (Build.VERSION.SDK_INT >= 26) {
-                windowLayoutParams.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
-            } else {
-                windowLayoutParams.type = WindowManager.LayoutParams.TYPE_SYSTEM_ALERT;
-            }
-        } else {
-            windowLayoutParams.type = WindowManager.LayoutParams.LAST_APPLICATION_WINDOW;
-        }
-
-        windowLayoutParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
-
         return windowLayoutParams;
     }
 

@@ -14,22 +14,17 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Outline;
 import android.graphics.Path;
-import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.view.GestureDetector;
-import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
-import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 
 import androidx.core.graphics.ColorUtils;
 import androidx.core.math.MathUtils;
@@ -47,15 +42,14 @@ import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
-import org.telegram.messenger.R;
 import org.telegram.messenger.voip.VideoCapturerDevice;
 import org.telegram.messenger.voip.VoIPService;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.PipOverlayUtils;
 import org.telegram.ui.Components.SimpleFloatPropertyCompat;
 import org.telegram.ui.LaunchActivity;
 import org.webrtc.RendererCommon;
@@ -123,14 +117,11 @@ public class RTMPStreamPipOverlay implements NotificationCenter.NotificationCent
     }
 
     private int getSuggestedWidth() {
-        if (getRatio() >= 1) {
-            return (int) (Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y) * 0.35f);
-        }
-        return (int) (Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y) * 0.6f);
+        return PipOverlayUtils.getSuggestedWidth(getRatio());
     }
 
     private int getSuggestedHeight() {
-        return (int) (getSuggestedWidth() * getRatio());
+        return PipOverlayUtils.getSuggestedHeight(getRatio());
     }
 
     private float getRatio() {
@@ -264,14 +255,14 @@ public class RTMPStreamPipOverlay implements NotificationCenter.NotificationCent
 
                 pipXSpring.setStartValue(pipX)
                         .getSpring()
-                        .setFinalPosition(detector.getFocusX() >= AndroidUtilities.displaySize.x / 2f ? AndroidUtilities.displaySize.x - pipWidth - AndroidUtilities.dp(SIDE_PADDING_DP) : AndroidUtilities.dp(SIDE_PADDING_DP));
+                        .setFinalPosition(PipOverlayUtils.getXPositionForCenter(detector.getFocusX(), pipWidth));
                 if (!pipXSpring.isRunning()) {
                     pipXSpring.start();
                 }
 
                 pipYSpring.setStartValue(pipY)
                         .getSpring()
-                        .setFinalPosition(MathUtils.clamp(detector.getFocusY() - pipHeight / 2f, AndroidUtilities.dp(SIDE_PADDING_DP), AndroidUtilities.displaySize.y - pipHeight - AndroidUtilities.dp(SIDE_PADDING_DP)));
+                        .setFinalPosition(PipOverlayUtils.clampY(detector.getFocusY() - pipHeight / 2f, pipHeight));
                 if (!pipYSpring.isRunning()) {
                     pipYSpring.start();
                 }
@@ -380,13 +371,13 @@ public class RTMPStreamPipOverlay implements NotificationCenter.NotificationCent
                     pipXSpring.setStartVelocity(velocityX)
                             .setStartValue(pipX)
                             .getSpring()
-                            .setFinalPosition(pipX + pipWidth / 2f + velocityX / 7f >= AndroidUtilities.displaySize.x / 2f ? AndroidUtilities.displaySize.x - pipWidth - AndroidUtilities.dp(SIDE_PADDING_DP) : AndroidUtilities.dp(SIDE_PADDING_DP));
+                            .setFinalPosition(PipOverlayUtils.getXPositionForCenter(pipX + pipWidth / 2f + velocityX / 7f, pipWidth));
                     pipXSpring.start();
 
                     pipYSpring.setStartVelocity(velocityX)
                             .setStartValue(pipY)
                             .getSpring()
-                            .setFinalPosition(MathUtils.clamp(pipY + velocityY / 10f, AndroidUtilities.dp(SIDE_PADDING_DP), AndroidUtilities.displaySize.y - pipHeight - AndroidUtilities.dp(SIDE_PADDING_DP)));
+                            .setFinalPosition(PipOverlayUtils.clampY(pipY + velocityY / 10f, pipHeight));
                     pipYSpring.start();
                     return true;
                 }
@@ -443,14 +434,14 @@ public class RTMPStreamPipOverlay implements NotificationCenter.NotificationCent
                     if (!pipXSpring.isRunning()) {
                         pipXSpring.setStartValue(pipX)
                                 .getSpring()
-                                .setFinalPosition(pipX + pipWidth / 2f >= AndroidUtilities.displaySize.x / 2f ? AndroidUtilities.displaySize.x - pipWidth - AndroidUtilities.dp(SIDE_PADDING_DP) : AndroidUtilities.dp(SIDE_PADDING_DP));
+                                .setFinalPosition(PipOverlayUtils.getXPositionForCenter(pipX + pipWidth / 2f, pipWidth));
                         pipXSpring.start();
                     }
 
                     if (!pipYSpring.isRunning()) {
                         pipYSpring.setStartValue(pipY)
                                 .getSpring()
-                                .setFinalPosition(MathUtils.clamp(pipY, AndroidUtilities.dp(SIDE_PADDING_DP), AndroidUtilities.displaySize.y - pipHeight - AndroidUtilities.dp(SIDE_PADDING_DP)));
+                                .setFinalPosition(PipOverlayUtils.clampY(pipY, pipHeight));
                         pipYSpring.start();
                     }
                 }
@@ -490,14 +481,7 @@ public class RTMPStreamPipOverlay implements NotificationCenter.NotificationCent
             }
         };
         contentView.addView(contentFrameLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        contentFrameLayout.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getMeasuredWidth(), view.getMeasuredHeight(), AndroidUtilities.dp(ROUNDED_CORNERS_DP));
-            }
-        });
-        contentFrameLayout.setClipToOutline(true);
-        contentFrameLayout.setBackgroundColor(Theme.getColor(Theme.key_voipgroup_actionBar));
+        PipOverlayUtils.configureRoundedContentFrame(contentFrameLayout, ROUNDED_CORNERS_DP);
 
         avatarImageView = new BackupImageView(context);
         contentFrameLayout.addView(avatarImageView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -556,24 +540,7 @@ public class RTMPStreamPipOverlay implements NotificationCenter.NotificationCent
         scrim.setBackground(gradientDrawable);
         controlsView.addView(scrim, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
-        int padding = AndroidUtilities.dp(8);
-        int margin = 4;
-        int buttonSize = 38;
-
-        ImageView closeButton = new ImageView(context);
-        closeButton.setImageResource(R.drawable.pip_video_close);
-        closeButton.setColorFilter(Theme.getColor(Theme.key_voipgroup_actionBarItems));
-        closeButton.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector)));
-        closeButton.setPadding(padding, padding, padding, padding);
-        closeButton.setOnClickListener(v -> dismiss());
-        controlsView.addView(closeButton, LayoutHelper.createFrame(buttonSize, buttonSize, Gravity.RIGHT, 0, margin, margin, 0));
-
-        ImageView expandButton = new ImageView(context);
-        expandButton.setImageResource(R.drawable.pip_video_expand);
-        expandButton.setColorFilter(Theme.getColor(Theme.key_voipgroup_actionBarItems));
-        expandButton.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector)));
-        expandButton.setPadding(padding, padding, padding, padding);
-        expandButton.setOnClickListener(v -> {
+        PipOverlayUtils.addPipControlButtons(controlsView, context, v -> dismiss(), v -> {
             if (VoIPService.getSharedInstance() != null) {
                 Intent intent = new Intent(context, LaunchActivity.class).setAction("voip_chat");
                 intent.putExtra("currentAccount", VoIPService.getSharedInstance().getAccount());
@@ -583,14 +550,17 @@ public class RTMPStreamPipOverlay implements NotificationCenter.NotificationCent
                 context.startActivity(intent);
                 dismiss();
             }
-        });
-        controlsView.addView(expandButton, LayoutHelper.createFrame(buttonSize, buttonSize, Gravity.RIGHT, 0, margin, buttonSize + margin + 6, 0));
+        }, false);
 
         contentFrameLayout.addView(controlsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         windowManager = (WindowManager) ApplicationLoader.applicationContext.getSystemService(Context.WINDOW_SERVICE);
 
-        windowLayoutParams = createWindowLayoutParams();
+        windowLayoutParams = PipOverlayUtils.createWindowLayoutParams(
+                AndroidUtilities.checkInlinePermissions(ApplicationLoader.applicationContext),
+                WindowManager.LayoutParams.LAST_SYSTEM_WINDOW,
+                FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        );
         windowLayoutParams.width = pipWidth;
         windowLayoutParams.height = pipHeight;
         windowLayoutParams.x = (int) (pipX = AndroidUtilities.displaySize.x - pipWidth - AndroidUtilities.dp(SIDE_PADDING_DP));
@@ -675,37 +645,17 @@ public class RTMPStreamPipOverlay implements NotificationCenter.NotificationCent
             windowLayoutParams.height = pipHeight = (int) (getSuggestedHeight() * scaleFactor);
             windowManager.updateViewLayout(contentView, windowLayoutParams);
 
+            float newWidth = getSuggestedWidth() * scaleFactor;
             pipXSpring.setStartValue(pipX)
                     .getSpring()
-                    .setFinalPosition(pipX + (getSuggestedWidth() * scaleFactor) / 2f >= AndroidUtilities.displaySize.x / 2f ? AndroidUtilities.displaySize.x - (getSuggestedWidth() * scaleFactor) - AndroidUtilities.dp(SIDE_PADDING_DP) : AndroidUtilities.dp(SIDE_PADDING_DP));
+                    .setFinalPosition(PipOverlayUtils.getXPositionForCenter(pipX + newWidth / 2f, newWidth));
             pipXSpring.start();
 
             pipYSpring.setStartValue(pipY)
                     .getSpring()
-                    .setFinalPosition(MathUtils.clamp(pipY, AndroidUtilities.dp(SIDE_PADDING_DP), AndroidUtilities.displaySize.y - (getSuggestedHeight() * scaleFactor) - AndroidUtilities.dp(SIDE_PADDING_DP)));
+                    .setFinalPosition(PipOverlayUtils.clampY(pipY, getSuggestedHeight() * scaleFactor));
             pipYSpring.start();
         }
-    }
-
-    @SuppressLint("WrongConstant")
-    private WindowManager.LayoutParams createWindowLayoutParams() {
-        WindowManager.LayoutParams windowLayoutParams = new WindowManager.LayoutParams();
-        windowLayoutParams.gravity = Gravity.TOP | Gravity.LEFT;
-        windowLayoutParams.format = PixelFormat.TRANSLUCENT;
-
-        if (AndroidUtilities.checkInlinePermissions(ApplicationLoader.applicationContext)) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                windowLayoutParams.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
-            } else {
-                windowLayoutParams.type = WindowManager.LayoutParams.TYPE_SYSTEM_ALERT;
-            }
-        } else {
-            windowLayoutParams.type = WindowManager.LayoutParams.LAST_SYSTEM_WINDOW;
-        }
-
-        windowLayoutParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
-
-        return windowLayoutParams;
     }
 
     @Override

@@ -13,6 +13,7 @@
 /TMessagesProj/src/main/java/com/exteragram/messenger/boost/encryption/EncryptionHelper.java
 /TMessagesProj/src/main/java/com/exteragram/messenger/boost/filter/ZalgoFilter.java
 /TMessagesProj/src/main/java/com/exteragram/messenger/camera/BaseCameraView.java
+/TMessagesProj/src/main/java/com/exteragram/messenger/camera/CameraXController.java
 /TMessagesProj/src/main/java/com/exteragram/messenger/camera/CameraXView.java
 /TMessagesProj/src/main/java/com/exteragram/messenger/preferences/MainPreferencesActivity.java
 /TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/DoubleTapCell.java
@@ -59,8 +60,12 @@
 /TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
 /TMessagesProj/src/main/java/org/telegram/messenger/TranslateController.java
 /TMessagesProj/src/main/java/org/telegram/messenger/UserObject.java
+/TMessagesProj/src/main/java/org/telegram/messenger/camera/BaseVideoRecorder.java
+/TMessagesProj/src/main/java/org/telegram/messenger/camera/CameraController.java
+/TMessagesProj/src/main/java/org/telegram/messenger/camera/CameraGLUtils.java
 /TMessagesProj/src/main/java/org/telegram/messenger/camera/CameraView.java
 /TMessagesProj/src/main/java/org/telegram/messenger/camera/DefaultCameraAPI.java
+/TMessagesProj/src/main/java/org/telegram/messenger/camera/VideoThumbnailHelper.java
 /TMessagesProj/src/main/java/org/telegram/messenger/support/customtabs/CustomTabsStubHelper.java
 /TMessagesProj/src/main/java/org/telegram/messenger/support/customtabs/ICustomTabsCallback.java
 /TMessagesProj/src/main/java/org/telegram/messenger/support/customtabs/ICustomTabsService.java
@@ -96,6 +101,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/BaseWidgetConfigActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/BubbleActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/CacheControlActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/CallLogActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/Cells/AudioPlayerCell.java
 /TMessagesProj/src/main/java/org/telegram/ui/Cells/BaseAudioCell.java
 /TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
@@ -121,6 +127,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Cells/ThemesHorizontalListCell.java
 /TMessagesProj/src/main/java/org/telegram/ui/Cells/UserCell.java
 /TMessagesProj/src/main/java/org/telegram/ui/ChangeUsernameActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/ChannelAdminLogActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/ChannelCreateActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/Charts/BaseChartView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Charts/BaseDrawableLinearChartView.java
@@ -148,11 +155,13 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/BaseSeekBar.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/BotWebViewMenuContainer.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/BotWebViewSheet.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/BotWebViewUtils.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/BottomSheetButtonCell.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/BulletinFactory.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlert.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertAudioLayout.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertBotWebViewLayout.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertColorsLayout.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertContactsLayout.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertDocumentLayout.java
@@ -182,6 +191,8 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/FloatingWindowHelper.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/FragmentContextView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/GigagroupConvertAlert.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/GroupCallPip.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/GroupCallRecordAlert.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/GroupVoipInviteAlert.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/HintInnerCell.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView.java
@@ -207,7 +218,9 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/PermissionAlert.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/PhotoPaintView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/PhotoViewerCaptionEnterView.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/PipOverlayUtils.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/PipRoundVideoView.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/PipVideoOverlay.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/PollCreateHelper.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/GLIcon/GLIconTextureView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/GiftPremiumBottomSheet.java
@@ -263,6 +276,10 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/voip/CallSwipeView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/voip/CheckableImageView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/voip/GroupCallRenderersContainer.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/PrivateVideoPreviewDialog.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/RTMPStreamPipOverlay.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPPiPView.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoipPagerHelper.java
 /TMessagesProj/src/main/java/org/telegram/ui/ContactAddActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/ContactsWidgetConfigActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/DataUsage2Activity.java
@@ -285,6 +302,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/LNavigation/LNavigation.java
 /TMessagesProj/src/main/java/org/telegram/ui/LiteModeSettingsActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/LocationActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/LogActivityAdapter.java
 /TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/ManageLinksActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/NewContactActivity.java
