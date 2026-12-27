@@ -61,13 +61,13 @@ public class DummyFileLoadWaiter extends EasyWaiter {
             var name = (String) args[0];
             var path = (File) args[1];
 
-            Log.w("AyuGram", "loaded: " + path + " " + name);
+            Log.w("Regram", "loaded: " + path + " " + name);
 
             process(name);
         } else if (id == NotificationCenter.fileLoadFailed) {
             var name = (String) args[0];
 
-            Log.w("AyuGram", "failed: " + name);
+            Log.w("Regram", "failed: " + name);
 
             process(name);
         }

@@ -1667,7 +1667,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 try {
                     AyuForwarder.forwardMessages(currentAccount, messages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, replyToTopMsg);
                 } catch (Exception e) {
-                    Log.e("AyuGram", "Failed to forward messages", e);
+                    Log.e("Regram", "Failed to forward messages", e);
                 }
             }).start();
             return 0;
@@ -1679,7 +1679,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 try {
                     AyuForwarder.intelligentForward(currentAccount, messages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, replyToTopMsg);
                 } catch (Exception e) {
-                    Log.e("AyuGram", "Failed to forward messages", e);
+                    Log.e("Regram", "Failed to forward messages", e);
                 }
             }).start();
             return 0;

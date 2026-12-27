@@ -15859,23 +15859,23 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                 if (Math.abs(secretStartId - secretEndId) == 1 || (secretStartId == msg1 && secretEndId == msg2)) { // empty dialog, so load as much as we can
                     startId = minVal;
                     endId = maxVal;
-                    Log.d("AyuGram", "case 1");
+                    Log.d("Regram", "case 1");
                 } else if (secretStartId == msg1) { // loaded up to top
                     startId = minVal;
                     endId = msg2;
-                    Log.d("AyuGram", "case 2");
+                    Log.d("Regram", "case 2");
                 } else if (secretEndId == msg2) { // loaded up to bottom
                     startId = msg1;
                     endId = maxVal;
-                    Log.d("AyuGram", "case 3");
+                    Log.d("Regram", "case 3");
                 } else { // just between some messages
                     startId = msg1;
                     endId = msg2;
-                    Log.d("AyuGram", "case 4");
+                    Log.d("Regram", "case 4");
                 }
 
-                Log.d("AyuGram", "omfg " + secretStartId + " " + secretEndId);
-                Log.d("AyuGram", "omfg2 " + msg1 + " " + msg2);
+                Log.d("Regram", "omfg " + secretStartId + " " + secretEndId);
+                Log.d("Regram", "omfg2 " + msg1 + " " + msg2);
             }
 
             if (startId > endId) {
@@ -15884,7 +15884,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                 endId = t;
             }
 
-            Log.d("AyuGram",
+            Log.d("Regram",
                     "messArr: " + messArr.size()
                     + " , startId: " + startId
                     + " , endId: " + endId

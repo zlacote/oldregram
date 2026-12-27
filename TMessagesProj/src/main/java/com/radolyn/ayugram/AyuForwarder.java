@@ -174,13 +174,13 @@ public class AyuForwarder {
                         isFinalInGroup
                 );
             } else {
-                Log.w("AyuGram", "Unsupported message type: " + message.messageOwner);
+                Log.w("Regram", "Unsupported message type: " + message.messageOwner);
             }
 
-            Log.w("AyuGram", "Message forwarded");
+            Log.w("Regram", "Message forwarded");
         }
 
-        Log.w("AyuGram", "All messages forwarded");
+        Log.w("Regram", "All messages forwarded");
     }
 
     private static TLRPC.TL_document mapDocument(int currentAccount, TLRPC.Document doc, File messagePath) {

@@ -326,3 +326,6 @@
 /TMessagesProj/src/main/java/org/telegram/ui/PhotoAlbumPickerActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/PhotoPickerActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/PhotoPickerBaseActivity.java
+/TMessagesProj/build.gradle
+/TMessagesProj/src/main/java/com/exteragram/messenger/utils/LocaleUtils.java
+/TMessagesProj/src/main/java/org/telegram/messenger/NotificationsService.java

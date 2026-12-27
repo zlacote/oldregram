@@ -88,7 +88,7 @@ public class NotificationsService extends Service {
                         .setCategory(NotificationCompat.CATEGORY_STATUS)
                         .build();
             } catch (Exception e) {
-                Log.e("AyuGram", "Xiaomi moment", e);
+                Log.e("Regram", "Xiaomi moment", e);
 
                 notification = new NotificationCompat.Builder(this, CHANNEL_ID)
                         .setSmallIcon(R.drawable.msg_premium_badge)

@@ -35,13 +35,13 @@ public class DummyFileUploadWaiter extends EasyWaiter {
         if (id == NotificationCenter.fileUploaded) {
             final String location = (String) args[0];
 
-            Log.w("AyuGram", "File uploaded: " + location);
+            Log.w("Regram", "File uploaded: " + location);
 
             process(location);
         } else if (id == NotificationCenter.fileUploadFailed) {
             final String location = (String) args[0];
 
-            Log.w("AyuGram", "File upload failed: " + location);
+            Log.w("Regram", "File upload failed: " + location);
 
             process(location);
         }

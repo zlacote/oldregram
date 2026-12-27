@@ -46,7 +46,7 @@ public class AyuUtils {
 
             return new Pair<>(w, h);
         } catch (Exception e) {
-            Log.d("AyuGram", "extractImageSizeFromName fucked", e);
+            Log.d("Regram", "extractImageSizeFromName fucked", e);
             return null;
         }
     }
@@ -62,7 +62,7 @@ public class AyuUtils {
 
             return new Pair<>(w, h);
         } catch (Exception e) {
-            Log.d("AyuGram", "extractImageSizeFromFile fucked", e);
+            Log.d("Regram", "extractImageSizeFromFile fucked", e);
             return null;
         }
     }

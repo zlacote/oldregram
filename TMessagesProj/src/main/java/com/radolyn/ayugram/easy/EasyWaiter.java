@@ -35,7 +35,7 @@ public abstract class EasyWaiter implements NotificationCenter.NotificationCente
 
     public void subscribe() {
         if (notifications.isEmpty()) {
-            Log.e("AyuGram", "saving some hours of debugging just for you <3");
+            Log.e("Regram", "saving some hours of debugging just for you <3");
             throw new IllegalStateException("NO NOTIFICATIONS SPECIFIED");
         }
 

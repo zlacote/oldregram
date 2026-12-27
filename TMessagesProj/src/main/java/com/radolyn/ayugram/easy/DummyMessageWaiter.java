@@ -44,14 +44,14 @@ public class DummyMessageWaiter extends EasyWaiter {
             }
 
             if (System.currentTimeMillis() - time > 3500) {
-                Log.w("AyuGram", "Failed to get sending message id, possibly sent already");
+                Log.w("Regram", "Failed to get sending message id, possibly sent already");
 
                 unsubscribe();
                 break;
             }
         }
 
-        Log.w("AyuGram", "Sending message id: " + sendingId);
+        Log.w("Regram", "Sending message id: " + sendingId);
 
         if (sendingId != 0) {
             setSendingId(sendingId);

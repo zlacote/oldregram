@@ -173,7 +173,7 @@ public class MainPreferencesActivity extends BasePreferencesActivity {
             if (!BuildVars.PM_BUILD)
                 (new UpdaterBottomSheet(getParentActivity(), this, false, null)).show();
         } else if (position == sourceCodeRow) {
-            Browser.openUrl(getParentActivity(), "https://github.com/AyuGram/AyuGram4A");
+            Browser.openUrl(getParentActivity(), "https://github.com/zlacote/Regram");
         } else if (position == channelRow) {
             MessagesController.getInstance(currentAccount).openByUserName(("ayugram1338"), this, 1);
         } else if (position == groupRow) {
