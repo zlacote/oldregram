@@ -1,6 +1,5 @@
 package org.telegram.ui.Charts;
 
-import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -31,8 +30,8 @@ public class StackBarChartView extends BaseChartView<StackBarChartData, StackBar
     @Override
     protected void drawChart(Canvas canvas) {
         if (chartData == null) return;
-        float fullWidth = (chartWidth / (pickerDelegate.pickerEnd - pickerDelegate.pickerStart));
-        float offset = fullWidth * (pickerDelegate.pickerStart) - HORIZONTAL_PADDING;
+        float fullWidth = getChartFullWidth();
+        float offset = getPickerOffset(fullWidth);
 
         float p;
         float lineWidth;
@@ -52,12 +51,11 @@ public class StackBarChartView extends BaseChartView<StackBarChartData, StackBar
             line.linesPathBottomSize = 0;
         }
 
-        float transitionAlpha = 1f;
+        float transitionAlpha = getTransitionAlpha();
         canvas.save();
         if (transitionMode == TRANSITION_MODE_PARENT) {
             postTransition = true;
             selectionA = 0f;
-            transitionAlpha = 1f - transitionParams.progress;
 
             canvas.scale(
                     1 + 2 * transitionParams.progress, 1f,
@@ -65,18 +63,15 @@ public class StackBarChartView extends BaseChartView<StackBarChartData, StackBar
             );
 
         } else if (transitionMode == TRANSITION_MODE_CHILD) {
-
-            transitionAlpha = transitionParams.progress;
-
             canvas.scale(
                     transitionParams.progress, 1f,
                     transitionParams.pX, transitionParams.pY
             );
-        } else if (transitionMode == TRANSITION_MODE_ALPHA_ENTER) {
-            transitionAlpha = transitionParams.progress;
         }
 
         boolean selected = selectedIndex >= 0 && legendShowing;
+        int chartBottomY = getMeasuredHeight() - chartBottom;
+        int chartHeight = chartBottomY - SIGNATURE_TEXT_HEIGHT;
 
         for (int i = localStart; i <= localEnd; i++) {
             float stackOffset = 0;
@@ -90,16 +85,14 @@ public class StackBarChartView extends BaseChartView<StackBarChartData, StackBar
 
 
                 float xPoint = p / 2 + chartData.xPercentage[i] * (fullWidth - p) - offset;
-                float yPercentage = (float) y[i] / currentMaxHeight;
-
-                float height = (yPercentage) * (getMeasuredHeight() - chartBottom - SIGNATURE_TEXT_HEIGHT) * line.alpha;
-                float yPoint = getMeasuredHeight() - chartBottom - height;
+                float height = ((float) y[i] / currentMaxHeight) * chartHeight * line.alpha;
+                float yPoint = chartBottomY - height;
 
                 line.linesPath[line.linesPathBottomSize++] = xPoint;
                 line.linesPath[line.linesPathBottomSize++] = yPoint - stackOffset;
 
                 line.linesPath[line.linesPathBottomSize++] = xPoint;
-                line.linesPath[line.linesPathBottomSize++] = getMeasuredHeight() - chartBottom - stackOffset;
+                line.linesPath[line.linesPathBottomSize++] = chartBottomY - stackOffset;
 
                 stackOffset += height;
             }
@@ -133,15 +126,13 @@ public class StackBarChartView extends BaseChartView<StackBarChartData, StackBar
 
 
                 float xPoint = p / 2 + chartData.xPercentage[selectedIndex] * (fullWidth - p) - offset;
-                float yPercentage = (float) y[selectedIndex] / currentMaxHeight;
-
-                float height = (yPercentage) * (getMeasuredHeight() - chartBottom - SIGNATURE_TEXT_HEIGHT) * line.alpha;
-                float yPoint = getMeasuredHeight() - chartBottom - height;
+                float height = ((float) y[selectedIndex] / currentMaxHeight) * chartHeight * line.alpha;
+                float yPoint = chartBottomY - height;
 
                 line.paint.setStrokeWidth(lineWidth);
                 line.paint.setAlpha((int) (255 * transitionAlpha));
                 canvas.drawLine(xPoint, yPoint - stackOffset,
-                        xPoint, getMeasuredHeight() - chartBottom - stackOffset, line.paint);
+                        xPoint, chartBottomY - stackOffset, line.paint);
 
                 stackOffset += height;
             }
@@ -151,40 +142,23 @@ public class StackBarChartView extends BaseChartView<StackBarChartData, StackBar
     }
 
     @Override
-    protected void selectXOnChart(int x, int y) {
-        if (chartData == null) return;
-        int oldSelectedIndex = selectedIndex;
-        float offset = chartFullWidth * (pickerDelegate.pickerStart) - HORIZONTAL_PADDING;
+    protected float getSelectionX(int x, float offset) {
         float p;
         if (chartData.xPercentage.length < 2) {
             p = 1f;
         } else {
             p = chartData.xPercentage[1] * chartFullWidth;
         }
-        float xP = (offset + x) / (chartFullWidth - p);
-        selectedCoordinate = xP;
-        if (xP < 0) {
-            selectedIndex = 0;
-            selectedCoordinate = 0f;
-        } else if (xP > 1) {
-            selectedIndex = chartData.x.length - 1;
-            selectedCoordinate = 1f;
-        } else {
-            selectedIndex = chartData.findIndex(startXIndex, endXIndex, xP);
-            if (selectedIndex > endXIndex) selectedIndex = endXIndex;
-            if (selectedIndex < startXIndex) selectedIndex = startXIndex;
-        }
+        return (offset + x) / (chartFullWidth - p);
+    }
 
-        if (oldSelectedIndex != selectedIndex) {
-            legendShowing = true;
-            animateLegend(true);
-            moveLegend(offset);
-            if (dateSelectionListener != null) {
-                dateSelectionListener.onDateSelected(getSelectedDate());
-            }
-            invalidate();
-            runSmoothHaptic();
-        }
+    @Override
+    protected void adjustSelectionIndex(float xP) {
+    }
+
+    @Override
+    protected boolean clampSelectionOutOfRange() {
+        return false;
     }
 
     @Override
@@ -280,10 +254,8 @@ public class StackBarChartView extends BaseChartView<StackBarChartData, StackBar
     }
 
 
-    protected void updatePickerMinMaxHeight() {
-        if (!ANIMATE_PICKER_SIZES) return;
+    private int getMaxStackedHeight() {
         int max = 0;
-
         int n = chartData.x.length;
         int nl = lines.size();
         for (int i = 0; i < n; i++) {
@@ -294,40 +266,19 @@ public class StackBarChartView extends BaseChartView<StackBarChartData, StackBar
             }
             if (h > max) max = h;
         }
+        return max;
+    }
 
-
-        if (max > 0 && max != animatedToPickerMaxHeight) {
-            animatedToPickerMaxHeight = max;
-            if (pickerAnimator != null) pickerAnimator.cancel();
-
-            pickerAnimator = createAnimator(pickerMaxHeight, animatedToPickerMaxHeight, new ValueAnimator.AnimatorUpdateListener() {
-                @Override
-                public void onAnimationUpdate(ValueAnimator animation) {
-                    pickerMaxHeight = (float) animation.getAnimatedValue();
-                    invalidatePickerChart = true;
-                    invalidate();
-                }
-            });
-            pickerAnimator.start();
-        }
-
-
+    @Override
+    protected void updatePickerMinMaxHeight() {
+        if (!ANIMATE_PICKER_SIZES) return;
+        animatePickerMaxHeight(getMaxStackedHeight());
     }
 
     @Override
     protected void initPickerMaxHeight() {
         super.initPickerMaxHeight();
-        pickerMaxHeight = 0;
-        int n = chartData.x.length;
-        int nl = lines.size();
-        for (int i = 0; i < n; i++) {
-            int h = 0;
-            for (int k = 0; k < nl; k++) {
-                StackBarViewData l = lines.get(k);
-                if (l.enabled) h += l.line.y[i];
-            }
-            if (h > pickerMaxHeight) pickerMaxHeight = h;
-        }
+        pickerMaxHeight = getMaxStackedHeight();
     }
 
     @Override

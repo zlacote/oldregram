@@ -35,16 +35,11 @@ public interface IPostMessageService extends IInterface {
         static final int TRANSACTION_onPostMessage = 3;
 
         public Stub() {
-            this.attachInterface(this, "android.support.customtabs.IPostMessageService");
+            this.attachInterface(this, DESCRIPTOR);
         }
 
         public static IPostMessageService asInterface(IBinder obj) {
-            if(obj == null) {
-                return null;
-            } else {
-                IInterface iin = obj.queryLocalInterface("android.support.customtabs.IPostMessageService");
-                return (iin != null && iin instanceof IPostMessageService?(IPostMessageService)iin:new IPostMessageService.Stub.Proxy(obj));
-            }
+            return CustomTabsStubHelper.asInterface(obj, DESCRIPTOR, IPostMessageService.class, Proxy::new);
         }
 
         public IBinder asBinder() {
@@ -54,35 +49,23 @@ public interface IPostMessageService extends IInterface {
         public boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
             ICustomTabsCallback _arg0;
             switch(code) {
-                case 2:
-                    data.enforceInterface("android.support.customtabs.IPostMessageService");
-                    _arg0 = ICustomTabsCallback.Stub.asInterface(data.readStrongBinder());
-                    Bundle _arg11;
-                    if(0 != data.readInt()) {
-                        _arg11 = Bundle.CREATOR.createFromParcel(data);
-                    } else {
-                        _arg11 = null;
-                    }
-
+                case TRANSACTION_onMessageChannelReady:
+                    data.enforceInterface(DESCRIPTOR);
+                    _arg0 = CustomTabsStubHelper.readCallback(data);
+                    Bundle _arg11 = CustomTabsStubHelper.readParcelable(data, Bundle.CREATOR);
                     this.onMessageChannelReady(_arg0, _arg11);
                     reply.writeNoException();
                     return true;
-                case 3:
-                    data.enforceInterface("android.support.customtabs.IPostMessageService");
-                    _arg0 = ICustomTabsCallback.Stub.asInterface(data.readStrongBinder());
+                case TRANSACTION_onPostMessage:
+                    data.enforceInterface(DESCRIPTOR);
+                    _arg0 = CustomTabsStubHelper.readCallback(data);
                     String _arg1 = data.readString();
-                    Bundle _arg2;
-                    if(0 != data.readInt()) {
-                        _arg2 = Bundle.CREATOR.createFromParcel(data);
-                    } else {
-                        _arg2 = null;
-                    }
-
+                    Bundle _arg2 = CustomTabsStubHelper.readParcelable(data, Bundle.CREATOR);
                     this.onPostMessage(_arg0, _arg1, _arg2);
                     reply.writeNoException();
                     return true;
                 case 1598968902:
-                    reply.writeString("android.support.customtabs.IPostMessageService");
+                    reply.writeString(DESCRIPTOR);
                     return true;
                 default:
                     return super.onTransact(code, data, reply, flags);
@@ -101,7 +84,7 @@ public interface IPostMessageService extends IInterface {
             }
 
             public String getInterfaceDescriptor() {
-                return "android.support.customtabs.IPostMessageService";
+                return DESCRIPTOR;
             }
 
             public void onMessageChannelReady(ICustomTabsCallback callback, Bundle extras) throws RemoteException {
@@ -109,16 +92,11 @@ public interface IPostMessageService extends IInterface {
                 Parcel _reply = Parcel.obtain();
 
                 try {
-                    _data.writeInterfaceToken("android.support.customtabs.IPostMessageService");
-                    _data.writeStrongBinder(callback != null?callback.asBinder():null);
-                    if(extras != null) {
-                        _data.writeInt(1);
-                        extras.writeToParcel(_data, 0);
-                    } else {
-                        _data.writeInt(0);
-                    }
+                    _data.writeInterfaceToken(DESCRIPTOR);
+                    CustomTabsStubHelper.writeCallback(_data, callback);
+                    CustomTabsStubHelper.writeParcelable(_data, extras);
 
-                    this.mRemote.transact(2, _data, _reply, 0);
+                    this.mRemote.transact(TRANSACTION_onMessageChannelReady, _data, _reply, 0);
                     _reply.readException();
                 } finally {
                     _reply.recycle();
@@ -132,17 +110,12 @@ public interface IPostMessageService extends IInterface {
                 Parcel _reply = Parcel.obtain();
 
                 try {
-                    _data.writeInterfaceToken("android.support.customtabs.IPostMessageService");
-                    _data.writeStrongBinder(callback != null?callback.asBinder():null);
+                    _data.writeInterfaceToken(DESCRIPTOR);
+                    CustomTabsStubHelper.writeCallback(_data, callback);
                     _data.writeString(message);
-                    if(extras != null) {
-                        _data.writeInt(1);
-                        extras.writeToParcel(_data, 0);
-                    } else {
-                        _data.writeInt(0);
-                    }
+                    CustomTabsStubHelper.writeParcelable(_data, extras);
 
-                    this.mRemote.transact(3, _data, _reply, 0);
+                    this.mRemote.transact(TRANSACTION_onPostMessage, _data, _reply, 0);
                     _reply.readException();
                 } finally {
                     _reply.recycle();

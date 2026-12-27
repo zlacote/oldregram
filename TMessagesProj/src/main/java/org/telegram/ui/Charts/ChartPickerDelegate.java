@@ -39,25 +39,21 @@ public class ChartPickerDelegate {
 
 
     public CapturesData getMiddleCaptured() {
-        if (capturedStates[0] != null && capturedStates[0].state == CAPTURE_MIDDLE)
-            return capturedStates[0];
-        if (capturedStates[1] != null && capturedStates[1].state == CAPTURE_MIDDLE)
-            return capturedStates[1];
-        return null;
+        return getCaptured(CAPTURE_MIDDLE);
     }
 
     public CapturesData getLeftCaptured() {
-        if (capturedStates[0] != null && capturedStates[0].state == CAPTURE_LEFT)
-            return capturedStates[0];
-        if (capturedStates[1] != null && capturedStates[1].state == CAPTURE_LEFT)
-            return capturedStates[1];
-        return null;
+        return getCaptured(CAPTURE_LEFT);
     }
 
     public CapturesData getRightCaptured() {
-        if (capturedStates[0] != null && capturedStates[0].state == CAPTURE_RIGHT)
+        return getCaptured(CAPTURE_RIGHT);
+    }
+
+    private CapturesData getCaptured(int state) {
+        if (capturedStates[0] != null && capturedStates[0].state == state)
             return capturedStates[0];
-        if (capturedStates[1] != null && capturedStates[1].state == CAPTURE_RIGHT)
+        if (capturedStates[1] != null && capturedStates[1].state == state)
             return capturedStates[1];
         return null;
     }
@@ -66,12 +62,10 @@ public class ChartPickerDelegate {
     class CapturesData {
         public final int state;
         public int capturedX;
-        public int lastMovingX;
         public float start;
         public float end;
 
         ValueAnimator a;
-        ValueAnimator jumpToAnimator;
         public float aValue = 0f;
 
         public CapturesData(int state) {
@@ -91,11 +85,29 @@ public class ChartPickerDelegate {
 
         public void uncapture() {
             if (a != null) a.cancel();
-            if (jumpToAnimator != null) jumpToAnimator.cancel();
         }
     }
 
     CapturesData[] capturedStates = {null, null};
+
+    private void startCapture(int pointerIndex, int state, int x, boolean movePrevious) {
+        if (movePrevious && capturedStates[0] != null) {
+            capturedStates[1] = capturedStates[0];
+        }
+        CapturesData data = new CapturesData(state);
+        if (state == CAPTURE_LEFT || state == CAPTURE_MIDDLE) {
+            data.start = pickerStart;
+        }
+        if (state == CAPTURE_RIGHT || state == CAPTURE_MIDDLE) {
+            data.end = pickerEnd;
+        }
+        data.capturedX = x;
+        capturedStates[pointerIndex] = data;
+        data.captured();
+        if (moveToAnimator != null) {
+            moveToAnimator.cancel();
+        }
+    }
 
     public boolean capture(int x, int y, int pointerIndex) {
         if (disabled) {
@@ -103,43 +115,19 @@ public class ChartPickerDelegate {
         }
         if (pointerIndex == 0) {
             if (leftPickerArea.contains(x, y)) {
-                if (capturedStates[0] != null) capturedStates[1] = capturedStates[0];
-                capturedStates[0] = new CapturesData(CAPTURE_LEFT);
-                capturedStates[0].start = pickerStart;
-                capturedStates[0].capturedX = x;
-                capturedStates[0].lastMovingX = x;
-                capturedStates[0].captured();
-
-                if (moveToAnimator != null) {
-                    moveToAnimator.cancel();
-                }
+                startCapture(0, CAPTURE_LEFT, x, true);
                 return true;
             }
 
             if (rightPickerArea.contains(x, y)) {
-                if (capturedStates[0] != null) capturedStates[1] = capturedStates[0];
-                capturedStates[0] = new CapturesData(CAPTURE_RIGHT);
-                capturedStates[0].end = pickerEnd;
-                capturedStates[0].capturedX = x;
-                capturedStates[0].lastMovingX = x;
-                capturedStates[0].captured();
-
-                if (moveToAnimator != null) moveToAnimator.cancel();
+                startCapture(0, CAPTURE_RIGHT, x, true);
                 return true;
             }
-
 
             if (middlePickerArea.contains(x, y)) {
-                capturedStates[0] = new CapturesData(CAPTURE_MIDDLE);
-                capturedStates[0].end = pickerEnd;
-                capturedStates[0].start = pickerStart;
-                capturedStates[0].capturedX = x;
-                capturedStates[0].lastMovingX = x;
-                capturedStates[0].captured();
-                if (moveToAnimator != null) moveToAnimator.cancel();
+                startCapture(0, CAPTURE_MIDDLE, x, false);
                 return true;
             }
-
 
             if (y < leftPickerArea.bottom && y > leftPickerArea.top) {
                 tryMoveTo = true;
@@ -158,25 +146,14 @@ public class ChartPickerDelegate {
             if (capturedStates[0] == null) return false;
             if (capturedStates[0].state == CAPTURE_MIDDLE) return false;
 
-
             if (leftPickerArea.contains(x, y) && capturedStates[0].state != CAPTURE_LEFT) {
-                capturedStates[1] = new CapturesData(CAPTURE_LEFT);
-                capturedStates[1].start = pickerStart;
-                capturedStates[1].capturedX = x;
-                capturedStates[1].lastMovingX = x;
-                capturedStates[1].captured();
-                if (moveToAnimator != null) moveToAnimator.cancel();
+                startCapture(1, CAPTURE_LEFT, x, false);
                 return true;
             }
 
             if (rightPickerArea.contains(x, y)) {
                 if (capturedStates[0].state == CAPTURE_RIGHT) return false;
-                capturedStates[1] = new CapturesData(CAPTURE_RIGHT);
-                capturedStates[1].end = pickerEnd;
-                capturedStates[1].capturedX = x;
-                capturedStates[1].lastMovingX = x;
-                capturedStates[1].captured();
-                if (moveToAnimator != null) moveToAnimator.cancel();
+                startCapture(1, CAPTURE_RIGHT, x, false);
                 return true;
             }
         }
@@ -197,7 +174,6 @@ public class ChartPickerDelegate {
         float capturedStart = d.start;
         float capturedEnd = d.end;
         int capturedX = d.capturedX;
-        d.lastMovingX = x;
 
         boolean notifyPicker = false;
         if (capturedState == CAPTURE_LEFT) {

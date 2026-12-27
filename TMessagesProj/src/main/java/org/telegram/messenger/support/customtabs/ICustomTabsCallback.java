@@ -40,16 +40,11 @@ public interface ICustomTabsCallback extends IInterface {
         static final int TRANSACTION_onPostMessage = 5;
 
         public Stub() {
-            this.attachInterface(this, "android.support.customtabs.ICustomTabsCallback");
+            this.attachInterface(this, DESCRIPTOR);
         }
 
         public static ICustomTabsCallback asInterface(IBinder obj) {
-            if(obj == null) {
-                return null;
-            } else {
-                IInterface iin = obj.queryLocalInterface("android.support.customtabs.ICustomTabsCallback");
-                return (iin != null && iin instanceof ICustomTabsCallback?(ICustomTabsCallback)iin:new ICustomTabsCallback.Stub.Proxy(obj));
-            }
+            return CustomTabsStubHelper.asInterface(obj, DESCRIPTOR, ICustomTabsCallback.class, Proxy::new);
         }
 
         public IBinder asBinder() {
@@ -60,56 +55,35 @@ public interface ICustomTabsCallback extends IInterface {
             String _arg0;
             Bundle _arg1;
             switch(code) {
-                case 2:
-                    data.enforceInterface("android.support.customtabs.ICustomTabsCallback");
+                case TRANSACTION_onNavigationEvent:
+                    data.enforceInterface(DESCRIPTOR);
                     int _arg02 = data.readInt();
-                    if(0 != data.readInt()) {
-                        _arg1 = Bundle.CREATOR.createFromParcel(data);
-                    } else {
-                        _arg1 = null;
-                    }
-
+                    _arg1 = CustomTabsStubHelper.readParcelable(data, Bundle.CREATOR);
                     this.onNavigationEvent(_arg02, _arg1);
                     reply.writeNoException();
                     return true;
-                case 3:
-                    data.enforceInterface("android.support.customtabs.ICustomTabsCallback");
+                case TRANSACTION_extraCallback:
+                    data.enforceInterface(DESCRIPTOR);
                     _arg0 = data.readString();
-                    if(0 != data.readInt()) {
-                        _arg1 = Bundle.CREATOR.createFromParcel(data);
-                    } else {
-                        _arg1 = null;
-                    }
-
+                    _arg1 = CustomTabsStubHelper.readParcelable(data, Bundle.CREATOR);
                     this.extraCallback(_arg0, _arg1);
                     reply.writeNoException();
                     return true;
-                case 4:
-                    data.enforceInterface("android.support.customtabs.ICustomTabsCallback");
-                    Bundle _arg01;
-                    if(0 != data.readInt()) {
-                        _arg01 = Bundle.CREATOR.createFromParcel(data);
-                    } else {
-                        _arg01 = null;
-                    }
-
-                    this.onMessageChannelReady(_arg01);
+                case TRANSACTION_onMessageChannelReady:
+                    data.enforceInterface(DESCRIPTOR);
+                    _arg1 = CustomTabsStubHelper.readParcelable(data, Bundle.CREATOR);
+                    this.onMessageChannelReady(_arg1);
                     reply.writeNoException();
                     return true;
-                case 5:
-                    data.enforceInterface("android.support.customtabs.ICustomTabsCallback");
+                case TRANSACTION_onPostMessage:
+                    data.enforceInterface(DESCRIPTOR);
                     _arg0 = data.readString();
-                    if(0 != data.readInt()) {
-                        _arg1 = Bundle.CREATOR.createFromParcel(data);
-                    } else {
-                        _arg1 = null;
-                    }
-
+                    _arg1 = CustomTabsStubHelper.readParcelable(data, Bundle.CREATOR);
                     this.onPostMessage(_arg0, _arg1);
                     reply.writeNoException();
                     return true;
                 case 1598968902:
-                    reply.writeString("android.support.customtabs.ICustomTabsCallback");
+                    reply.writeString(DESCRIPTOR);
                     return true;
                 default:
                     return super.onTransact(code, data, reply, flags);
@@ -128,7 +102,7 @@ public interface ICustomTabsCallback extends IInterface {
             }
 
             public String getInterfaceDescriptor() {
-                return "android.support.customtabs.ICustomTabsCallback";
+                return DESCRIPTOR;
             }
 
             public void onNavigationEvent(int navigationEvent, Bundle extras) throws RemoteException {
@@ -136,16 +110,11 @@ public interface ICustomTabsCallback extends IInterface {
                 Parcel _reply = Parcel.obtain();
 
                 try {
-                    _data.writeInterfaceToken("android.support.customtabs.ICustomTabsCallback");
+                    _data.writeInterfaceToken(DESCRIPTOR);
                     _data.writeInt(navigationEvent);
-                    if(extras != null) {
-                        _data.writeInt(1);
-                        extras.writeToParcel(_data, 0);
-                    } else {
-                        _data.writeInt(0);
-                    }
+                    CustomTabsStubHelper.writeParcelable(_data, extras);
 
-                    this.mRemote.transact(2, _data, _reply, 0);
+                    this.mRemote.transact(TRANSACTION_onNavigationEvent, _data, _reply, 0);
                     _reply.readException();
                 } finally {
                     _reply.recycle();
@@ -159,16 +128,11 @@ public interface ICustomTabsCallback extends IInterface {
                 Parcel _reply = Parcel.obtain();
 
                 try {
-                    _data.writeInterfaceToken("android.support.customtabs.ICustomTabsCallback");
+                    _data.writeInterfaceToken(DESCRIPTOR);
                     _data.writeString(callbackName);
-                    if(args != null) {
-                        _data.writeInt(1);
-                        args.writeToParcel(_data, 0);
-                    } else {
-                        _data.writeInt(0);
-                    }
+                    CustomTabsStubHelper.writeParcelable(_data, args);
 
-                    this.mRemote.transact(3, _data, _reply, 0);
+                    this.mRemote.transact(TRANSACTION_extraCallback, _data, _reply, 0);
                     _reply.readException();
                 } finally {
                     _reply.recycle();
@@ -182,15 +146,10 @@ public interface ICustomTabsCallback extends IInterface {
                 Parcel _reply = Parcel.obtain();
 
                 try {
-                    _data.writeInterfaceToken("android.support.customtabs.ICustomTabsCallback");
-                    if(extras != null) {
-                        _data.writeInt(1);
-                        extras.writeToParcel(_data, 0);
-                    } else {
-                        _data.writeInt(0);
-                    }
+                    _data.writeInterfaceToken(DESCRIPTOR);
+                    CustomTabsStubHelper.writeParcelable(_data, extras);
 
-                    this.mRemote.transact(4, _data, _reply, 0);
+                    this.mRemote.transact(TRANSACTION_onMessageChannelReady, _data, _reply, 0);
                     _reply.readException();
                 } finally {
                     _reply.recycle();
@@ -204,16 +163,11 @@ public interface ICustomTabsCallback extends IInterface {
                 Parcel _reply = Parcel.obtain();
 
                 try {
-                    _data.writeInterfaceToken("android.support.customtabs.ICustomTabsCallback");
+                    _data.writeInterfaceToken(DESCRIPTOR);
                     _data.writeString(message);
-                    if(extras != null) {
-                        _data.writeInt(1);
-                        extras.writeToParcel(_data, 0);
-                    } else {
-                        _data.writeInt(0);
-                    }
+                    CustomTabsStubHelper.writeParcelable(_data, extras);
 
-                    this.mRemote.transact(5, _data, _reply, 0);
+                    this.mRemote.transact(TRANSACTION_onPostMessage, _data, _reply, 0);
                     _reply.readException();
                 } finally {
                     _reply.recycle();

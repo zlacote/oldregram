@@ -12,10 +12,7 @@ import android.content.Context;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.os.Build;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
 import android.text.TextUtils;
-import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -27,7 +24,6 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Emoji;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeDescription;
-import org.telegram.ui.Components.ColorSpanUnderline;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 
@@ -115,15 +111,9 @@ public class StickerSetNameCell extends FrameLayout {
     }
 
     private void updateUrlSearchSpan() {
-        if (url != null) {
-            SpannableStringBuilder builder = new SpannableStringBuilder(url);
-            try {
-                builder.setSpan(new ColorSpanUnderline(getThemedColor(Theme.key_chat_emojiPanelStickerSetNameHighlight)), 0, urlSearchLength, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                builder.setSpan(new ColorSpanUnderline(getThemedColor(Theme.key_chat_emojiPanelStickerSetName)), urlSearchLength, url.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            } catch (Exception ignore) {
-            }
-            urlTextView.setText(builder);
-        }
+        StickerSetCellUtils.updateUrlSearchSpan(urlTextView, url, urlSearchLength,
+                getThemedColor(Theme.key_chat_emojiPanelStickerSetNameHighlight),
+                getThemedColor(Theme.key_chat_emojiPanelStickerSetName));
     }
 
     public void setText(CharSequence text, int resId) {
@@ -169,12 +159,8 @@ public class StickerSetNameCell extends FrameLayout {
 
     private void updateTextSearchSpan() {
         if (stickerSetName != null && stickerSetNameSearchLength != 0) {
-            SpannableStringBuilder builder = new SpannableStringBuilder(stickerSetName);
-            try {
-                builder.setSpan(new ForegroundColorSpan(getThemedColor(Theme.key_chat_emojiPanelStickerSetNameHighlight)), stickerSetNameSearchIndex, stickerSetNameSearchIndex + stickerSetNameSearchLength, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            } catch (Exception ignore) {
-            }
-            textView.setText(Emoji.replaceEmoji(builder, textView.getPaint().getFontMetricsInt(), AndroidUtilities.dp(14), false));
+            CharSequence text = StickerSetCellUtils.highlightSearchSpan(stickerSetName, stickerSetNameSearchIndex, stickerSetNameSearchLength, getThemedColor(Theme.key_chat_emojiPanelStickerSetNameHighlight));
+            textView.setText(Emoji.replaceEmoji(text, textView.getPaint().getFontMetricsInt(), AndroidUtilities.dp(14), false));
         }
     }
 
@@ -211,11 +197,12 @@ public class StickerSetNameCell extends FrameLayout {
     }
 
     public static void createThemeDescriptions(List<ThemeDescription> descriptions, RecyclerListView listView, ThemeDescription.ThemeDescriptionDelegate delegate) {
-        descriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{StickerSetNameCell.class}, new String[]{"textView"}, null, null, null, Theme.key_chat_emojiPanelStickerSetName));
-        descriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{StickerSetNameCell.class}, new String[]{"urlTextView"}, null, null, null, Theme.key_chat_emojiPanelStickerSetName));
-        descriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_IMAGECOLOR, new Class[]{StickerSetNameCell.class}, new String[]{"buttonView"}, null, null, null, Theme.key_chat_emojiPanelStickerSetNameIcon));
-        descriptions.add(new ThemeDescription(null, 0, null, null, null, delegate, Theme.key_chat_emojiPanelStickerSetNameHighlight));
-        descriptions.add(new ThemeDescription(null, 0, null, null, null, delegate, Theme.key_chat_emojiPanelStickerSetName));
+        Class<?> cellClass = StickerSetNameCell.class;
+        StickerSetCellUtils.addFieldDescription(descriptions, listView, ThemeDescription.FLAG_TEXTCOLOR, cellClass, "textView", Theme.key_chat_emojiPanelStickerSetName);
+        StickerSetCellUtils.addFieldDescription(descriptions, listView, ThemeDescription.FLAG_TEXTCOLOR, cellClass, "urlTextView", Theme.key_chat_emojiPanelStickerSetName);
+        StickerSetCellUtils.addFieldDescription(descriptions, listView, ThemeDescription.FLAG_IMAGECOLOR, cellClass, "buttonView", Theme.key_chat_emojiPanelStickerSetNameIcon);
+        StickerSetCellUtils.addDelegateDescription(descriptions, delegate, Theme.key_chat_emojiPanelStickerSetNameHighlight);
+        StickerSetCellUtils.addDelegateDescription(descriptions, delegate, Theme.key_chat_emojiPanelStickerSetName);
     }
 
     private int getThemedColor(int key) {

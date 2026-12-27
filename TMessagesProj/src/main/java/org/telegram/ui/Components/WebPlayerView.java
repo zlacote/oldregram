@@ -446,6 +446,21 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
         return downloadUrlContent(parentTask, url, null, true);
     }
 
+    private static void addRequestProperties(URLConnection connection, HashMap<String, String> headers, boolean tryGzip) {
+        connection.addRequestProperty("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:10.0) Gecko/20150101 Firefox/47.0 (Chrome)");
+        if (tryGzip) {
+            connection.addRequestProperty("Accept-Encoding", "gzip, deflate");
+        }
+        connection.addRequestProperty("Accept-Language", "en-us,en;q=0.5");
+        connection.addRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+        connection.addRequestProperty("Accept-Charset", "ISO-8859-1,utf-8;q=0.7,*;q=0.7");
+        if (headers != null) {
+            for (HashMap.Entry<String, String> entry : headers.entrySet()) {
+                connection.addRequestProperty(entry.getKey(), entry.getValue());
+            }
+        }
+    }
+
     protected String downloadUrlContent(AsyncTask parentTask, String url, HashMap<String, String> headers, boolean tryGzip) {
         boolean canRetry = true;
         InputStream httpConnectionStream = null;
@@ -455,18 +470,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
         try {
             URL downloadUrl = new URL(url);
             httpConnection = downloadUrl.openConnection();
-            httpConnection.addRequestProperty("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:10.0) Gecko/20150101 Firefox/47.0 (Chrome)");
-            if (tryGzip) {
-                httpConnection.addRequestProperty("Accept-Encoding", "gzip, deflate");
-            }
-            httpConnection.addRequestProperty("Accept-Language", "en-us,en;q=0.5");
-            httpConnection.addRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
-            httpConnection.addRequestProperty("Accept-Charset", "ISO-8859-1,utf-8;q=0.7,*;q=0.7");
-            if (headers != null) {
-                for (HashMap.Entry<String, String> entry : headers.entrySet()) {
-                    httpConnection.addRequestProperty(entry.getKey(), entry.getValue());
-                }
-            }
+            addRequestProperties(httpConnection, headers, tryGzip);
             httpConnection.setConnectTimeout(5000);
             httpConnection.setReadTimeout(5000);
             if (httpConnection instanceof HttpURLConnection) {
@@ -479,18 +483,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                     downloadUrl = new URL(newUrl);
                     httpConnection = downloadUrl.openConnection();
                     httpConnection.setRequestProperty("Cookie", cookies);
-                    httpConnection.addRequestProperty("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:10.0) Gecko/20150101 Firefox/47.0 (Chrome)");
-                    if (tryGzip) {
-                        httpConnection.addRequestProperty("Accept-Encoding", "gzip, deflate");
-                    }
-                    httpConnection.addRequestProperty("Accept-Language", "en-us,en;q=0.5");
-                    httpConnection.addRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
-                    httpConnection.addRequestProperty("Accept-Charset", "ISO-8859-1,utf-8;q=0.7,*;q=0.7");
-                    if (headers != null) {
-                        for (HashMap.Entry<String, String> entry : headers.entrySet()) {
-                            httpConnection.addRequestProperty(entry.getKey(), entry.getValue());
-                        }
-                    }
+                    addRequestProperties(httpConnection, headers, tryGzip);
                 }
             }
             httpConnection.connect();
@@ -585,7 +578,6 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
     private class YoutubeVideoTask extends AsyncTask<Void, Void, String[]> {
 
         private String videoId;
-        private boolean canRetry = true;
         private CountDownLatch countDownLatch = new CountDownLatch(1);
         private String[] result = new String[2];
         private String sig;
@@ -823,24 +815,44 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                 if (playVideoType.equals("hls")) {
                     isStream = true;
                 }
-                if (isAutoplay) {
-                    preparePlayer();
-                }
-                showProgress(false, true);
-                controlsView.show(true, true);
+                finishVideoLoading();
             } else if (!isCancelled()) {
                 onInitFailed();
             }
         }
     }
 
-    private class VimeoVideoTask extends AsyncTask<Void, Void, String> {
+    private abstract class VideoTask extends AsyncTask<Void, Void, String> {
+
+        protected String[] results;
+
+        protected VideoTask(int resultsCount) {
+            results = new String[resultsCount];
+        }
+
+        protected void onVideoLoaded() {
+        }
+
+        @Override
+        protected void onPostExecute(String result) {
+            if (result != null) {
+                initied = true;
+                playVideoUrl = result;
+                playVideoType = results[1];
+                onVideoLoaded();
+                finishVideoLoading();
+            } else if (!isCancelled()) {
+                onInitFailed();
+            }
+        }
+    }
+
+    private class VimeoVideoTask extends VideoTask {
 
         private String videoId;
-        private boolean canRetry = true;
-        private String[] results = new String[2];
 
         public VimeoVideoTask(String vid) {
+            super(2);
             videoId = vid;
         }
 
@@ -874,31 +886,14 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
             }
             return isCancelled() ? null : results[0];
         }
-
-        @Override
-        protected void onPostExecute(String result) {
-            if (result != null) {
-                initied = true;
-                playVideoUrl = result;
-                playVideoType = results[1];
-                if (isAutoplay) {
-                    preparePlayer();
-                }
-                showProgress(false, true);
-                controlsView.show(true, true);
-            } else if (!isCancelled()) {
-                onInitFailed();
-            }
-        }
     }
 
-    private class AparatVideoTask extends AsyncTask<Void, Void, String> {
+    private class AparatVideoTask extends VideoTask {
 
         private String videoId;
-        private boolean canRetry = true;
-        private String[] results = new String[2];
 
         public AparatVideoTask(String vid) {
+            super(2);
             videoId = vid;
         }
 
@@ -930,33 +925,14 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
             }
             return isCancelled() ? null : results[0];
         }
-
-        @Override
-        protected void onPostExecute(String result) {
-            if (result != null) {
-                initied = true;
-                playVideoUrl = result;
-                playVideoType = results[1];
-                if (isAutoplay) {
-                    preparePlayer();
-                }
-                showProgress(false, true);
-                controlsView.show(true, true);
-            } else if (!isCancelled()) {
-                onInitFailed();
-            }
-        }
     }
 
-    private class TwitchClipVideoTask extends AsyncTask<Void, Void, String> {
+    private class TwitchClipVideoTask extends VideoTask {
 
-        private String videoId;
         private String currentUrl;
-        private boolean canRetry = true;
-        private String[] results = new String[2];
 
-        public TwitchClipVideoTask(String url, String vid) {
-            videoId = vid;
+        public TwitchClipVideoTask(String url) {
+            super(2);
             currentUrl = url;
         }
 
@@ -980,32 +956,15 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
             }
             return isCancelled() ? null : results[0];
         }
-
-        @Override
-        protected void onPostExecute(String result) {
-            if (result != null) {
-                initied = true;
-                playVideoUrl = result;
-                playVideoType = results[1];
-                if (isAutoplay) {
-                    preparePlayer();
-                }
-                showProgress(false, true);
-                controlsView.show(true, true);
-            } else if (!isCancelled()) {
-                onInitFailed();
-            }
-        }
     }
 
-    private class TwitchStreamVideoTask extends AsyncTask<Void, Void, String> {
+    private class TwitchStreamVideoTask extends VideoTask {
 
         private String videoId;
         private String currentUrl;
-        private boolean canRetry = true;
-        private String[] results = new String[2];
 
         public TwitchStreamVideoTask(String url, String vid) {
+            super(2);
             videoId = vid;
             currentUrl = url;
         }
@@ -1045,31 +1004,14 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
             }
             return isCancelled() ? null : results[0];
         }
-
-        @Override
-        protected void onPostExecute(String result) {
-            if (result != null) {
-                initied = true;
-                playVideoUrl = result;
-                playVideoType = results[1];
-                if (isAutoplay) {
-                    preparePlayer();
-                }
-                showProgress(false, true);
-                controlsView.show(true, true);
-            } else if (!isCancelled()) {
-                onInitFailed();
-            }
-        }
     }
 
-    private class CoubVideoTask extends AsyncTask<Void, Void, String> {
+    private class CoubVideoTask extends VideoTask {
 
         private String videoId;
-        private boolean canRetry = true;
-        private String[] results = new String[4];
 
         public CoubVideoTask(String vid) {
+            super(4);
             videoId = vid;
         }
 
@@ -1109,21 +1051,9 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
         }
 
         @Override
-        protected void onPostExecute(String result) {
-            if (result != null) {
-                initied = true;
-                playVideoUrl = result;
-                playVideoType = results[1];
-                playAudioUrl = results[2];
-                playAudioType = results[3];
-                if (isAutoplay) {
-                    preparePlayer();
-                }
-                showProgress(false, true);
-                controlsView.show(true, true);
-            } else if (!isCancelled()) {
-                onInitFailed();
-            }
+        protected void onVideoLoaded() {
+            playAudioUrl = results[2];
+            playAudioType = results[3];
         }
     }
 
@@ -1159,14 +1089,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                     @Override
                     public boolean onPreDraw() {
                         changedTextureView.getViewTreeObserver().removeOnPreDrawListener(this);
-                        if (textureImageView != null) {
-                            textureImageView.setVisibility(INVISIBLE);
-                            textureImageView.setImageDrawable(null);
-                            if (currentBitmap != null) {
-                                currentBitmap.recycle();
-                                currentBitmap = null;
-                            }
-                        }
+                        hideTextureImageView();
                         AndroidUtilities.runOnUIThread(() -> delegate.onInlineSurfaceTextureReady());
                         waitingForFirstTextureUpload = 0;
                         return true;
@@ -1181,30 +1104,11 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
         @Override
         public void run() {
             switchingInlineMode = false;
-            if (currentBitmap != null) {
-                currentBitmap.recycle();
-                currentBitmap = null;
-            }
+            recycleCurrentBitmap();
 
             changingTextureView = true;
             if (textureImageView != null) {
-                try {
-                    currentBitmap = Bitmaps.createBitmap(textureView.getWidth(), textureView.getHeight(), Bitmap.Config.ARGB_8888);
-                    textureView.getBitmap(currentBitmap);
-                } catch (Throwable e) {
-                    if (currentBitmap != null) {
-                        currentBitmap.recycle();
-                        currentBitmap = null;
-                    }
-                    FileLog.e(e);
-                }
-
-                if (currentBitmap != null) {
-                    textureImageView.setVisibility(VISIBLE);
-                    textureImageView.setImageBitmap(currentBitmap);
-                } else {
-                    textureImageView.setImageDrawable(null);
-                }
+                captureCurrentBitmap(textureView);
             }
 
             isInline = true;
@@ -1301,36 +1205,19 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
             if (currentAnimation != null) {
                 currentAnimation.cancel();
             }
-            if (isVisible) {
-                if (animated) {
-                    currentAnimation = new AnimatorSet();
-                    currentAnimation.playTogether(ObjectAnimator.ofFloat(this, View.ALPHA, 1.0f));
-                    currentAnimation.setDuration(150);
-                    currentAnimation.addListener(new AnimatorListenerAdapter() {
-                        @Override
-                        public void onAnimationEnd(Animator animator) {
-                            currentAnimation = null;
-                        }
-                    });
-                    currentAnimation.start();
-                } else {
-                    setAlpha(1.0f);
-                }
+            if (animated) {
+                currentAnimation = new AnimatorSet();
+                currentAnimation.playTogether(ObjectAnimator.ofFloat(this, View.ALPHA, isVisible ? 1.0f : 0.0f));
+                currentAnimation.setDuration(150);
+                currentAnimation.addListener(new AnimatorListenerAdapter() {
+                    @Override
+                    public void onAnimationEnd(Animator animator) {
+                        currentAnimation = null;
+                    }
+                });
+                currentAnimation.start();
             } else {
-                if (animated) {
-                    currentAnimation = new AnimatorSet();
-                    currentAnimation.playTogether(ObjectAnimator.ofFloat(this, View.ALPHA, 0.0f));
-                    currentAnimation.setDuration(150);
-                    currentAnimation.addListener(new AnimatorListenerAdapter() {
-                        @Override
-                        public void onAnimationEnd(Animator animator) {
-                            currentAnimation = null;
-                        }
-                    });
-                    currentAnimation.start();
-                } else {
-                    setAlpha(0.0f);
-                }
+                setAlpha(isVisible ? 1.0f : 0.0f);
             }
             checkNeedHide();
         }
@@ -1628,10 +1515,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                         addView(aspectRatioFrameLayout, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER));
                         aspectRatioFrameLayout.measure(MeasureSpec.makeMeasureSpec(WebPlayerView.this.getMeasuredWidth(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(WebPlayerView.this.getMeasuredHeight() - AndroidUtilities.dp(10), MeasureSpec.EXACTLY));
                     }
-                    if (currentBitmap != null) {
-                        currentBitmap.recycle();
-                        currentBitmap = null;
-                    }
+                    recycleCurrentBitmap();
                     changingTextureView = true;
 
                     isInline = false;
@@ -1641,24 +1525,8 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                     updateInlineButton();
 
                     textureView.setVisibility(INVISIBLE);
-                    if (textureViewContainer != null) {
-                        textureViewContainer.addView(textureView);
-                    } else {
-                        aspectRatioFrameLayout.addView(textureView);
-                    }
-
-                    parent = (ViewGroup) controlsView.getParent();
-                    if (parent != WebPlayerView.this) {
-                        if (parent != null) {
-                            parent.removeView(controlsView);
-                        }
-                        if (textureViewContainer != null) {
-                            textureViewContainer.addView(controlsView);
-                        } else {
-                            addView(controlsView, 1);
-                        }
-                    }
-
+                    attachTextureView();
+                    attachControlsView();
                     controlsView.show(false, false);
                     delegate.prepareToSwitchInlineMode(false, null, aspectRatioFrameLayout.getAspectRatio(), allowInlineAnimation);
                 }
@@ -1690,18 +1558,79 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
         delegate.onInitFailed();
     }
 
+    private void finishVideoLoading() {
+        if (isAutoplay) {
+            preparePlayer();
+        }
+        showProgress(false, true);
+        controlsView.show(true, true);
+    }
+
+    private void updateControlsDuration() {
+        if (videoPlayer.getDuration() != C.TIME_UNSET) {
+            controlsView.setDuration((int) (videoPlayer.getDuration() / 1000));
+        } else {
+            controlsView.setDuration(0);
+        }
+    }
+
+    private void attachTextureView() {
+        if (textureViewContainer != null) {
+            textureViewContainer.addView(textureView);
+        } else {
+            aspectRatioFrameLayout.addView(textureView);
+        }
+    }
+
+    private void attachControlsView() {
+        ViewGroup parent = (ViewGroup) controlsView.getParent();
+        if (parent != this) {
+            if (parent != null) {
+                parent.removeView(controlsView);
+            }
+            if (textureViewContainer != null) {
+                textureViewContainer.addView(controlsView);
+            } else {
+                addView(controlsView, 1);
+            }
+        }
+    }
+
+    private void cancelCurrentTask() {
+        if (currentTask != null) {
+            currentTask.cancel(true);
+            currentTask = null;
+        }
+    }
+
     public void updateTextureImageView() {
         if (textureImageView == null) {
             return;
         }
+        captureCurrentBitmap(changedTextureView);
+    }
+
+    private void recycleCurrentBitmap() {
+        if (currentBitmap != null) {
+            currentBitmap.recycle();
+            currentBitmap = null;
+        }
+    }
+
+    private void hideTextureImageView() {
+        if (textureImageView != null) {
+            textureImageView.setVisibility(INVISIBLE);
+            textureImageView.setImageDrawable(null);
+            recycleCurrentBitmap();
+        }
+    }
+
+    private void captureCurrentBitmap(TextureView sourceView) {
         try {
             currentBitmap = Bitmaps.createBitmap(textureView.getWidth(), textureView.getHeight(), Bitmap.Config.ARGB_8888);
-            changedTextureView.getBitmap(currentBitmap);
+            sourceView.getBitmap(currentBitmap);
         } catch (Throwable e) {
-            if (currentBitmap != null) {
-                currentBitmap.recycle();
-                currentBitmap = null;
-            }
+            recycleCurrentBitmap();
             FileLog.e(e);
         }
         if (currentBitmap != null) {
@@ -1719,11 +1648,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
     @Override
     public void onStateChanged(boolean playWhenReady, int playbackState) {
         if (playbackState != ExoPlayer.STATE_BUFFERING) {
-            if (videoPlayer.getDuration() != C.TIME_UNSET) {
-                controlsView.setDuration((int) (videoPlayer.getDuration() / 1000));
-            } else {
-                controlsView.setDuration(0);
-            }
+            updateControlsDuration();
         }
         if (playbackState != ExoPlayer.STATE_ENDED && playbackState != ExoPlayer.STATE_IDLE && videoPlayer.isPlaying()) {
             delegate.onPlayStateChanged(this, true);
@@ -1799,14 +1724,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
     @Override
     public void onSurfaceTextureUpdated(SurfaceTexture surfaceTexture) {
         if (waitingForFirstTextureUpload == 2) {
-            if (textureImageView != null) {
-                textureImageView.setVisibility(INVISIBLE);
-                textureImageView.setImageDrawable(null);
-                if (currentBitmap != null) {
-                    currentBitmap.recycle();
-                    currentBitmap = null;
-                }
-            }
+            hideTextureImageView();
             switchingInlineMode = false;
             delegate.onSwitchInlineMode(controlsView, false, videoWidth, videoHeight, aspectRatioFrameLayout.getVideoRotation(), allowInlineAnimation);
             waitingForFirstTextureUpload = 0;
@@ -1950,11 +1868,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
 
         isLoading = false;
 
-        if (videoPlayer.getDuration() != C.TIME_UNSET) {
-            controlsView.setDuration((int) (videoPlayer.getDuration() / 1000));
-        } else {
-            controlsView.setDuration(0);
-        }
+        updateControlsDuration();
         updateFullscreenButton();
         updateShareButton();
         updateInlineButton();
@@ -1978,11 +1892,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
         if (textureViewContainer == null) {
             changingTextureView = true;
             if (!inFullscreen) {
-                if (textureViewContainer != null) {
-                    textureViewContainer.addView(textureView);
-                } else {
-                    aspectRatioFrameLayout.addView(textureView);
-                }
+                attachTextureView();
             }
             if (inFullscreen) {
                 ViewGroup viewGroup = (ViewGroup) controlsView.getParent();
@@ -1990,17 +1900,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                     viewGroup.removeView(controlsView);
                 }
             } else {
-                ViewGroup parent = (ViewGroup) controlsView.getParent();
-                if (parent != this) {
-                    if (parent != null) {
-                        parent.removeView(controlsView);
-                    }
-                    if (textureViewContainer != null) {
-                        textureViewContainer.addView(controlsView);
-                    } else {
-                        addView(controlsView, 1);
-                    }
-                }
+                attachControlsView();
             }
             changedTextureView = delegate.onSwitchToFullscreen(controlsView, inFullscreen, aspectRatioFrameLayout.getAspectRatio(), aspectRatioFrameLayout.getVideoRotation(), byButton);
             changedTextureView.setVisibility(INVISIBLE);
@@ -2069,82 +1969,40 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
         return id;
     }
 
+    private static String matchGroup(Pattern pattern, String url, int group) {
+        try {
+            Matcher matcher = pattern.matcher(url);
+            if (matcher.find()) {
+                return matcher.group(group);
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return null;
+    }
+
     public boolean canHandleUrl(String url) {
         if (url != null) {
             if (url.endsWith(".mp4")) {
                 return true;
             } else {
-                try {
-                    Matcher matcher = youtubeIdRegex.matcher(url);
-                    String id = null;
-                    if (matcher.find()) {
-                        id = matcher.group(1);
-                    }
-                    if (id != null) {
-                        return true;
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e);
+                if (matchGroup(youtubeIdRegex, url, 1) != null) {
+                    return true;
                 }
-                try {
-                    Matcher matcher = vimeoIdRegex.matcher(url);
-                    String id = null;
-                    if (matcher.find()) {
-                        id = matcher.group(3);
-                    }
-                    if (id != null) {
-                        return true;
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e);
+                if (matchGroup(vimeoIdRegex, url, 3) != null) {
+                    return true;
                 }
-                try {
-                    Matcher matcher = aparatIdRegex.matcher(url);
-                    String id = null;
-                    if (matcher.find()) {
-                        id = matcher.group(1);
-                    }
-                    if (id != null) {
-                        return true;
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e);
+                if (matchGroup(aparatIdRegex, url, 1) != null) {
+                    return true;
                 }
-                try {
-                    Matcher matcher = twitchClipIdRegex.matcher(url);
-                    String id = null;
-                    if (matcher.find()) {
-                        id = matcher.group(1);
-                    }
-                    if (id != null) {
-                        return true;
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e);
+                if (matchGroup(twitchClipIdRegex, url, 1) != null) {
+                    return true;
                 }
-                try {
-                    Matcher matcher = twitchStreamIdRegex.matcher(url);
-                    String id = null;
-                    if (matcher.find()) {
-                        id = matcher.group(1);
-                    }
-                    if (id != null) {
-                        return true;
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e);
+                if (matchGroup(twitchStreamIdRegex, url, 1) != null) {
+                    return true;
                 }
-                try {
-                    Matcher matcher = coubIdRegex.matcher(url);
-                    String id = null;
-                    if (matcher.find()) {
-                        id = matcher.group(1);
-                    }
-                    if (id != null) {
-                        return true;
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e);
+                if (matchGroup(coubIdRegex, url, 1) != null) {
+                    return true;
                 }
             }
         }
@@ -2173,106 +2031,40 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
             if (url.endsWith(".mp4")) {
                 mp4File = url;
             } else {
-                try {
-                    if (originalUrl != null) {
-                        try {
-                            Uri uri = Uri.parse(originalUrl);
-                            String t = uri.getQueryParameter("t");
-                            if (t == null) {
-                                t = uri.getQueryParameter("time_continue");
-                            }
-                            if (t != null) {
-                                if (t.contains("m")) {
-                                    String[] args = t.split("m");
-                                    seekToTime = Utilities.parseInt(args[0]) * 60 + Utilities.parseInt(args[1]);
-                                } else {
-                                    seekToTime = Utilities.parseInt(t);
-                                }
-                            }
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        }
-                    }
-                    Matcher matcher = youtubeIdRegex.matcher(url);
-                    String id = null;
-                    if (matcher.find()) {
-                        id = matcher.group(1);
-                    }
-                    if (id != null) {
-                        youtubeId = id;
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-                if (youtubeId == null) {
+                if (originalUrl != null) {
                     try {
-                        Matcher matcher = vimeoIdRegex.matcher(url);
-                        String id = null;
-                        if (matcher.find()) {
-                            id = matcher.group(3);
+                        Uri uri = Uri.parse(originalUrl);
+                        String t = uri.getQueryParameter("t");
+                        if (t == null) {
+                            t = uri.getQueryParameter("time_continue");
                         }
-                        if (id != null) {
-                            vimeoId = id;
+                        if (t != null) {
+                            if (t.contains("m")) {
+                                String[] args = t.split("m");
+                                seekToTime = Utilities.parseInt(args[0]) * 60 + Utilities.parseInt(args[1]);
+                            } else {
+                                seekToTime = Utilities.parseInt(t);
+                            }
                         }
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
+                }
+                youtubeId = matchGroup(youtubeIdRegex, url, 1);
+                if (youtubeId == null) {
+                    vimeoId = matchGroup(vimeoIdRegex, url, 3);
                 }
                 if (vimeoId == null) {
-                    try {
-                        Matcher matcher = aparatIdRegex.matcher(url);
-                        String id = null;
-                        if (matcher.find()) {
-                            id = matcher.group(1);
-                        }
-                        if (id != null) {
-                            aparatId = id;
-                        }
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
+                    aparatId = matchGroup(aparatIdRegex, url, 1);
                 }
                 if (aparatId == null) {
-                    try {
-                        Matcher matcher = twitchClipIdRegex.matcher(url);
-                        String id = null;
-                        if (matcher.find()) {
-                            id = matcher.group(1);
-                        }
-                        if (id != null) {
-                            twitchClipId = id;
-                        }
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
+                    twitchClipId = matchGroup(twitchClipIdRegex, url, 1);
                 }
                 if (twitchClipId == null) {
-                    try {
-                        Matcher matcher = twitchStreamIdRegex.matcher(url);
-                        String id = null;
-                        if (matcher.find()) {
-                            id = matcher.group(1);
-                        }
-                        if (id != null) {
-                            twitchStreamId = id;
-                        }
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
+                    twitchStreamId = matchGroup(twitchStreamIdRegex, url, 1);
                 }
                 if (twitchStreamId == null) {
-                    try {
-                        Matcher matcher = coubIdRegex.matcher(url);
-                        String id = null;
-                        if (matcher.find()) {
-                            id = matcher.group(1);
-                        }
-                        if (id != null) {
-                            coubId = id;
-                        }
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
+                    coubId = matchGroup(coubIdRegex, url, 1);
                 }
             }
         }
@@ -2285,10 +2077,6 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
         destroy();
         firstFrameRendered = false;
         currentAlpha = 1.0f;
-        if (currentTask != null) {
-            currentTask.cancel(true);
-            currentTask = null;
-        }
         updateFullscreenButton();
         updateShareButton();
         updateInlineButton();
@@ -2341,7 +2129,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                 task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
                 currentTask = task;
             } else if (twitchClipId != null) {
-                TwitchClipVideoTask task = new TwitchClipVideoTask(url, twitchClipId);
+                TwitchClipVideoTask task = new TwitchClipVideoTask(url);
                 task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
                 currentTask = task;
             } else if (twitchStreamId != null) {
@@ -2366,19 +2154,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
         if (TextUtils.isEmpty(url)) {
             return null;
         }
-        try {
-            Matcher matcher = coubIdRegex.matcher(url);
-            String id = null;
-            if (matcher.find()) {
-                id = matcher.group(1);
-            }
-            if (id != null) {
-                return id;
-            }
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
-        return null;
+        return matchGroup(coubIdRegex, url, 1);
     }
 
     public View getAspectRatioView() {
@@ -2399,10 +2175,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
 
     public void destroy() {
         videoPlayer.releasePlayer(false);
-        if (currentTask != null) {
-            currentTask.cancel(true);
-            currentTask = null;
-        }
+        cancelCurrentTask();
         webView.stopLoading();
     }
 

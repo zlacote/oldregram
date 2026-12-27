@@ -803,18 +803,8 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
         titleTextView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
         containerView.addView(titleTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 50, Gravity.LEFT | Gravity.TOP, 0, 0, 40, 0));
 
-        optionsButton = new ActionBarMenuItem(context, null, 0, getThemedColor(Theme.key_sheet_other), resourcesProvider);
-        optionsButton.setLongClickEnabled(false);
-        optionsButton.setSubMenuOpenSide(2);
-        optionsButton.setIcon(R.drawable.ic_ab_other);
-        optionsButton.setBackgroundDrawable(Theme.createSelectorDrawable(getThemedColor(Theme.key_player_actionBarSelector), 1));
+        optionsButton = StickerSetMenuHelper.createOptionsButton(context, resourcesProvider, this::onSubItemClick);
         containerView.addView(optionsButton, LayoutHelper.createFrame(40, 40, Gravity.TOP | Gravity.RIGHT, 0, 5, 5, 0));
-        optionsButton.addSubItem(1, R.drawable.msg_share, LocaleController.getString("StickersShare", R.string.StickersShare));
-        optionsButton.addSubItem(2, R.drawable.msg_link, LocaleController.getString("CopyLink", R.string.CopyLink));
-        optionsButton.addSubItem(3, R.drawable.msg_openprofile, LocaleController.getString("ChannelCreator", R.string.ChannelCreator));
-        optionsButton.setOnClickListener(v -> optionsButton.toggleSubMenu());
-        optionsButton.setDelegate(this::onSubItemClick);
-        optionsButton.setContentDescription(LocaleController.getString("AccDescrMoreOptions", R.string.AccDescrMoreOptions));
         optionsButton.setVisibility(inputStickerSet != null ? View.VISIBLE : View.GONE);
 
         RadialProgressView progressView = new RadialProgressView(context);
@@ -961,88 +951,7 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
         if (stickerSet == null) {
             return;
         }
-        String stickersUrl;
-        if (stickerSet.set != null && stickerSet.set.emojis) {
-            stickersUrl = "https://" + MessagesController.getInstance(currentAccount).linkPrefix + "/addemoji/" + stickerSet.set.short_name;
-        } else {
-            stickersUrl = "https://" + MessagesController.getInstance(currentAccount).linkPrefix + "/addstickers/" + stickerSet.set.short_name;
-        }
-        if (id == 1) {
-            Context context = parentActivity;
-            if (context == null && parentFragment != null) {
-                context = parentFragment.getParentActivity();
-            }
-            if (context == null) {
-                context = getContext();
-            }
-            ShareAlert alert = new ShareAlert(context, null, stickersUrl, false, stickersUrl, false, resourcesProvider) {
-                @Override
-                public void dismissInternal() {
-                    super.dismissInternal();
-                    if (parentFragment instanceof ChatActivity) {
-                        AndroidUtilities.requestAdjustResize(parentFragment.getParentActivity(), parentFragment.getClassGuid());
-                        if (((ChatActivity) parentFragment).getChatActivityEnterView().getVisibility() == View.VISIBLE) {
-                            parentFragment.getFragmentView().requestLayout();
-                        }
-                    }
-                }
-
-                @Override
-                protected void onSend(LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic) {
-                    AndroidUtilities.runOnUIThread(() -> {
-                        UndoView undoView;
-                        if (parentFragment instanceof ChatActivity) {
-                            undoView = ((ChatActivity) parentFragment).getUndoView();
-                        } else if (parentFragment instanceof ProfileActivity) {
-                            undoView = ((ProfileActivity) parentFragment).getUndoView();
-                        } else {
-                            undoView = null;
-                        }
-                        if (undoView != null) {
-                            if (dids.size() == 1) {
-                                undoView.showWithAction(dids.valueAt(0).id, UndoView.ACTION_FWD_MESSAGES, count);
-                            } else {
-                                undoView.showWithAction(0, UndoView.ACTION_FWD_MESSAGES, count, dids.size(), null, null);
-                            }
-                        }
-                    }, 100);
-                }
-            };
-            if (parentFragment != null) {
-                parentFragment.showDialog(alert);
-                if (parentFragment instanceof ChatActivity) {
-                    alert.setCalcMandatoryInsets(((ChatActivity) parentFragment).isKeyboardVisible());
-                }
-            } else {
-                alert.show();
-            }
-        } else if (id == 2) {
-            try {
-                AndroidUtilities.addToClipboard(stickersUrl);
-                BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createCopyLinkBulletin().show();
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        } else if (id == 3) {
-            try {
-                ChatUtils.searchById(stickerSet.set.id >> 32, user -> {
-                    if (user != null) {
-                        Bundle args = new Bundle();
-                        args.putLong("user_id", user.id);
-                        ProfileActivity fragment = new ProfileActivity(args);
-                        AndroidUtilities.runOnUIThread(() -> {
-                            parentFragment.presentFragment(fragment, false, false);
-                            dismiss();
-                        });
-                    } else {
-                        AndroidUtilities.addToClipboard(ChatUtils.getOwnerIds(stickerSet.set.id));
-                        BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createCopyBulletin(LocaleController.getString("TextCopied", R.string.TextCopied)).show();
-                    }
-                });
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
+        StickerSetMenuHelper.onSubItemClick(id, stickerSet, parentFragment, parentActivity, getContext(), (FrameLayout) containerView, currentAccount, resourcesProvider, true, this::dismiss);
     }
 
     private void updateFields() {

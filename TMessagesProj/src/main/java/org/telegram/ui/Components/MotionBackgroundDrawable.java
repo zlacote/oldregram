@@ -498,11 +498,10 @@ public class MotionBackgroundDrawable extends Drawable {
     public void drawBackground(Canvas canvas) {
         android.graphics.Rect bounds = getBounds();
         canvas.save();
-        float tr = patternBitmap != null ? bounds.top : translationY;
-        int bitmapWidth = currentBitmap.getWidth();
-        int bitmapHeight = currentBitmap.getHeight();
         float w = bounds.width();
         float h = bounds.height();
+        float bitmapWidth = currentBitmap.getWidth();
+        float bitmapHeight = currentBitmap.getHeight();
         float maxScale = Math.max(w / bitmapWidth, h / bitmapHeight);
         float width = bitmapWidth * maxScale;
         float height = bitmapHeight * maxScale;
@@ -513,185 +512,189 @@ public class MotionBackgroundDrawable extends Drawable {
             y += bounds.top;
             canvas.clipRect(bounds.left, bounds.top, bounds.right, bounds.bottom);
         }
+        drawBackgroundContent(canvas, bounds, x, y, width, height, true);
+        canvas.restore();
+
+        updateAnimation(true);
+    }
+
+    private void drawBackgroundContent(Canvas canvas, android.graphics.Rect bounds, float x, float y, float width, float height, boolean applyBackgroundAlphaToRoundRect) {
         if (intensity < 0) {
             canvas.drawColor(ColorUtils.setAlphaComponent(Color.BLACK, (int) (alpha * backgroundAlpha)));
+        } else if (roundRadius != 0) {
+            matrix.reset();
+            matrix.setTranslate(x, y);
+            float scaleW = (currentBitmap.getWidth() / (float) bounds.width());
+            float scaleH = (currentBitmap.getHeight() / (float) bounds.height());
+            float scale = 1.0f / Math.min(scaleW, scaleH);
+            matrix.preScale(scale, scale);
+            bitmapShader.setLocalMatrix(matrix);
+
+            rect.set(bounds.left, bounds.top, bounds.right, bounds.bottom);
+            int wasAlpha = paint.getAlpha();
+            if (applyBackgroundAlphaToRoundRect) {
+                paint.setAlpha((int) (wasAlpha * backgroundAlpha));
+            }
+            canvas.drawRoundRect(rect, roundRadius, roundRadius, paint);
+            paint.setAlpha(wasAlpha);
         } else {
-            if (roundRadius != 0) {
+            canvas.translate(0, patternBitmap != null ? bounds.top : translationY);
+            if (gradientDrawable != null) {
+                gradientDrawable.setBounds((int) x, (int) y, (int) (x + width), (int) (y + height));
+                gradientDrawable.setAlpha((int) (255 * backgroundAlpha));
+                gradientDrawable.draw(canvas);
+            } else {
+                rect.set(x, y, x + width, y + height);
+                Paint bitmapPaint = overrideBitmapPaint != null ? overrideBitmapPaint : paint;
+                int wasAlpha = bitmapPaint.getAlpha();
+                bitmapPaint.setAlpha((int) (wasAlpha * backgroundAlpha));
+                canvas.drawBitmap(currentBitmap, null, rect, bitmapPaint);
+                bitmapPaint.setAlpha(wasAlpha);
+            }
+        }
+    }
+
+    public void drawPattern(Canvas canvas) {
+        android.graphics.Rect bounds = getBounds();
+        canvas.save();
+        if (isPreview) {
+            canvas.clipRect(bounds.left, bounds.top, bounds.right, bounds.bottom);
+        }
+        drawPatternContent(canvas, bounds);
+        canvas.restore();
+
+        updateAnimation(true);
+    }
+
+    private void drawPatternContent(Canvas canvas, android.graphics.Rect bounds) {
+        if (patternBitmap == null) {
+            return;
+        }
+        final float tr = bounds.top;
+        final float w = bounds.width();
+        final float h = bounds.height();
+        float x = (w - currentBitmap.getWidth() * Math.max(w / currentBitmap.getWidth(), h / currentBitmap.getHeight())) / 2;
+        float y = (h - currentBitmap.getHeight() * Math.max(w / currentBitmap.getWidth(), h / currentBitmap.getHeight())) / 2;
+        if (isPreview) {
+            x += bounds.left;
+            y += bounds.top;
+        }
+        if (intensity < 0) {
+            if (useLegacyBitmap) {
+                if (errorWhileGenerateLegacyBitmap) {
+                    float bitmapWidth = patternBitmap.getWidth();
+                    float bitmapHeight = patternBitmap.getHeight();
+                    float maxScale = Math.max(w / bitmapWidth, h / bitmapHeight);
+                    float width = bitmapWidth * maxScale;
+                    float height = bitmapHeight * maxScale;
+                    float patternX = (w - width) / 2;
+                    float patternY = (h - height) / 2;
+                    rect.set(patternX, patternY, patternX + width, patternY + height);
+
+                    int averageColor = AndroidUtilities.getAverageColor(colors[2], AndroidUtilities.getAverageColor(colors[0], colors[1]));
+                    if (colors[3] != 0) {
+                        averageColor = AndroidUtilities.getAverageColor(colors[3], averageColor);
+                    }
+                    if (legacyBitmapColorFilter == null || averageColor != legacyBitmapColor) {
+                        legacyBitmapColor = averageColor;
+                        legacyBitmapColorFilter = new PorterDuffColorFilter(averageColor, PorterDuff.Mode.SRC_IN);
+                    }
+                    paint2.setColorFilter(legacyBitmapColorFilter);
+                    paint2.setAlpha((int) ((Math.abs(intensity) / 100f) * alpha * patternAlpha));
+                    canvas.translate(0, tr);
+                    canvas.drawBitmap(patternBitmap, null, rect, paint2);
+                } else if (legacyBitmap != null) {
+                    if (invalidateLegacy) {
+                        rect.set(0, 0, legacyBitmap.getWidth(), legacyBitmap.getHeight());
+                        int oldAlpha = paint.getAlpha();
+                        paint.setAlpha(255);
+                        legacyCanvas.drawBitmap(currentBitmap, null, rect, paint);
+                        paint.setAlpha(oldAlpha);
+
+                        float bitmapWidth = patternBitmap.getWidth();
+                        float bitmapHeight = patternBitmap.getHeight();
+                        float maxScale = Math.max(w / bitmapWidth, h / bitmapHeight);
+                        float width = bitmapWidth * maxScale;
+                        float height = bitmapHeight * maxScale;
+                        float patternX = (w - width) / 2;
+                        float patternY = (h - height) / 2;
+                        rect.set(patternX, patternY, patternX + width, patternY + height);
+
+                        paint2.setColorFilter(null);
+                        paint2.setAlpha((int) ((Math.abs(intensity) / 100f) * 255));
+                        legacyCanvas.save();
+                        legacyCanvas.scale(legacyBitmapScale, legacyBitmapScale);
+                        legacyCanvas.drawBitmap(patternBitmap, null, rect, paint2);
+                        legacyCanvas.restore();
+                        invalidateLegacy = false;
+                    }
+
+                    rect.set(bounds.left, bounds.top, bounds.right, bounds.bottom);
+                    if (legacyBitmap2 != null && posAnimationProgress != 1f) {
+                        paint.setAlpha((int) (alpha * patternAlpha * (1f - posAnimationProgress)));
+                        canvas.drawBitmap(legacyBitmap2, null, rect, paint);
+
+                        paint.setAlpha((int) (alpha * patternAlpha * posAnimationProgress));
+                        canvas.drawBitmap(legacyBitmap, null, rect, paint);
+                        paint.setAlpha(alpha);
+                    } else {
+                        canvas.drawBitmap(legacyBitmap, null, rect, paint);
+                    }
+                }
+            } else {
+                if (matrix == null) {
+                    matrix = new Matrix();
+                }
                 matrix.reset();
-                matrix.setTranslate(x, y);
+                matrix.setTranslate(x, y + tr);
                 float scaleW = (currentBitmap.getWidth() / (float) bounds.width());
                 float scaleH = (currentBitmap.getHeight() / (float) bounds.height());
                 float scale = 1.0f / Math.min(scaleW, scaleH);
                 matrix.preScale(scale, scale);
                 bitmapShader.setLocalMatrix(matrix);
 
+                matrix.reset();
+                float bitmapWidth = patternBitmap.getWidth();
+                float bitmapHeight = patternBitmap.getHeight();
+                float maxScale = Math.max(w / bitmapWidth, h / bitmapHeight);
+                float width = bitmapWidth * maxScale;
+                float height = bitmapHeight * maxScale;
+                float patternX = (w - width) / 2;
+                float patternY = (h - height) / 2;
+                matrix.setTranslate((int) patternX, (int) (patternY + tr));
+                if (!disableGradientShaderScaling || maxScale > 1.4f || maxScale < 0.8f) {
+                    matrix.preScale(maxScale, maxScale);
+                }
+                gradientShader.setLocalMatrix(matrix);
+                paint2.setColorFilter(null);
+                paint2.setAlpha((int) ((Math.abs(intensity) / 100f) * alpha * patternAlpha));
                 rect.set(bounds.left, bounds.top, bounds.right, bounds.bottom);
-                int wasAlpha = paint.getAlpha();
-                paint.setAlpha((int) (wasAlpha * backgroundAlpha));
-                canvas.drawRoundRect(rect, roundRadius, roundRadius, paint);
-                paint.setAlpha(wasAlpha);
-            } else {
-                canvas.translate(0, tr);
-                if (gradientDrawable != null) {
-                    gradientDrawable.setBounds((int) x, (int) y, (int) (x + width), (int) (y + height));
-                    gradientDrawable.setAlpha((int) (255 * backgroundAlpha));
-                    gradientDrawable.draw(canvas);
-                } else {
-                    rect.set(x, y, x + width, y + height);
-                    Paint bitmapPaint = overrideBitmapPaint != null ? overrideBitmapPaint : paint;
-                    int wasAlpha = bitmapPaint.getAlpha();
-                    bitmapPaint.setAlpha((int) (wasAlpha * backgroundAlpha));
-                    canvas.drawBitmap(currentBitmap, null, rect, bitmapPaint);
-                    bitmapPaint.setAlpha(wasAlpha);
-                }
-            }
-        }
-        canvas.restore();
-
-        updateAnimation(true);
-    }
-    public void drawPattern(Canvas canvas) {
-        android.graphics.Rect bounds = getBounds();
-        canvas.save();
-        float tr = patternBitmap != null ? bounds.top : translationY;
-        int bitmapWidth = currentBitmap.getWidth();
-        int bitmapHeight = currentBitmap.getHeight();
-        float w = bounds.width();
-        float h = bounds.height();
-        float maxScale = Math.max(w / bitmapWidth, h / bitmapHeight);
-        float width = bitmapWidth * maxScale;
-        float height = bitmapHeight * maxScale;
-        float x = (w - width) / 2;
-        float y = (h - height) / 2;
-        if (isPreview) {
-            x += bounds.left;
-            y += bounds.top;
-            canvas.clipRect(bounds.left, bounds.top, bounds.right, bounds.bottom);
-        }
-        if (intensity < 0) {
-            if (patternBitmap != null) {
-                if (useLegacyBitmap) {
-                    if (errorWhileGenerateLegacyBitmap) {
-                        bitmapWidth = patternBitmap.getWidth();
-                        bitmapHeight = patternBitmap.getHeight();
-                        maxScale = Math.max(w / bitmapWidth, h / bitmapHeight);
-                        width = bitmapWidth * maxScale;
-                        height = bitmapHeight * maxScale;
-                        x = (w - width) / 2;
-                        y = (h - height) / 2;
-                        rect.set(x, y, x + width, y + height);
-
-                        int averageColor = AndroidUtilities.getAverageColor(colors[2], AndroidUtilities.getAverageColor(colors[0], colors[1]));
-                        if (colors[3] != 0) {
-                            averageColor = AndroidUtilities.getAverageColor(colors[3], averageColor);
-                        }
-                        if (legacyBitmapColorFilter == null || averageColor != legacyBitmapColor) {
-                            legacyBitmapColor = averageColor;
-                            legacyBitmapColorFilter = new PorterDuffColorFilter(averageColor, PorterDuff.Mode.SRC_IN);
-                        }
-                        paint2.setColorFilter(legacyBitmapColorFilter);
-                        paint2.setAlpha((int) ((Math.abs(intensity) / 100f) * alpha * patternAlpha));
-                        canvas.translate(0, tr);
-                        canvas.drawBitmap(patternBitmap, null, rect, paint2);
-                    } else if (legacyBitmap != null) {
-                        if (invalidateLegacy) {
-                            rect.set(0, 0, legacyBitmap.getWidth(), legacyBitmap.getHeight());
-                            int oldAlpha = paint.getAlpha();
-                            paint.setAlpha(255);
-                            legacyCanvas.drawBitmap(currentBitmap, null, rect, paint);
-                            paint.setAlpha(oldAlpha);
-
-                            bitmapWidth = patternBitmap.getWidth();
-                            bitmapHeight = patternBitmap.getHeight();
-                            maxScale = Math.max(w / bitmapWidth, h / bitmapHeight);
-                            width = bitmapWidth * maxScale;
-                            height = bitmapHeight * maxScale;
-                            x = (w - width) / 2;
-                            y = (h - height) / 2;
-                            rect.set(x, y, x + width, y + height);
-
-                            paint2.setColorFilter(null);
-                            paint2.setAlpha((int) ((Math.abs(intensity) / 100f) * 255));
-                            legacyCanvas.save();
-                            legacyCanvas.scale(legacyBitmapScale, legacyBitmapScale);
-                            legacyCanvas.drawBitmap(patternBitmap, null, rect, paint2);
-                            legacyCanvas.restore();
-                            invalidateLegacy = false;
-                        }
-
-                        rect.set(bounds.left, bounds.top, bounds.right, bounds.bottom);
-                        if (legacyBitmap2 != null && posAnimationProgress != 1f) {
-                            paint.setAlpha((int) (alpha * patternAlpha * (1f - posAnimationProgress)));
-                            canvas.drawBitmap(legacyBitmap2, null, rect, paint);
-
-                            paint.setAlpha((int) (alpha * patternAlpha * posAnimationProgress));
-                            canvas.drawBitmap(legacyBitmap, null, rect, paint);
-                            paint.setAlpha(alpha);
-                        } else {
-                            canvas.drawBitmap(legacyBitmap, null, rect, paint);
-                        }
-                    }
-                } else {
-                    if (matrix == null) {
-                        matrix = new Matrix();
-                    }
-                    matrix.reset();
-                    matrix.setTranslate(x, y + tr);
-                    float scaleW = (currentBitmap.getWidth() / (float) bounds.width());
-                    float scaleH = (currentBitmap.getHeight() / (float) bounds.height());
-                    float scale = 1.0f / Math.min(scaleW, scaleH);
-                    matrix.preScale(scale, scale);
-                    bitmapShader.setLocalMatrix(matrix);
-
-                    matrix.reset();
-                    bitmapWidth = patternBitmap.getWidth();
-                    bitmapHeight = patternBitmap.getHeight();
-                    maxScale = Math.max(w / bitmapWidth, h / bitmapHeight);
-                    width = bitmapWidth * maxScale;
-                    height = bitmapHeight * maxScale;
-                    x = (w - width) / 2;
-                    y = (h - height) / 2;
-                    matrix.setTranslate((int) x, (int) (y + tr));
-                    if (!disableGradientShaderScaling || maxScale > 1.4f || maxScale < 0.8f) {
-                        matrix.preScale(maxScale, maxScale);
-                    }
-                    gradientShader.setLocalMatrix(matrix);
-                    paint2.setColorFilter(null);
-                    paint2.setAlpha((int) ((Math.abs(intensity) / 100f) * alpha * patternAlpha));
-                    rect.set(bounds.left, bounds.top, bounds.right, bounds.bottom);
-                    canvas.drawRoundRect(rect, roundRadius, roundRadius, paint2);
-                }
+                canvas.drawRoundRect(rect, roundRadius, roundRadius, paint2);
             }
         } else {
-            if (patternBitmap != null) {
-                bitmapWidth = patternBitmap.getWidth();
-                bitmapHeight = patternBitmap.getHeight();
-                maxScale = Math.max(w / bitmapWidth, h / bitmapHeight);
-                width = bitmapWidth * maxScale;
-                height = bitmapHeight * maxScale;
-                x = (w - width) / 2;
-                y = (h - height) / 2;
-                rect.set(x, y, x + width, y + height);
+            float bitmapWidth = patternBitmap.getWidth();
+            float bitmapHeight = patternBitmap.getHeight();
+            float maxScale = Math.max(w / bitmapWidth, h / bitmapHeight);
+            float width = bitmapWidth * maxScale;
+            float height = bitmapHeight * maxScale;
+            float patternX = (w - width) / 2;
+            float patternY = (h - height) / 2;
+            rect.set(patternX, patternY, patternX + width, patternY + height);
 
-                paint2.setColorFilter(patternColorFilter);
-                paint2.setAlpha((int) ((Math.abs(intensity) / 100f) * alpha * patternAlpha));
-                canvas.drawBitmap(patternBitmap, null, rect, paint2);
-            }
+            paint2.setColorFilter(patternColorFilter);
+            paint2.setAlpha((int) ((Math.abs(intensity) / 100f) * alpha * patternAlpha));
+            canvas.drawBitmap(patternBitmap, null, rect, paint2);
         }
-        canvas.restore();
-
-        updateAnimation(true);
     }
 
     @Override
     public void draw(Canvas canvas) {
         android.graphics.Rect bounds = getBounds();
         canvas.save();
-        float tr = patternBitmap != null ? bounds.top : translationY;
-        int bitmapWidth = currentBitmap.getWidth();
-        int bitmapHeight = currentBitmap.getHeight();
         float w = bounds.width();
         float h = bounds.height();
+        float bitmapWidth = currentBitmap.getWidth();
+        float bitmapHeight = currentBitmap.getHeight();
         float maxScale = Math.max(w / bitmapWidth, h / bitmapHeight);
         float width = bitmapWidth * maxScale;
         float height = bitmapHeight * maxScale;
@@ -702,144 +705,8 @@ public class MotionBackgroundDrawable extends Drawable {
             y += bounds.top;
             canvas.clipRect(bounds.left, bounds.top, bounds.right, bounds.bottom);
         }
-        if (intensity < 0) {
-            canvas.drawColor(ColorUtils.setAlphaComponent(Color.BLACK, (int) (alpha * backgroundAlpha)));
-            if (patternBitmap != null) {
-                if (useLegacyBitmap) {
-                    if (errorWhileGenerateLegacyBitmap) {
-                        bitmapWidth = patternBitmap.getWidth();
-                        bitmapHeight = patternBitmap.getHeight();
-                        maxScale = Math.max(w / bitmapWidth, h / bitmapHeight);
-                        width = bitmapWidth * maxScale;
-                        height = bitmapHeight * maxScale;
-                        x = (w - width) / 2;
-                        y = (h - height) / 2;
-                        rect.set(x, y, x + width, y + height);
-
-                        int averageColor = AndroidUtilities.getAverageColor(colors[2], AndroidUtilities.getAverageColor(colors[0], colors[1]));
-                        if (colors[3] != 0) {
-                            averageColor = AndroidUtilities.getAverageColor(colors[3], averageColor);
-                        }
-                        if (legacyBitmapColorFilter == null || averageColor != legacyBitmapColor) {
-                            legacyBitmapColor = averageColor;
-                            legacyBitmapColorFilter = new PorterDuffColorFilter(averageColor, PorterDuff.Mode.SRC_IN);
-                        }
-                        paint2.setColorFilter(legacyBitmapColorFilter);
-                        paint2.setAlpha((int) ((Math.abs(intensity) / 100f) * alpha * patternAlpha));
-                        canvas.translate(0, tr);
-                        canvas.drawBitmap(patternBitmap, null, rect, paint2);
-                    } else if (legacyBitmap != null) {
-                        if (invalidateLegacy) {
-                            rect.set(0, 0, legacyBitmap.getWidth(), legacyBitmap.getHeight());
-                            int oldAlpha = paint.getAlpha();
-                            paint.setAlpha(255);
-                            legacyCanvas.drawBitmap(currentBitmap, null, rect, paint);
-                            paint.setAlpha(oldAlpha);
-
-                            bitmapWidth = patternBitmap.getWidth();
-                            bitmapHeight = patternBitmap.getHeight();
-                            maxScale = Math.max(w / bitmapWidth, h / bitmapHeight);
-                            width = bitmapWidth * maxScale;
-                            height = bitmapHeight * maxScale;
-                            x = (w - width) / 2;
-                            y = (h - height) / 2;
-                            rect.set(x, y, x + width, y + height);
-
-                            paint2.setColorFilter(null);
-                            paint2.setAlpha((int) ((Math.abs(intensity) / 100f) * 255));
-                            legacyCanvas.save();
-                            legacyCanvas.scale(legacyBitmapScale, legacyBitmapScale);
-                            legacyCanvas.drawBitmap(patternBitmap, null, rect, paint2);
-                            legacyCanvas.restore();
-                            invalidateLegacy = false;
-                        }
-
-                        rect.set(bounds.left, bounds.top, bounds.right, bounds.bottom);
-                        if (legacyBitmap2 != null && posAnimationProgress != 1f) {
-                            paint.setAlpha((int) (alpha * patternAlpha * (1f - posAnimationProgress)));
-                            canvas.drawBitmap(legacyBitmap2, null, rect, paint);
-
-                            paint.setAlpha((int) (alpha * patternAlpha * posAnimationProgress));
-                            canvas.drawBitmap(legacyBitmap, null, rect, paint);
-                            paint.setAlpha(alpha);
-                        } else {
-                            canvas.drawBitmap(legacyBitmap, null, rect, paint);
-                        }
-                    }
-                } else {
-                    if (matrix == null) {
-                        matrix = new Matrix();
-                    }
-                    matrix.reset();
-                    matrix.setTranslate(x, y + tr);
-                    float scaleW = (currentBitmap.getWidth() / (float) bounds.width());
-                    float scaleH = (currentBitmap.getHeight() / (float) bounds.height());
-                    float scale = 1.0f / Math.min(scaleW, scaleH);
-                    matrix.preScale(scale, scale);
-                    bitmapShader.setLocalMatrix(matrix);
-
-                    matrix.reset();
-                    bitmapWidth = patternBitmap.getWidth();
-                    bitmapHeight = patternBitmap.getHeight();
-                    maxScale = Math.max(w / bitmapWidth, h / bitmapHeight);
-                    width = bitmapWidth * maxScale;
-                    height = bitmapHeight * maxScale;
-                    x = (w - width) / 2;
-                    y = (h - height) / 2;
-                    matrix.setTranslate((int) x, (int) (y + tr));
-                    if (!disableGradientShaderScaling || maxScale > 1.4f || maxScale < 0.8f) {
-                        matrix.preScale(maxScale, maxScale);
-                    }
-                    gradientShader.setLocalMatrix(matrix);
-                    paint2.setColorFilter(null);
-                    paint2.setAlpha((int) ((Math.abs(intensity) / 100f) * alpha * patternAlpha));
-                    rect.set(bounds.left, bounds.top, bounds.right, bounds.bottom);
-                    canvas.drawRoundRect(rect, roundRadius, roundRadius, paint2);
-                }
-            }
-        } else {
-            if (roundRadius != 0) {
-                matrix.reset();
-                matrix.setTranslate(x, y);
-                float scaleW = (currentBitmap.getWidth() / (float) bounds.width());
-                float scaleH = (currentBitmap.getHeight() / (float) bounds.height());
-                float scale = 1.0f / Math.min(scaleW, scaleH);
-                matrix.preScale(scale, scale);
-                bitmapShader.setLocalMatrix(matrix);
-
-                rect.set(bounds.left, bounds.top, bounds.right, bounds.bottom);
-                canvas.drawRoundRect(rect, roundRadius, roundRadius, paint);
-            } else {
-                canvas.translate(0, tr);
-                if (gradientDrawable != null) {
-                    gradientDrawable.setBounds((int) x, (int) y, (int) (x + width), (int) (y + height));
-                    gradientDrawable.setAlpha((int) (255 * backgroundAlpha));
-                    gradientDrawable.draw(canvas);
-                } else {
-                    rect.set(x, y, x + width, y + height);
-                    Paint bitmapPaint = overrideBitmapPaint != null ? overrideBitmapPaint : paint;
-                    int wasAlpha = bitmapPaint.getAlpha();
-                    bitmapPaint.setAlpha((int) (wasAlpha * backgroundAlpha));
-                    canvas.drawBitmap(currentBitmap, null, rect, bitmapPaint);
-                    bitmapPaint.setAlpha(wasAlpha);
-                }
-            }
-
-            if (patternBitmap != null) {
-                bitmapWidth = patternBitmap.getWidth();
-                bitmapHeight = patternBitmap.getHeight();
-                maxScale = Math.max(w / bitmapWidth, h / bitmapHeight);
-                width = bitmapWidth * maxScale;
-                height = bitmapHeight * maxScale;
-                x = (w - width) / 2;
-                y = (h - height) / 2;
-                rect.set(x, y, x + width, y + height);
-
-                paint2.setColorFilter(patternColorFilter);
-                paint2.setAlpha((int) ((Math.abs(intensity) / 100f) * alpha * patternAlpha));
-                canvas.drawBitmap(patternBitmap, null, rect, paint2);
-            }
-        }
+        drawBackgroundContent(canvas, bounds, x, y, width, height, false);
+        drawPatternContent(canvas, bounds);
         canvas.restore();
 
         updateAnimation(true);

@@ -93,26 +93,32 @@ public class FileLog {
             String finalRes = res;
             long time = System.currentTimeMillis();
             FileLog.getInstance().logQueue.postRunnable(() -> {
-                try {
-                    String metadata = "requestMsgId=" + requestMsgId + " requestingTime=" + (System.currentTimeMillis() - startRequestTimeInMillis) +  " request_token=" + requestToken;
-                    FileLog.getInstance().tlStreamWriter.write(getInstance().dateFormat.format(time) + " " + metadata);
-                    FileLog.getInstance().tlStreamWriter.write("\n");
-                    FileLog.getInstance().tlStreamWriter.write(req);
-                    FileLog.getInstance().tlStreamWriter.write("\n");
-                    FileLog.getInstance().tlStreamWriter.write(finalRes);
-                    FileLog.getInstance().tlStreamWriter.write("\n\n");
-                    FileLog.getInstance().tlStreamWriter.flush();
-
-                    Log.d(mtproto_tag, metadata);
-                    Log.d(mtproto_tag, req);
-                    Log.d(mtproto_tag, finalRes);
-                    Log.d(mtproto_tag, " ");
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
+                String metadata = "requestMsgId=" + requestMsgId + " requestingTime=" + (System.currentTimeMillis() - startRequestTimeInMillis) +  " request_token=" + requestToken;
+                writeTlEntries(getInstance().dateFormat.format(time) + " " + metadata,
+                        new String[]{metadata, req, finalRes, " "}, req, finalRes);
             });
         } catch (Throwable e) {
             FileLog.e(e);
+        }
+    }
+
+    private static void writeTlEntries(String header, String[] androidLogLines, String... bodyLines) {
+        try {
+            OutputStreamWriter writer = getInstance().tlStreamWriter;
+            writer.write(header);
+            writer.write("\n");
+            for (String line : bodyLines) {
+                writer.write(line);
+                writer.write("\n");
+            }
+            writer.write("\n");
+            writer.flush();
+
+            for (String line : androidLogLines) {
+                Log.d(mtproto_tag, line);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
         }
     }
 
@@ -122,25 +128,11 @@ public class FileLog {
         }
         try {
             checkGson();
-            getInstance().dateFormat.format(System.currentTimeMillis());
             String messageStr = "receive message -> " + message.getClass().getSimpleName() + " : " + gson.toJson(message);
             long time = System.currentTimeMillis();
             FileLog.getInstance().logQueue.postRunnable(() -> {
-                try {
-                    String metadata = getInstance().dateFormat.format(time);// + " msgId=" + messageId;
-
-                    FileLog.getInstance().tlStreamWriter.write(metadata);
-                    FileLog.getInstance().tlStreamWriter.write("\n");
-                    FileLog.getInstance().tlStreamWriter.write(messageStr);
-                    FileLog.getInstance().tlStreamWriter.write("\n\n");
-                    FileLog.getInstance().tlStreamWriter.flush();
-
-                    Log.d(mtproto_tag, "msgId=" + messageId);
-                    Log.d(mtproto_tag, messageStr);
-                    Log.d(mtproto_tag, " ");
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
+                String metadata = getInstance().dateFormat.format(time);
+                writeTlEntries(metadata, new String[]{"msgId=" + messageId, messageStr, " "}, messageStr);
             });
         } catch (Throwable e) {
         }
@@ -206,19 +198,20 @@ public class FileLog {
         try {
             logQueue = new DispatchQueue("logQueue");
             currentFile.createNewFile();
-            FileOutputStream stream = new FileOutputStream(currentFile);
-            streamWriter = new OutputStreamWriter(stream);
-            streamWriter.write("-----start log " + date + "-----\n");
-            streamWriter.flush();
-
-            FileOutputStream tlStream = new FileOutputStream(tlRequestsFile);
-            tlStreamWriter = new OutputStreamWriter(tlStream);
-            tlStreamWriter.write("-----start log " + date + "-----\n");
-            tlStreamWriter.flush();
+            streamWriter = openLogStream(currentFile, date);
+            tlStreamWriter = openLogStream(tlRequestsFile, date);
         } catch (Exception e) {
             e.printStackTrace();
         }
         initied = true;
+    }
+
+    private static OutputStreamWriter openLogStream(File file, String date) throws IOException {
+        FileOutputStream stream = new FileOutputStream(file);
+        OutputStreamWriter writer = new OutputStreamWriter(stream);
+        writer.write("-----start log " + date + "-----\n");
+        writer.flush();
+        return writer;
     }
 
     public static void ensureInitied() {
@@ -255,41 +248,50 @@ public class FileLog {
         return getLogPath(false);
     }
 
-    public static void e(final String message, final Throwable exception) {
+    private static void log(final char level, final String message, final Throwable exception, final boolean hasThrowable, final boolean checkFreeSpace) {
         if (!BuildVars.LOGS_ENABLED) {
             return;
         }
         ensureInitied();
-        Log.e(tag, message, exception);
+        switch (level) {
+            case 'E':
+                if (hasThrowable) {
+                    Log.e(tag, message, exception);
+                } else {
+                    Log.e(tag, message);
+                }
+                break;
+            case 'W':
+                Log.w(tag, message);
+                break;
+            default:
+                Log.d(tag, message);
+                break;
+        }
         if (getInstance().streamWriter != null) {
             getInstance().logQueue.postRunnable(() -> {
                 try {
-                    getInstance().streamWriter.write(getInstance().dateFormat.format(System.currentTimeMillis()) + " E/tmessages: " + message + "\n");
-                    getInstance().streamWriter.write(exception.toString());
+                    getInstance().streamWriter.write(getInstance().dateFormat.format(System.currentTimeMillis()) + " " + level + "/tmessages: " + message + "\n");
+                    if (hasThrowable) {
+                        getInstance().streamWriter.write(exception.toString());
+                    }
                     getInstance().streamWriter.flush();
                 } catch (Exception e) {
                     e.printStackTrace();
+                    if (checkFreeSpace && AndroidUtilities.isENOSPC(e)) {
+                        LaunchActivity.checkFreeDiscSpaceStatic(1);
+                    }
                 }
             });
         }
     }
 
+    public static void e(final String message, final Throwable exception) {
+        log('E', message, exception, true, false);
+    }
+
     public static void e(final String message) {
-        if (!BuildVars.LOGS_ENABLED) {
-            return;
-        }
-        ensureInitied();
-        Log.e(tag, message);
-        if (getInstance().streamWriter != null) {
-            getInstance().logQueue.postRunnable(() -> {
-                try {
-                    getInstance().streamWriter.write(getInstance().dateFormat.format(System.currentTimeMillis()) + " E/tmessages: " + message + "\n");
-                    getInstance().streamWriter.flush();
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-            });
-        }
+        log('E', message, null, false, false);
     }
 
     public static void e(final Throwable e) {
@@ -314,20 +316,22 @@ public class FileLog {
         ensureInitied();
         e.printStackTrace();
         if (getInstance().streamWriter != null) {
-            getInstance().logQueue.postRunnable(() -> {
-
-                try {
-                    getInstance().streamWriter.write(getInstance().dateFormat.format(System.currentTimeMillis()) + " E/tmessages: " + e + "\n");
-                    StackTraceElement[] stack = e.getStackTrace();
-                    for (StackTraceElement stackTraceElement : stack)
-                        getInstance().streamWriter.write(getInstance().dateFormat.format(System.currentTimeMillis()) + " E/tmessages: " + stackTraceElement + "\n");
-                    getInstance().streamWriter.flush();
-                } catch (Exception e1) {
-                    e1.printStackTrace();
-                }
-            });
+            getInstance().logQueue.postRunnable(() -> writeThrowableToStream(e));
         } else {
             e.printStackTrace();
+        }
+    }
+
+    private static void writeThrowableToStream(final Throwable e) {
+        try {
+            getInstance().streamWriter.write(getInstance().dateFormat.format(System.currentTimeMillis()) + " E/tmessages: " + e + "\n");
+            StackTraceElement[] stack = e.getStackTrace();
+            for (StackTraceElement stackTraceElement : stack) {
+                getInstance().streamWriter.write(getInstance().dateFormat.format(System.currentTimeMillis()) + " E/tmessages: " + stackTraceElement + "\n");
+            }
+            getInstance().streamWriter.flush();
+        } catch (Exception e1) {
+            e1.printStackTrace();
         }
     }
 
@@ -339,17 +343,7 @@ public class FileLog {
         e.printStackTrace();
         if (getInstance().streamWriter != null) {
             getInstance().logQueue.postRunnable(() -> {
-                try {
-                    getInstance().streamWriter.write(getInstance().dateFormat.format(System.currentTimeMillis()) + " E/tmessages: " + e + "\n");
-                    StackTraceElement[] stack = e.getStackTrace();
-                    for (StackTraceElement stackTraceElement : stack) {
-                        getInstance().streamWriter.write(getInstance().dateFormat.format(System.currentTimeMillis()) + " E/tmessages: " + stackTraceElement + "\n");
-                    }
-                    getInstance().streamWriter.flush();
-                } catch (Exception e1) {
-                    e1.printStackTrace();
-                }
-
+                writeThrowableToStream(e);
                 if (BuildVars.DEBUG_PRIVATE_VERSION) {
                     System.exit(2);
                 }
@@ -363,42 +357,11 @@ public class FileLog {
     }
 
     public static void d(final String message) {
-        if (!BuildVars.LOGS_ENABLED) {
-            return;
-        }
-        ensureInitied();
-        Log.d(tag, message);
-        if (getInstance().streamWriter != null) {
-            getInstance().logQueue.postRunnable(() -> {
-                try {
-                    getInstance().streamWriter.write(getInstance().dateFormat.format(System.currentTimeMillis()) + " D/tmessages: " + message + "\n");
-                    getInstance().streamWriter.flush();
-                } catch (Exception e) {
-                    e.printStackTrace();
-                    if (AndroidUtilities.isENOSPC(e)) {
-                        LaunchActivity.checkFreeDiscSpaceStatic(1);
-                    }
-                }
-            });
-        }
+        log('D', message, null, false, true);
     }
 
     public static void w(final String message) {
-        if (!BuildVars.LOGS_ENABLED) {
-            return;
-        }
-        ensureInitied();
-        Log.w(tag, message);
-        if (getInstance().streamWriter != null) {
-            getInstance().logQueue.postRunnable(() -> {
-                try {
-                    getInstance().streamWriter.write(getInstance().dateFormat.format(System.currentTimeMillis()) + " W/tmessages: " + message + "\n");
-                    getInstance().streamWriter.flush();
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-            });
-        }
+        log('W', message, null, false, false);
     }
 
     public static String getLogDirSize() {

@@ -176,19 +176,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         listView.setLayoutManager(layoutManager = new FillLastLinearLayoutManager(getContext(), LinearLayoutManager.VERTICAL, false, AndroidUtilities.dp(9), listView) {
             @Override
             public void smoothScrollToPosition(RecyclerView recyclerView, RecyclerView.State state, int position) {
-                LinearSmoothScroller linearSmoothScroller = new LinearSmoothScroller(recyclerView.getContext()) {
-                    @Override
-                    public int calculateDyToMakeVisible(View view, int snapPreference) {
-                        int dy = super.calculateDyToMakeVisible(view, snapPreference);
-                        dy -= (listView.getPaddingTop() - AndroidUtilities.dp(7));
-                        return dy;
-                    }
-
-                    @Override
-                    protected int calculateTimeForDeceleration(int dx) {
-                        return super.calculateTimeForDeceleration(dx) * 2;
-                    }
-                };
+                LinearSmoothScroller linearSmoothScroller = ChatAttachAlertLayoutHelper.createAttachSmoothScroller(recyclerView, listView, 7);
                 linearSmoothScroller.setTargetPosition(position);
                 startSmoothScroll(linearSmoothScroller);
             }
@@ -324,18 +312,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     void onPreMeasure(int availableWidth, int availableHeight) {
-        int padding;
-        if (parentAlert.sizeNotifierFrameLayout.measureKeyboardHeight() > AndroidUtilities.dp(20)) {
-            padding = AndroidUtilities.dp(8);
-            parentAlert.setAllowNestedScroll(false);
-        } else {
-            if (!AndroidUtilities.isTablet() && AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
-                padding = (int) (availableHeight / 3.5f);
-            } else {
-                padding = (availableHeight / 5 * 2);
-            }
-            parentAlert.setAllowNestedScroll(true);
-        }
+        int padding = ChatAttachAlertLayoutHelper.getAttachListPaddingTop(parentAlert, availableHeight);
         if (listView.getPaddingTop() != padding) {
             ignoreLayout = true;
             listView.setPadding(0, padding, 0, AndroidUtilities.dp(48));
@@ -363,37 +340,31 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         super.requestLayout();
     }
 
+    private void updateAudioCells() {
+        int count = listView.getChildCount();
+        for (int a = 0; a < count; a++) {
+            View view = listView.getChildAt(a);
+            if (view instanceof SharedAudioCell) {
+                SharedAudioCell cell = (SharedAudioCell) view;
+                MessageObject messageObject = cell.getMessage();
+                if (messageObject != null) {
+                    cell.updateButtonState(false, true);
+                }
+            }
+        }
+    }
+
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.messagePlayingDidReset || id == NotificationCenter.messagePlayingDidStart || id == NotificationCenter.messagePlayingPlayStateChanged) {
             if (id == NotificationCenter.messagePlayingDidReset || id == NotificationCenter.messagePlayingPlayStateChanged) {
-                int count = listView.getChildCount();
-                for (int a = 0; a < count; a++) {
-                    View view = listView.getChildAt(a);
-                    if (view instanceof SharedAudioCell) {
-                        SharedAudioCell cell = (SharedAudioCell) view;
-                        MessageObject messageObject = cell.getMessage();
-                        if (messageObject != null) {
-                            cell.updateButtonState(false, true);
-                        }
-                    }
-                }
+                updateAudioCells();
             } else if (id == NotificationCenter.messagePlayingDidStart) {
                 MessageObject messageObject = (MessageObject) args[0];
                 if (messageObject.eventId != 0) {
                     return;
                 }
-                int count = listView.getChildCount();
-                for (int a = 0; a < count; a++) {
-                    View view = listView.getChildAt(a);
-                    if (view instanceof SharedAudioCell) {
-                        SharedAudioCell cell = (SharedAudioCell) view;
-                        MessageObject messageObject1 = cell.getMessage();
-                        if (messageObject1 != null) {
-                            cell.updateButtonState(false, true);
-                        }
-                    }
-                }
+                updateAudioCells();
             }
         }
     }
@@ -526,22 +497,20 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         });
     }
 
-    private class ListAdapter extends RecyclerListView.SelectionAdapter {
+    public abstract class AudioAdapter extends RecyclerListView.SelectionAdapter {
 
-        private Context mContext;
+        private final Context mContext;
 
-        public ListAdapter(Context context) {
+        public AudioAdapter(Context context) {
             mContext = context;
         }
 
-        @Override
-        public int getItemCount() {
-            return 1 + audioEntries.size() + (audioEntries.isEmpty() ? 0 : 1);
-        }
+        protected abstract ArrayList<MediaController.AudioEntry> getItems();
 
         @Override
-        public long getItemId(int i) {
-            return i;
+        public int getItemCount() {
+            ArrayList<MediaController.AudioEntry> items = getItems();
+            return 1 + items.size() + (items.isEmpty() ? 0 : 1);
         }
 
         @Override
@@ -581,11 +550,12 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             if (holder.getItemViewType() == 0) {
                 position--;
-                MediaController.AudioEntry audioEntry = audioEntries.get(position);
+                ArrayList<MediaController.AudioEntry> items = getItems();
+                MediaController.AudioEntry audioEntry = items.get(position);
 
                 SharedAudioCell audioCell = (SharedAudioCell) holder.itemView;
                 audioCell.setTag(audioEntry);
-                audioCell.setMessageObject(audioEntry.messageObject, position != audioEntries.size() - 1);
+                audioCell.setMessageObject(audioEntry.messageObject, position != items.size() - 1);
                 audioCell.setChecked(selectedAudios.indexOfKey(audioEntry.id) >= 0, false);
             }
         }
@@ -608,9 +578,25 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         }
     }
 
-    public class SearchAdapter extends RecyclerListView.SelectionAdapter {
+    private class ListAdapter extends AudioAdapter {
 
-        private Context mContext;
+        public ListAdapter(Context context) {
+            super(context);
+        }
+
+        @Override
+        protected ArrayList<MediaController.AudioEntry> getItems() {
+            return audioEntries;
+        }
+
+        @Override
+        public long getItemId(int i) {
+            return i;
+        }
+    }
+
+    public class SearchAdapter extends AudioAdapter {
+
         private ArrayList<MediaController.AudioEntry> searchResult = new ArrayList<>();
         private Runnable searchRunnable;
         private int lastSearchId;
@@ -618,7 +604,12 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         private int lastReqId;
 
         public SearchAdapter(Context context) {
-            mContext = context;
+            super(context);
+        }
+
+        @Override
+        protected ArrayList<MediaController.AudioEntry> getItems() {
+            return searchResult;
         }
 
         public void search(final String query) {
@@ -644,15 +635,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                             updateSearchResults(new ArrayList<>(), query, lastSearchId);
                             return;
                         }
-                        String search2 = LocaleController.getInstance().getTranslitString(search1);
-                        if (search1.equals(search2) || search2.length() == 0) {
-                            search2 = null;
-                        }
-                        String[] search = new String[1 + (search2 != null ? 1 : 0)];
-                        search[0] = search1;
-                        if (search2 != null) {
-                            search[1] = search2;
-                        }
+                        String[] search = ChatAttachAlertLayoutHelper.getSearchStrings(search1);
 
                         ArrayList<MediaController.AudioEntry> resultArray = new ArrayList<>();
 
@@ -696,74 +679,6 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                 notifyDataSetChanged();
             });
         }
-
-        @Override
-        public void notifyDataSetChanged() {
-            super.notifyDataSetChanged();
-            updateEmptyView();
-        }
-
-        @Override
-        public boolean isEnabled(RecyclerView.ViewHolder holder) {
-            return holder.getItemViewType() == 0;
-        }
-
-        @Override
-        public int getItemCount() {
-            return 1 + searchResult.size() + (searchResult.isEmpty() ? 0 : 1);
-        }
-
-        @Override
-        public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-            View view;
-            switch (viewType) {
-                case 0:
-                    SharedAudioCell sharedAudioCell = new SharedAudioCell(mContext, resourcesProvider) {
-                        @Override
-                        public boolean needPlayMessage(MessageObject messageObject) {
-                            playingAudio = messageObject;
-                            ArrayList<MessageObject> arrayList = new ArrayList<>();
-                            arrayList.add(messageObject);
-                            return MediaController.getInstance().setPlaylist(arrayList, messageObject, 0);
-                        }
-                    };
-                    sharedAudioCell.setCheckForButtonPress(true);
-                    view = sharedAudioCell;
-                    break;
-                case 1:
-                    view = new View(mContext);
-                    view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(56)));
-                    break;
-                default:
-                    view = new View(mContext);
-                    break;
-            }
-            return new RecyclerListView.Holder(view);
-        }
-
-        @Override
-        public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
-            if (holder.getItemViewType() == 0) {
-                position--;
-                MediaController.AudioEntry audioEntry = searchResult.get(position);
-
-                SharedAudioCell audioCell = (SharedAudioCell) holder.itemView;
-                audioCell.setTag(audioEntry);
-                audioCell.setMessageObject(audioEntry.messageObject, position != searchResult.size() - 1);
-                audioCell.setChecked(selectedAudios.indexOfKey(audioEntry.id) >= 0, false);
-            }
-        }
-
-        @Override
-        public int getItemViewType(int i) {
-            if (i == getItemCount() - 1) {
-                return 2;
-            }
-            if (i == 0) {
-                return 1;
-            }
-            return 0;
-        }
     }
 
     @Override
@@ -779,24 +694,14 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
 
         themeDescriptions.add(new ThemeDescription(frameLayout, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_dialogBackground));
 
-        themeDescriptions.add(new ThemeDescription(searchField.getSearchBackground(), ThemeDescription.FLAG_BACKGROUNDFILTER, null, null, null, null, Theme.key_dialogSearchBackground));
-        themeDescriptions.add(new ThemeDescription(searchField, ThemeDescription.FLAG_IMAGECOLOR, new Class[]{SearchField.class}, new String[]{"searchIconImageView"}, null, null, null, Theme.key_dialogSearchIcon));
-        themeDescriptions.add(new ThemeDescription(searchField, ThemeDescription.FLAG_IMAGECOLOR, new Class[]{SearchField.class}, new String[]{"clearSearchImageView"}, null, null, null, Theme.key_dialogSearchIcon));
-        themeDescriptions.add(new ThemeDescription(searchField.getSearchEditText(), ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_dialogSearchText));
-        themeDescriptions.add(new ThemeDescription(searchField.getSearchEditText(), ThemeDescription.FLAG_HINTTEXTCOLOR, null, null, null, null, Theme.key_dialogSearchHint));
-        themeDescriptions.add(new ThemeDescription(searchField.getSearchEditText(), ThemeDescription.FLAG_CURSORCOLOR, null, null, null, null, Theme.key_featuredStickers_addedIcon));
+        ChatAttachAlertLayoutHelper.addSearchFieldThemeDescriptions(themeDescriptions, searchField);
 
         themeDescriptions.add(new ThemeDescription(emptyImageView, ThemeDescription.FLAG_IMAGECOLOR, null, null, null, null, Theme.key_dialogEmptyImage));
         themeDescriptions.add(new ThemeDescription(emptyTitleTextView, ThemeDescription.FLAG_IMAGECOLOR, null, null, null, null, Theme.key_dialogEmptyText));
         themeDescriptions.add(new ThemeDescription(emptySubtitleTextView, ThemeDescription.FLAG_IMAGECOLOR, null, null, null, null, Theme.key_dialogEmptyText));
 
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_dialogScrollGlow));
-
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_SELECTOR, null, null, null, null, Theme.key_listSelector));
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{View.class}, Theme.dividerPaint, null, null, Theme.key_divider));
-
-        themeDescriptions.add(new ThemeDescription(progressView, ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_emptyListPlaceholder));
-        themeDescriptions.add(new ThemeDescription(progressView, ThemeDescription.FLAG_PROGRESSBAR, null, null, null, null, Theme.key_progressCircle));
+        ChatAttachAlertLayoutHelper.addAttachListViewThemeDescriptions(themeDescriptions, listView);
+        ChatAttachAlertLayoutHelper.addEmptyViewThemeDescriptions(themeDescriptions, progressView);
 
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CHECKBOX, new Class[]{SharedAudioCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_checkbox));
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CHECKBOXCHECK, new Class[]{SharedAudioCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_checkboxCheck));

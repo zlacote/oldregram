@@ -19,8 +19,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.database.Cursor;
-import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.media.MediaMetadataRetriever;
@@ -38,7 +36,6 @@ import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.webkit.MimeTypeMap;
 import android.widget.EditText;
-import android.widget.FrameLayout;
 
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.LinearSmoothScroller;
@@ -285,22 +282,6 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         emptyView.setOnTouchListener((v, event) -> true);
 
         backgroundListView = new RecyclerListView(context, resourcesProvider) {
-            Paint paint = new Paint();
-            @Override
-            protected void dispatchDraw(Canvas canvas) {
-                if (currentAnimationType == ANIMATION_BACKWARD && getChildCount() > 0) {
-                    float top = Integer.MAX_VALUE;
-                    for (int i = 0; i < getChildCount(); i++) {
-                        if (getChildAt(i).getY() < top) {
-                            top = getChildAt(i).getY();
-                        }
-                    }
-                    paint.setColor(Theme.getColor(Theme.key_dialogBackground));
-                   // canvas.drawRect(0, top, getMeasuredWidth(), getMeasuredHeight(), paint);
-                }
-                super.dispatchDraw(canvas);
-            }
-
             @Override
             public boolean onTouchEvent(MotionEvent e) {
                 if (currentAnimationType != ANIMATION_NONE) {
@@ -318,43 +299,13 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         addView(backgroundListView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         backgroundListView.setVisibility(View.GONE);
 
-        listView = new RecyclerListView(context, resourcesProvider) {
-
-            Paint paint = new Paint();
-            @Override
-            protected void dispatchDraw(Canvas canvas) {
-                if (currentAnimationType == ANIMATION_FORWARD && getChildCount() > 0) {
-                    float top = Integer.MAX_VALUE;
-                    for (int i = 0; i < getChildCount(); i++) {
-                        if (getChildAt(i).getY() < top) {
-                            top = getChildAt(i).getY();
-                        }
-                    }
-                    paint.setColor(Theme.getColor(Theme.key_dialogBackground));
-                 //   canvas.drawRect(0, top, getMeasuredWidth(), getMeasuredHeight(), paint);
-                }
-                super.dispatchDraw(canvas);
-
-            }
-        };
+        listView = new RecyclerListView(context, resourcesProvider);
         listView.setSectionsType(RecyclerListView.SECTIONS_TYPE_DATE);
         listView.setVerticalScrollBarEnabled(false);
         listView.setLayoutManager(layoutManager = new FillLastLinearLayoutManager(context, LinearLayoutManager.VERTICAL, false, AndroidUtilities.dp(56), listView) {
             @Override
             public void smoothScrollToPosition(RecyclerView recyclerView, RecyclerView.State state, int position) {
-                LinearSmoothScroller linearSmoothScroller = new LinearSmoothScroller(recyclerView.getContext()) {
-                    @Override
-                    public int calculateDyToMakeVisible(View view, int snapPreference) {
-                        int dy = super.calculateDyToMakeVisible(view, snapPreference);
-                        dy -= (listView.getPaddingTop() - AndroidUtilities.dp(56));
-                        return dy;
-                    }
-
-                    @Override
-                    protected int calculateTimeForDeceleration(int dx) {
-                        return super.calculateTimeForDeceleration(dx) * 2;
-                    }
-                };
+                LinearSmoothScroller linearSmoothScroller = ChatAttachAlertLayoutHelper.createAttachSmoothScroller(recyclerView, listView, 56);
                 linearSmoothScroller.setTargetPosition(position);
                 startSmoothScroll(linearSmoothScroller);
             }
@@ -676,9 +627,6 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         RecyclerListView.Holder holder = (RecyclerListView.Holder) listView.findContainingViewHolder(child);
         int top = (int) child.getY() - AndroidUtilities.dp(8);
         int newOffset = top > 0 && holder != null && holder.getAdapterPosition() == 0 ? top : 0;
-        if (top >= 0 && holder != null && holder.getAdapterPosition() == 0) {
-            newOffset = top;
-        }
         return newOffset + AndroidUtilities.dp(13);
     }
 
@@ -705,11 +653,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
             padding = AndroidUtilities.dp(56);
             parentAlert.setAllowNestedScroll(false);
         } else {
-            if (!AndroidUtilities.isTablet() && AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
-                padding = (int) (availableHeight / 3.5f);
-            } else {
-                padding = (availableHeight / 5 * 2);
-            }
+            padding = ChatAttachAlertLayoutHelper.getAttachLandscapePadding(availableHeight);
             padding -= AndroidUtilities.dp(1);
             if (padding < 0) {
                 padding = 0;
@@ -721,8 +665,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
             listView.setPadding(0, padding, 0, AndroidUtilities.dp(48));
             ignoreLayout = false;
         }
-        FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) filtersView.getLayoutParams();
-        layoutParams.topMargin = ActionBar.getCurrentActionBarHeight();
+        ChatAttachAlertLayoutHelper.updateLayoutTopMargin(filtersView);
     }
 
     @Override
@@ -1076,6 +1019,20 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         }
         emptyView.setVisibility(visible ? VISIBLE : GONE);
         updateEmptyViewPosition();
+    }
+
+    private void bindDocumentItem(SharedDocumentCell documentCell, ListItem item, boolean last) {
+        if (item.icon != 0) {
+            documentCell.setTextAndValueAndTypeAndThumb(item.title, item.subtitle, null, null, item.icon, last);
+        } else {
+            String type = item.ext.toUpperCase().substring(0, Math.min(item.ext.length(), 4));
+            documentCell.setTextAndValueAndTypeAndThumb(item.title, item.subtitle, type, item.thumb, 0, false);
+        }
+        if (item.file != null) {
+            documentCell.setChecked(selectedFiles.containsKey(item.file.toString()), !scrolling);
+        } else {
+            documentCell.setChecked(false, !scrolling);
+        }
     }
 
     private void updateSearchButton() {
@@ -1465,17 +1422,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                 case 1:
                     ListItem item = getItem(position);
                     SharedDocumentCell documentCell = (SharedDocumentCell) holder.itemView;
-                    if (item.icon != 0) {
-                        documentCell.setTextAndValueAndTypeAndThumb(item.title, item.subtitle, null, null, item.icon, position != items.size() - 1);
-                    } else {
-                        String type = item.ext.toUpperCase().substring(0, Math.min(item.ext.length(), 4));
-                        documentCell.setTextAndValueAndTypeAndThumb(item.title, item.subtitle, type, item.thumb, 0, false);
-                    }
-                    if (item.file != null) {
-                        documentCell.setChecked(selectedFiles.containsKey(item.file.toString()), !scrolling);
-                    } else {
-                        documentCell.setChecked(false, !scrolling);
-                    }
+                    bindDocumentItem(documentCell, item, position != items.size() - 1);
                     break;
             }
         }
@@ -1567,15 +1514,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                             updateSearchResults(new ArrayList<>(), query);
                             return;
                         }
-                        String search2 = LocaleController.getInstance().getTranslitString(search1);
-                        if (search1.equals(search2) || search2.length() == 0) {
-                            search2 = null;
-                        }
-                        String[] search = new String[1 + (search2 != null ? 1 : 0)];
-                        search[0] = search1;
-                        if (search2 != null) {
-                            search[1] = search2;
-                        }
+                        String[] search = ChatAttachAlertLayoutHelper.getSearchStrings(search1);
 
                         ArrayList<ListItem> resultArray = new ArrayList<>();
 
@@ -2161,18 +2100,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                     SharedDocumentCell sharedDocumentCell = (SharedDocumentCell) holder.itemView;
                     if (section == 0) {
                         ListItem item = (ListItem) getItem(position);
-                        SharedDocumentCell documentCell = (SharedDocumentCell) holder.itemView;
-                        if (item.icon != 0) {
-                            documentCell.setTextAndValueAndTypeAndThumb(item.title, item.subtitle, null, null, item.icon, false);
-                        } else {
-                            String type = item.ext.toUpperCase().substring(0, Math.min(item.ext.length(), 4));
-                            documentCell.setTextAndValueAndTypeAndThumb(item.title, item.subtitle, type, item.thumb, 0, false);
-                        }
-                        if (item.file != null) {
-                            documentCell.setChecked(selectedFiles.containsKey(item.file.toString()), !scrolling);
-                        } else {
-                            documentCell.setChecked(false, !scrolling);
-                        }
+                        bindDocumentItem((SharedDocumentCell) holder.itemView, item, false);
                     } else {
                         section--;
                         if (section != 0 || !searchResult.isEmpty()) {

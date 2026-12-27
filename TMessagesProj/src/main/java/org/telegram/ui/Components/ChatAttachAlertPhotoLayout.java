@@ -622,29 +622,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         previewItem = parentAlert.selectedMenuItem.addSubItem(preview, R.drawable.msg_view_file, LocaleController.getString("AttachMediaPreviewButton", R.string.AttachMediaPreviewButton));
         parentAlert.selectedMenuItem.setFitSubItems(true);
 
-        gridView = new RecyclerListView(context, resourcesProvider) {
-            @Override
-            public boolean onTouchEvent(MotionEvent e) {
-                if (e.getAction() == MotionEvent.ACTION_DOWN && e.getY() < parentAlert.scrollOffsetY[0] - AndroidUtilities.dp(80)) {
-                    return false;
-                }
-                return super.onTouchEvent(e);
-            }
-
-            @Override
-            public boolean onInterceptTouchEvent(MotionEvent e) {
-                if (e.getAction() == MotionEvent.ACTION_DOWN && e.getY() < parentAlert.scrollOffsetY[0] - AndroidUtilities.dp(80)) {
-                    return false;
-                }
-                return super.onInterceptTouchEvent(e);
-            }
-
-            @Override
-            protected void onLayout(boolean changed, int l, int t, int r, int b) {
-                super.onLayout(changed, l, t, r, b);
-                PhotoViewer.getInstance().checkCurrentImageVisibility();
-            }
-        };
+        gridView = ChatAttachAlertLayoutHelper.createPhotoGridView(context, parentAlert, resourcesProvider);
         gridView.setFastScrollEnabled(RecyclerListView.FastScroll.DATE_TYPE);
         gridView.setFastScrollVisible(true);
         gridView.getFastScroll().setAlpha(0f);
@@ -681,17 +659,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
             @Override
             public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
-                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                    int offset = AndroidUtilities.dp(13) + (parentAlert.selectedMenuItem != null ? AndroidUtilities.dp(parentAlert.selectedMenuItem.getAlpha() * 26) : 0);
-                    int backgroundPaddingTop = parentAlert.getBackgroundPaddingTop();
-                    int top = parentAlert.scrollOffsetY[0] - backgroundPaddingTop - offset;
-                    if (top + backgroundPaddingTop < ActionBar.getCurrentActionBarHeight()) {
-                        RecyclerListView.Holder holder = (RecyclerListView.Holder) gridView.findViewHolderForAdapterPosition(0);
-                        if (holder != null && holder.itemView.getTop() > AndroidUtilities.dp(7)) {
-                            gridView.smoothScrollBy(0, holder.itemView.getTop() - AndroidUtilities.dp(7));
-                        }
-                    }
-                }
+                ChatAttachAlertLayoutHelper.onGridScrollStateChanged(parentAlert, gridView, newState);
             }
         });
         layoutManager = new GridLayoutManager(context, itemSize) {
@@ -702,19 +670,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
             @Override
             public void smoothScrollToPosition(RecyclerView recyclerView, RecyclerView.State state, int position) {
-                LinearSmoothScroller linearSmoothScroller = new LinearSmoothScroller(recyclerView.getContext()) {
-                    @Override
-                    public int calculateDyToMakeVisible(View view, int snapPreference) {
-                        int dy = super.calculateDyToMakeVisible(view, snapPreference);
-                        dy -= (gridView.getPaddingTop() - AndroidUtilities.dp(7));
-                        return dy;
-                    }
-
-                    @Override
-                    protected int calculateTimeForDeceleration(int dx) {
-                        return super.calculateTimeForDeceleration(dx) * 2;
-                    }
-                };
+                LinearSmoothScroller linearSmoothScroller = ChatAttachAlertLayoutHelper.createAttachSmoothScroller(recyclerView, gridView, 7);
                 linearSmoothScroller.setTargetPosition(position);
                 startSmoothScroll(linearSmoothScroller);
             }
@@ -3438,21 +3394,15 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     int getCurrentItemTop() {
-        if (gridView.getChildCount() <= 0) {
-            gridView.setTopGlowOffset(currentItemTop = gridView.getPaddingTop());
+        int top = ChatAttachAlertLayoutHelper.getGridCurrentItemTop(gridView);
+        if (top == Integer.MAX_VALUE) {
+            currentItemTop = gridView.getPaddingTop();
             progressView.setTranslationY(0);
-            return Integer.MAX_VALUE;
+        } else {
+            currentItemTop = top;
+            progressView.setTranslationY(top + (getMeasuredHeight() - top - AndroidUtilities.dp(50) - progressView.getMeasuredHeight()) / 2);
         }
-        View child = gridView.getChildAt(0);
-        RecyclerListView.Holder holder = (RecyclerListView.Holder) gridView.findContainingViewHolder(child);
-        int top = child.getTop();
-        int newOffset = AndroidUtilities.dp(7);
-        if (top >= AndroidUtilities.dp(7) && holder != null && holder.getAdapterPosition() == 0) {
-            newOffset = top;
-        }
-        progressView.setTranslationY(newOffset + (getMeasuredHeight() - newOffset - AndroidUtilities.dp(50) - progressView.getMeasuredHeight()) / 2);
-        gridView.setTopGlowOffset(newOffset);
-        return currentItemTop = newOffset;
+        return top;
     }
 
     @Override
@@ -3771,44 +3721,24 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     @Override
     public void onPreMeasure(int availableWidth, int availableHeight) {
         ignoreLayout = true;
-        if (AndroidUtilities.isTablet()) {
-            itemsPerRow = 4;
-        } else if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
-            itemsPerRow = 4;
-        } else {
-            itemsPerRow = 3;
-        }
-        LayoutParams layoutParams = (LayoutParams) getLayoutParams();
-        layoutParams.topMargin = ActionBar.getCurrentActionBarHeight();
+        itemsPerRow = ChatAttachAlertLayoutHelper.getGridItemsPerRow();
+        ChatAttachAlertLayoutHelper.updateLayoutTopMargin(this);
 
-        itemSize = (availableWidth - AndroidUtilities.dp(6 * 2) - AndroidUtilities.dp(5 * 2)) / itemsPerRow;
+        itemSize = ChatAttachAlertLayoutHelper.getGridItemSize(availableWidth, itemsPerRow);
 
         if (lastItemSize != itemSize) {
             lastItemSize = itemSize;
             AndroidUtilities.runOnUIThread(() -> adapter.notifyDataSetChanged());
         }
 
-        layoutManager.setSpanCount(Math.max(1, itemSize * itemsPerRow + AndroidUtilities.dp(5) * (itemsPerRow - 1)));
-        int rows = (int) Math.ceil((adapter.getItemCount() - 1) / (float) itemsPerRow);
-        int contentSize = rows * itemSize + (rows - 1) * AndroidUtilities.dp(5);
-        int newSize = Math.max(0, availableHeight - contentSize - ActionBar.getCurrentActionBarHeight() - AndroidUtilities.dp(48 + 12));
+        layoutManager.setSpanCount(ChatAttachAlertLayoutHelper.getGridSpanCount(itemSize, itemsPerRow));
+        int newSize = ChatAttachAlertLayoutHelper.getGridExtraSpace(availableHeight, itemSize, itemsPerRow, adapter.getItemCount());
         if (gridExtraSpace != newSize) {
             gridExtraSpace = newSize;
             adapter.notifyDataSetChanged();
         }
-        int paddingTop;
-        if (!AndroidUtilities.isTablet() && AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
-            paddingTop = (int) (availableHeight / 3.5f);
-        } else {
-            paddingTop = (availableHeight / 5 * 2);
-        }
-        paddingTop -= AndroidUtilities.dp(52);
-        if (paddingTop < 0) {
-            paddingTop = 0;
-        }
-        if (gridView.getPaddingTop() != paddingTop) {
-            gridView.setPadding(AndroidUtilities.dp(6), paddingTop, AndroidUtilities.dp(6), AndroidUtilities.dp(48));
-        }
+        int paddingTop = ChatAttachAlertLayoutHelper.getGridPaddingTop(availableHeight);
+        ChatAttachAlertLayoutHelper.updateGridPadding(gridView, paddingTop);
         dropDown.setTextSize(!AndroidUtilities.isTablet() && AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y ? 18 : 20);
         ignoreLayout = false;
     }
@@ -3818,10 +3748,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         return !cameraOpened;
     }
 
-    @Override
-    public void onPanTransitionStart(boolean keyboardVisible, int contentHeight) {
-        super.onPanTransitionStart(keyboardVisible, contentHeight);
-        checkCameraViewPosition();
+    private void invalidateCameraViews() {
         if (cameraView != null) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 cameraView.invalidateOutline();
@@ -3835,19 +3762,17 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     @Override
+    public void onPanTransitionStart(boolean keyboardVisible, int contentHeight) {
+        super.onPanTransitionStart(keyboardVisible, contentHeight);
+        checkCameraViewPosition();
+        invalidateCameraViews();
+    }
+
+    @Override
     void onContainerTranslationUpdated(float currentPanTranslationY) {
         this.currentPanTranslationY = currentPanTranslationY;
         checkCameraViewPosition();
-        if (cameraView != null) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                cameraView.invalidateOutline();
-            } else {
-                cameraView.invalidate();
-            }
-        }
-        if (cameraIcon != null) {
-            cameraIcon.invalidate();
-        }
+        invalidateCameraViews();
         invalidate();
     }
 

@@ -341,19 +341,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         listView.setLayoutManager(layoutManager = new FillLastLinearLayoutManager(getContext(), LinearLayoutManager.VERTICAL, false, AndroidUtilities.dp(9), listView) {
             @Override
             public void smoothScrollToPosition(RecyclerView recyclerView, RecyclerView.State state, int position) {
-                LinearSmoothScroller linearSmoothScroller = new LinearSmoothScroller(recyclerView.getContext()) {
-                    @Override
-                    public int calculateDyToMakeVisible(View view, int snapPreference) {
-                        int dy = super.calculateDyToMakeVisible(view, snapPreference);
-                        dy -= (listView.getPaddingTop() - AndroidUtilities.dp(8));
-                        return dy;
-                    }
-
-                    @Override
-                    protected int calculateTimeForDeceleration(int dx) {
-                        return super.calculateTimeForDeceleration(dx) * 2;
-                    }
-                };
+                LinearSmoothScroller linearSmoothScroller = ChatAttachAlertLayoutHelper.createAttachSmoothScroller(recyclerView, listView, 8);
                 linearSmoothScroller.setTargetPosition(position);
                 startSmoothScroll(linearSmoothScroller);
             }
@@ -457,18 +445,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     void onPreMeasure(int availableWidth, int availableHeight) {
-        int padding;
-        if (parentAlert.sizeNotifierFrameLayout.measureKeyboardHeight() > AndroidUtilities.dp(20)) {
-            padding = AndroidUtilities.dp(8);
-            parentAlert.setAllowNestedScroll(false);
-        } else {
-            if (!AndroidUtilities.isTablet() && AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
-                padding = (int) (availableHeight / 3.5f);
-            } else {
-                padding = (availableHeight / 5 * 2);
-            }
-            parentAlert.setAllowNestedScroll(true);
-        }
+        int padding = ChatAttachAlertLayoutHelper.getAttachListPaddingTop(parentAlert, availableHeight);
         if (listView.getPaddingTop() != padding) {
             ignoreLayout = true;
             listView.setPadding(0, padding, 0, 0);
@@ -541,6 +518,43 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
         updateEmptyViewPosition();
     }
 
+    private RecyclerView.ViewHolder createContactsViewHolder(Context context, int viewType) {
+        View view;
+        switch (viewType) {
+            case 0:
+                view = new UserCell(context, resourcesProvider);
+                break;
+            case 1:
+                view = new View(context);
+                view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(56)));
+                break;
+            case 2:
+            default:
+                view = new View(context);
+                break;
+        }
+        return new RecyclerListView.Holder(view);
+    }
+
+    private void bindContactCell(UserCell userCell, Object object, CharSequence contactName, CharSequence userName, boolean divider) {
+        TLRPC.User user = null;
+        if (object instanceof ContactsController.Contact) {
+            ContactsController.Contact contact = (ContactsController.Contact) object;
+            if (contact.user != null) {
+                user = contact.user;
+            } else {
+                userCell.setCurrentId(contact.contact_id);
+                userCell.setData(null, contactName, () -> contact.phones.isEmpty() ? "" : PhoneFormat.getInstance().format(contact.phones.get(0)), divider);
+            }
+        } else {
+            user = (TLRPC.User) object;
+        }
+        if (user != null) {
+            final TLRPC.User finalUser = user;
+            userCell.setData(user, userName, () -> PhoneFormat.getInstance().format("+" + finalUser.phone), divider);
+        }
+    }
+
     public class ShareAdapter extends RecyclerListView.SectionsAdapter {
 
         private int currentAccount = UserConfig.selectedAccount;
@@ -604,24 +618,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
 
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-            View view;
-            switch (viewType) {
-                case 0: {
-                    view = new UserCell(mContext, resourcesProvider);
-                    break;
-                }
-                case 1: {
-                    view = new View(mContext);
-                    view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(56)));
-                    break;
-                }
-                case 2:
-                default: {
-                    view = new View(mContext);
-                    break;
-                }
-            }
-            return new RecyclerListView.Holder(view);
+            return createContactsViewHolder(mContext, viewType);
         }
 
         @Override
@@ -629,23 +626,15 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
             if (holder.getItemViewType() == 0) {
                 UserCell userCell = (UserCell) holder.itemView;
                 Object object = getItem(section, position);
-                TLRPC.User user = null;
                 boolean divider = section != getSectionCount() - 2 || position != getCountForSection(section) - 1;
+                CharSequence contactName = null;
                 if (object instanceof ContactsController.Contact) {
                     ContactsController.Contact contact = (ContactsController.Contact) object;
-                    if (contact.user != null) {
-                        user = contact.user;
-                    } else {
-                        userCell.setCurrentId(contact.contact_id);
-                        userCell.setData(null, ContactsController.formatName(contact.first_name, contact.last_name), () -> contact.phones.isEmpty() ? "" : PhoneFormat.getInstance().format(contact.phones.get(0)), divider);
+                    if (contact.user == null) {
+                        contactName = ContactsController.formatName(contact.first_name, contact.last_name);
                     }
-                } else {
-                    user = (TLRPC.User) object;
                 }
-                if (user != null) {
-                    final TLRPC.User finalUser = user;
-                    userCell.setData(user, null, () -> PhoneFormat.getInstance().format("+" + finalUser.phone), divider);
-                }
+                bindContactCell(userCell, object, contactName, null, divider);
             }
         }
 
@@ -716,15 +705,7 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
                         updateSearchResults(query, new ArrayList<>(), new ArrayList<>(), lastSearchId);
                         return;
                     }
-                    String search2 = LocaleController.getInstance().getTranslitString(search1);
-                    if (search1.equals(search2) || search2.length() == 0) {
-                        search2 = null;
-                    }
-                    String[] search = new String[1 + (search2 != null ? 1 : 0)];
-                    search[0] = search1;
-                    if (search2 != null) {
-                        search[1] = search2;
-                    }
+                    String[] search = ChatAttachAlertLayoutHelper.getSearchStrings(search1);
 
                     ArrayList<Object> resultArray = new ArrayList<>();
                     ArrayList<CharSequence> resultArrayNames = new ArrayList<>();
@@ -841,46 +822,17 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
 
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-            View view;
-            switch (viewType) {
-                case 0:
-                    view = new UserCell(mContext, resourcesProvider);
-                    break;
-                case 1:
-                    view = new View(mContext);
-                    view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(56)));
-                    break;
-                case 2:
-                default:
-                    view = new View(mContext);
-                    break;
-            }
-            return new RecyclerListView.Holder(view);
+            return createContactsViewHolder(mContext, viewType);
         }
 
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             if (holder.getItemViewType() == 0) {
                 UserCell userCell = (UserCell) holder.itemView;
-
                 boolean divider = position != getItemCount() - 2;
                 Object object = getItem(position);
-                TLRPC.User user = null;
-                if (object instanceof ContactsController.Contact) {
-                    ContactsController.Contact contact = (ContactsController.Contact) object;
-                    if (contact.user != null) {
-                        user = contact.user;
-                    } else {
-                        userCell.setCurrentId(contact.contact_id);
-                        userCell.setData(null, searchResultNames.get(position - 1), () -> contact.phones.isEmpty() ? "" : PhoneFormat.getInstance().format(contact.phones.get(0)), divider);
-                    }
-                } else {
-                    user = (TLRPC.User) object;
-                }
-                if (user != null) {
-                    final TLRPC.User finalUser = user;
-                    userCell.setData(user, searchResultNames.get(position - 1), () -> PhoneFormat.getInstance().format("+" + finalUser.phone), divider);
-                }
+                CharSequence name = searchResultNames.get(position - 1);
+                bindContactCell(userCell, object, name, name, divider);
             }
         }
 
@@ -927,20 +879,9 @@ public class ChatAttachAlertContactsLayout extends ChatAttachAlert.AttachAlertLa
 
         themeDescriptions.add(new ThemeDescription(shadow, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_dialogShadowLine));
 
-        themeDescriptions.add(new ThemeDescription(searchField.getSearchBackground(), ThemeDescription.FLAG_BACKGROUNDFILTER, null, null, null, null, Theme.key_dialogSearchBackground));
-        themeDescriptions.add(new ThemeDescription(searchField, ThemeDescription.FLAG_IMAGECOLOR, new Class[]{SearchField.class}, new String[]{"searchIconImageView"}, null, null, null, Theme.key_dialogSearchIcon));
-        themeDescriptions.add(new ThemeDescription(searchField, ThemeDescription.FLAG_IMAGECOLOR, new Class[]{SearchField.class}, new String[]{"clearSearchImageView"}, null, null, null, Theme.key_dialogSearchIcon));
-        themeDescriptions.add(new ThemeDescription(searchField.getSearchEditText(), ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_dialogSearchText));
-        themeDescriptions.add(new ThemeDescription(searchField.getSearchEditText(), ThemeDescription.FLAG_HINTTEXTCOLOR, null, null, null, null, Theme.key_dialogSearchHint));
-        themeDescriptions.add(new ThemeDescription(searchField.getSearchEditText(), ThemeDescription.FLAG_CURSORCOLOR, null, null, null, null, Theme.key_featuredStickers_addedIcon));
-
-        themeDescriptions.add(new ThemeDescription(emptyView, ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_emptyListPlaceholder));
-        themeDescriptions.add(new ThemeDescription(emptyView, ThemeDescription.FLAG_PROGRESSBAR, null, null, null, null, Theme.key_progressCircle));
-
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_dialogScrollGlow));
-
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_SELECTOR, null, null, null, null, Theme.key_listSelector));
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{View.class}, Theme.dividerPaint, null, null, Theme.key_divider));
+        ChatAttachAlertLayoutHelper.addSearchFieldThemeDescriptions(themeDescriptions, searchField);
+        ChatAttachAlertLayoutHelper.addEmptyViewThemeDescriptions(themeDescriptions, emptyView);
+        ChatAttachAlertLayoutHelper.addAttachListViewThemeDescriptions(themeDescriptions, listView);
 
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{UserCell.class}, new String[]{"nameTextView"}, null, null, null, Theme.key_dialogTextGray2));
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{UserCell.class}, new String[]{"statusTextView"}, null, null, cellDelegate, Theme.key_dialogTextGray2));

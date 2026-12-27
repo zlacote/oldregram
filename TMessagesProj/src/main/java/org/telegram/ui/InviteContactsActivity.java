@@ -8,29 +8,18 @@
 
 package org.telegram.ui;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.AnimatorSet;
-import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Canvas;
-import android.graphics.Rect;
 import android.net.Uri;
 import android.text.Editable;
-import android.text.InputType;
-import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.TypedValue;
-import android.view.ActionMode;
 import android.view.Gravity;
 import android.view.KeyEvent;
-import android.view.Menu;
-import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.inputmethod.EditorInfo;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -94,180 +83,70 @@ public class InviteContactsActivity extends BaseFragment implements Notification
 
     private int fieldY;
 
-    private class SpansContainer extends ViewGroup {
-
-        private AnimatorSet currentAnimation;
-        private boolean animationStarted;
-        private ArrayList<Animator> animators = new ArrayList<>();
-        private View addingSpan;
-        private View removingSpan;
+    private class SpansContainer extends GroupCreateUiHelper.SpansContainer {
 
         public SpansContainer(Context context) {
-            super(context);
+            super(context, 32, 16, 12, 12);
         }
 
         @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int count = getChildCount();
-            int width = MeasureSpec.getSize(widthMeasureSpec);
-            int maxWidth = width - AndroidUtilities.dp(32);
-            int currentLineWidth = 0;
-            int y = AndroidUtilities.dp(12);
-            int allCurrentLineWidth = 0;
-            int allY = AndroidUtilities.dp(12);
-            int x;
-            for (int a = 0; a < count; a++) {
-                View child = getChildAt(a);
-                if (!(child instanceof GroupCreateSpan)) {
-                    continue;
-                }
-                child.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(32), MeasureSpec.EXACTLY));
-                if (child != removingSpan && currentLineWidth + child.getMeasuredWidth() > maxWidth) {
-                    y += child.getMeasuredHeight() + AndroidUtilities.dp(12);
-                    currentLineWidth = 0;
-                }
-                if (allCurrentLineWidth + child.getMeasuredWidth() > maxWidth) {
-                    allY += child.getMeasuredHeight() + AndroidUtilities.dp(12);
-                    allCurrentLineWidth = 0;
-                }
-                x = AndroidUtilities.dp(16) + currentLineWidth;
-                if (!animationStarted) {
-                    if (child == removingSpan) {
-                        child.setTranslationX(AndroidUtilities.dp(16) + allCurrentLineWidth);
-                        child.setTranslationY(allY);
-                    } else if (removingSpan != null) {
-                        if (child.getTranslationX() != x) {
-                            animators.add(ObjectAnimator.ofFloat(child, "translationX", x));
-                        }
-                        if (child.getTranslationY() != y) {
-                            animators.add(ObjectAnimator.ofFloat(child, "translationY", y));
-                        }
-                    } else {
-                        child.setTranslationX(x);
-                        child.setTranslationY(y);
-                    }
-                }
-                if (child != removingSpan) {
-                    currentLineWidth += child.getMeasuredWidth() + AndroidUtilities.dp(9);
-                }
-                allCurrentLineWidth += child.getMeasuredWidth() + AndroidUtilities.dp(9);
-            }
-            int minWidth;
-            if (AndroidUtilities.isTablet()) {
-                minWidth = AndroidUtilities.dp(530 - 32 - 18 - 57 * 2) / 3;
-            } else {
-                minWidth = (Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y) - AndroidUtilities.dp(32 + 18 + 57 * 2)) / 3;
-            }
-            if (maxWidth - currentLineWidth < minWidth) {
-                currentLineWidth = 0;
-                y += AndroidUtilities.dp(32 + 12);
-            }
-            if (maxWidth - allCurrentLineWidth < minWidth) {
-                allY += AndroidUtilities.dp(32 + 12);
-            }
-            editText.measure(MeasureSpec.makeMeasureSpec(maxWidth - currentLineWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(32), MeasureSpec.EXACTLY));
-            if (!animationStarted) {
-                int currentHeight = allY + AndroidUtilities.dp(32 + 12);
-                int fieldX = currentLineWidth + AndroidUtilities.dp(16);
-                fieldY = y;
-                if (currentAnimation != null) {
-                    int resultHeight = y + AndroidUtilities.dp(32 + 12);
-                    if (containerHeight != resultHeight) {
-                        animators.add(ObjectAnimator.ofInt(InviteContactsActivity.this, "containerHeight", resultHeight));
-                    }
-                    if (editText.getTranslationX() != fieldX) {
-                        animators.add(ObjectAnimator.ofFloat(editText, "translationX", fieldX));
-                    }
-                    if (editText.getTranslationY() != fieldY) {
-                        animators.add(ObjectAnimator.ofFloat(editText, "translationY", fieldY));
-                    }
-                    editText.setAllowDrawCursor(false);
-                    currentAnimation.playTogether(animators);
-                    currentAnimation.start();
-                    animationStarted = true;
-                } else {
-                    containerHeight = currentHeight;
-                    editText.setTranslationX(fieldX);
-                    editText.setTranslationY(fieldY);
-                }
-            } else if (currentAnimation != null) {
-                if (!ignoreScrollEvent && removingSpan == null) {
-                    editText.bringPointIntoView(editText.getSelectionStart());
-                }
-            }
-            setMeasuredDimension(width, containerHeight);
+        protected EditTextBoldCursor getEditText() {
+            return editText;
         }
 
         @Override
-        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-            int count = getChildCount();
-            for (int a = 0; a < count; a++) {
-                View child = getChildAt(a);
-                child.layout(0, 0, child.getMeasuredWidth(), child.getMeasuredHeight());
-            }
+        protected ArrayList<GroupCreateSpan> getAllSpans() {
+            return allSpans;
         }
 
-        public void addSpan(final GroupCreateSpan span) {
-            allSpans.add(span);
+        @Override
+        protected void putSelectedSpan(GroupCreateSpan span) {
             selectedContacts.put(span.getKey(), span);
-
-            editText.setHintVisible(false, TextUtils.isEmpty(editText.getText()));
-            if (currentAnimation != null) {
-                currentAnimation.setupEndValues();
-                currentAnimation.cancel();
-            }
-            animationStarted = false;
-            currentAnimation = new AnimatorSet();
-            currentAnimation.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animator) {
-                    addingSpan = null;
-                    currentAnimation = null;
-                    animationStarted = false;
-                    editText.setAllowDrawCursor(true);
-                }
-            });
-            currentAnimation.setDuration(150);
-            addingSpan = span;
-            animators.clear();
-            animators.add(ObjectAnimator.ofFloat(addingSpan, "scaleX", 0.01f, 1.0f));
-            animators.add(ObjectAnimator.ofFloat(addingSpan, "scaleY", 0.01f, 1.0f));
-            animators.add(ObjectAnimator.ofFloat(addingSpan, "alpha", 0.0f, 1.0f));
-            addView(span);
         }
 
-        public void removeSpan(final GroupCreateSpan span) {
-            ignoreScrollEvent = true;
+        @Override
+        protected void removeSelectedSpan(GroupCreateSpan span) {
             selectedContacts.remove(span.getKey());
-            allSpans.remove(span);
-            span.setOnClickListener(null);
+        }
 
-            if (currentAnimation != null && currentAnimation.isRunning()) {
-                currentAnimation.setupEndValues();
-                currentAnimation.cancel();
-            }
-            animationStarted = false;
-            currentAnimation = new AnimatorSet();
-            currentAnimation.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animator) {
-                    removeView(span);
-                    removingSpan = null;
-                    currentAnimation = null;
-                    animationStarted = false;
-                    editText.setAllowDrawCursor(true);
-                    if (allSpans.isEmpty()) {
-                        editText.setHintVisible(true, true);
-                    }
-                }
-            });
-            currentAnimation.setDuration(150);
-            removingSpan = span;
-            animators.clear();
-            animators.add(ObjectAnimator.ofFloat(removingSpan, "scaleX", 1.0f, 0.01f));
-            animators.add(ObjectAnimator.ofFloat(removingSpan, "scaleY", 1.0f, 0.01f));
-            animators.add(ObjectAnimator.ofFloat(removingSpan, "alpha", 1.0f, 0.0f));
-            requestLayout();
+        @Override
+        protected int getOuterContainerHeight() {
+            return containerHeight;
+        }
+
+        @Override
+        protected void setContainerHeightOnMeasure(int currentHeight) {
+            containerHeight = currentHeight;
+        }
+
+        @Override
+        protected Object getContainerHeightAnimationTarget() {
+            return InviteContactsActivity.this;
+        }
+
+        @Override
+        protected void setFieldY(int value) {
+            fieldY = value;
+        }
+
+        @Override
+        protected boolean isIgnoreScrollEvent() {
+            return ignoreScrollEvent;
+        }
+
+        @Override
+        protected void setIgnoreScrollEvent(boolean value) {
+            ignoreScrollEvent = value;
+        }
+
+        @Override
+        protected boolean isAddSpanCancelRequiresRunning() {
+            return false;
+        }
+
+        @Override
+        protected boolean isRemoveSpanCancelRequiresRunning() {
+            return true;
         }
     }
 
@@ -378,19 +257,13 @@ public class InviteContactsActivity extends BaseFragment implements Notification
         };
         ViewGroup frameLayout = (ViewGroup) fragmentView;
 
-        scrollView = new ScrollView(context) {
-            @Override
-            public boolean requestChildRectangleOnScreen(View child, Rect rectangle, boolean immediate) {
-                if (ignoreScrollEvent) {
+        scrollView = new GroupCreateUiHelper.SpansScrollView(context,
+                () -> {
+                    boolean value = ignoreScrollEvent;
                     ignoreScrollEvent = false;
-                    return false;
-                }
-                rectangle.offset(child.getLeft() - child.getScrollX(), child.getTop() - child.getScrollY());
-                rectangle.top += fieldY + AndroidUtilities.dp(20);
-                rectangle.bottom += fieldY + AndroidUtilities.dp(50);
-                return super.requestChildRectangleOnScreen(child, rectangle, immediate);
-            }
-        };
+                    return value;
+                },
+                () -> fieldY);
         scrollView.setVerticalScrollBarEnabled(false);
         AndroidUtilities.setScrollViewEdgeEffectColor(scrollView, Theme.getColor(Theme.key_windowBackgroundWhite));
         frameLayout.addView(scrollView);
@@ -414,39 +287,10 @@ public class InviteContactsActivity extends BaseFragment implements Notification
                 return super.onTouchEvent(event);
             }
         };
-        editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
-        editText.setHintColor(Theme.getColor(Theme.key_groupcreate_hintText));
-        editText.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-        editText.setCursorColor(Theme.getColor(Theme.key_groupcreate_cursor));
-        editText.setCursorWidth(1.5f);
-        editText.setInputType(InputType.TYPE_TEXT_VARIATION_FILTER | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        editText.setSingleLine(true);
-        editText.setBackgroundDrawable(null);
-        editText.setVerticalScrollBarEnabled(false);
-        editText.setHorizontalScrollBarEnabled(false);
-        editText.setTextIsSelectable(false);
-        editText.setPadding(0, 0, 0, 0);
-        editText.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        editText.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        GroupCreateUiHelper.configureEditText(editText, 18);
         spansContainer.addView(editText);
         editText.setHintText(LocaleController.getString("SearchFriends", R.string.SearchFriends));
-        editText.setCustomSelectionActionModeCallback(new ActionMode.Callback() {
-            public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
-                return false;
-            }
-
-            public void onDestroyActionMode(ActionMode mode) {
-
-            }
-
-            public boolean onCreateActionMode(ActionMode mode, Menu menu) {
-                return false;
-            }
-
-            public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
-                return false;
-            }
-        });
+        editText.setCustomSelectionActionModeCallback(GroupCreateUiHelper.getNoActionModeCallback());
         /*editText.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override
             public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
@@ -828,15 +672,7 @@ public class InviteContactsActivity extends BaseFragment implements Notification
                                 updateSearchResults(new ArrayList<>(), new ArrayList<>());
                                 return;
                             }
-                            String search2 = LocaleController.getInstance().getTranslitString(search1);
-                            if (search1.equals(search2) || search2.length() == 0) {
-                                search2 = null;
-                            }
-                            String[] search = new String[1 + (search2 != null ? 1 : 0)];
-                            search[0] = search1;
-                            if (search2 != null) {
-                                search[1] = search2;
-                            }
+                            String[] search = GroupCreateUiHelper.buildSearchQueries(search1);
 
                             ArrayList<ContactsController.Contact> resultArray = new ArrayList<>();
                             ArrayList<CharSequence> resultArrayNames = new ArrayList<>();
@@ -894,43 +730,9 @@ public class InviteContactsActivity extends BaseFragment implements Notification
     @Override
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
+        ThemeDescription.ThemeDescriptionDelegate cellDelegate = GroupCreateUiHelper.createCellDelegate(listView);
 
-        ThemeDescription.ThemeDescriptionDelegate cellDelegate = () -> {
-            if (listView != null) {
-                int count = listView.getChildCount();
-                for (int a = 0; a < count; a++) {
-                    View child = listView.getChildAt(a);
-                    if (child instanceof InviteUserCell) {
-                        ((InviteUserCell) child).update(0);
-                    }
-                }
-            }
-        };
-
-        themeDescriptions.add(new ThemeDescription(fragmentView, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_windowBackgroundWhite));
-
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_actionBarDefault));
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_actionBarDefault));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_ITEMSCOLOR, null, null, null, null, Theme.key_actionBarDefaultIcon));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_TITLECOLOR, null, null, null, null, Theme.key_actionBarDefaultTitle));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_SELECTORCOLOR, null, null, null, null, Theme.key_actionBarDefaultSelector));
-
-        themeDescriptions.add(new ThemeDescription(scrollView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_windowBackgroundWhite));
-
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_SELECTOR, null, null, null, null, Theme.key_listSelector));
-
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_FASTSCROLL, null, null, null, null, Theme.key_fastScrollActive));
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_FASTSCROLL, null, null, null, null, Theme.key_fastScrollInactive));
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_FASTSCROLL, null, null, null, null, Theme.key_fastScrollText));
-
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{View.class}, Theme.dividerPaint, null, null, Theme.key_divider));
-
-        themeDescriptions.add(new ThemeDescription(emptyView, ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_emptyListPlaceholder));
-        themeDescriptions.add(new ThemeDescription(emptyView, ThemeDescription.FLAG_PROGRESSBAR, null, null, null, null, Theme.key_progressCircle));
-
-        themeDescriptions.add(new ThemeDescription(editText, ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_windowBackgroundWhiteBlackText));
-        themeDescriptions.add(new ThemeDescription(editText, ThemeDescription.FLAG_HINTTEXTCOLOR, null, null, null, null, Theme.key_groupcreate_hintText));
-        themeDescriptions.add(new ThemeDescription(editText, ThemeDescription.FLAG_CURSORCOLOR, null, null, null, null, Theme.key_groupcreate_cursor));
+        GroupCreateUiHelper.addBaseThemeDescriptions(themeDescriptions, fragmentView, actionBar, listView, scrollView, emptyView, editText);
 
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{GroupCreateSectionCell.class}, null, null, null, Theme.key_graySection));
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{GroupCreateSectionCell.class}, new String[]{"drawable"}, null, null, null, Theme.key_groupcreate_sectionShadow));
@@ -943,21 +745,12 @@ public class InviteContactsActivity extends BaseFragment implements Notification
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR | ThemeDescription.FLAG_CHECKTAG, new Class[]{InviteUserCell.class}, new String[]{"statusTextView"}, null, null, null, Theme.key_windowBackgroundWhiteBlueText));
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR | ThemeDescription.FLAG_CHECKTAG, new Class[]{InviteUserCell.class}, new String[]{"statusTextView"}, null, null, null, Theme.key_windowBackgroundWhiteGrayText));
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{InviteUserCell.class}, null, Theme.avatarDrawables, null, Theme.key_avatar_text));
-        themeDescriptions.add(new ThemeDescription(null, 0, null, null, null, cellDelegate, Theme.key_avatar_backgroundRed));
-        themeDescriptions.add(new ThemeDescription(null, 0, null, null, null, cellDelegate, Theme.key_avatar_backgroundOrange));
-        themeDescriptions.add(new ThemeDescription(null, 0, null, null, null, cellDelegate, Theme.key_avatar_backgroundViolet));
-        themeDescriptions.add(new ThemeDescription(null, 0, null, null, null, cellDelegate, Theme.key_avatar_backgroundGreen));
-        themeDescriptions.add(new ThemeDescription(null, 0, null, null, null, cellDelegate, Theme.key_avatar_backgroundCyan));
-        themeDescriptions.add(new ThemeDescription(null, 0, null, null, null, cellDelegate, Theme.key_avatar_backgroundBlue));
-        themeDescriptions.add(new ThemeDescription(null, 0, null, null, null, cellDelegate, Theme.key_avatar_backgroundPink));
+        GroupCreateUiHelper.addAvatarThemeDescriptions(themeDescriptions, cellDelegate);
 
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{InviteTextCell.class}, new String[]{"textView"}, null, null, null, Theme.key_windowBackgroundWhiteBlackText));
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{InviteTextCell.class}, new String[]{"imageView"}, null, null, null, Theme.key_windowBackgroundWhiteGrayIcon));
 
-        themeDescriptions.add(new ThemeDescription(spansContainer, 0, new Class[]{GroupCreateSpan.class}, null, null, null, Theme.key_groupcreate_spanBackground));
-        themeDescriptions.add(new ThemeDescription(spansContainer, 0, new Class[]{GroupCreateSpan.class}, null, null, null, Theme.key_groupcreate_spanText));
-        themeDescriptions.add(new ThemeDescription(spansContainer, 0, new Class[]{GroupCreateSpan.class}, null, null, null, Theme.key_groupcreate_spanDelete));
-        themeDescriptions.add(new ThemeDescription(spansContainer, 0, new Class[]{GroupCreateSpan.class}, null, null, null, Theme.key_avatar_backgroundBlue));
+        GroupCreateUiHelper.addSpanThemeDescriptions(themeDescriptions, spansContainer);
 
         themeDescriptions.add(new ThemeDescription(infoTextView, ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_contacts_inviteText));
         themeDescriptions.add(new ThemeDescription(infoTextView, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_contacts_inviteBackground));

@@ -8,37 +8,16 @@
 
 package org.telegram.ui;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
-import android.animation.ObjectAnimator;
-import android.animation.StateListAnimator;
-import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Outline;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffColorFilter;
-import android.graphics.Rect;
-import android.graphics.drawable.Drawable;
 import android.text.Editable;
-import android.text.InputType;
 import android.text.SpannableStringBuilder;
-import android.text.Spanned;
-import android.text.TextUtils;
 import android.text.TextWatcher;
-import android.text.style.ForegroundColorSpan;
-import android.util.TypedValue;
-import android.view.ActionMode;
-import android.view.Gravity;
 import android.view.KeyEvent;
-import android.view.Menu;
-import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewOutlineProvider;
-import android.view.inputmethod.EditorInfo;
 import android.widget.ImageView;
 import android.widget.ScrollView;
 
@@ -77,7 +56,6 @@ import org.telegram.ui.Components.Premium.LimitReachedBottomSheet;
 import org.telegram.ui.Components.RecyclerListView;
 
 import com.exteragram.messenger.ExteraConfig;
-import com.exteragram.messenger.utils.CanvasUtils;
 
 import java.util.ArrayList;
 
@@ -164,194 +142,70 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
         void didSelectChats(ArrayList<Long> ids, int flags);
     }
 
-    private class SpansContainer extends ViewGroup {
-
-        private AnimatorSet currentAnimation;
-        private boolean animationStarted;
-        private ArrayList<Animator> animators = new ArrayList<>();
-        private View addingSpan;
-        private View removingSpan;
+    private class SpansContainer extends GroupCreateUiHelper.SpansContainer {
 
         public SpansContainer(Context context) {
-            super(context);
+            super(context, 26, 13, 10, 8);
         }
 
         @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int count = getChildCount();
-            int width = MeasureSpec.getSize(widthMeasureSpec);
-            int maxWidth = width - AndroidUtilities.dp(26);
-            int currentLineWidth = 0;
-            int y = AndroidUtilities.dp(10);
-            int allCurrentLineWidth = 0;
-            int allY = AndroidUtilities.dp(10);
-            int x;
-            for (int a = 0; a < count; a++) {
-                View child = getChildAt(a);
-                if (!(child instanceof GroupCreateSpan)) {
-                    continue;
-                }
-                child.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(32), MeasureSpec.EXACTLY));
-                if (child != removingSpan && currentLineWidth + child.getMeasuredWidth() > maxWidth) {
-                    y += child.getMeasuredHeight() + AndroidUtilities.dp(8);
-                    currentLineWidth = 0;
-                }
-                if (allCurrentLineWidth + child.getMeasuredWidth() > maxWidth) {
-                    allY += child.getMeasuredHeight() + AndroidUtilities.dp(8);
-                    allCurrentLineWidth = 0;
-                }
-                x = AndroidUtilities.dp(13) + currentLineWidth;
-                if (!animationStarted) {
-                    if (child == removingSpan) {
-                        child.setTranslationX(AndroidUtilities.dp(13) + allCurrentLineWidth);
-                        child.setTranslationY(allY);
-                    } else if (removingSpan != null) {
-                        if (child.getTranslationX() != x) {
-                            animators.add(ObjectAnimator.ofFloat(child, View.TRANSLATION_X, x));
-                        }
-                        if (child.getTranslationY() != y) {
-                            animators.add(ObjectAnimator.ofFloat(child, View.TRANSLATION_Y, y));
-                        }
-                    } else {
-                        child.setTranslationX(x);
-                        child.setTranslationY(y);
-                    }
-                }
-                if (child != removingSpan) {
-                    currentLineWidth += child.getMeasuredWidth() + AndroidUtilities.dp(9);
-                }
-                allCurrentLineWidth += child.getMeasuredWidth() + AndroidUtilities.dp(9);
-            }
-            int minWidth;
-            if (AndroidUtilities.isTablet()) {
-                minWidth = AndroidUtilities.dp(530 - 26 - 18 - 57 * 2) / 3;
-            } else {
-                minWidth = (Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y) - AndroidUtilities.dp(26 + 18 + 57 * 2)) / 3;
-            }
-            if (maxWidth - currentLineWidth < minWidth) {
-                currentLineWidth = 0;
-                y += AndroidUtilities.dp(32 + 8);
-            }
-            if (maxWidth - allCurrentLineWidth < minWidth) {
-                allY += AndroidUtilities.dp(32 + 8);
-            }
-            editText.measure(MeasureSpec.makeMeasureSpec(maxWidth - currentLineWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(32), MeasureSpec.EXACTLY));
-            if (!animationStarted) {
-                int currentHeight = allY + AndroidUtilities.dp(32 + 10);
-                int fieldX = currentLineWidth + AndroidUtilities.dp(16);
-                fieldY = y;
-                if (currentAnimation != null) {
-                    int resultHeight = y + AndroidUtilities.dp(32 + 10);
-                    if (containerHeight != resultHeight) {
-                        animators.add(ObjectAnimator.ofInt(UsersSelectActivity.this, "containerHeight", resultHeight));
-                    }
-                    if (editText.getTranslationX() != fieldX) {
-                        animators.add(ObjectAnimator.ofFloat(editText, View.TRANSLATION_X, fieldX));
-                    }
-                    if (editText.getTranslationY() != fieldY) {
-                        animators.add(ObjectAnimator.ofFloat(editText, View.TRANSLATION_Y, fieldY));
-                    }
-                    editText.setAllowDrawCursor(false);
-                    currentAnimation.playTogether(animators);
-                    currentAnimation.start();
-                    animationStarted = true;
-                } else {
-                    containerHeight = currentHeight;
-                    editText.setTranslationX(fieldX);
-                    editText.setTranslationY(fieldY);
-                }
-            } else if (currentAnimation != null) {
-                if (!ignoreScrollEvent && removingSpan == null) {
-                    editText.bringPointIntoView(editText.getSelectionStart());
-                }
-            }
-            setMeasuredDimension(width, containerHeight);
+        protected EditTextBoldCursor getEditText() {
+            return editText;
         }
 
         @Override
-        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-            int count = getChildCount();
-            for (int a = 0; a < count; a++) {
-                View child = getChildAt(a);
-                child.layout(0, 0, child.getMeasuredWidth(), child.getMeasuredHeight());
-            }
+        protected ArrayList<GroupCreateSpan> getAllSpans() {
+            return allSpans;
         }
 
-        public void addSpan(final GroupCreateSpan span, boolean animated) {
-            allSpans.add(span);
+        @Override
+        protected void putSelectedSpan(GroupCreateSpan span) {
             long uid = span.getUid();
             if (uid > Long.MIN_VALUE + 7) {
                 selectedCount++;
             }
             selectedContacts.put(uid, span);
-
-            editText.setHintVisible(false, TextUtils.isEmpty(editText.getText()));
-            if (currentAnimation != null && currentAnimation.isRunning()) {
-                currentAnimation.setupEndValues();
-                currentAnimation.cancel();
-            }
-            animationStarted = false;
-            if (animated) {
-                currentAnimation = new AnimatorSet();
-                currentAnimation.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animator) {
-                        addingSpan = null;
-                        currentAnimation = null;
-                        animationStarted = false;
-                        editText.setAllowDrawCursor(true);
-                    }
-                });
-                currentAnimation.setDuration(150);
-                addingSpan = span;
-                animators.clear();
-                animators.add(ObjectAnimator.ofFloat(addingSpan, View.SCALE_X, 0.01f, 1.0f));
-                animators.add(ObjectAnimator.ofFloat(addingSpan, View.SCALE_Y, 0.01f, 1.0f));
-                animators.add(ObjectAnimator.ofFloat(addingSpan, View.ALPHA, 0.0f, 1.0f));
-            }
-            addView(span);
         }
 
-        public void removeSpan(final GroupCreateSpan span) {
-            ignoreScrollEvent = true;
+        @Override
+        protected void removeSelectedSpan(GroupCreateSpan span) {
             long uid = span.getUid();
             if (uid > Long.MIN_VALUE + 7) {
                 selectedCount--;
             }
             selectedContacts.remove(uid);
-            allSpans.remove(span);
-            span.setOnClickListener(null);
+        }
 
-            if (currentAnimation != null) {
-                currentAnimation.setupEndValues();
-                currentAnimation.cancel();
-            }
-            animationStarted = false;
-            currentAnimation = new AnimatorSet();
-            currentAnimation.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animator) {
-                    removeView(span);
-                    removingSpan = null;
-                    currentAnimation = null;
-                    animationStarted = false;
-                    editText.setAllowDrawCursor(true);
-                    if (allSpans.isEmpty()) {
-                        editText.setHintVisible(true, true);
-                    }
-                }
-            });
-            currentAnimation.setDuration(150);
-            removingSpan = span;
-            animators.clear();
-            animators.add(ObjectAnimator.ofFloat(removingSpan, View.SCALE_X, 1.0f, 0.01f));
-            animators.add(ObjectAnimator.ofFloat(removingSpan, View.SCALE_Y, 1.0f, 0.01f));
-            animators.add(ObjectAnimator.ofFloat(removingSpan, View.ALPHA, 1.0f, 0.0f));
-            requestLayout();
+        @Override
+        protected int getOuterContainerHeight() {
+            return containerHeight;
+        }
+
+        @Override
+        protected void setContainerHeightOnMeasure(int currentHeight) {
+            containerHeight = currentHeight;
+        }
+
+        @Override
+        protected Object getContainerHeightAnimationTarget() {
+            return UsersSelectActivity.this;
+        }
+
+        @Override
+        protected void setFieldY(int value) {
+            fieldY = value;
+        }
+
+        @Override
+        protected boolean isIgnoreScrollEvent() {
+            return ignoreScrollEvent;
+        }
+
+        @Override
+        protected void setIgnoreScrollEvent(boolean value) {
+            ignoreScrollEvent = value;
         }
     }
-
-
 
     public UsersSelectActivity(boolean include, ArrayList<Long> arrayList, int flags) {
         super();
@@ -382,29 +236,34 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.chatDidCreated);
     }
 
+    private void clearFilterFlagForSpan(GroupCreateSpan span) {
+        long uid = span.getUid();
+        if (uid == Long.MIN_VALUE) {
+            filterFlags &= ~MessagesController.DIALOG_FILTER_FLAG_CONTACTS;
+        } else if (uid == Long.MIN_VALUE + 1) {
+            filterFlags &= ~MessagesController.DIALOG_FILTER_FLAG_NON_CONTACTS;
+        } else if (uid == Long.MIN_VALUE + 2) {
+            filterFlags &= ~MessagesController.DIALOG_FILTER_FLAG_GROUPS;
+        } else if (uid == Long.MIN_VALUE + 3) {
+            filterFlags &= ~MessagesController.DIALOG_FILTER_FLAG_CHANNELS;
+        } else if (uid == Long.MIN_VALUE + 4) {
+            filterFlags &= ~MessagesController.DIALOG_FILTER_FLAG_BOTS;
+        } else if (uid == Long.MIN_VALUE + 5) {
+            filterFlags &= ~MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED;
+        } else if (uid == Long.MIN_VALUE + 6) {
+            filterFlags &= ~MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_READ;
+        } else if (uid == Long.MIN_VALUE + 7) {
+            filterFlags &= ~MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED;
+        }
+    }
+
     @Override
     public void onClick(View v) {
         GroupCreateSpan span = (GroupCreateSpan) v;
         if (span.isDeleting()) {
             currentDeletingSpan = null;
             spansContainer.removeSpan(span);
-            if (span.getUid() == Long.MIN_VALUE) {
-                filterFlags &=~ MessagesController.DIALOG_FILTER_FLAG_CONTACTS;
-            } else if (span.getUid() == Long.MIN_VALUE + 1) {
-                filterFlags &=~ MessagesController.DIALOG_FILTER_FLAG_NON_CONTACTS;
-            } else if (span.getUid() == Long.MIN_VALUE + 2) {
-                filterFlags &=~ MessagesController.DIALOG_FILTER_FLAG_GROUPS;
-            } else if (span.getUid() == Long.MIN_VALUE + 3) {
-                filterFlags &=~ MessagesController.DIALOG_FILTER_FLAG_CHANNELS;
-            } else if (span.getUid() == Long.MIN_VALUE + 4) {
-                filterFlags &=~ MessagesController.DIALOG_FILTER_FLAG_BOTS;
-            } else if (span.getUid() == Long.MIN_VALUE + 5) {
-                filterFlags &=~ MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED;
-            } else if (span.getUid() == Long.MIN_VALUE + 6) {
-                filterFlags &=~ MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_READ;
-            } else if (span.getUid() == Long.MIN_VALUE + 7) {
-                filterFlags &=~ MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED;
-            }
+            clearFilterFlagForSpan(span);
             updateHint();
             checkVisibleRows();
         } else {
@@ -497,19 +356,13 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
         };
         ViewGroup frameLayout = (ViewGroup) fragmentView;
 
-        scrollView = new ScrollView(context) {
-            @Override
-            public boolean requestChildRectangleOnScreen(View child, Rect rectangle, boolean immediate) {
-                if (ignoreScrollEvent) {
+        scrollView = new GroupCreateUiHelper.SpansScrollView(context,
+                () -> {
+                    boolean value = ignoreScrollEvent;
                     ignoreScrollEvent = false;
-                    return false;
-                }
-                rectangle.offset(child.getLeft() - child.getScrollX(), child.getTop() - child.getScrollY());
-                rectangle.top += fieldY + AndroidUtilities.dp(20);
-                rectangle.bottom += fieldY + AndroidUtilities.dp(50);
-                return super.requestChildRectangleOnScreen(child, rectangle, immediate);
-            }
-        };
+                    return value;
+                },
+                () -> fieldY);
         scrollView.setVerticalScrollBarEnabled(false);
         AndroidUtilities.setScrollViewEdgeEffectColor(scrollView, Theme.getColor(Theme.key_windowBackgroundWhite));
         frameLayout.addView(scrollView);
@@ -538,40 +391,11 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                 return super.onTouchEvent(event);
             }
         };
-        editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        editText.setHintColor(Theme.getColor(Theme.key_groupcreate_hintText));
-        editText.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-        editText.setCursorColor(Theme.getColor(Theme.key_groupcreate_cursor));
-        editText.setCursorWidth(1.5f);
-        editText.setInputType(InputType.TYPE_TEXT_VARIATION_FILTER | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        editText.setSingleLine(true);
-        editText.setBackgroundDrawable(null);
-        editText.setVerticalScrollBarEnabled(false);
-        editText.setHorizontalScrollBarEnabled(false);
-        editText.setTextIsSelectable(false);
-        editText.setPadding(0, 0, 0, 0);
-        editText.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        editText.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        GroupCreateUiHelper.configureEditText(editText, 16);
         spansContainer.addView(editText);
         editText.setHintText(LocaleController.getString("SearchForPeopleAndGroups", R.string.SearchForPeopleAndGroups));
 
-        editText.setCustomSelectionActionModeCallback(new ActionMode.Callback() {
-            public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
-                return false;
-            }
-
-            public void onDestroyActionMode(ActionMode mode) {
-
-            }
-
-            public boolean onCreateActionMode(ActionMode mode, Menu menu) {
-                return false;
-            }
-
-            public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
-                return false;
-            }
-        });
+        editText.setCustomSelectionActionModeCallback(GroupCreateUiHelper.getNoActionModeCallback());
         //editText.setOnEditorActionListener((v, actionId, event) -> actionId == EditorInfo.IME_ACTION_DONE && onDonePressed(true));
         editText.setOnKeyListener(new View.OnKeyListener() {
 
@@ -585,23 +409,7 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                     } else if (event.getAction() == KeyEvent.ACTION_UP && wasEmpty && !allSpans.isEmpty()) {
                         GroupCreateSpan span = allSpans.get(allSpans.size() - 1);
                         spansContainer.removeSpan(span);
-                        if (span.getUid() == Long.MIN_VALUE) {
-                            filterFlags &=~ MessagesController.DIALOG_FILTER_FLAG_CONTACTS;
-                        } else if (span.getUid() == Long.MIN_VALUE + 1) {
-                            filterFlags &=~ MessagesController.DIALOG_FILTER_FLAG_NON_CONTACTS;
-                        } else if (span.getUid() == Long.MIN_VALUE + 2) {
-                            filterFlags &=~ MessagesController.DIALOG_FILTER_FLAG_GROUPS;
-                        } else if (span.getUid() == Long.MIN_VALUE + 3) {
-                            filterFlags &=~ MessagesController.DIALOG_FILTER_FLAG_CHANNELS;
-                        } else if (span.getUid() == Long.MIN_VALUE + 4) {
-                            filterFlags &=~ MessagesController.DIALOG_FILTER_FLAG_BOTS;
-                        } else if (span.getUid() == Long.MIN_VALUE + 5) {
-                            filterFlags &=~ MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED;
-                        } else if (span.getUid() == Long.MIN_VALUE + 6) {
-                            filterFlags &=~ MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_READ;
-                        } else if (span.getUid() == Long.MIN_VALUE + 7) {
-                            filterFlags &=~ MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED;
-                        }
+                        clearFilterFlagForSpan(span);
                         updateHint();
                         checkVisibleRows();
                         return true;
@@ -757,28 +565,8 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
             }
         });
 
-        floatingButton = new ImageView(context);
-        floatingButton.setScaleType(ImageView.ScaleType.CENTER);
-
-        Drawable drawable = CanvasUtils.createFabBackground();
-        floatingButton.setBackgroundDrawable(drawable);
-        floatingButton.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_chats_actionIcon), PorterDuff.Mode.MULTIPLY));
+        floatingButton = GroupCreateUiHelper.createFloatingButton(context);
         floatingButton.setImageResource(R.drawable.floating_check);
-        StateListAnimator animator = new StateListAnimator();
-        animator.addState(new int[]{android.R.attr.state_pressed}, ObjectAnimator.ofFloat(floatingButton, View.TRANSLATION_Z, AndroidUtilities.dp(2), AndroidUtilities.dp(4)).setDuration(200));
-        animator.addState(new int[]{}, ObjectAnimator.ofFloat(floatingButton, View.TRANSLATION_Z, AndroidUtilities.dp(4), AndroidUtilities.dp(2)).setDuration(200));
-        floatingButton.setStateListAnimator(animator);
-        floatingButton.setOutlineProvider(new ViewOutlineProvider() {
-            @SuppressLint("NewApi")
-            @Override
-            public void getOutline(View view, Outline outline) {
-                if (ExteraConfig.squareFab) {
-                    outline.setRoundRect(0, 0, AndroidUtilities.dp(56), AndroidUtilities.dp(56), AndroidUtilities.dp(16));
-                } else {
-                    outline.setOval(0, 0, AndroidUtilities.dp(56), AndroidUtilities.dp(56));
-                }
-            }
-        });
         frameLayout.addView(floatingButton);
         floatingButton.setOnClickListener(v -> onDonePressed(true));
         /*floatingButton.setVisibility(View.INVISIBLE);
@@ -934,12 +722,8 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                             id = Long.MIN_VALUE + 7;
                             break;
                     }
-                } else if (object instanceof TLRPC.User) {
-                    id = ((TLRPC.User) object).id;
-                } else if (object instanceof TLRPC.Chat) {
-                    id = -((TLRPC.Chat) object).id;
                 } else {
-                    id = 0;
+                    id = GroupCreateUiHelper.getObjectId(object);
                 }
                 if (id != 0) {
                     cell.setChecked(selectedContacts.indexOfKey(id) >= 0, true);
@@ -1129,59 +913,10 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                     CharSequence username = null;
                     CharSequence name = null;
                     if (searching) {
-                        int localCount = searchResult.size();
-                        int globalCount = searchAdapterHelper.getGlobalSearch().size();
-                        int localServerCount = searchAdapterHelper.getLocalServerSearch().size();
-
-                        if (position >= 0 && position < localCount) {
-                            object = searchResult.get(position);
-                        } else if (position >= localCount && position < localServerCount + localCount) {
-                            object = searchAdapterHelper.getLocalServerSearch().get(position - localCount);
-                        } else if (position > localCount + localServerCount && position < globalCount + localCount + localServerCount) {
-                            object = searchAdapterHelper.getGlobalSearch().get(position - localCount - localServerCount);
-                        } else {
-                            object = null;
-                        }
-                        if (object != null) {
-                            String objectUserName;
-                            if (object instanceof TLRPC.User) {
-                                objectUserName = ((TLRPC.User) object).username;
-                            } else {
-                                objectUserName = ChatObject.getPublicUsername((TLRPC.Chat) object);
-                            }
-                            if (position < localCount) {
-                                name = searchResultNames.get(position);
-                                if (name != null && !TextUtils.isEmpty(objectUserName)) {
-                                    if (name.toString().startsWith("@" + objectUserName)) {
-                                        username = name;
-                                        name = null;
-                                    }
-                                }
-                            } else if (position > localCount && !TextUtils.isEmpty(objectUserName)) {
-                                String foundUserName = searchAdapterHelper.getLastFoundUsername();
-                                if (foundUserName.startsWith("@")) {
-                                    foundUserName = foundUserName.substring(1);
-                                }
-                                try {
-                                    int index;
-                                    SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder();
-                                    spannableStringBuilder.append("@");
-                                    spannableStringBuilder.append(objectUserName);
-                                    if ((index = AndroidUtilities.indexOfIgnoreCase(objectUserName, foundUserName)) != -1) {
-                                        int len = foundUserName.length();
-                                        if (index == 0) {
-                                            len++;
-                                        } else {
-                                            index++;
-                                        }
-                                        spannableStringBuilder.setSpan(new ForegroundColorSpan(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4)), index, index + len, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                                    }
-                                    username = spannableStringBuilder;
-                                } catch (Exception e) {
-                                    username = objectUserName;
-                                }
-                            }
-                        }
+                        CharSequence[] nameAndUsername = new CharSequence[2];
+                        object = GroupCreateUiHelper.bindSearchResult(searchAdapterHelper, searchResult, searchResultNames, position, false, nameAndUsername);
+                        name = nameAndUsername[0];
+                        username = nameAndUsername[1];
                     } else {
                         if (position < usersStartRow) {
                             int flag;
@@ -1229,14 +964,7 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                         }
                         object = contacts.get(position - usersStartRow);
                     }
-                    long id;
-                    if (object instanceof TLRPC.User) {
-                        id = ((TLRPC.User) object).id;
-                    } else if (object instanceof TLRPC.Chat) {
-                        id = -((TLRPC.Chat) object).id;
-                    } else {
-                        id = 0;
-                    }
+                    long id = GroupCreateUiHelper.getObjectId(object);
                     boolean blueText = false;
                     boolean enabled = true;
                     if (type == TYPE_FILTER) {
@@ -1369,15 +1097,7 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                             updateSearchResults(new ArrayList<>(), new ArrayList<>());
                             return;
                         }
-                        String search2 = LocaleController.getInstance().getTranslitString(search1);
-                        if (search1.equals(search2) || search2.length() == 0) {
-                            search2 = null;
-                        }
-                        String[] search = new String[1 + (search2 != null ? 1 : 0)];
-                        search[0] = search1;
-                        if (search2 != null) {
-                            search[1] = search2;
-                        }
+                        String[] search = GroupCreateUiHelper.buildSearchQueries(search1);
 
                         ArrayList<Object> resultArray = new ArrayList<>();
                         ArrayList<CharSequence> resultArrayNames = new ArrayList<>();
@@ -1463,66 +1183,16 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
     @Override
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
+        ThemeDescription.ThemeDescriptionDelegate cellDelegate = GroupCreateUiHelper.createCellDelegate(listView);
 
-        ThemeDescription.ThemeDescriptionDelegate cellDelegate = () -> {
-            if (listView != null) {
-                int count = listView.getChildCount();
-                for (int a = 0; a < count; a++) {
-                    View child = listView.getChildAt(a);
-                    if (child instanceof GroupCreateUserCell) {
-                        ((GroupCreateUserCell) child).update(0);
-                    }
-                }
-            }
-        };
-
-        themeDescriptions.add(new ThemeDescription(fragmentView, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_windowBackgroundWhite));
-
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_actionBarDefault));
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_actionBarDefault));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_ITEMSCOLOR, null, null, null, null, Theme.key_actionBarDefaultIcon));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_TITLECOLOR, null, null, null, null, Theme.key_actionBarDefaultTitle));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_SELECTORCOLOR, null, null, null, null, Theme.key_actionBarDefaultSelector));
-
-        themeDescriptions.add(new ThemeDescription(scrollView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_windowBackgroundWhite));
-
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_SELECTOR, null, null, null, null, Theme.key_listSelector));
-
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_FASTSCROLL, null, null, null, null, Theme.key_fastScrollActive));
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_FASTSCROLL, null, null, null, null, Theme.key_fastScrollInactive));
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_FASTSCROLL, null, null, null, null, Theme.key_fastScrollText));
-
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{View.class}, Theme.dividerPaint, null, null, Theme.key_divider));
-
-        themeDescriptions.add(new ThemeDescription(emptyView, ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_emptyListPlaceholder));
-        themeDescriptions.add(new ThemeDescription(emptyView, ThemeDescription.FLAG_PROGRESSBAR, null, null, null, null, Theme.key_progressCircle));
-
-        themeDescriptions.add(new ThemeDescription(editText, ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_windowBackgroundWhiteBlackText));
-        themeDescriptions.add(new ThemeDescription(editText, ThemeDescription.FLAG_HINTTEXTCOLOR, null, null, null, null, Theme.key_groupcreate_hintText));
-        themeDescriptions.add(new ThemeDescription(editText, ThemeDescription.FLAG_CURSORCOLOR, null, null, null, null, Theme.key_groupcreate_cursor));
+        GroupCreateUiHelper.addBaseThemeDescriptions(themeDescriptions, fragmentView, actionBar, listView, scrollView, emptyView, editText);
 
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{GraySectionCell.class}, new String[]{"textView"}, null, null, null, Theme.key_graySectionText));
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{GraySectionCell.class}, null, null, null, Theme.key_graySection));
 
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{GroupCreateUserCell.class}, new String[]{"textView"}, null, null, null, Theme.key_groupcreate_sectionText));
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{GroupCreateUserCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_checkbox));
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{GroupCreateUserCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_checkboxDisabled));
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{GroupCreateUserCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_checkboxCheck));
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR | ThemeDescription.FLAG_CHECKTAG, new Class[]{GroupCreateUserCell.class}, new String[]{"statusTextView"}, null, null, null, Theme.key_windowBackgroundWhiteBlueText));
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR | ThemeDescription.FLAG_CHECKTAG, new Class[]{GroupCreateUserCell.class}, new String[]{"statusTextView"}, null, null, null, Theme.key_windowBackgroundWhiteGrayText));
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{GroupCreateUserCell.class}, null, Theme.avatarDrawables, null, Theme.key_avatar_text));
-        themeDescriptions.add(new ThemeDescription(null, 0, null, null, null, cellDelegate, Theme.key_avatar_backgroundRed));
-        themeDescriptions.add(new ThemeDescription(null, 0, null, null, null, cellDelegate, Theme.key_avatar_backgroundOrange));
-        themeDescriptions.add(new ThemeDescription(null, 0, null, null, null, cellDelegate, Theme.key_avatar_backgroundViolet));
-        themeDescriptions.add(new ThemeDescription(null, 0, null, null, null, cellDelegate, Theme.key_avatar_backgroundGreen));
-        themeDescriptions.add(new ThemeDescription(null, 0, null, null, null, cellDelegate, Theme.key_avatar_backgroundCyan));
-        themeDescriptions.add(new ThemeDescription(null, 0, null, null, null, cellDelegate, Theme.key_avatar_backgroundBlue));
-        themeDescriptions.add(new ThemeDescription(null, 0, null, null, null, cellDelegate, Theme.key_avatar_backgroundPink));
-
-        themeDescriptions.add(new ThemeDescription(spansContainer, 0, new Class[]{GroupCreateSpan.class}, null, null, null, Theme.key_groupcreate_spanBackground));
-        themeDescriptions.add(new ThemeDescription(spansContainer, 0, new Class[]{GroupCreateSpan.class}, null, null, null, Theme.key_groupcreate_spanText));
-        themeDescriptions.add(new ThemeDescription(spansContainer, 0, new Class[]{GroupCreateSpan.class}, null, null, null, Theme.key_groupcreate_spanDelete));
-        themeDescriptions.add(new ThemeDescription(spansContainer, 0, new Class[]{GroupCreateSpan.class}, null, null, null, Theme.key_avatar_backgroundBlue));
+        GroupCreateUiHelper.addGroupCreateUserThemeDescriptions(themeDescriptions, listView);
+        GroupCreateUiHelper.addAvatarThemeDescriptions(themeDescriptions, cellDelegate);
+        GroupCreateUiHelper.addSpanThemeDescriptions(themeDescriptions, spansContainer);
 
         return themeDescriptions;
     }

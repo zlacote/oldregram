@@ -260,6 +260,10 @@ public class MediaDataController extends BaseController {
     private boolean loadingRecentGifs;
     private boolean recentGifsLoaded;
 
+    private static final int STICKER_PACK_PREMIUM_GIFTS = 0;
+    private static final int STICKER_PACK_GENERIC_ANIMATIONS = 1;
+    private static final int STICKER_PACK_DEFAULT_TOPIC_ICONS = 2;
+
     private boolean loadingPremiumGiftStickers;
     private boolean loadingGenericAnimations;
     private boolean loadingDefaultTopicIcons;
@@ -2303,98 +2307,93 @@ public class MediaDataController extends BaseController {
     }
 
     public void checkPremiumGiftStickers() {
-        if (getUserConfig().premiumGiftsStickerPack != null) {
-            String packName = getUserConfig().premiumGiftsStickerPack;
-            TLRPC.TL_messages_stickerSet set = getStickerSetByName(packName);
-            if (set == null) {
-                set = getStickerSetByEmojiOrName(packName);
-            }
-            if (set == null) {
-                MediaDataController.getInstance(currentAccount).loadStickersByEmojiOrName(packName, false, true);
-            }
-        }
-        if (loadingPremiumGiftStickers || System.currentTimeMillis() - getUserConfig().lastUpdatedPremiumGiftsStickerPack < 86400000) {
-            return;
-        }
-        loadingPremiumGiftStickers = true;
-
-        TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
-        req.stickerset = new TLRPC.TL_inputStickerSetPremiumGifts();
-        getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (response instanceof TLRPC.TL_messages_stickerSet) {
-                TLRPC.TL_messages_stickerSet stickerSet = (TLRPC.TL_messages_stickerSet) response;
-                getUserConfig().premiumGiftsStickerPack = stickerSet.set.short_name;
-                getUserConfig().lastUpdatedPremiumGiftsStickerPack = System.currentTimeMillis();
-                getUserConfig().saveConfig(false);
-
-                processLoadedDiceStickers(getUserConfig().premiumGiftsStickerPack, false, stickerSet, false, (int) (System.currentTimeMillis() / 1000));
-
-                getNotificationCenter().postNotificationName(NotificationCenter.didUpdatePremiumGiftStickers);
-            }
-        }));
+        checkStickerPack(STICKER_PACK_PREMIUM_GIFTS);
     }
 
     public void checkGenericAnimations() {
-        if (getUserConfig().genericAnimationsStickerPack != null) {
-            String packName = getUserConfig().genericAnimationsStickerPack;
-            TLRPC.TL_messages_stickerSet set = getStickerSetByName(packName);
-            if (set == null) {
-                set = getStickerSetByEmojiOrName(packName);
-            }
-            if (set == null) {
-                MediaDataController.getInstance(currentAccount).loadStickersByEmojiOrName(packName, false, true);
-            }
-        }
-        if (loadingGenericAnimations || System.currentTimeMillis() - getUserConfig().lastUpdatedGenericAnimations < 86400000) {
-            return;
-        }
-        loadingGenericAnimations = true;
-
-        TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
-        req.stickerset = new TLRPC.TL_inputStickerSetEmojiGenericAnimations();
-        getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (response instanceof TLRPC.TL_messages_stickerSet) {
-                TLRPC.TL_messages_stickerSet stickerSet = (TLRPC.TL_messages_stickerSet) response;
-                getUserConfig().genericAnimationsStickerPack = stickerSet.set.short_name;
-                getUserConfig().lastUpdatedGenericAnimations = System.currentTimeMillis();
-                getUserConfig().saveConfig(false);
-
-                processLoadedDiceStickers(getUserConfig().genericAnimationsStickerPack, false, stickerSet, false, (int) (System.currentTimeMillis() / 1000));
-                for (int i = 0; i < stickerSet.documents.size(); i++) {
-                    if (currentAccount == UserConfig.selectedAccount) {
-                        preloadImage(ImageLocation.getForDocument(stickerSet.documents.get(i)));
-                    }
-                }
-            }
-        }));
+        checkStickerPack(STICKER_PACK_GENERIC_ANIMATIONS);
     }
 
     public void checkDefaultTopicIcons() {
-        if (getUserConfig().defaultTopicIcons != null) {
-            String packName = getUserConfig().defaultTopicIcons;
+        checkStickerPack(STICKER_PACK_DEFAULT_TOPIC_ICONS);
+    }
+
+    private void checkStickerPack(int packType) {
+        UserConfig userConfig = getUserConfig();
+        final String packName;
+        TLRPC.InputStickerSet inputStickerSet;
+        if (packType == STICKER_PACK_PREMIUM_GIFTS) {
+            packName = userConfig.premiumGiftsStickerPack;
+            inputStickerSet = new TLRPC.TL_inputStickerSetPremiumGifts();
+        } else if (packType == STICKER_PACK_GENERIC_ANIMATIONS) {
+            packName = userConfig.genericAnimationsStickerPack;
+            inputStickerSet = new TLRPC.TL_inputStickerSetEmojiGenericAnimations();
+        } else {
+            packName = userConfig.defaultTopicIcons;
+            inputStickerSet = new TLRPC.TL_inputStickerSetEmojiDefaultTopicIcons();
+        }
+        if (packName != null) {
             TLRPC.TL_messages_stickerSet set = getStickerSetByName(packName);
             if (set == null) {
                 set = getStickerSetByEmojiOrName(packName);
             }
             if (set == null) {
-                MediaDataController.getInstance(currentAccount).loadStickersByEmojiOrName(packName, false, true);
+                loadStickersByEmojiOrName(packName, false, true);
             }
         }
-        if (loadingDefaultTopicIcons || System.currentTimeMillis() - getUserConfig().lastUpdatedDefaultTopicIcons < 86400000) {
+        boolean loading;
+        long lastUpdated;
+        if (packType == STICKER_PACK_PREMIUM_GIFTS) {
+            loading = loadingPremiumGiftStickers;
+            lastUpdated = userConfig.lastUpdatedPremiumGiftsStickerPack;
+        } else if (packType == STICKER_PACK_GENERIC_ANIMATIONS) {
+            loading = loadingGenericAnimations;
+            lastUpdated = userConfig.lastUpdatedGenericAnimations;
+        } else {
+            loading = loadingDefaultTopicIcons;
+            lastUpdated = userConfig.lastUpdatedDefaultTopicIcons;
+        }
+        if (loading || System.currentTimeMillis() - lastUpdated < 86400000) {
             return;
         }
-        loadingDefaultTopicIcons = true;
+        if (packType == STICKER_PACK_PREMIUM_GIFTS) {
+            loadingPremiumGiftStickers = true;
+        } else if (packType == STICKER_PACK_GENERIC_ANIMATIONS) {
+            loadingGenericAnimations = true;
+        } else {
+            loadingDefaultTopicIcons = true;
+        }
 
         TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
-        req.stickerset = new TLRPC.TL_inputStickerSetEmojiDefaultTopicIcons();
+        req.stickerset = inputStickerSet;
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (response instanceof TLRPC.TL_messages_stickerSet) {
                 TLRPC.TL_messages_stickerSet stickerSet = (TLRPC.TL_messages_stickerSet) response;
-                getUserConfig().defaultTopicIcons = stickerSet.set.short_name;
-                getUserConfig().lastUpdatedDefaultTopicIcons = System.currentTimeMillis();
-                getUserConfig().saveConfig(false);
+                String shortName = stickerSet.set.short_name;
+                long now = System.currentTimeMillis();
+                UserConfig config = getUserConfig();
+                if (packType == STICKER_PACK_PREMIUM_GIFTS) {
+                    config.premiumGiftsStickerPack = shortName;
+                    config.lastUpdatedPremiumGiftsStickerPack = now;
+                } else if (packType == STICKER_PACK_GENERIC_ANIMATIONS) {
+                    config.genericAnimationsStickerPack = shortName;
+                    config.lastUpdatedGenericAnimations = now;
+                } else {
+                    config.defaultTopicIcons = shortName;
+                    config.lastUpdatedDefaultTopicIcons = now;
+                }
+                config.saveConfig(false);
 
-                processLoadedDiceStickers(getUserConfig().defaultTopicIcons, false, stickerSet, false, (int) (System.currentTimeMillis() / 1000));
+                processLoadedDiceStickers(shortName, false, stickerSet, false, (int) (now / 1000));
+                if (packType == STICKER_PACK_PREMIUM_GIFTS) {
+                    getNotificationCenter().postNotificationName(NotificationCenter.didUpdatePremiumGiftStickers);
+                } else if (packType == STICKER_PACK_GENERIC_ANIMATIONS) {
+                    for (int i = 0; i < stickerSet.documents.size(); i++) {
+                        if (currentAccount == UserConfig.selectedAccount) {
+                            preloadImage(ImageLocation.getForDocument(stickerSet.documents.get(i)));
+                        }
+                    }
+                }
             }
         }));
     }

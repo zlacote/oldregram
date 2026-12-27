@@ -34,6 +34,7 @@ import org.telegram.ui.Cells.FeaturedStickerSetInfoCell;
 import org.telegram.ui.Cells.StickerEmojiCell;
 import org.telegram.ui.Cells.StickerSetNameCell;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.StickerSetInstallHelper;
 import org.telegram.ui.Components.RecyclerListView;
 
 import java.util.ArrayList;
@@ -41,7 +42,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 
-public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
+public class StickersSearchAdapter extends BaseStickersSearchAdapter {
 
     public static final int PAYLOAD_ANIMATED = 0;
 
@@ -72,45 +73,9 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
     private final LongSparseArray<TLRPC.StickerSetCovered> installingStickerSets;
     private final LongSparseArray<TLRPC.StickerSetCovered> removingStickerSets;
 
-    private SparseArray<Object> rowStartPack = new SparseArray<>();
-    private SparseArray<Object> cache = new SparseArray<>();
-    private SparseArray<Object> cacheParent = new SparseArray<>();
-    private SparseIntArray positionToRow = new SparseIntArray();
-    private SparseArray<String> positionToEmoji = new SparseArray<>();
-    private int totalItems;
-
-    private ArrayList<TLRPC.StickerSetCovered> serverPacks = new ArrayList<>();
-    private ArrayList<TLRPC.TL_messages_stickerSet> localPacks = new ArrayList<>();
-    private HashMap<TLRPC.TL_messages_stickerSet, Boolean> localPacksByShortName = new HashMap<>();
-    private HashMap<TLRPC.TL_messages_stickerSet, Integer> localPacksByName = new HashMap<>();
-    private HashMap<ArrayList<TLRPC.Document>, String> emojiStickers = new HashMap<>();
-    private ArrayList<ArrayList<TLRPC.Document>> emojiArrays = new ArrayList<>();
-    private SparseArray<TLRPC.StickerSetCovered> positionsToSets = new SparseArray<>();
-
     private ImageView emptyImageView;
     private TextView emptyTextView;
-
-    private int reqId;
-    private int reqId2;
-
-    private int emojiSearchId;
-    boolean cleared;
-    private String searchQuery;
     private Runnable searchRunnable = new Runnable() {
-
-        private void clear() {
-            if (cleared) {
-                return;
-            }
-            cleared = true;
-            emojiStickers.clear();
-            emojiArrays.clear();
-            localPacks.clear();
-            serverPacks.clear();
-            localPacksByShortName.clear();
-            localPacksByName.clear();
-        }
-
         @Override
         public void run() {
             if (TextUtils.isEmpty(searchQuery)) {
@@ -122,96 +87,21 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
 
             final ArrayList<TLRPC.Document> emojiStickersArray = new ArrayList<>(0);
             final LongSparseArray<TLRPC.Document> emojiStickersMap = new LongSparseArray<>(0);
-            HashMap<String, ArrayList<TLRPC.Document>> allStickers = MediaDataController.getInstance(currentAccount).getAllStickers();
-            if (searchQuery.length() <= 14) {
-                CharSequence emoji = searchQuery;
-                int length = emoji.length();
-                for (int a = 0; a < length; a++) {
-                    if (a < length - 1 && (emoji.charAt(a) == 0xD83C && emoji.charAt(a + 1) >= 0xDFFB && emoji.charAt(a + 1) <= 0xDFFF || emoji.charAt(a) == 0x200D && (emoji.charAt(a + 1) == 0x2640 || emoji.charAt(a + 1) == 0x2642))) {
-                        emoji = TextUtils.concat(emoji.subSequence(0, a), emoji.subSequence(a + 2, emoji.length()));
-                        length -= 2;
-                        a--;
-                    } else if (emoji.charAt(a) == 0xfe0f) {
-                        emoji = TextUtils.concat(emoji.subSequence(0, a), emoji.subSequence(a + 1, emoji.length()));
-                        length--;
-                        a--;
-                    }
-                }
-                ArrayList<TLRPC.Document> newStickers = allStickers != null ? allStickers.get(emoji.toString()) : null;
-                if (newStickers != null && !newStickers.isEmpty()) {
-                    clear();
-                    emojiStickersArray.addAll(newStickers);
-                    for (int a = 0, size = newStickers.size(); a < size; a++) {
-                        TLRPC.Document document = newStickers.get(a);
-                        emojiStickersMap.put(document.id, document);
-                    }
-                    emojiStickers.put(emojiStickersArray, searchQuery);
-                    emojiArrays.add(emojiStickersArray);
-                }
-            }
-            if (allStickers != null && !allStickers.isEmpty() && searchQuery.length() > 1) {
-                String[] newLanguage = AndroidUtilities.getCurrentKeyboardLanguage();
-                if (!Arrays.equals(delegate.getLastSearchKeyboardLanguage(), newLanguage)) {
-                    MediaDataController.getInstance(currentAccount).fetchNewEmojiKeywords(newLanguage);
-                }
-                delegate.setLastSearchKeyboardLanguage(newLanguage);
-                MediaDataController.getInstance(currentAccount).getEmojiSuggestions(delegate.getLastSearchKeyboardLanguage(), searchQuery, false, (param, alias) -> {
-                    if (lastId != emojiSearchId) {
-                        return;
-                    }
-                    boolean added = false;
-                    for (int a = 0, size = param.size(); a < size; a++) {
-                        String emoji = param.get(a).emoji;
-                        ArrayList<TLRPC.Document> newStickers = allStickers != null ? allStickers.get(emoji) : null;
-                        if (newStickers != null && !newStickers.isEmpty()) {
-                            clear();
-                            if (!emojiStickers.containsKey(newStickers)) {
-                                emojiStickers.put(newStickers, emoji);
-                                emojiArrays.add(newStickers);
-                                added = true;
-                            }
+            HashMap<String, ArrayList<TLRPC.Document>> allStickers = addEmojiStickersFromAll(
+                    searchQuery, emojiStickersArray, emojiStickersMap,
+                    StickersSearchAdapter.this.emojiStickers, StickersSearchAdapter.this.emojiArrays,
+                    searchQuery, StickersSearchAdapter.this::clearSearchResultsIfNeeded);
+            addEmojiSuggestions(
+                    searchQuery, allStickers,
+                    StickersSearchAdapter.this.emojiStickers, StickersSearchAdapter.this.emojiArrays,
+                    lastId, StickersSearchAdapter.this::clearSearchResultsIfNeeded, false,
+                    added -> {
+                        if (added) {
+                            notifyDataSetChanged();
                         }
-                    }
-                    if (added) {
-                        notifyDataSetChanged();
-                    }
-                }, false);
-            }
-            ArrayList<TLRPC.TL_messages_stickerSet> local = MediaDataController.getInstance(currentAccount).getStickerSets(MediaDataController.TYPE_IMAGE);
-            int index;
-            for (int a = 0, size = local.size(); a < size; a++) {
-                TLRPC.TL_messages_stickerSet set = local.get(a);
-                if ((index = AndroidUtilities.indexOfIgnoreCase(set.set.title, searchQuery)) >= 0) {
-                    if (index == 0 || set.set.title.charAt(index - 1) == ' ') {
-                        clear();
-                        localPacks.add(set);
-                        localPacksByName.put(set, index);
-                    }
-                } else if (set.set.short_name != null && (index = AndroidUtilities.indexOfIgnoreCase(set.set.short_name, searchQuery)) >= 0) {
-                    if (index == 0 || set.set.short_name.charAt(index - 1) == ' ') {
-                        clear();
-                        localPacks.add(set);
-                        localPacksByShortName.put(set, true);
-                    }
-                }
-            }
-            local = MediaDataController.getInstance(currentAccount).getStickerSets(MediaDataController.TYPE_FEATURED);
-            for (int a = 0, size = local.size(); a < size; a++) {
-                TLRPC.TL_messages_stickerSet set = local.get(a);
-                if ((index = AndroidUtilities.indexOfIgnoreCase(set.set.title, searchQuery)) >= 0) {
-                    if (index == 0 || set.set.title.charAt(index - 1) == ' ') {
-                        clear();
-                        localPacks.add(set);
-                        localPacksByName.put(set, index);
-                    }
-                } else if (set.set.short_name != null && (index = AndroidUtilities.indexOfIgnoreCase(set.set.short_name, searchQuery)) >= 0) {
-                    if (index == 0 || set.set.short_name.charAt(index - 1) == ' ') {
-                        clear();
-                        localPacks.add(set);
-                        localPacksByShortName.put(set, true);
-                    }
-                }
-            }
+                    });
+            collectLocalPacks(localPacks, localPacksByShortName, localPacksByName, MediaDataController.TYPE_IMAGE, false, StickersSearchAdapter.this::clearSearchResultsIfNeeded);
+            collectLocalPacks(localPacks, localPacksByShortName, localPacksByName, MediaDataController.TYPE_FEATURED, false, StickersSearchAdapter.this::clearSearchResultsIfNeeded);
             if ((!localPacks.isEmpty() || !emojiStickers.isEmpty())) {
                 delegate.setAdapterVisible(true);
             }
@@ -221,7 +111,7 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
                 if (response instanceof TLRPC.TL_messages_foundStickerSets) {
                     AndroidUtilities.runOnUIThread(() -> {
                         if (req.q.equals(searchQuery)) {
-                            clear();
+                            clearSearchResultsIfNeeded();
                             delegate.onSearchStop();
                             reqId = 0;
                             delegate.setAdapterVisible(true);
@@ -242,23 +132,9 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
                         if (!(response instanceof TLRPC.TL_messages_stickers)) {
                             return;
                         }
-                        TLRPC.TL_messages_stickers res = (TLRPC.TL_messages_stickers) response;
-                        int oldCount = emojiStickersArray.size();
-                        for (int a = 0, size = res.stickers.size(); a < size; a++) {
-                            TLRPC.Document document = res.stickers.get(a);
-                            if (emojiStickersMap.indexOfKey(document.id) >= 0) {
-                                continue;
-                            }
-                            emojiStickersArray.add(document);
-                        }
-                        int newCount = emojiStickersArray.size();
-                        if (oldCount != newCount) {
-                            emojiStickers.put(emojiStickersArray, searchQuery);
-                            if (oldCount == 0) {
-                                emojiArrays.add(emojiStickersArray);
-                            }
-                            notifyDataSetChanged();
-                        }
+                        applyEmojiStickersResponse((TLRPC.TL_messages_stickers) response, emojiStickersArray, emojiStickersMap,
+                                StickersSearchAdapter.this.emojiStickers, StickersSearchAdapter.this.emojiArrays,
+                                StickersSearchAdapter.this::notifyDataSetChanged);
                     }
                 }));
             }
@@ -282,23 +158,27 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
     }
 
     @Override
-    public int getItemCount() {
-        return Math.max(1, totalItems + 1);
+    protected int getAccount() {
+        return currentAccount;
     }
 
-    public Object getItem(int i) {
-        return cache.get(i);
+    @Override
+    protected int getStickersPerRow() {
+        return delegate.getStickersPerRow();
+    }
+
+    @Override
+    protected String[] getLastSearchKeyboardLanguage() {
+        return delegate.getLastSearchKeyboardLanguage();
+    }
+
+    @Override
+    protected void setLastSearchKeyboardLanguage(String[] language) {
+        delegate.setLastSearchKeyboardLanguage(language);
     }
 
     public void search(String text) {
-        if (reqId != 0) {
-            ConnectionsManager.getInstance(currentAccount).cancelRequest(reqId, true);
-            reqId = 0;
-        }
-        if (reqId2 != 0) {
-            ConnectionsManager.getInstance(currentAccount).cancelRequest(reqId2, true);
-            reqId2 = 0;
-        }
+        cancelPendingRequests();
         if (TextUtils.isEmpty(text)) {
             searchQuery = null;
             localPacks.clear();
@@ -415,23 +295,7 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
                 break;
             }
             case 2: {
-                StickerSetNameCell cell = (StickerSetNameCell) holder.itemView;
-                Object object = cache.get(position);
-                if (object instanceof TLRPC.TL_messages_stickerSet) {
-                    TLRPC.TL_messages_stickerSet set = (TLRPC.TL_messages_stickerSet) object;
-                    if (!TextUtils.isEmpty(searchQuery) && localPacksByShortName.containsKey(set)) {
-                        if (set.set != null) {
-                            cell.setText(set.set.title, 0);
-                        }
-                        cell.setUrl(set.set.short_name, searchQuery.length());
-                    } else {
-                        Integer start = localPacksByName.get(set);
-                        if (set.set != null && start != null) {
-                            cell.setText(set.set.title, 0, start, !TextUtils.isEmpty(searchQuery) ? searchQuery.length() : 0);
-                        }
-                        cell.setUrl(null, 0);
-                    }
-                }
+                bindStickerSetNameCell((StickerSetNameCell) holder.itemView, position);
                 break;
             }
             case 3: {
@@ -464,27 +328,11 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
     }
 
     public void installStickerSet(TLRPC.StickerSetCovered pack, FeaturedStickerSetInfoCell cell) {
-        for (int i = 0; i < primaryInstallingStickerSets.length; i++) {
-            if (primaryInstallingStickerSets[i] != null) {
-                final TLRPC.TL_messages_stickerSet s = MediaDataController.getInstance(currentAccount).getStickerSetById(primaryInstallingStickerSets[i].set.id);
-                if (s != null && !s.set.archived) {
-                    primaryInstallingStickerSets[i] = null;
-                    break;
-                }
-                if (primaryInstallingStickerSets[i].set.id == pack.set.id) {
-                    return;
-                }
-            }
+        int primaryState = StickerSetInstallHelper.preparePrimary(primaryInstallingStickerSets, pack, currentAccount);
+        if (primaryState < 0) {
+            return;
         }
-
-        boolean primary = false;
-        for (int i = 0; i < primaryInstallingStickerSets.length; i++) {
-            if (primaryInstallingStickerSets[i] == null) {
-                primaryInstallingStickerSets[i] = pack;
-                primary = true;
-                break;
-            }
-        }
+        boolean primary = primaryState == 1;
         if (!primary && cell != null) {
             cell.setAddDrawProgress(true, true);
         }
@@ -507,20 +355,7 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
         ArrayList<Long> unreadStickers = mediaDataController.getUnreadStickerSets();
         TLRPC.StickerSetCovered stickerSetCovered = (TLRPC.StickerSetCovered) cache.get(position);
         boolean unread = unreadStickers != null && unreadStickers.contains(stickerSetCovered.set.id);
-        boolean forceInstalled = false;
-        for (int i = 0; i < primaryInstallingStickerSets.length; i++) {
-            if (primaryInstallingStickerSets[i] != null) {
-                final TLRPC.TL_messages_stickerSet s = MediaDataController.getInstance(currentAccount).getStickerSetById(primaryInstallingStickerSets[i].set.id);
-                if (s != null && !s.set.archived) {
-                    primaryInstallingStickerSets[i] = null;
-                    continue;
-                }
-                if (primaryInstallingStickerSets[i].set.id == stickerSetCovered.set.id) {
-                    forceInstalled = true;
-                    break;
-                }
-            }
-        }
+        boolean forceInstalled = StickerSetInstallHelper.isForceInstalled(primaryInstallingStickerSets, stickerSetCovered.set.id, currentAccount);
 
         int idx = TextUtils.isEmpty(searchQuery) ? -1 : AndroidUtilities.indexOfIgnoreCase(stickerSetCovered.set.title, searchQuery);
         if (idx >= 0) {
@@ -549,98 +384,6 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
         cell.setAddDrawProgress(!forceInstalled && installing, animated);
         mediaDataController.preloadStickerSetThumb(stickerSetCovered);
         cell.setNeedDivider(position > 0);
-    }
-
-    @Override
-    public void notifyDataSetChanged() {
-        rowStartPack.clear();
-        positionToRow.clear();
-        cache.clear();
-        positionsToSets.clear();
-        positionToEmoji.clear();
-        totalItems = 0;
-        int startRow = 0;
-        for (int a = 0, serverCount = serverPacks.size(), localCount = localPacks.size(), emojiCount = (emojiArrays.isEmpty() ? 0 : 1); a < serverCount + localCount + emojiCount; a++) {
-            ArrayList<TLRPC.Document> documents;
-            Object pack = null;
-            String key;
-            int idx = a;
-            if (idx < localCount) {
-                TLRPC.TL_messages_stickerSet set = localPacks.get(idx);
-                documents = set.documents;
-                pack = set;
-            } else {
-                idx -= localCount;
-                if (idx < emojiCount) {
-                    int documentsCount = 0;
-                    String lastEmoji = "";
-                    for (int i = 0, N = emojiArrays.size(); i < N; i++) {
-                        documents = emojiArrays.get(i);
-                        String emoji = emojiStickers.get(documents);
-                        if (emoji != null && !lastEmoji.equals(emoji)) {
-                            lastEmoji = emoji;
-                            positionToEmoji.put(totalItems + documentsCount, lastEmoji);
-                        }
-                        for (int b = 0, size = documents.size(); b < size; b++) {
-                            int num = documentsCount + totalItems;
-                            int row = startRow + documentsCount / delegate.getStickersPerRow();
-
-                            TLRPC.Document document = documents.get(b);
-                            cache.put(num, document);
-                            Object parent = MediaDataController.getInstance(currentAccount).getStickerSetById(MediaDataController.getStickerSetId(document));
-                            if (parent != null) {
-                                cacheParent.put(num, parent);
-                            }
-                            positionToRow.put(num, row);
-                            if (a >= localCount && pack instanceof TLRPC.StickerSetCovered) {
-                                positionsToSets.put(num, (TLRPC.StickerSetCovered) pack);
-                            }
-                            documentsCount++;
-                        }
-                    }
-                    int count = (int) Math.ceil(documentsCount / (float) delegate.getStickersPerRow());
-                    for (int b = 0; b < count; b++) {
-                        rowStartPack.put(startRow + b, documentsCount);
-                    }
-                    totalItems += count * delegate.getStickersPerRow();
-                    startRow += count;
-                    continue;
-                } else {
-                    idx -= emojiCount;
-                    TLRPC.StickerSetCovered set = serverPacks.get(idx);
-                    documents = set.covers;
-                    pack = set;
-                }
-            }
-            if (documents.isEmpty()) {
-                continue;
-            }
-            int count = (int) Math.ceil(documents.size() / (float) delegate.getStickersPerRow());
-            cache.put(totalItems, pack);
-            if (a >= localCount && pack instanceof TLRPC.StickerSetCovered) {
-                positionsToSets.put(totalItems, (TLRPC.StickerSetCovered) pack);
-            }
-            positionToRow.put(totalItems, startRow);
-            for (int b = 0, size = documents.size(); b < size; b++) {
-                int num = 1 + b + totalItems;
-                int row = startRow + 1 + b / delegate.getStickersPerRow();
-                TLRPC.Document document = documents.get(b);
-                cache.put(num, document);
-                if (pack != null) {
-                    cacheParent.put(num, pack);
-                }
-                positionToRow.put(num, row);
-                if (a >= localCount && pack instanceof TLRPC.StickerSetCovered) {
-                    positionsToSets.put(num, (TLRPC.StickerSetCovered) pack);
-                }
-            }
-            for (int b = 0, N = count + 1; b < N; b++) {
-                rowStartPack.put(startRow + b, pack);
-            }
-            totalItems += 1 + count * delegate.getStickersPerRow();
-            startRow += count + 1;
-        }
-        super.notifyDataSetChanged();
     }
 
     public int getSpanSize(int position) {

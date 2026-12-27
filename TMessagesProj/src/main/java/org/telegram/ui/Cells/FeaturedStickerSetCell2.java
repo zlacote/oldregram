@@ -147,14 +147,8 @@ public class FeaturedStickerSetCell2 extends FrameLayout implements Notification
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(64) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
 
+        StickerSetCellUtils.adjustDelButtonMargin(addButton, delButton);
         int width = addButton.getMeasuredWidth();
-        int width2 = delButton.getMeasuredWidth();
-        FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) delButton.getLayoutParams();
-        if (width2 < width) {
-            layoutParams.rightMargin = AndroidUtilities.dp(14) + (width - width2) / 2;
-        } else {
-            layoutParams.rightMargin = AndroidUtilities.dp(14);
-        }
 
         measureChildWithMargins(textView, widthMeasureSpec, width, heightMeasureSpec, 0);
     }
@@ -418,13 +412,14 @@ public class FeaturedStickerSetCell2 extends FrameLayout implements Notification
     }
 
     public static void createThemeDescriptions(List<ThemeDescription> descriptions, RecyclerListView listView, ThemeDescription.ThemeDescriptionDelegate delegate) {
-        descriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{FeaturedStickerSetCell.class}, new String[]{"textView"}, null, null, null, Theme.key_windowBackgroundWhiteBlackText));
-        descriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{FeaturedStickerSetCell.class}, new String[]{"valueTextView"}, null, null, null, Theme.key_windowBackgroundWhiteGrayText2));
-        descriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{FeaturedStickerSetCell.class}, new String[]{"addButton"}, null, null, null, Theme.key_featuredStickers_buttonText));
-        descriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{FeaturedStickerSetCell.class}, new String[]{"delButton"}, null, null, null, Theme.key_featuredStickers_removeButtonText));
-        descriptions.add(new ThemeDescription(listView, 0, new Class[]{FeaturedStickerSetCell.class}, Theme.dividerPaint, null, null, Theme.key_divider));
-        descriptions.add(new ThemeDescription(null, 0, null, null, null, delegate, Theme.key_featuredStickers_buttonProgress));
-        descriptions.add(new ThemeDescription(null, 0, null, null, null, delegate, Theme.key_featuredStickers_addButtonPressed));
+        Class<?> cellClass = FeaturedStickerSetCell.class;
+        StickerSetCellUtils.addFieldDescription(descriptions, listView, ThemeDescription.FLAG_TEXTCOLOR, cellClass, "textView", Theme.key_windowBackgroundWhiteBlackText);
+        StickerSetCellUtils.addFieldDescription(descriptions, listView, ThemeDescription.FLAG_TEXTCOLOR, cellClass, "valueTextView", Theme.key_windowBackgroundWhiteGrayText2);
+        StickerSetCellUtils.addFieldDescription(descriptions, listView, ThemeDescription.FLAG_TEXTCOLOR, cellClass, "addButton", Theme.key_featuredStickers_buttonText);
+        StickerSetCellUtils.addFieldDescription(descriptions, listView, ThemeDescription.FLAG_TEXTCOLOR, cellClass, "delButton", Theme.key_featuredStickers_removeButtonText);
+        StickerSetCellUtils.addClassPaintDescription(descriptions, listView, cellClass, Theme.dividerPaint, Theme.key_divider);
+        StickerSetCellUtils.addDelegateDescription(descriptions, delegate, Theme.key_featuredStickers_buttonProgress);
+        StickerSetCellUtils.addDelegateDescription(descriptions, delegate, Theme.key_featuredStickers_addButtonPressed);
     }
 
     private int getThemedColor(int key) {

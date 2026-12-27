@@ -15,10 +15,7 @@ import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
 import android.text.TextUtils;
-import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -34,7 +31,6 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeDescription;
-import org.telegram.ui.Components.ColorSpanUnderline;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.ProgressButton;
 import org.telegram.ui.Components.RecyclerListView;
@@ -138,14 +134,8 @@ public class FeaturedStickerSetInfoCell extends FrameLayout {
         super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(60), MeasureSpec.EXACTLY));
 
         if (canAddRemove) {
+            StickerSetCellUtils.adjustDelButtonMargin(addButton, delButton);
             int width = addButton.getMeasuredWidth();
-            int width2 = delButton.getMeasuredWidth();
-            FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) delButton.getLayoutParams();
-            if (width2 < width) {
-                layoutParams.rightMargin = AndroidUtilities.dp(14) + (width - width2) / 2;
-            } else {
-                layoutParams.rightMargin = AndroidUtilities.dp(14);
-            }
 
             measureChildWithMargins(nameTextView, widthMeasureSpec, width, heightMeasureSpec, 0);
         }
@@ -257,12 +247,7 @@ public class FeaturedStickerSetInfoCell extends FrameLayout {
 
     private void updateStickerSetNameSearchSpan() {
         if (stickerSetNameSearchLength != 0) {
-            SpannableStringBuilder builder = new SpannableStringBuilder(set.set.title);
-            try {
-                builder.setSpan(new ForegroundColorSpan(getThemedColor(Theme.key_windowBackgroundWhiteBlueText4)), stickerSetNameSearchIndex, stickerSetNameSearchIndex + stickerSetNameSearchLength, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            } catch (Exception ignore) {
-            }
-            nameTextView.setText(builder);
+            nameTextView.setText(StickerSetCellUtils.highlightSearchSpan(set.set.title, stickerSetNameSearchIndex, stickerSetNameSearchLength, getThemedColor(Theme.key_windowBackgroundWhiteBlueText4)));
         }
     }
 
@@ -273,15 +258,9 @@ public class FeaturedStickerSetInfoCell extends FrameLayout {
     }
 
     private void updateUrlSearchSpan() {
-        if (url != null) {
-            SpannableStringBuilder builder = new SpannableStringBuilder(url);
-            try {
-                builder.setSpan(new ColorSpanUnderline(getThemedColor(Theme.key_windowBackgroundWhiteBlueText4)), 0, urlSearchLength, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                builder.setSpan(new ColorSpanUnderline(getThemedColor(Theme.key_chat_emojiPanelTrendingDescription)), urlSearchLength, url.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            } catch (Exception ignore) {
-            }
-            infoTextView.setText(builder);
-        }
+        StickerSetCellUtils.updateUrlSearchSpan(infoTextView, url, urlSearchLength,
+                getThemedColor(Theme.key_windowBackgroundWhiteBlueText4),
+                getThemedColor(Theme.key_chat_emojiPanelTrendingDescription));
     }
 
     public boolean isInstalled() {
@@ -336,17 +315,18 @@ public class FeaturedStickerSetInfoCell extends FrameLayout {
     }
 
     public static void createThemeDescriptions(List<ThemeDescription> descriptions, RecyclerListView listView, ThemeDescription.ThemeDescriptionDelegate delegate) {
-        descriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{FeaturedStickerSetInfoCell.class}, new String[]{"nameTextView"}, null, null, null, Theme.key_chat_emojiPanelTrendingTitle));
-        descriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{FeaturedStickerSetInfoCell.class}, new String[]{"infoTextView"}, null, null, null, Theme.key_chat_emojiPanelTrendingDescription));
-        descriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{FeaturedStickerSetInfoCell.class}, new String[]{"addButton"}, null, null, null, Theme.key_featuredStickers_buttonText));
-        descriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{FeaturedStickerSetInfoCell.class}, new String[]{"delButton"}, null, null, null, Theme.key_featuredStickers_removeButtonText));
-        descriptions.add(new ThemeDescription(listView, 0, new Class[]{FeaturedStickerSetInfoCell.class}, null, null, null, Theme.key_featuredStickers_unread));
-        descriptions.add(new ThemeDescription(listView, 0, new Class[]{FeaturedStickerSetInfoCell.class}, Theme.dividerPaint, null, null, Theme.key_divider));
-        descriptions.add(new ThemeDescription(null, 0, null, null, null, delegate, Theme.key_featuredStickers_buttonProgress));
-        descriptions.add(new ThemeDescription(null, 0, null, null, null, delegate, Theme.key_featuredStickers_addButton));
-        descriptions.add(new ThemeDescription(null, 0, null, null, null, delegate, Theme.key_featuredStickers_addButtonPressed));
-        descriptions.add(new ThemeDescription(null, 0, null, null, null, delegate, Theme.key_windowBackgroundWhiteBlueText4));
-        descriptions.add(new ThemeDescription(null, 0, null, null, null, delegate, Theme.key_chat_emojiPanelTrendingDescription));
+        Class<?> cellClass = FeaturedStickerSetInfoCell.class;
+        StickerSetCellUtils.addFieldDescription(descriptions, listView, ThemeDescription.FLAG_TEXTCOLOR, cellClass, "nameTextView", Theme.key_chat_emojiPanelTrendingTitle);
+        StickerSetCellUtils.addFieldDescription(descriptions, listView, ThemeDescription.FLAG_TEXTCOLOR, cellClass, "infoTextView", Theme.key_chat_emojiPanelTrendingDescription);
+        StickerSetCellUtils.addFieldDescription(descriptions, listView, ThemeDescription.FLAG_TEXTCOLOR, cellClass, "addButton", Theme.key_featuredStickers_buttonText);
+        StickerSetCellUtils.addFieldDescription(descriptions, listView, ThemeDescription.FLAG_TEXTCOLOR, cellClass, "delButton", Theme.key_featuredStickers_removeButtonText);
+        StickerSetCellUtils.addClassPaintDescription(descriptions, listView, cellClass, null, Theme.key_featuredStickers_unread);
+        StickerSetCellUtils.addClassPaintDescription(descriptions, listView, cellClass, Theme.dividerPaint, Theme.key_divider);
+        StickerSetCellUtils.addDelegateDescription(descriptions, delegate, Theme.key_featuredStickers_buttonProgress);
+        StickerSetCellUtils.addDelegateDescription(descriptions, delegate, Theme.key_featuredStickers_addButton);
+        StickerSetCellUtils.addDelegateDescription(descriptions, delegate, Theme.key_featuredStickers_addButtonPressed);
+        StickerSetCellUtils.addDelegateDescription(descriptions, delegate, Theme.key_windowBackgroundWhiteBlueText4);
+        StickerSetCellUtils.addDelegateDescription(descriptions, delegate, Theme.key_chat_emojiPanelTrendingDescription);
     }
 
     private int getThemedColor(int key) {

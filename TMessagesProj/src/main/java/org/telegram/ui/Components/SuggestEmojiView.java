@@ -66,19 +66,43 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
     private ContentPreviewViewer.ContentPreviewViewerDelegate previewDelegate;
     private ContentPreviewViewer.ContentPreviewViewerDelegate getPreviewDelegate() {
         if (previewDelegate == null) {
-            previewDelegate = new ContentPreviewViewer.ContentPreviewViewerDelegate() {
+            previewDelegate = new BaseEmojiPreviewDelegate() {
                 @Override
-                public boolean can() {
-                    return true;
+                protected Context getPreviewContext() {
+                    return SuggestEmojiView.this.getContext();
                 }
 
                 @Override
-                public boolean needSend(int contentType) {
-                    if (enterView == null) {
-                        return false;
+                protected int getPreviewAccount() {
+                    return currentAccount;
+                }
+
+                @Override
+                protected Theme.ResourcesProvider getPreviewResourcesProvider() {
+                    return resourcesProvider;
+                }
+
+                @Override
+                protected BaseFragment getPreviewFragment() {
+                    return enterView == null ? null : enterView.getParentFragment();
+                }
+
+                @Override
+                protected BulletinFactory getCopyBulletinFactory() {
+                    return enterView == null ? null : BulletinFactory.of(enterView.getParentFragment());
+                }
+
+                @Override
+                protected void showEmojiStatusChanged(TLRPC.Document document, Runnable undoAction) {
+                    BaseFragment fragment = getPreviewFragment();
+                    if (fragment == null) {
+                        return;
                     }
-                    ChatActivity fragment = enterView.getParentFragment();
-                    return fragment != null && fragment.canSendMessage() && (UserConfig.getInstance(UserConfig.selectedAccount).isPremium() || fragment.getCurrentUser() != null && UserObject.isUserSelf(fragment.getCurrentUser()));
+                    if (document == null) {
+                        Bulletin.make(fragment, createRemoveStatusLayout(undoAction), Bulletin.DURATION_SHORT).show();
+                    } else {
+                        createEmojiStatusBulletin(BulletinFactory.of(fragment), document, undoAction).show();
+                    }
                 }
 
                 @Override
@@ -89,89 +113,6 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
                     ChatActivity fragment = enterView.getParentFragment();
                     fragment.sendAnimatedEmoji(emoji, true, 0);
                     enterView.setFieldText("");
-                }
-
-                @Override
-                public boolean needCopy() {
-                    return UserConfig.getInstance(UserConfig.selectedAccount).isPremium();
-                }
-
-                @Override
-                public void copyEmoji(TLRPC.Document document) {
-                    Spannable spannable = SpannableStringBuilder.valueOf(MessageObject.findAnimatedEmojiEmoticon(document));
-                    spannable.setSpan(new AnimatedEmojiSpan(document, null), 0, spannable.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    if (AndroidUtilities.addToClipboard(spannable) && enterView != null) {
-                        BulletinFactory.of(enterView.getParentFragment()).createCopyBulletin(LocaleController.getString("EmojiCopied", R.string.EmojiCopied)).show();
-                    }
-                }
-
-                @Override
-                public Boolean canSetAsStatus(TLRPC.Document document) {
-                    if (!UserConfig.getInstance(UserConfig.selectedAccount).isPremium()) {
-                        return null;
-                    }
-                    TLRPC.User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
-                    if (user == null) {
-                        return null;
-                    }
-                    Long emojiStatusId = UserObject.getEmojiStatusDocumentId(user);
-                    return document != null && (emojiStatusId == null || emojiStatusId != document.id);
-                }
-
-                @Override
-                public void setAsEmojiStatus(TLRPC.Document document, Integer until) {
-                    TLRPC.EmojiStatus status;
-                    if (document == null) {
-                        status = new TLRPC.TL_emojiStatusEmpty();
-                    } else if (until != null) {
-                        status = new TLRPC.TL_emojiStatusUntil();
-                        ((TLRPC.TL_emojiStatusUntil) status).document_id = document.id;
-                        ((TLRPC.TL_emojiStatusUntil) status).until = until;
-                    } else {
-                        status = new TLRPC.TL_emojiStatus();
-                        ((TLRPC.TL_emojiStatus) status).document_id = document.id;
-                    }
-                    TLRPC.User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
-                    final TLRPC.EmojiStatus previousEmojiStatus = user == null ? new TLRPC.TL_emojiStatusEmpty() : user.emoji_status;
-                    MessagesController.getInstance(currentAccount).updateEmojiStatus(status);
-
-                    Runnable undoAction = () -> MessagesController.getInstance(currentAccount).updateEmojiStatus(previousEmojiStatus);
-                    BaseFragment fragment = enterView == null ? null : enterView.getParentFragment();
-                    if (fragment != null) {
-                        if (document == null) {
-                            final Bulletin.SimpleLayout layout = new Bulletin.SimpleLayout(getContext(), resourcesProvider);
-                            layout.textView.setText(LocaleController.getString("RemoveStatusInfo", R.string.RemoveStatusInfo));
-                            layout.imageView.setImageResource(R.drawable.msg_settings_premium);
-                            Bulletin.UndoButton undoButton = new Bulletin.UndoButton(getContext(), true, resourcesProvider);
-                            undoButton.setUndoAction(undoAction);
-                            layout.setButton(undoButton);
-                            Bulletin.make(fragment, layout, Bulletin.DURATION_SHORT).show();
-                        } else {
-                            BulletinFactory.of(fragment).createEmojiBulletin(document, LocaleController.getString("SetAsEmojiStatusInfo", R.string.SetAsEmojiStatusInfo), LocaleController.getString("Undo", R.string.Undo), undoAction).show();
-                        }
-                    }
-                }
-
-                @Override
-                public boolean canSchedule() {
-                    return false;
-                }
-
-                @Override
-                public boolean isInScheduleMode() {
-                    if (enterView == null) {
-                        return false;
-                    }
-                    ChatActivity fragment = enterView.getParentFragment();
-                    return fragment.isInScheduleMode();
-                }
-
-                @Override
-                public void openSet(TLRPC.InputStickerSet set, boolean clearsInputField) {}
-
-                @Override
-                public long getDialogId() {
-                    return 0;
                 }
             };
         }

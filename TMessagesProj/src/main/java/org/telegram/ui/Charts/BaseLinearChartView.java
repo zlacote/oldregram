@@ -64,7 +64,6 @@ public abstract class BaseLinearChartView<T extends ChartData> extends BaseChart
 
                 line.linesPathBottomSize = j;
 
-                if (!line.enabled && line.alpha == 0) continue;
                 line.bottomLinePaint.setAlpha((int) (255 * line.alpha));
                 if (USE_LINES)
                     canvas.drawLines(line.linesPathBottom, 0, line.linesPathBottomSize, line.bottomLinePaint);

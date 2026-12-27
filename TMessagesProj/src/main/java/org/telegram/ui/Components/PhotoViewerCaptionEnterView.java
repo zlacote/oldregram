@@ -23,10 +23,7 @@ import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.text.Editable;
-import android.text.SpannableString;
 import android.text.SpannableStringBuilder;
-import android.text.Spanned;
-import android.text.TextPaint;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.text.style.ImageSpan;
@@ -52,7 +49,6 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AdjustPanLayoutHelper;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.FloatingToolbar;
@@ -62,7 +58,7 @@ import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.PhotoViewer;
 import org.telegram.ui.PremiumPreviewFragment;
 
-public class PhotoViewerCaptionEnterView extends FrameLayout implements NotificationCenter.NotificationCenterDelegate, SizeNotifierFrameLayoutPhoto.SizeNotifierFrameLayoutPhotoDelegate {
+public class PhotoViewerCaptionEnterView extends BaseEmojiInputView {
 
     private final ImageView doneButton;
 
@@ -83,11 +79,6 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
         void onEmojiViewOpen();
     }
 
-    private EditTextCaption messageEditText;
-    private ImageView emojiButton;
-    private ReplaceableIconDrawable emojiIconDrawable;
-    private EmojiView emojiView;
-    private SizeNotifierFrameLayoutPhoto sizeNotifierLayout;
     private Drawable doneDrawable;
     private Drawable checkDrawable;
     private NumberTextView captionLimitView;
@@ -98,17 +89,8 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
     private int messageEditTextPredrawScrollY;
     private float chatActivityEnterViewAnimateFromTop;
 
-    private int lastSizeChangeValue1;
-    private boolean lastSizeChangeValue2;
-
-    private int keyboardHeight;
-    private int keyboardHeightLand;
-    private boolean keyboardVisible;
-    private int emojiPadding;
-
     private boolean forceFloatingEmoji;
 
-    private boolean innerTextChange;
     private boolean popupAnimating;
 
     private int codePointCount;
@@ -121,14 +103,10 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
 
     private View windowView;
 
-    private TextPaint lengthTextPaint;
-    private String lengthText;
-    private final Theme.ResourcesProvider resourcesProvider;
     public int currentAccount = UserConfig.selectedAccount;
 
     public PhotoViewerCaptionEnterView(PhotoViewer photoViewer, Context context, SizeNotifierFrameLayoutPhoto parent, final View window, Theme.ResourcesProvider resourcesProvider) {
-        super(context);
-        this.resourcesProvider = new DarkTheme();
+        super(context, new DarkTheme());
         paint.setColor(0x7f000000);
         setWillNotDraw(false);
         setFocusable(true);
@@ -164,12 +142,7 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
         emojiIconDrawable.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.MULTIPLY));
         emojiIconDrawable.setIcon(R.drawable.input_smile, false);
 
-        lengthTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-        lengthTextPaint.setTextSize(AndroidUtilities.dp(13));
-        lengthTextPaint.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
-        lengthTextPaint.setColor(0xffd9d9d9);
-
-        messageEditText = new EditTextCaption(context, null) {
+        editText = new EditTextCaption(context, null) {
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 try {
@@ -217,36 +190,36 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
                 invalidateForce();
             }
         };
-        messageEditText.setOnFocusChangeListener((view, focused) -> {
+        editText.setOnFocusChangeListener((view, focused) -> {
             if (focused) {
                 try {
-                    messageEditText.setSelection(messageEditText.length(), messageEditText.length());
+                    editText.setSelection(editText.length(), editText.length());
                 } catch (Exception ignore) {}
             }
         });
-        messageEditText.setSelectAllOnFocus(false);
+        editText.setSelectAllOnFocus(false);
 
-        messageEditText.setDelegate(() -> {
-            messageEditText.invalidateEffects();
+        editText.setDelegate(() -> {
+            editText.invalidateEffects();
         });
-        messageEditText.setWindowView(windowView);
-        messageEditText.setHint(LocaleController.getString("AddCaption", R.string.AddCaption));
-        messageEditText.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        messageEditText.setLinkTextColor(0xff76c2f1);
-        messageEditText.setInputType(messageEditText.getInputType() | EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        messageEditText.setMaxLines(4);
-        messageEditText.setHorizontallyScrolling(false);
-        messageEditText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
-        messageEditText.setGravity(Gravity.BOTTOM);
-        messageEditText.setPadding(0, AndroidUtilities.dp(11), 0, AndroidUtilities.dp(12));
-        messageEditText.setBackgroundDrawable(null);
-        messageEditText.setCursorColor(0xffffffff);
-        messageEditText.setCursorSize(AndroidUtilities.dp(20));
-        messageEditText.setTextColor(0xffffffff);
-        messageEditText.setHighlightColor(0x4fffffff);
-        messageEditText.setHintTextColor(0xb2ffffff);
-        frameLayout.addView(messageEditText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.BOTTOM, 52, 0, 6, 0));
-        messageEditText.setOnKeyListener((view, i, keyEvent) -> {
+        editText.setWindowView(windowView);
+        editText.setHint(LocaleController.getString("AddCaption", R.string.AddCaption));
+        editText.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        editText.setLinkTextColor(0xff76c2f1);
+        editText.setInputType(editText.getInputType() | EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        editText.setMaxLines(4);
+        editText.setHorizontallyScrolling(false);
+        editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+        editText.setGravity(Gravity.BOTTOM);
+        editText.setPadding(0, AndroidUtilities.dp(11), 0, AndroidUtilities.dp(12));
+        editText.setBackgroundDrawable(null);
+        editText.setCursorColor(0xffffffff);
+        editText.setCursorSize(AndroidUtilities.dp(20));
+        editText.setTextColor(0xffffffff);
+        editText.setHighlightColor(0x4fffffff);
+        editText.setHintTextColor(0xb2ffffff);
+        frameLayout.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.BOTTOM, 52, 0, 6, 0));
+        editText.setOnKeyListener((view, i, keyEvent) -> {
             if (i == KeyEvent.KEYCODE_BACK) {
                 if (windowView != null && hideActionMode()) {
                     return true;
@@ -259,12 +232,12 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
             }
             return false;
         });
-        messageEditText.setOnClickListener(view -> {
+        editText.setOnClickListener(view -> {
             if (isPopupShowing()) {
                 showPopup(AndroidUtilities.isInMultiwindow || AndroidUtilities.usingHardwareInput ? 0 : 2, false);
             }
         });
-        messageEditText.addTextChangedListener(new TextWatcher() {
+        editText.addTextChangedListener(new TextWatcher() {
             boolean processChange = false;
             boolean heightShouldBeChanged;
 
@@ -274,12 +247,12 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
 
             @Override
             public void onTextChanged(CharSequence charSequence, int start, int before, int count) {
-                if (lineCount != messageEditText.getLineCount()) {
-                    heightShouldBeChanged = (messageEditText.getLineCount() >= 4) != (lineCount >= 4);
-                    if (!isInitLineCount && messageEditText.getMeasuredWidth() > 0) {
-                        onLineCountChanged(lineCount, messageEditText.getLineCount());
+                if (lineCount != editText.getLineCount()) {
+                    heightShouldBeChanged = (editText.getLineCount() >= 4) != (lineCount >= 4);
+                    if (!isInitLineCount && editText.getMeasuredWidth() > 0) {
+                        onLineCountChanged(lineCount, editText.getLineCount());
                     }
-                    lineCount = messageEditText.getLineCount();
+                    lineCount = editText.getLineCount();
                 } else {
                     heightShouldBeChanged = false;
                 }
@@ -298,12 +271,6 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
 
             @Override
             public void afterTextChanged(Editable editable) {
-                int charactersLeft = MessagesController.getInstance(currentAccount).getCaptionMaxLengthLimit() - messageEditText.length();
-                if (charactersLeft <= 128) {
-                    lengthText = String.format("%d", charactersLeft);
-                } else {
-                    lengthText = null;
-                }
                 PhotoViewerCaptionEnterView.this.invalidate();
                 if (!innerTextChange) {
                     if (processChange) {
@@ -311,7 +278,7 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
                         for (int i = 0; i < spans.length; i++) {
                             editable.removeSpan(spans[i]);
                         }
-                        Emoji.replaceEmoji(editable, messageEditText.getPaint().getFontMetricsInt(), AndroidUtilities.dp(20), false);
+                        Emoji.replaceEmoji(editable, editText.getPaint().getFontMetricsInt(), AndroidUtilities.dp(20), false);
                         processChange = false;
                     }
                 }
@@ -409,20 +376,18 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
     }
 
     private void onLineCountChanged(int lineCountOld, int lineCountNew) {
-        if (!TextUtils.isEmpty(messageEditText.getText())) {
+        if (!TextUtils.isEmpty(editText.getText())) {
             shouldAnimateEditTextWithBounds = true;
-            messageEditTextPredrawHeigth = messageEditText.getMeasuredHeight();
-            messageEditTextPredrawScrollY = messageEditText.getScrollY();
+            messageEditTextPredrawHeigth = editText.getMeasuredHeight();
+            messageEditTextPredrawScrollY = editText.getScrollY();
             invalidate();
         } else {
-            messageEditText.animate().cancel();
-            messageEditText.setOffsetY(0);
+            editText.animate().cancel();
+            editText.setOffsetY(0);
             shouldAnimateEditTextWithBounds = false;
         }
         chatActivityEnterViewAnimateFromTop = getTop() + offset;
     }
-
-    float animationProgress = 0.0f;
 
     Paint paint = new Paint();
     float offset = 0;
@@ -441,10 +406,10 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
     @Override
     protected void onDraw(Canvas canvas) {
         if (shouldAnimateEditTextWithBounds) {
-            float dy = (messageEditTextPredrawHeigth - messageEditText.getMeasuredHeight()) + (messageEditTextPredrawScrollY - messageEditText.getScrollY());
-            messageEditText.setOffsetY(messageEditText.getOffsetY() - dy);
-            ValueAnimator a = ValueAnimator.ofFloat(messageEditText.getOffsetY(), 0);
-            a.addUpdateListener(animation -> messageEditText.setOffsetY((float) animation.getAnimatedValue()));
+            float dy = (messageEditTextPredrawHeigth - editText.getMeasuredHeight()) + (messageEditTextPredrawScrollY - editText.getScrollY());
+            editText.setOffsetY(editText.getOffsetY() - dy);
+            ValueAnimator a = ValueAnimator.ofFloat(editText.getOffsetY(), 0);
+            a.addUpdateListener(animation -> editText.setOffsetY((float) animation.getAnimatedValue()));
             if (messageEditTextAnimator != null) {
                 messageEditTextAnimator.cancel();
             }
@@ -470,37 +435,18 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
             topBackgroundAnimator.start();
             chatActivityEnterViewAnimateFromTop = 0;
         }
-
-//        if (lengthText != null && getMeasuredHeight() > AndroidUtilities.dp(48)) {
-//            int width = (int) Math.ceil(lengthTextPaint.measureText(lengthText));
-//            int x = (AndroidUtilities.dp(56) - width) / 2;
-//            canvas.drawText(lengthText, x, getMeasuredHeight() - AndroidUtilities.dp(48), lengthTextPaint);
-//            if (animationProgress < 1.0f) {
-//                animationProgress += 17.0f / 120.0f;
-//                invalidate();
-//                if (animationProgress >= 1.0f) {
-//                    animationProgress = 1.0f;
-//                }
-//                lengthTextPaint.setAlpha((int) (255 * animationProgress));
-//            }
-//        } else {
-//            lengthTextPaint.setAlpha(0);
-//            animationProgress = 0.0f;
-//        }
     }
 
     public void setForceFloatingEmoji(boolean value) {
         forceFloatingEmoji = value;
     }
 
-    public void updateColors() {
+    @Override
+    protected void updateOwnColors() {
         Theme.setDrawableColor(doneDrawable, getThemedColor(Theme.key_dialogFloatingButton));
         int color = getThemedColor(Theme.key_dialogFloatingIcon);
         int alpha = Color.alpha(color);
         Theme.setDrawableColor(checkDrawable, ColorUtils.setAlphaComponent(color, (int) (alpha * (0.58f + 0.42f * sendButtonEnabledProgress))));
-        if (emojiView != null) {
-            emojiView.updateColors();
-        }
     }
 
     public boolean hideActionMode() {
@@ -520,32 +466,26 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
 
     }
 
-    private void onWindowSizeChanged() {
-        int size = sizeNotifierLayout.getHeight();
-        if (!keyboardVisible) {
-            size -= emojiPadding;
-        }
-        if (delegate != null) {
-            delegate.onWindowSizeChanged(size);
-        }
-    }
-
     public void onCreate() {
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.emojiLoaded);
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
-        sizeNotifierLayout.setDelegate(this);
+        attachSizeNotifierDelegate();
     }
 
-    public void onDestroy() {
+    @Override
+    protected void onDestroyBeforeCleanup() {
         hidePopup();
         if (isKeyboardVisible()) {
             closeKeyboard();
         }
         keyboardVisible = false;
-        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
-        if (sizeNotifierLayout != null) {
-            sizeNotifierLayout.setDelegate(null);
+    }
+
+    @Override
+    protected void dispatchWindowSizeChanged(int size) {
+        if (delegate != null) {
+            delegate.onWindowSizeChanged(size);
         }
     }
 
@@ -554,22 +494,22 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
     }
 
     public void setFieldText(CharSequence text) {
-        if (messageEditText == null) {
+        if (editText == null) {
             return;
         }
-        messageEditText.setText(text);
-        messageEditText.setSelection(messageEditText.getText().length());
+        editText.setText(text);
+        editText.setSelection(editText.getText().length());
         if (delegate != null) {
-            delegate.onTextChanged(messageEditText.getText());
+            delegate.onTextChanged(editText.getText());
         }
     }
 
     public int getSelectionLength() {
-        if (messageEditText == null) {
+        if (editText == null) {
             return 0;
         }
         try {
-            return messageEditText.getSelectionEnd() - messageEditText.getSelectionStart();
+            return editText.getSelectionEnd() - editText.getSelectionStart();
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -577,13 +517,13 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
     }
 
     public int getCursorPosition() {
-        if (messageEditText == null) {
+        if (editText == null) {
             return 0;
         }
-        return messageEditText.getSelectionStart();
+        return editText.getSelectionStart();
     }
 
-    private class DarkTheme implements Theme.ResourcesProvider {
+    private static class DarkTheme implements Theme.ResourcesProvider {
         @Override
         public int getColor(int key) {
             if (key == Theme.key_dialogBackground) {
@@ -630,122 +570,62 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
         }
     }
 
-    private void createEmojiView() {
-        if (emojiView != null && emojiView.currentAccount != UserConfig.selectedAccount) {
-            sizeNotifierLayout.removeView(emojiView);
-            emojiView = null;
-        }
-        if (emojiView != null) {
-            return;
-        }
-        emojiView = new EmojiView(null, UserConfig.getInstance(currentAccount).isPremium(), false, false, getContext(), false, null, null, resourcesProvider);
-        emojiView.setDelegate(new EmojiView.EmojiViewDelegate() {
+    @Override
+    protected EmojiView createEmojiViewInstance() {
+        return new EmojiView(null, UserConfig.getInstance(currentAccount).isPremium(), false, false, getContext(), false, null, null, resourcesProvider);
+    }
+
+    @Override
+    protected void onAnimatedEmojiUnlockClickInternal() {
+        new PremiumFeatureBottomSheet(new BaseFragment() {
             @Override
-            public boolean onBackspace() {
-                if (messageEditText.length() == 0) {
-                    return false;
-                }
-                messageEditText.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL));
-                return true;
+            public int getCurrentAccount() {
+                return currentAccount;
             }
 
             @Override
-            public void onAnimatedEmojiUnlockClick() {
-                new PremiumFeatureBottomSheet(new BaseFragment() {
-                    @Override
-                    public int getCurrentAccount() {
-                        return currentAccount;
-                    }
+            public Context getContext() {
+                return PhotoViewerCaptionEnterView.this.getContext();
+            }
 
-                    @Override
-                    public Context getContext() {
-                        return PhotoViewerCaptionEnterView.this.getContext();
+            @Override
+            public Activity getParentActivity() {
+                Context context = getContext();
+                while (context instanceof ContextWrapper) {
+                    if (context instanceof Activity) {
+                        return (Activity) context;
                     }
+                    context = ((ContextWrapper) context).getBaseContext();
+                }
+                return null;
+            }
 
+            @Override
+            public Dialog getVisibleDialog() {
+                return new Dialog(PhotoViewerCaptionEnterView.this.getContext()) {
                     @Override
-                    public Activity getParentActivity() {
-                        Context context = getContext();
-                        while (context instanceof ContextWrapper) {
-                            if (context instanceof Activity) {
-                                return (Activity) context;
-                            }
-                            context = ((ContextWrapper) context).getBaseContext();
-                        }
-                        return null;
-                    }
-
-                    @Override
-                    public Dialog getVisibleDialog() {
-                        return new Dialog(PhotoViewerCaptionEnterView.this.getContext()) {
-                            @Override
-                            public void dismiss() {
-                                if (getParentActivity() instanceof LaunchActivity && ((LaunchActivity) getParentActivity()).getActionBarLayout() != null) {
-                                    parentLayout = ((LaunchActivity) getParentActivity()).getActionBarLayout();
-                                    if (parentLayout != null && parentLayout.getLastFragment() != null && parentLayout.getLastFragment().getVisibleDialog() != null) {
-                                        Dialog dialog = parentLayout.getLastFragment().getVisibleDialog();
-                                        if (dialog instanceof ChatAttachAlert) {
-                                            ((ChatAttachAlert) dialog).dismiss(true);
-                                        } else {
-                                            dialog.dismiss();
-                                        }
-                                    }
+                    public void dismiss() {
+                        if (getParentActivity() instanceof LaunchActivity && ((LaunchActivity) getParentActivity()).getActionBarLayout() != null) {
+                            parentLayout = ((LaunchActivity) getParentActivity()).getActionBarLayout();
+                            if (parentLayout != null && parentLayout.getLastFragment() != null && parentLayout.getLastFragment().getVisibleDialog() != null) {
+                                Dialog dialog = parentLayout.getLastFragment().getVisibleDialog();
+                                if (dialog instanceof ChatAttachAlert) {
+                                    ((ChatAttachAlert) dialog).dismiss(true);
+                                } else {
+                                    dialog.dismiss();
                                 }
-                                PhotoViewer.getInstance().closePhoto(false, false);
                             }
-                        };
+                        }
+                        PhotoViewer.getInstance().closePhoto(false, false);
                     }
-                }, PremiumPreviewFragment.PREMIUM_FEATURE_ANIMATED_EMOJI, false).show();
+                };
             }
+        }, PremiumPreviewFragment.PREMIUM_FEATURE_ANIMATED_EMOJI, false).show();
+    }
 
-            @Override
-            public void onCustomEmojiSelected(long documentId, TLRPC.Document document,  String emoticon, boolean isRecent) {
-                int i = messageEditText.getSelectionEnd();
-                if (i < 0) {
-                    i = 0;
-                }
-                try {
-                    innerTextChange = true;
-                    SpannableString spannable = new SpannableString(emoticon);
-                    AnimatedEmojiSpan span;
-                    if (document != null) {
-                        span = new AnimatedEmojiSpan(document, messageEditText.getPaint().getFontMetricsInt());
-                    } else {
-                        span = new AnimatedEmojiSpan(documentId, messageEditText.getPaint().getFontMetricsInt());
-                    }
-                    if (!isRecent) {
-                        span.fromEmojiKeyboard = true;
-                    }
-                    spannable.setSpan(span, 0, spannable.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    messageEditText.setText(messageEditText.getText().insert(i, spannable));
-                    int j = i + spannable.length();
-                    messageEditText.setSelection(j, j);
-                } catch (Exception e) {
-                    FileLog.e(e);
-                } finally {
-                    innerTextChange = false;
-                }
-            }
-
-            @Override
-            public void onEmojiSelected(String symbol) {
-                int i = messageEditText.getSelectionEnd();
-                if (i < 0) {
-                    i = 0;
-                }
-                try {
-                    innerTextChange = true;
-                    CharSequence localCharSequence = Emoji.replaceEmoji(symbol, messageEditText.getPaint().getFontMetricsInt(), AndroidUtilities.dp(20), false);
-                    messageEditText.setText(messageEditText.getText().insert(i, localCharSequence));
-                    int j = i + localCharSequence.length();
-                    messageEditText.setSelection(j, j);
-                } catch (Exception e) {
-                    FileLog.e(e);
-                } finally {
-                    innerTextChange = false;
-                }
-            }
-        });
-        sizeNotifierLayout.addView(emojiView);
+    @Override
+    protected boolean markEmojiKeyboardSpan(boolean isRecent) {
+        return !isRecent;
     }
 
     public void addEmojiToRecent(String code) {
@@ -755,28 +635,28 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
 
     public void replaceWithText(int start, int len, CharSequence text, boolean parseEmoji) {
         try {
-            SpannableStringBuilder builder = new SpannableStringBuilder(messageEditText.getText());
+            SpannableStringBuilder builder = new SpannableStringBuilder(editText.getText());
             builder.replace(start, start + len, text);
             if (parseEmoji) {
-                Emoji.replaceEmoji(builder, messageEditText.getPaint().getFontMetricsInt(), AndroidUtilities.dp(20), false);
+                Emoji.replaceEmoji(builder, editText.getPaint().getFontMetricsInt(), AndroidUtilities.dp(20), false);
             }
-            messageEditText.setText(builder);
-            messageEditText.setSelection(Math.min(start + text.length(), messageEditText.length()));
+            editText.setText(builder);
+            editText.setSelection(Math.min(start + text.length(), editText.length()));
         } catch (Exception e) {
             FileLog.e(e);
         }
     }
 
     public void setFieldFocused(boolean focus) {
-        if (messageEditText == null) {
+        if (editText == null) {
             return;
         }
         if (focus) {
-            if (!messageEditText.isFocused()) {
-                messageEditText.postDelayed(() -> {
-                    if (messageEditText != null) {
+            if (!editText.isFocused()) {
+                editText.postDelayed(() -> {
+                    if (editText != null) {
                         try {
-                            messageEditText.requestFocus();
+                            editText.requestFocus();
                         } catch (Exception e) {
                             FileLog.e(e);
                         }
@@ -784,57 +664,36 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
                 }, 600);
             }
         } else {
-            if (messageEditText.isFocused() && !keyboardVisible) {
-                messageEditText.clearFocus();
+            if (editText.isFocused() && !keyboardVisible) {
+                editText.clearFocus();
             }
         }
     }
 
     public CharSequence getFieldCharSequence() {
-        return AndroidUtilities.getTrimmedString(messageEditText.getText());
+        return AndroidUtilities.getTrimmedString(editText.getText());
     }
 
-    public int getEmojiPadding() {
-        return emojiPadding;
-    }
-
-    public boolean isPopupView(View view) {
-        return view == emojiView;
-    }
-
-    int lastShow;
     private void showPopup(int show, boolean animated) {
-        lastShow = show;
         if (show == 1) {
             createEmojiView();
 
             emojiView.setVisibility(VISIBLE);
             delegate.onEmojiViewOpen();
 
-            if (keyboardHeight <= 0) {
-                keyboardHeight = MessagesController.getGlobalEmojiSettings().getInt("kbd_height", AndroidUtilities.dp(200));
-            }
-            if (keyboardHeightLand <= 0) {
-                keyboardHeightLand = MessagesController.getGlobalEmojiSettings().getInt("kbd_height_land3", AndroidUtilities.dp(200));
-            }
-            int currentHeight = AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y ? keyboardHeightLand : keyboardHeight;
+            int currentHeight = ensureEmojiKeyboardHeight();
 
             FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) emojiView.getLayoutParams();
             layoutParams.width = AndroidUtilities.displaySize.x;
             layoutParams.height = currentHeight;
             emojiView.setLayoutParams(layoutParams);
             if (!AndroidUtilities.isInMultiwindow && !forceFloatingEmoji) {
-                AndroidUtilities.hideKeyboard(messageEditText);
+                AndroidUtilities.hideKeyboard(editText);
             }
-            if (sizeNotifierLayout != null) {
-                emojiPadding = currentHeight;
-                sizeNotifierLayout.requestLayout();
-                emojiIconDrawable.setIcon(R.drawable.input_keyboard, true);
-                onWindowSizeChanged();
-            }
+            applyEmojiOpenPadding(currentHeight);
         } else {
             if (emojiButton != null) {
-                emojiIconDrawable.setIcon(R.drawable.input_smile, true);
+                setEmojiIcon(false);
             }
             if (sizeNotifierLayout != null) {
                 if (animated && show == 0 && emojiView != null) {
@@ -890,10 +749,10 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
     }
 
     public void openKeyboard() {
-        messageEditText.requestFocus();
-        AndroidUtilities.showKeyboard(messageEditText);
+        editText.requestFocus();
+        AndroidUtilities.showKeyboard(editText);
         try {
-            messageEditText.setSelection(messageEditText.length(), messageEditText.length());
+            editText.setSelection(editText.length(), editText.length());
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -908,8 +767,8 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
     }
 
     public void closeKeyboard() {
-        AndroidUtilities.hideKeyboard(messageEditText);
-        messageEditText.clearFocus();
+        AndroidUtilities.hideKeyboard(editText);
+        editText.clearFocus();
     }
 
     public boolean isKeyboardVisible() {
@@ -917,76 +776,21 @@ public class PhotoViewerCaptionEnterView extends FrameLayout implements Notifica
     }
 
     @Override
-    public void onSizeChanged(int height, boolean isWidthGreater) {
-        if (height > AndroidUtilities.dp(50) && keyboardVisible && !AndroidUtilities.isInMultiwindow && !forceFloatingEmoji) {
-            if (isWidthGreater) {
-                keyboardHeightLand = height;
-                MessagesController.getGlobalEmojiSettings().edit().putInt("kbd_height_land3", keyboardHeightLand).apply();
-            } else {
-                keyboardHeight = height;
-                MessagesController.getGlobalEmojiSettings().edit().putInt("kbd_height", keyboardHeight).apply();
-            }
-        }
-
-        if (isPopupShowing()) {
-            int newHeight;
-            if (isWidthGreater) {
-                newHeight = keyboardHeightLand;
-            } else {
-                newHeight = keyboardHeight;
-            }
-
-            FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) emojiView.getLayoutParams();
-            if (layoutParams.width != AndroidUtilities.displaySize.x || layoutParams.height != newHeight) {
-                layoutParams.width = AndroidUtilities.displaySize.x;
-                layoutParams.height = newHeight;
-                emojiView.setLayoutParams(layoutParams);
-                if (sizeNotifierLayout != null) {
-                    emojiPadding = layoutParams.height;
-                    sizeNotifierLayout.requestLayout();
-                    onWindowSizeChanged();
-                }
-            }
-        }
-
-        if (lastSizeChangeValue1 == height && lastSizeChangeValue2 == isWidthGreater) {
-            onWindowSizeChanged();
-            return;
-        }
-        lastSizeChangeValue1 = height;
-        lastSizeChangeValue2 = isWidthGreater;
-
-        boolean oldValue = keyboardVisible;
-        keyboardVisible = height > 0;
-        if (keyboardVisible && isPopupShowing()) {
-            showPopup(0, false);
-        }
-        if (emojiPadding != 0 && !keyboardVisible && keyboardVisible != oldValue && !isPopupShowing()) {
-            emojiPadding = 0;
-            sizeNotifierLayout.requestLayout();
-        }
-        onWindowSizeChanged();
+    protected boolean canTrackKeyboardHeight() {
+        return !forceFloatingEmoji;
     }
 
     @Override
-    public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.emojiLoaded) {
-            if (emojiView != null) {
-                emojiView.invalidateViews();
-            }
-        }
+    protected void hidePopupForKeyboard() {
+        showPopup(0, false);
     }
 
     public void setAllowTextEntitiesIntersection(boolean value) {
-        messageEditText.setAllowTextEntitiesIntersection(value);
+        editText.setAllowTextEntitiesIntersection(value);
     }
 
     public EditTextCaption getMessageEditText() {
-        return messageEditText;
-    }
-
-    private int getThemedColor(int key) {
-        return Theme.getColor(key, resourcesProvider);
+        return editText;
     }
 
     public Theme.ResourcesProvider getResourcesProvider() {

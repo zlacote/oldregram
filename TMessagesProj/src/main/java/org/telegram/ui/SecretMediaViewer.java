@@ -27,7 +27,6 @@ import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
-import android.os.Build;
 import androidx.annotation.Keep;
 import android.util.SparseArray;
 import android.view.GestureDetector;
@@ -277,9 +276,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
     private PhotoBackgroundDrawable photoBackgroundDrawable = new PhotoBackgroundDrawable(0xff000000);
     private Paint blackPaint = new Paint();
 
-    private int photoAnimationInProgress;
-    private long photoTransitionAnimationStartTime;
-    private Runnable photoAnimationEndRunnable;
+    private final PhotoViewerShared.AnimationState animationState = new PhotoViewerShared.AnimationState();
 
     private boolean draggingDown;
     private float dragY;
@@ -308,12 +305,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
     private AnimatorSet imageMoveAnimation;
     private GestureDetector gestureDetector;
     private DecelerateInterpolator interpolator = new DecelerateInterpolator(1.5f);
-    private float pinchStartDistance;
-    private float pinchStartScale = 1;
-    private float pinchCenterX;
-    private float pinchCenterY;
-    private float pinchStartX;
-    private float pinchStartY;
+    private final PhotoViewerShared.PinchState pinch = new PhotoViewerShared.PinchState();
     private float moveStartX;
     private float moveStartY;
     private float minX;
@@ -442,19 +434,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
                     if (videoPlayer == null || currentMessageObject == null) {
                         return;
                     }
-                    if (playbackState != ExoPlayer.STATE_ENDED && playbackState != ExoPlayer.STATE_IDLE) {
-                        try {
-                            parentActivity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        }
-                    } else {
-                        try {
-                            parentActivity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        }
-                    }
+                    PhotoViewerShared.setKeepScreenOn(parentActivity, playbackState != ExoPlayer.STATE_ENDED && playbackState != ExoPlayer.STATE_IDLE);
                     if (playbackState == ExoPlayer.STATE_READY && aspectRatioFrameLayout.getVisibility() != View.VISIBLE) {
                         aspectRatioFrameLayout.setVisibility(View.VISIBLE);
                     }
@@ -489,12 +469,8 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
                 @Override
                 public void onVideoSizeChanged(int width, int height, int unappliedRotationDegrees, float pixelWidthHeightRatio) {
                     if (aspectRatioFrameLayout != null) {
-                        if (unappliedRotationDegrees == 90 || unappliedRotationDegrees == 270) {
-                            int temp = width;
-                            width = height;
-                            height = temp;
-                        }
-                        aspectRatioFrameLayout.setAspectRatio(height == 0 ? 1 : (width * pixelWidthHeightRatio) / height, unappliedRotationDegrees);
+                        int[] videoSize = {width, height};
+                        aspectRatioFrameLayout.setAspectRatio(PhotoViewerShared.resolveVideoAspectRatio(videoSize, unappliedRotationDegrees, pixelWidthHeightRatio), unappliedRotationDegrees);
                     }
                 }
 
@@ -527,13 +503,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
             videoPlayer.releasePlayer(true);
             videoPlayer = null;
         }
-        try {
-            if (parentActivity != null) {
-                parentActivity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            }
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
+        PhotoViewerShared.setKeepScreenOn(parentActivity, false);
         if (aspectRatioFrameLayout != null) {
             containerView.removeView(aspectRatioFrameLayout);
             aspectRatioFrameLayout = null;
@@ -603,7 +573,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
             protected void onDraw(Canvas canvas) {
                 if (isVisible && lastInsets != null) {
                     WindowInsets insets = (WindowInsets) lastInsets;
-                    if (photoAnimationInProgress != 0) {
+                    if (animationState.inProgress != 0) {
                         blackPaint.setAlpha(photoBackgroundDrawable.getAlpha());
                     } else {
                         blackPaint.setAlpha(255);
@@ -640,11 +610,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
             if (oldInsets == null || !oldInsets.toString().equals(insets.toString())) {
                 windowView.requestLayout();
             }
-            if (Build.VERSION.SDK_INT >= 30) {
-                return WindowInsets.CONSUMED;
-            } else {
-                return insets.consumeSystemWindowInsets();
-            }
+            return PhotoViewerShared.consumeInsets(insets);
         });
         containerView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
 
@@ -712,12 +678,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         }
         releasePlayer();
 
-        pinchStartDistance = 0;
-        pinchStartScale = 1;
-        pinchCenterX = 0;
-        pinchCenterY = 0;
-        pinchStartX = 0;
-        pinchStartY = 0;
+        pinch.reset();
         moveStartX = 0;
         moveStartY = 0;
         zooming = false;
@@ -754,19 +715,14 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         }
         translationX = object.viewX + drawRegion.left + width / 2 -  viewWidth / 2;
         translationY = object.viewY + drawRegion.top + height / 2 - viewHeight / 2;
-        clipHorizontal = Math.abs(drawRegion.left - object.imageReceiver.getImageX());
-        int clipVertical = (int) Math.abs(drawRegion.top - object.imageReceiver.getImageY());
-        int[] coords2 = new int[2];
-        object.parentView.getLocationInWindow(coords2);
-        clipTop = coords2[1] - 0 - (object.viewY + drawRegion.top) + object.clipTopAddition;
-        clipTop = Math.max(0, Math.max(clipTop, clipVertical));
-        clipBottom = object.viewY + drawRegion.top + (int) height - (coords2[1] + object.parentView.getHeight() - 0) + object.clipBottomAddition;
-        clipBottom = Math.max(0, Math.max(clipBottom, clipVertical));
-
-        clipTopOrigin = 0;//coords2[1] - (Build.VERSION.SDK_INT >= 21 ? 0 : AndroidUtilities.statusBarHeight) - (object.viewY + drawRegion.top) + object.clipTopAddition;
-        clipTopOrigin = Math.max(0, Math.max(clipTopOrigin, clipVertical));
-        clipBottomOrigin = 0;//(object.viewY + drawRegion.top + (int) height) - (coords2[1] + object.parentView.getHeight() - (Build.VERSION.SDK_INT >= 21 ? 0 : AndroidUtilities.statusBarHeight)) + object.clipBottomAddition;
-        clipBottomOrigin = Math.max(0, Math.max(clipBottomOrigin, clipVertical));
+        float[] clip = new float[4];
+        PhotoViewerShared.computeClip(object, drawRegion.left, drawRegion.top, (int) height, clip);
+        clipHorizontal = clip[0];
+        int clipVertical = (int) clip[1];
+        clipTop = clip[2];
+        clipBottom = clip[3];
+        clipTopOrigin = clipVertical;
+        clipBottomOrigin = clipVertical;
 
         animationStartTime = System.currentTimeMillis();
         animateToX = 0;
@@ -864,9 +820,9 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
                 ObjectAnimator.ofFloat(secretDeleteTimer, View.ALPHA, 0, 1.0f),
                 ObjectAnimator.ofFloat(this, "animationValue", 0, 1)
         );
-        photoAnimationInProgress = 3;
-        photoAnimationEndRunnable = () -> {
-            photoAnimationInProgress = 0;
+        animationState.inProgress = 3;
+        animationState.endRunnable = () -> {
+            animationState.inProgress = 0;
             imageMoveAnimation = null;
             if (onOpen != null) {
                 onOpen.run();
@@ -884,13 +840,13 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         imageMoveAnimation.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
-                if (photoAnimationEndRunnable != null) {
-                    photoAnimationEndRunnable.run();
-                    photoAnimationEndRunnable = null;
+                if (animationState.endRunnable != null) {
+                    animationState.endRunnable.run();
+                    animationState.endRunnable = null;
                 }
             }
         });
-        photoTransitionAnimationStartTime = System.currentTimeMillis();
+        animationState.startTime = System.currentTimeMillis();
         containerView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         imageMoveAnimation.setInterpolator(new DecelerateInterpolator());
         photoBackgroundDrawable.frame = 0;
@@ -1083,7 +1039,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         float translateX = currentTranslationX;
         float scaleDiff = 0;
         float alpha = 1;
-        if (photoAnimationInProgress != 3) {
+        if (animationState.inProgress != 3) {
             if (scale == 1 && aty != -1 && !zoomAnimation) {
                 float maxValue = getContainerViewHeight() / 4.0f;
                 photoBackgroundDrawable.setAlpha((int) Math.max(127, 255 * (1.0f - (Math.min(Math.abs(aty), maxValue) / maxValue))));
@@ -1167,16 +1123,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
     }
 
     private boolean checkPhotoAnimation() {
-        if (photoAnimationInProgress != 0) {
-            if (Math.abs(photoTransitionAnimationStartTime - System.currentTimeMillis()) >= 500) {
-                if (photoAnimationEndRunnable != null) {
-                    photoAnimationEndRunnable.run();
-                    photoAnimationEndRunnable = null;
-                }
-                photoAnimationInProgress = 0;
-            }
-        }
-        return photoAnimationInProgress != 0;
+        return animationState.checkAnimation();
     }
 
     public long getOpenTime() {
@@ -1224,7 +1171,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         }
 
         if (animated) {
-            photoAnimationInProgress = 3;
+            animationState.inProgress = 3;
             containerView.invalidate();
 
             imageMoveAnimation = new AnimatorSet();
@@ -1241,19 +1188,14 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
                 animateToScale = Math.max(width / viewWidth, height / viewHeight);
                 animateToX = object.viewX + drawRegion.left + width / 2 -  viewWidth / 2;
                 animateToY = object.viewY + drawRegion.top + height / 2 - viewHeight / 2;
-                animateToClipHorizontal = Math.abs(drawRegion.left - object.imageReceiver.getImageX());
-                int clipVertical =( int) Math.abs(drawRegion.top - object.imageReceiver.getImageY());
-                int[] coords2 = new int[2];
-                object.parentView.getLocationInWindow(coords2);
-                animateToClipTop = coords2[1] - 0 - (object.viewY + drawRegion.top) + object.clipTopAddition;
-                animateToClipTop = Math.max(0, Math.max(animateToClipTop, clipVertical));
-                animateToClipBottom = object.viewY + drawRegion.top + (int) height - (coords2[1] + object.parentView.getHeight() - 0) + object.clipBottomAddition;
-                animateToClipBottom = Math.max(0, Math.max(animateToClipBottom, clipVertical));
-
-                animateToClipTopOrigin = 0; // coords2[1] - (Build.VERSION.SDK_INT >= 21 ? 0 : AndroidUtilities.statusBarHeight) - (object.viewY + drawRegion.top) + object.clipTopAddition;
-                animateToClipTopOrigin = Math.max(0, Math.max(animateToClipTopOrigin, clipVertical));
-                animateToClipBottomOrigin = 0; // (object.viewY + drawRegion.top + (int) height) - (coords2[1] + object.parentView.getHeight() - (Build.VERSION.SDK_INT >= 21 ? 0 : AndroidUtilities.statusBarHeight)) + object.clipBottomAddition;
-                animateToClipBottomOrigin = Math.max(0, Math.max(animateToClipBottomOrigin, clipVertical));
+                float[] clip = new float[4];
+                PhotoViewerShared.computeClip(object, drawRegion.left, drawRegion.top, (int) height, clip);
+                animateToClipHorizontal = clip[0];
+                int clipVertical = (int) clip[1];
+                animateToClipTop = clip[2];
+                animateToClipBottom = clip[3];
+                animateToClipTopOrigin = clipVertical;
+                animateToClipBottomOrigin = clipVertical;
 
                 animationStartTime = System.currentTimeMillis();
                 zoomAnimation = true;
@@ -1283,9 +1225,9 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
                 );
             }
 
-            photoAnimationEndRunnable = () -> {
+            animationState.endRunnable = () -> {
                 imageMoveAnimation = null;
-                photoAnimationInProgress = 0;
+                animationState.inProgress = 0;
                 containerView.setLayerType(View.LAYER_TYPE_NONE, null);
                 containerView.setVisibility(View.INVISIBLE);
                 onPhotoClosed(object);
@@ -1301,14 +1243,14 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
                     }
                     isVisible = false;
                     AndroidUtilities.runOnUIThread(() -> {
-                        if (photoAnimationEndRunnable != null) {
-                            photoAnimationEndRunnable.run();
-                            photoAnimationEndRunnable = null;
+                        if (animationState.endRunnable != null) {
+                            animationState.endRunnable.run();
+                            animationState.endRunnable = null;
                         }
                     });
                 }
             });
-            photoTransitionAnimationStartTime = System.currentTimeMillis();
+            animationState.startTime = System.currentTimeMillis();
             containerView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
             imageMoveAnimation.start();
         } else {
@@ -1319,14 +1261,14 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
                     ObjectAnimator.ofInt(photoBackgroundDrawable, AnimationProperties.COLOR_DRAWABLE_ALPHA, 0),
                     ObjectAnimator.ofFloat(actionBar, View.ALPHA, 0)
             );
-            photoAnimationInProgress = 2;
-            photoAnimationEndRunnable = () -> {
+            animationState.inProgress = 2;
+            animationState.endRunnable = () -> {
                 if (containerView == null) {
                     return;
                 }
                 containerView.setLayerType(View.LAYER_TYPE_NONE, null);
                 containerView.setVisibility(View.INVISIBLE);
-                photoAnimationInProgress = 0;
+                animationState.inProgress = 0;
                 onPhotoClosed(object);
                 containerView.setScaleX(1.0f);
                 containerView.setScaleY(1.0f);
@@ -1335,13 +1277,13 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
             animatorSet.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
-                    if (photoAnimationEndRunnable != null) {
-                        photoAnimationEndRunnable.run();
-                        photoAnimationEndRunnable = null;
+                    if (animationState.endRunnable != null) {
+                        animationState.endRunnable.run();
+                        animationState.endRunnable = null;
                     }
                 }
             });
-            photoTransitionAnimationStartTime = System.currentTimeMillis();
+            animationState.startTime = System.currentTimeMillis();
             containerView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
             animatorSet.start();
         }
@@ -1373,8 +1315,8 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
     }
 
     private void updateMinMax(float scale) {
-        int maxW = (int) (centerImage.getImageWidth() * scale - getContainerViewWidth()) / 2;
-        int maxH = (int) (centerImage.getImageHeight() * scale - getContainerViewHeight()) / 2;
+        int maxW = PhotoViewerShared.getMaxOffset(centerImage.getImageWidth(), scale, getContainerViewWidth());
+        int maxH = PhotoViewerShared.getMaxOffset(centerImage.getImageHeight(), scale, getContainerViewHeight());
         if (maxW > 0) {
             minX = -maxW;
             maxX = maxW;
@@ -1398,7 +1340,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
     }
 
     private boolean processTouchEvent(MotionEvent ev) {
-        if (photoAnimationInProgress != 0 || animationStartTime != 0) {
+        if (animationState.inProgress != 0 || animationStartTime != 0) {
             return false;
         }
 
@@ -1417,12 +1359,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
             }
             if (!draggingDown) {
                 if (ev.getPointerCount() == 2) {
-                    pinchStartDistance = (float) Math.hypot(ev.getX(1) - ev.getX(0), ev.getY(1) - ev.getY(0));
-                    pinchStartScale = scale;
-                    pinchCenterX = (ev.getX(0) + ev.getX(1)) / 2.0f;
-                    pinchCenterY = (ev.getY(0) + ev.getY(1)) / 2.0f;
-                    pinchStartX = translationX;
-                    pinchStartY = translationY;
+                    pinch.start(ev, scale, translationX, translationY);
                     zooming = true;
                     moving = false;
                     if (velocityTracker != null) {
@@ -1441,9 +1378,9 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         } else if (ev.getActionMasked() == MotionEvent.ACTION_MOVE) {
             if (ev.getPointerCount() == 2 && !draggingDown && zooming) {
                 discardTap = true;
-                scale = (float) Math.hypot(ev.getX(1) - ev.getX(0), ev.getY(1) - ev.getY(0)) / pinchStartDistance * pinchStartScale;
-                translationX = (pinchCenterX - getContainerViewWidth() / 2) - ((pinchCenterX - getContainerViewWidth() / 2) - pinchStartX) * (scale / pinchStartScale);
-                translationY = (pinchCenterY - getContainerViewHeight() / 2) - ((pinchCenterY - getContainerViewHeight() / 2) - pinchStartY) * (scale / pinchStartScale);
+                scale = pinch.scaleFor(ev);
+                translationX = pinch.translationX(scale, getContainerViewWidth());
+                translationY = pinch.translationY(scale, getContainerViewHeight());
                 updateMinMax(scale);
                 containerView.invalidate();
             } else if (ev.getPointerCount() == 1) {
@@ -1516,19 +1453,11 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
                     updateMinMax(1.0f);
                     animateTo(1.0f, 0, 0, true);
                 } else if (scale > 3.0f) {
-                    float atx = (pinchCenterX - getContainerViewWidth() / 2) - ((pinchCenterX - getContainerViewWidth() / 2) - pinchStartX) * (3.0f / pinchStartScale);
-                    float aty = (pinchCenterY - getContainerViewHeight() / 2) - ((pinchCenterY - getContainerViewHeight() / 2) - pinchStartY) * (3.0f / pinchStartScale);
+                    float atx = pinch.targetX(3.0f, getContainerViewWidth());
+                    float aty = pinch.targetY(3.0f, getContainerViewHeight());
                     updateMinMax(3.0f);
-                    if (atx < minX) {
-                        atx = minX;
-                    } else if (atx > maxX) {
-                        atx = maxX;
-                    }
-                    if (aty < minY) {
-                        aty = minY;
-                    } else if (aty > maxY) {
-                        aty = maxY;
-                    }
+                    atx = PhotoViewerShared.clampTranslation(atx, minX, maxX);
+                    aty = PhotoViewerShared.clampTranslation(aty, minY, maxY);
                     animateTo(3.0f, atx, aty, true);
                 } else {
                     checkMinMax(true);
@@ -1550,16 +1479,8 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
                 if (velocityTracker != null && scale == 1) {
                     velocityTracker.computeCurrentVelocity(1000);
                 }
-                if (translationX < minX) {
-                    moveToX = minX;
-                } else if (translationX > maxX) {
-                    moveToX = maxX;
-                }
-                if (translationY < minY) {
-                    moveToY = minY;
-                } else if (translationY > maxY) {
-                    moveToY = maxY;
-                }
+                moveToX = PhotoViewerShared.clampTranslation(moveToX, minX, maxX);
+                moveToY = PhotoViewerShared.clampTranslation(moveToY, minY, maxY);
                 animateTo(scale, moveToX, moveToY, false);
             }
         }
@@ -1567,20 +1488,11 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
     }
 
     private void checkMinMax(boolean zoom) {
-        float moveToX = translationX;
-        float moveToY = translationY;
         updateMinMax(scale);
-        if (translationX < minX) {
-            moveToX = minX;
-        } else if (translationX > maxX) {
-            moveToX = maxX;
-        }
-        if (translationY < minY) {
-            moveToY = minY;
-        } else if (translationY > maxY) {
-            moveToY = maxY;
-        }
-        animateTo(scale, moveToX, moveToY, zoom);
+        animateTo(scale,
+                PhotoViewerShared.clampTranslation(translationX, minX, maxX),
+                PhotoViewerShared.clampTranslation(translationY, minY, maxY),
+                zoom);
     }
 
     private void animateTo(float newScale, float newTx, float newTy, boolean isZoom) {
@@ -1596,19 +1508,12 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         animateToX = newTx;
         animateToY = newTy;
         animationStartTime = System.currentTimeMillis();
-        imageMoveAnimation = new AnimatorSet();
-        imageMoveAnimation.playTogether(
-                ObjectAnimator.ofFloat(this, "animationValue", 0, 1)
-        );
-        imageMoveAnimation.setInterpolator(interpolator);
-        imageMoveAnimation.setDuration(duration);
-        imageMoveAnimation.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                imageMoveAnimation = null;
-                containerView.invalidate();
-            }
-        });
+        imageMoveAnimation = PhotoViewerShared.createAnimationSet(
+                ObjectAnimator.ofFloat(this, "animationValue", 0, 1),
+                interpolator, duration, () -> {
+                    imageMoveAnimation = null;
+                    containerView.invalidate();
+                });
         imageMoveAnimation.start();
     }
 
@@ -1672,23 +1577,15 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         if (scale == 1.0f && (translationY != 0 || translationX != 0)) {
             return false;
         }
-        if (animationStartTime != 0 || photoAnimationInProgress != 0) {
+        if (animationStartTime != 0 || animationState.inProgress != 0) {
             return false;
         }
         if (scale == 1.0f) {
-            float atx = (e.getX() - getContainerViewWidth() / 2) - ((e.getX() - getContainerViewWidth() / 2) - translationX) * (3.0f / scale);
-            float aty = (e.getY() - getContainerViewHeight() / 2) - ((e.getY() - getContainerViewHeight() / 2) - translationY) * (3.0f / scale);
+            float atx = PhotoViewerShared.zoomTargetX(e.getX(), getContainerViewWidth(), translationX, 3.0f / scale);
+            float aty = PhotoViewerShared.zoomTargetY(e.getY(), getContainerViewHeight(), translationY, 3.0f / scale);
             updateMinMax(3.0f);
-            if (atx < minX) {
-                atx = minX;
-            } else if (atx > maxX) {
-                atx = maxX;
-            }
-            if (aty < minY) {
-                aty = minY;
-            } else if (aty > maxY) {
-                aty = maxY;
-            }
+            atx = PhotoViewerShared.clampTranslation(atx, minX, maxX);
+            aty = PhotoViewerShared.clampTranslation(aty, minY, maxY);
             animateTo(3.0f, atx, aty, true);
         } else {
             animateTo(1.0f, 0, 0, true);

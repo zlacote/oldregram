@@ -796,20 +796,7 @@ public class TrendingStickersLayout extends FrameLayout implements NotificationC
                 stickerSetCovered = sets.get((Integer) cache.get(position));
             }
             mediaDataController.preloadStickerSetThumb(stickerSetCovered);
-            boolean forceInstalled = false;
-            for (int i = 0; i < primaryInstallingStickerSets.length; i++) {
-                if (primaryInstallingStickerSets[i] != null) {
-                    final TLRPC.TL_messages_stickerSet s = MediaDataController.getInstance(currentAccount).getStickerSetById(primaryInstallingStickerSets[i].set.id);
-                    if (s != null && !s.set.archived) {
-                        primaryInstallingStickerSets[i] = null;
-                        continue;
-                    }
-                    if (primaryInstallingStickerSets[i].set.id == stickerSetCovered.set.id) {
-                        forceInstalled = true;
-                        break;
-                    }
-                }
-            }
+            boolean forceInstalled = StickerSetInstallHelper.isForceInstalled(primaryInstallingStickerSets, stickerSetCovered.set.id, currentAccount);
             final boolean isSetInstalled = mediaDataController.isStickerPackInstalled(stickerSetCovered.set.id);
             boolean installing = installingStickerSets.indexOfKey(stickerSetCovered.set.id) >= 0;
             boolean removing = removingStickerSets.indexOfKey(stickerSetCovered.set.id) >= 0;
@@ -826,27 +813,11 @@ public class TrendingStickersLayout extends FrameLayout implements NotificationC
         }
 
         private void installStickerSet(TLRPC.StickerSetCovered pack, View view) {
-            for (int i = 0; i < primaryInstallingStickerSets.length; i++) {
-                if (primaryInstallingStickerSets[i] != null) {
-                    final TLRPC.TL_messages_stickerSet s = MediaDataController.getInstance(currentAccount).getStickerSetById(primaryInstallingStickerSets[i].set.id);
-                    if (s != null && !s.set.archived) {
-                        primaryInstallingStickerSets[i] = null;
-                        break;
-                    }
-                    if (primaryInstallingStickerSets[i].set.id == pack.set.id) {
-                        return;
-                    }
-                }
+            int primaryState = StickerSetInstallHelper.preparePrimary(primaryInstallingStickerSets, pack, currentAccount);
+            if (primaryState < 0) {
+                return;
             }
-
-            boolean primary = false;
-            for (int i = 0; i < primaryInstallingStickerSets.length; i++) {
-                if (primaryInstallingStickerSets[i] == null) {
-                    primaryInstallingStickerSets[i] = pack;
-                    primary = true;
-                    break;
-                }
-            }
+            boolean primary = primaryState == 1;
             if (!primary && view != null) {
                 if (view instanceof FeaturedStickerSetCell2) {
                     ((FeaturedStickerSetCell2) view).setDrawProgress(true, true);

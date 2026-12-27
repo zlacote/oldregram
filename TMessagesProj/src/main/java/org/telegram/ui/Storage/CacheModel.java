@@ -43,31 +43,30 @@ public class CacheModel {
     }
 
     public void add(int addToType, FileInfo fileInfo) {
-        if (addToType == CacheControlActivity.TYPE_PHOTOS) {
-            media.add(fileInfo);
-        } else if (addToType == CacheControlActivity.TYPE_VIDEOS) {
-            media.add(fileInfo);
-        } else if (addToType == CacheControlActivity.TYPE_DOCUMENTS) {
-            documents.add(fileInfo);
-        } else if (addToType == CacheControlActivity.TYPE_MUSIC) {
-            music.add(fileInfo);
-        } else if (addToType == CacheControlActivity.TYPE_VOICE) {
-            voice.add(fileInfo);
+        ArrayList<FileInfo> list = getListForType(addToType);
+        if (list != null) {
+            list.add(fileInfo);
         }
     }
 
     private void remove(int type, FileInfo fileInfo) {
-        if (type == CacheControlActivity.TYPE_PHOTOS) {
-            media.remove(fileInfo);
-        } else if (type == CacheControlActivity.TYPE_VIDEOS) {
-            media.remove(fileInfo);
-        } else if (type == CacheControlActivity.TYPE_DOCUMENTS) {
-            documents.remove(fileInfo);
-        } else if (type == CacheControlActivity.TYPE_MUSIC) {
-            music.remove(fileInfo);
-        } else if (type == CacheControlActivity.TYPE_VOICE) {
-            voice.remove(fileInfo);
+        ArrayList<FileInfo> list = getListForType(type);
+        if (list != null) {
+            list.remove(fileInfo);
         }
+    }
+
+    private ArrayList<FileInfo> getListForType(int type) {
+        if (type == CacheControlActivity.TYPE_PHOTOS || type == CacheControlActivity.TYPE_VIDEOS) {
+            return media;
+        } else if (type == CacheControlActivity.TYPE_DOCUMENTS) {
+            return documents;
+        } else if (type == CacheControlActivity.TYPE_MUSIC) {
+            return music;
+        } else if (type == CacheControlActivity.TYPE_VOICE) {
+            return voice;
+        }
+        return null;
     }
 
     public void remove(CacheControlActivity.DialogFileEntities dialogEntities) {
@@ -113,29 +112,26 @@ public class CacheModel {
             return;
         }
         if (!added) {
-            if (type == CacheControlActivity.TYPE_PHOTOS) {
-                allPhotosSelected = false;
-            } else if (type == CacheControlActivity.TYPE_VIDEOS) {
-                allVideosSelected = false;
-            } else if (type == CacheControlActivity.TYPE_DOCUMENTS) {
-                allDocumentsSelected = false;
-            } else if (type == CacheControlActivity.TYPE_MUSIC) {
-                allMusicSelected = false;
-            } else if (type == CacheControlActivity.TYPE_VOICE) {
-                allVoiceSelected = false;
-            }
+            setAllFilesSelected(type, false);
         } else {
-            if (type == CacheControlActivity.TYPE_PHOTOS) {
-                allPhotosSelected = checkAllFilesSelectedInArray(type, media);
-            } else if (type == CacheControlActivity.TYPE_VIDEOS) {
-                allVideosSelected = checkAllFilesSelectedInArray(type, media);
-            } else if (type == CacheControlActivity.TYPE_DOCUMENTS) {
-                allDocumentsSelected = checkAllFilesSelectedInArray(type, documents);
-            } else if (type == CacheControlActivity.TYPE_MUSIC) {
-                allMusicSelected = checkAllFilesSelectedInArray(type, music);
-            } else if (type == CacheControlActivity.TYPE_VOICE) {
-                allVoiceSelected = checkAllFilesSelectedInArray(type, voice);
+            ArrayList<FileInfo> files = getListForType(type);
+            if (files != null) {
+                setAllFilesSelected(type, checkAllFilesSelectedInArray(type, files));
             }
+        }
+    }
+
+    private void setAllFilesSelected(int type, boolean selected) {
+        if (type == CacheControlActivity.TYPE_PHOTOS) {
+            allPhotosSelected = selected;
+        } else if (type == CacheControlActivity.TYPE_VIDEOS) {
+            allVideosSelected = selected;
+        } else if (type == CacheControlActivity.TYPE_DOCUMENTS) {
+            allDocumentsSelected = selected;
+        } else if (type == CacheControlActivity.TYPE_MUSIC) {
+            allMusicSelected = selected;
+        } else if (type == CacheControlActivity.TYPE_VOICE) {
+            allVoiceSelected = selected;
         }
     }
 
@@ -293,36 +289,22 @@ public class CacheModel {
     }
 
     public void allFilesSelcetedByType(int type, boolean selected) {
-        ArrayList<FileInfo> files = null;
-        if (type == CacheControlActivity.TYPE_PHOTOS) {
-            files = media;
-            allPhotosSelected = selected;
-        } else if (type == CacheControlActivity.TYPE_VIDEOS) {
-            files = media;
-            allVideosSelected = selected;
-        } else if (type == CacheControlActivity.TYPE_DOCUMENTS) {
-            files = documents;
-            allDocumentsSelected = selected;
-        } else if (type == CacheControlActivity.TYPE_MUSIC) {
-            files = music;
-            allMusicSelected = selected;
-        } else if (type == CacheControlActivity.TYPE_VOICE) {
-            files = voice;
-            allVoiceSelected = selected;
+        ArrayList<FileInfo> files = getListForType(type);
+        if (files == null) {
+            return;
         }
-        if (files != null) {
-            for (int i = 0; i < files.size(); i++) {
-                if (files.get(i).type == type) {
-                    if (selected) {
-                        if (!selectedFiles.contains(files.get(i))) {
-                            selectedFiles.add(files.get(i));
-                            incSize(files.get(i), true);
-                        }
-                    } else {
-                        if (selectedFiles.contains(files.get(i))) {
-                            selectedFiles.remove(files.get(i));
-                            incSize(files.get(i), false);
-                        }
+        setAllFilesSelected(type, selected);
+        for (int i = 0; i < files.size(); i++) {
+            if (files.get(i).type == type) {
+                if (selected) {
+                    if (!selectedFiles.contains(files.get(i))) {
+                        selectedFiles.add(files.get(i));
+                        incSize(files.get(i), true);
+                    }
+                } else {
+                    if (selectedFiles.contains(files.get(i))) {
+                        selectedFiles.remove(files.get(i));
+                        incSize(files.get(i), false);
                     }
                 }
             }

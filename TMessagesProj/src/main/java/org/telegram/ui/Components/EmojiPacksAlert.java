@@ -112,15 +112,39 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
     int highlightStartPosition = -1, highlightEndPosition = -1;
     private AnimatedFloat highlightAlpha;
 
-    private ContentPreviewViewer.ContentPreviewViewerDelegate previewDelegate = new ContentPreviewViewer.ContentPreviewViewerDelegate() {
+    private ContentPreviewViewer.ContentPreviewViewerDelegate previewDelegate = new BaseEmojiPreviewDelegate() {
         @Override
-        public boolean can() {
-            return true;
+        protected Context getPreviewContext() {
+            return EmojiPacksAlert.this.getContext();
         }
 
         @Override
-        public boolean needSend(int contentType) {
-            return fragment instanceof ChatActivity && ((ChatActivity) fragment).canSendMessage() && (UserConfig.getInstance(UserConfig.selectedAccount).isPremium() || ((ChatActivity) fragment).getCurrentUser() != null && UserObject.isUserSelf(((ChatActivity) fragment).getCurrentUser()));
+        protected int getPreviewAccount() {
+            return currentAccount;
+        }
+
+        @Override
+        protected Theme.ResourcesProvider getPreviewResourcesProvider() {
+            return resourcesProvider;
+        }
+
+        @Override
+        protected BaseFragment getPreviewFragment() {
+            return fragment;
+        }
+
+        @Override
+        protected BulletinFactory getCopyBulletinFactory() {
+            return BulletinFactory.of((FrameLayout) containerView, resourcesProvider);
+        }
+
+        @Override
+        protected void showEmojiStatusChanged(TLRPC.Document document, Runnable undoAction) {
+            if (document == null) {
+                Bulletin.make((FrameLayout) containerView, createRemoveStatusLayout(undoAction), Bulletin.DURATION_SHORT).show();
+            } else {
+                createEmojiStatusBulletin(BulletinFactory.of((FrameLayout) containerView, resourcesProvider), document, undoAction).show();
+            }
         }
 
         @Override
@@ -130,89 +154,6 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
             }
             onCloseByLink();
             dismiss();
-        }
-
-        @Override
-        public boolean needCopy() {
-            return UserConfig.getInstance(UserConfig.selectedAccount).isPremium();
-        }
-
-        @Override
-        public void copyEmoji(TLRPC.Document document) {
-            Spannable spannable = SpannableStringBuilder.valueOf(MessageObject.findAnimatedEmojiEmoticon(document));
-            spannable.setSpan(new AnimatedEmojiSpan(document, null), 0, spannable.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            if (AndroidUtilities.addToClipboard(spannable)) {
-                BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createCopyBulletin(LocaleController.getString("EmojiCopied", R.string.EmojiCopied)).show();
-            }
-        }
-
-        @Override
-        public Boolean canSetAsStatus(TLRPC.Document document) {
-            if (!UserConfig.getInstance(UserConfig.selectedAccount).isPremium()) {
-                return null;
-            }
-            TLRPC.User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
-            if (user == null) {
-                return null;
-            }
-            Long emojiStatusId = UserObject.getEmojiStatusDocumentId(user);
-            return document != null && (emojiStatusId == null || emojiStatusId != document.id);
-        }
-
-        @Override
-        public void setAsEmojiStatus(TLRPC.Document document, Integer until) {
-            TLRPC.EmojiStatus status;
-            if (document == null) {
-                status = new TLRPC.TL_emojiStatusEmpty();
-            } else if (until != null) {
-                status = new TLRPC.TL_emojiStatusUntil();
-                ((TLRPC.TL_emojiStatusUntil) status).document_id = document.id;
-                ((TLRPC.TL_emojiStatusUntil) status).until = until;
-            } else {
-                status = new TLRPC.TL_emojiStatus();
-                ((TLRPC.TL_emojiStatus) status).document_id = document.id;
-            }
-            TLRPC.User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
-            final TLRPC.EmojiStatus previousEmojiStatus = user == null ? new TLRPC.TL_emojiStatusEmpty() : user.emoji_status;
-            MessagesController.getInstance(currentAccount).updateEmojiStatus(status);
-
-            Runnable undoAction = () -> MessagesController.getInstance(currentAccount).updateEmojiStatus(previousEmojiStatus);
-            if (document == null) {
-                final Bulletin.SimpleLayout layout = new Bulletin.SimpleLayout(getContext(), resourcesProvider);
-                layout.textView.setText(LocaleController.getString("RemoveStatusInfo", R.string.RemoveStatusInfo));
-                layout.imageView.setImageResource(R.drawable.msg_settings_premium);
-                Bulletin.UndoButton undoButton = new Bulletin.UndoButton(getContext(), true, resourcesProvider);
-                undoButton.setUndoAction(undoAction);
-                layout.setButton(undoButton);
-                Bulletin.make((FrameLayout) containerView, layout, Bulletin.DURATION_SHORT).show();
-            } else {
-                BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createEmojiBulletin(document, LocaleController.getString("SetAsEmojiStatusInfo", R.string.SetAsEmojiStatusInfo), LocaleController.getString("Undo", R.string.Undo), undoAction).show();
-            }
-        }
-
-        @Override
-        public boolean canSchedule() {
-            return false;
-//            return delegate != null && delegate.canSchedule();
-        }
-
-        @Override
-        public boolean isInScheduleMode() {
-            if (fragment instanceof ChatActivity) {
-                return ((ChatActivity) fragment).isInScheduleMode();
-            }
-            return false;
-        }
-
-        @Override
-        public void openSet(TLRPC.InputStickerSet set, boolean clearsInputField) {
-
-        }
-
-        @Override
-        public long getDialogId() {
-
-            return 0;
         }
     };
 
@@ -722,68 +663,60 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
             return super.dispatchTouchEvent(event);
         }
 
-        class DrawingInBackgroundLine extends DrawingInBackgroundThreadDrawable {
-            public int position;
-            ArrayList<EmojiImageView> imageViewEmojis;
-            ArrayList<EmojiImageView> drawInBackgroundViews = new ArrayList<>();
-
+        class DrawingInBackgroundLine extends BaseDrawingInBackgroundLine<EmojiImageView> {
 
             @Override
-            public void prepareDraw(long time) {
-                drawInBackgroundViews.clear();
-                for (int i = 0; i < imageViewEmojis.size(); i++) {
-                    EmojiImageView imageView = imageViewEmojis.get(i);
-                    AnimatedEmojiSpan span = imageView.span;
-                    if (span == null) {
-                        continue;
-                    }
-                    AnimatedEmojiDrawable drawable = animatedEmojiDrawables.get(imageView.span.getDocumentId());
-                    if (drawable == null || drawable.getImageReceiver() == null) {
-                        continue;
-                    }
-
-                    drawable.update(time);
-                    imageView.backgroundThreadDrawHolder[threadIndex] = drawable.getImageReceiver().setDrawInBackgroundThread(imageView.backgroundThreadDrawHolder[threadIndex], threadIndex);
-                    imageView.backgroundThreadDrawHolder[threadIndex].time = time;
-                    drawable.setAlpha(255);
-                    AndroidUtilities.rectTmp2.set(imageView.getLeft() + imageView.getPaddingLeft(),  imageView.getPaddingTop(), imageView.getRight() - imageView.getPaddingRight(), imageView.getMeasuredHeight() - imageView.getPaddingBottom());
-                    imageView.backgroundThreadDrawHolder[threadIndex].setBounds(AndroidUtilities.rectTmp2);
-                    drawable.setColorFilter(Theme.chat_animatedEmojiTextColorFilter);
-                    imageView.imageReceiver = drawable.getImageReceiver();;
-                    drawInBackgroundViews.add(imageView);
+            protected AnimatedEmojiDrawable getBackgroundDrawable(EmojiImageView imageView) {
+                AnimatedEmojiSpan span = imageView.span;
+                if (span == null) {
+                    return null;
                 }
+                return animatedEmojiDrawables.get(span.getDocumentId());
             }
 
             @Override
-            public void draw(Canvas canvas, long time, int w, int h, float alpha) {
-                if (imageViewEmojis == null) {
-                    return;
-                }
-                boolean drawInUi = imageViewEmojis.size() <= 3 || SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_LOW;
-                if (!drawInUi) {
-                    for (int i = 0; i < imageViewEmojis.size(); i++) {
-                        EmojiImageView img = imageViewEmojis.get(i);
-                        if (img.pressedProgress != 0 || img.backAnimator != null || img.getTranslationX() != 0 || img.getTranslationY() != 0 || img.getAlpha() != 1) {
-                            drawInUi = true;
-                            break;
-                        }
-                    }
-                }
-                if (drawInUi) {
-                    prepareDraw(System.currentTimeMillis());
-                    drawInUiThread(canvas, alpha);
-                    reset();
-                } else {
-                    super.draw(canvas, time, w, h, alpha);
-                }
+            protected ImageReceiver.BackgroundThreadDrawHolder[] getBackgroundHolders(EmojiImageView imageView) {
+                return imageView.backgroundThreadDrawHolder;
             }
 
             @Override
-            public void drawInBackground(Canvas canvas) {
-                for (int i = 0; i < drawInBackgroundViews.size(); i++) {
-                    EmojiImageView imageView = drawInBackgroundViews.get(i);
-                    imageView.imageReceiver.draw(canvas, imageView.backgroundThreadDrawHolder[threadIndex]);
-                }
+            protected void setBackgroundBounds(EmojiImageView imageView) {
+                AndroidUtilities.rectTmp2.set(imageView.getLeft() + imageView.getPaddingLeft(), imageView.getPaddingTop(), imageView.getRight() - imageView.getPaddingRight(), imageView.getMeasuredHeight() - imageView.getPaddingBottom());
+            }
+
+            @Override
+            protected void configureBackgroundDrawable(EmojiImageView imageView, AnimatedEmojiDrawable drawable) {
+                drawable.setColorFilter(Theme.chat_animatedEmojiTextColorFilter);
+            }
+
+            @Override
+            protected void setPreparedDrawable(EmojiImageView imageView, AnimatedEmojiDrawable drawable) {
+                imageView.imageReceiver = drawable.getImageReceiver();
+            }
+
+            @Override
+            protected boolean applyOverrideAlpha() {
+                return false;
+            }
+
+            @Override
+            protected void drawViewInBackground(Canvas canvas, EmojiImageView imageView) {
+                imageView.imageReceiver.draw(canvas, imageView.backgroundThreadDrawHolder[threadIndex]);
+            }
+
+            @Override
+            protected boolean shouldDrawInUiByDefault(int count) {
+                return count <= 3 || SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_LOW;
+            }
+
+            @Override
+            protected boolean shouldDrawInUiForView(EmojiImageView img) {
+                return img.pressedProgress != 0 || img.backAnimator != null || img.getTranslationX() != 0 || img.getTranslationY() != 0 || img.getAlpha() != 1;
+            }
+
+            @Override
+            protected void invalidateAfterFrame() {
+                containerView.invalidate();
             }
 
             @Override
@@ -821,15 +754,6 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
                 }
             }
 
-            @Override
-            public void onFrameReady() {
-                super.onFrameReady();
-                for (int i = 0; i < drawInBackgroundViews.size(); i++) {
-                    EmojiImageView imageView = drawInBackgroundViews.get(i);
-                    imageView.backgroundThreadDrawHolder[threadIndex].release();
-                }
-                containerView.invalidate();
-            }
         }
 
         @Override
@@ -1370,74 +1294,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
             return;
         }
         TLRPC.TL_messages_stickerSet stickerSet = customEmojiPacks.stickerSets.get(0);
-        String stickersUrl;
-        if (stickerSet.set != null && stickerSet.set.emojis) {
-            stickersUrl = "https://" + MessagesController.getInstance(currentAccount).linkPrefix + "/addemoji/" + stickerSet.set.short_name;
-        } else {
-            stickersUrl = "https://" + MessagesController.getInstance(currentAccount).linkPrefix + "/addstickers/" + stickerSet.set.short_name;
-        }
-        if (id == 1) {
-            Context context = null;
-            if (fragment != null) {
-                context = fragment.getParentActivity();
-            }
-            if (context == null) {
-                context = getContext();
-            }
-            ShareAlert alert = new ShareAlert(context, null, stickersUrl, false, stickersUrl, false, resourcesProvider) {
-                @Override
-                protected void onSend(androidx.collection.LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic) {
-                    AndroidUtilities.runOnUIThread(() -> {
-                        UndoView undoView;
-                        if (fragment instanceof ChatActivity) {
-                            undoView = ((ChatActivity) fragment).getUndoView();
-                        } else if (fragment instanceof ProfileActivity) {
-                            undoView = ((ProfileActivity) fragment).getUndoView();
-                        } else {
-                            undoView = null;
-                        }
-                        if (undoView != null) {
-                            if (dids.size() == 1) {
-                                undoView.showWithAction(dids.valueAt(0).id, UndoView.ACTION_FWD_MESSAGES, count);
-                            } else {
-                                undoView.showWithAction(0, UndoView.ACTION_FWD_MESSAGES, count, dids.size(), null, null);
-                            }
-                        }
-                    }, 100);
-                }
-            };
-            if (fragment != null) {
-                fragment.showDialog(alert);
-            } else {
-                alert.show();
-            }
-        } else if (id == 2) {
-            try {
-                AndroidUtilities.addToClipboard(stickersUrl);
-                BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createCopyLinkBulletin().show();
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        } else if (id == 3) {
-            try {
-                ChatUtils.searchById(stickerSet.set.id >> 32, user -> {
-                    if (user != null) {
-                        Bundle args = new Bundle();
-                        args.putLong("user_id", user.id);
-                        ProfileActivity newFragment = new ProfileActivity(args);
-                        AndroidUtilities.runOnUIThread(() -> {
-                            fragment.presentFragment(newFragment, false, false);
-                            dismiss();
-                        });
-                    } else {
-                        AndroidUtilities.addToClipboard(ChatUtils.getOwnerIds(stickerSet.set.id));
-                        BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createCopyBulletin(LocaleController.getString("TextCopied", R.string.TextCopied)).show();
-                    }
-                });
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
+        StickerSetMenuHelper.onSubItemClick(id, stickerSet, fragment, null, getContext(), (FrameLayout) containerView, currentAccount, resourcesProvider, false, this::dismiss);
     }
 
     public static class EmojiImageView extends View {
@@ -1644,18 +1501,8 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
             }
 
             if (single) {
-                optionsButton = new ActionBarMenuItem(context, null, 0, getThemedColor(Theme.key_sheet_other), resourcesProvider);
-                optionsButton.setLongClickEnabled(false);
-                optionsButton.setSubMenuOpenSide(2);
-                optionsButton.setIcon(R.drawable.ic_ab_other);
-                optionsButton.setBackgroundDrawable(Theme.createSelectorDrawable(getThemedColor(Theme.key_player_actionBarSelector), 1));
+                optionsButton = StickerSetMenuHelper.createOptionsButton(context, resourcesProvider, EmojiPacksAlert.this::onSubItemClick);
                 addView(optionsButton, LayoutHelper.createFrame(40, 40, Gravity.TOP | Gravity.RIGHT, 0, 5, 5 - backgroundPaddingLeft / AndroidUtilities.density, 0));
-                optionsButton.addSubItem(1, R.drawable.msg_share, LocaleController.getString("StickersShare", R.string.StickersShare));
-                optionsButton.addSubItem(2, R.drawable.msg_link, LocaleController.getString("CopyLink", R.string.CopyLink));
-                optionsButton.addSubItem(3, R.drawable.msg_openprofile, LocaleController.getString("ChannelCreator", R.string.ChannelCreator));
-                optionsButton.setOnClickListener(v -> optionsButton.toggleSubMenu());
-                optionsButton.setDelegate(EmojiPacksAlert.this::onSubItemClick);
-                optionsButton.setContentDescription(LocaleController.getString("AccDescrMoreOptions", R.string.AccDescrMoreOptions));
             }
         }
 

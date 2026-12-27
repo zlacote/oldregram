@@ -291,7 +291,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
         }
 
         if (legendShowing && selectedIndex < chartData.x.length) {
-            legendSignatureView.setData(selectedIndex, chartData.x[selectedIndex], (ArrayList<LineViewData>) lines, false);
+            updateLegendData(false);
         }
 
         invalidatePickerChart = true;
@@ -326,7 +326,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
             measureSizes();
 
             if (legendShowing)
-                moveLegend(chartFullWidth * (pickerDelegate.pickerStart) - HORIZONTAL_PADDING);
+                moveLegend(getPickerOffset(chartFullWidth));
 
             onPickerDataChanged(false, true, false);
         }
@@ -341,7 +341,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
         chartStart = HORIZONTAL_PADDING;
         chartEnd = getMeasuredWidth() - (landscape ? LANDSCAPE_END_PADDING : HORIZONTAL_PADDING);
         chartWidth = chartEnd - chartStart;
-        chartFullWidth = (chartWidth / (pickerDelegate.pickerEnd - pickerDelegate.pickerStart));
+        chartFullWidth = getChartFullWidth();
 
         updateLineSignature();
         chartBottom = AndroidUtilities.dp(100f);
@@ -396,6 +396,37 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
         super.onDraw(canvas);
     }
 
+    protected float getTransitionAlpha() {
+        if (transitionMode == TRANSITION_MODE_PARENT) {
+            return 1f - transitionParams.progress;
+        } else if (transitionMode == TRANSITION_MODE_CHILD) {
+            return transitionParams.progress;
+        } else if (transitionMode == TRANSITION_MODE_ALPHA_ENTER) {
+            return transitionParams.progress;
+        }
+        return 1f;
+    }
+
+    protected float getChartFullWidth() {
+        return chartWidth / (pickerDelegate.pickerEnd - pickerDelegate.pickerStart);
+    }
+
+    protected float getPickerOffset(float fullWidth) {
+        return fullWidth * (pickerDelegate.pickerStart) - HORIZONTAL_PADDING;
+    }
+
+    private static void cancelAnimator(Animator animator) {
+        if (animator != null) {
+            animator.removeAllListeners();
+            animator.cancel();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void updateLegendData(boolean animate) {
+        legendSignatureView.setData(selectedIndex, chartData.x[selectedIndex], (ArrayList<LineViewData>) lines, animate);
+    }
+
     protected void tick() {
         if (minMaxUpdateStep == 0) {
             return;
@@ -430,14 +461,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
 
         tmpN = bottomSignatureDate.size();
 
-        float transitionAlpha = 1f;
-        if (transitionMode == TRANSITION_MODE_PARENT) {
-            transitionAlpha = 1f - transitionParams.progress;
-        } else if (transitionMode == TRANSITION_MODE_CHILD) {
-            transitionAlpha = transitionParams.progress;
-        } else if (transitionMode == TRANSITION_MODE_ALPHA_ENTER) {
-            transitionAlpha = transitionParams.progress;
-        }
+        float transitionAlpha = getTransitionAlpha();
 
         for (tmpI = 0; tmpI < tmpN; tmpI++) {
             int resultAlpha = bottomSignatureDate.get(tmpI).alpha;
@@ -458,7 +482,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
             end += bottomSignatureOffset;
 
 
-            float offset = chartFullWidth * (pickerDelegate.pickerStart) - HORIZONTAL_PADDING;
+            float offset = getPickerOffset(chartFullWidth);
 
             for (int i = start; i < end; i += step) {
                 if (i < 0 || i >= chartData.x.length - 1) continue;
@@ -487,14 +511,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
         if (chartData == null) {
             return;
         }
-        float transitionAlpha = 1f;
-        if (transitionMode == TRANSITION_MODE_PARENT) {
-            transitionAlpha = 1f - transitionParams.progress;
-        } else if (transitionMode == TRANSITION_MODE_CHILD) {
-            transitionAlpha = transitionParams.progress;
-        } else if (transitionMode == TRANSITION_MODE_ALPHA_ENTER) {
-            transitionAlpha = transitionParams.progress;
-        }
+        float transitionAlpha = getTransitionAlpha();
 
         linePaint.setAlpha((int) (hintLinePaintAlpha * transitionAlpha));
         signaturePaint.setAlpha((int) (255 * signaturePaintAlpha * transitionAlpha));
@@ -517,8 +534,8 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
         int alpha = (int) (chartActiveLineAlpha * selectionA);
 
 
-        float fullWidth = (chartWidth / (pickerDelegate.pickerEnd - pickerDelegate.pickerStart));
-        float offset = fullWidth * (pickerDelegate.pickerStart) - HORIZONTAL_PADDING;
+        float fullWidth = getChartFullWidth();
+        float offset = getPickerOffset(fullWidth);
 
         float xPoint;
         if (selectedIndex < chartData.xPercentage.length) {
@@ -561,16 +578,13 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
             }
         }
 
-        float transitionAlpha = 1f;
-        if (transitionMode == TRANSITION_MODE_PARENT) {
-            transitionAlpha = 1f - transitionParams.progress;
-        } else if (transitionMode == TRANSITION_MODE_CHILD) {
-            transitionAlpha = transitionParams.progress;
-        } else if (transitionMode == TRANSITION_MODE_ALPHA_ENTER) {
-            transitionAlpha = transitionParams.progress;
-        }
+        float transitionAlpha = getTransitionAlpha();
         linePaint.setAlpha((int) (a.alpha * (hintLinePaintAlpha / 255f) * transitionAlpha * additionalOutAlpha));
         signaturePaint.setAlpha((int) (a.alpha * signaturePaintAlpha * transitionAlpha * additionalOutAlpha));
+    }
+
+    private int getHorizontalLineY(ChartHorizontalLinesData a, int i, int chartHeight) {
+        return (int) ((getMeasuredHeight() - chartBottom) - chartHeight * ((a.values[i] - currentMinHeight) / (currentMaxHeight - currentMinHeight)));
     }
 
     protected void drawHorizontalLines(Canvas canvas, ChartHorizontalLinesData a) {
@@ -578,7 +592,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
         applyHorizontalLinesAlpha(a);
         int chartHeight = getMeasuredHeight() - chartBottom - SIGNATURE_TEXT_HEIGHT;
         for (int i = useMinHeight ? 0 : 1; i < n; i++) {
-            int y = (int) ((getMeasuredHeight() - chartBottom) - chartHeight * ((a.values[i] - currentMinHeight) / (currentMaxHeight - currentMinHeight)));
+            int y = getHorizontalLineY(a, i, chartHeight);
             canvas.drawRect(chartStart, y, chartEnd, y + 1, linePaint);
         }
     }
@@ -590,7 +604,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
 
         int textOffset = (int) (SIGNATURE_TEXT_HEIGHT - signaturePaint.getTextSize());
         for (int i = useMinHeight ? 0 : 1; i < n; i++) {
-            int y = (int) ((getMeasuredHeight() - chartBottom) - chartHeight * ((a.values[i] - currentMinHeight) / (currentMaxHeight - currentMinHeight)));
+            int y = getHorizontalLineY(a, i, chartHeight);
             canvas.drawText(a.valuesStr[i], HORIZONTAL_PADDING, y - textOffset, signaturePaint);
         }
     }
@@ -631,10 +645,10 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
             if (instantDraw) {
                 canvas.save();
                 canvas.clipRect(
-                        HORIZONTAL_PADDING, getMeasuredHeight() - PICKER_PADDING - pikerHeight,
-                        getMeasuredWidth() - HORIZONTAL_PADDING, getMeasuredHeight() - PICKER_PADDING
+                        HORIZONTAL_PADDING, top,
+                        getMeasuredWidth() - HORIZONTAL_PADDING, bottom
                 );
-                canvas.translate(HORIZONTAL_PADDING, getMeasuredHeight() - PICKER_PADDING - pikerHeight);
+                canvas.translate(HORIZONTAL_PADDING, top);
                 drawPickerChart(canvas);
                 canvas.restore();
             } else if (invalidatePickerChart) {
@@ -653,7 +667,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
                     canvas.save();
                     canvas.clipRect(HORIZONTAL_PADDING, top, getMeasuredWidth() - HORIZONTAL_PADDING, bottom);
                     canvas.scale(1 + 2 * transitionParams.progress, 1f, pX, pY);
-                    canvas.drawBitmap(bottomChartBitmap, HORIZONTAL_PADDING, getMeasuredHeight() - PICKER_PADDING - pikerHeight, emptyPaint);
+                    canvas.drawBitmap(bottomChartBitmap, HORIZONTAL_PADDING, top, emptyPaint);
                     canvas.restore();
 
 
@@ -668,12 +682,12 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
 
                     emptyPaint.setAlpha((int) (transitionParams.progress * 255));
                     canvas.scale(transitionParams.progress, 1f, pX, pY);
-                    canvas.drawBitmap(bottomChartBitmap, HORIZONTAL_PADDING, getMeasuredHeight() - PICKER_PADDING - pikerHeight, emptyPaint);
+                    canvas.drawBitmap(bottomChartBitmap, HORIZONTAL_PADDING, top, emptyPaint);
                     canvas.restore();
 
                 } else {
                     emptyPaint.setAlpha((int) ((transitionAlpha) * 255));
-                    canvas.drawBitmap(bottomChartBitmap, HORIZONTAL_PADDING, getMeasuredHeight() - PICKER_PADDING - pikerHeight, emptyPaint);
+                    canvas.drawBitmap(bottomChartBitmap, HORIZONTAL_PADDING, top, emptyPaint);
                 }
             }
 
@@ -691,16 +705,11 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
                     top,
                     getMeasuredWidth() - HORIZONTAL_PADDING,
                     bottom, unactiveBottomChartPaint);
-        } else {
-            canvas.drawRect(HORIZONTAL_PADDING,
-                    top,
-                    getMeasuredWidth() - HORIZONTAL_PADDING,
-                    bottom, unactiveBottomChartPaint);
         }
 
         canvas.drawBitmap(
                 sharedUiComponents.getPickerMaskBitmap(pikerHeight, (int) (getMeasuredWidth() - HORIZONTAL_PADDING * 2)),
-                HORIZONTAL_PADDING, getMeasuredHeight() - PICKER_PADDING - pikerHeight, emptyPaint);
+                HORIZONTAL_PADDING, top, emptyPaint);
 
         if (chartData != null) {
             pickerRect.set(start,
@@ -814,10 +823,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
                 update = true;
             }
             if (update) {
-                if (maxValueAnimator != null) {
-                    maxValueAnimator.removeAllListeners();
-                    maxValueAnimator.cancel();
-                }
+                cancelAnimator(maxValueAnimator);
                 startFromMaxH = currentMaxHeight;
                 startFromMinH = currentMinHeight;
                 startFromMax = 0;
@@ -837,10 +843,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
         }
         lastTime = t;
 
-        if (alphaAnimator != null) {
-            alphaAnimator.removeAllListeners();
-            alphaAnimator.cancel();
-        }
+        cancelAnimator(alphaAnimator);
 
         if (!animated) {
             currentMaxHeight = newMaxHeight;
@@ -855,10 +858,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
         horizontalLines.add(newData);
 
         if (useAnimator) {
-            if (maxValueAnimator != null) {
-                maxValueAnimator.removeAllListeners();
-                maxValueAnimator.cancel();
-            }
+            cancelAnimator(maxValueAnimator);
             minMaxUpdateStep = 0;
 
             AnimatorSet animatorSet = new AnimatorSet();
@@ -1024,42 +1024,66 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
 
     }
 
+    protected float getSelectionX(int x, float offset) {
+        return (offset + x) / chartFullWidth;
+    }
+
+    protected void adjustSelectionIndex(float xP) {
+        if (selectedIndex + 1 < chartData.xPercentage.length) {
+            float dx = Math.abs(chartData.xPercentage[selectedIndex] - xP);
+            float dx2 = Math.abs(chartData.xPercentage[selectedIndex + 1] - xP);
+            if (dx2 < dx) {
+                selectedIndex++;
+            }
+        }
+    }
+
+    protected void clampSelectionIndex() {
+        if (selectedIndex > endXIndex) selectedIndex = endXIndex;
+        if (selectedIndex < startXIndex) selectedIndex = startXIndex;
+    }
+
+    protected boolean clampSelectionOutOfRange() {
+        return true;
+    }
+
+    protected void onSelectionChanged(float offset) {
+        legendShowing = true;
+        animateLegend(true);
+        moveLegend(offset);
+        if (dateSelectionListener != null) {
+            dateSelectionListener.onDateSelected(getSelectedDate());
+        }
+        runSmoothHaptic();
+        invalidate();
+    }
+
     protected void selectXOnChart(int x, int y) {
-        int oldSelectedX = selectedIndex;
         if (chartData == null) return;
-        float offset = chartFullWidth * (pickerDelegate.pickerStart) - HORIZONTAL_PADDING;
-        float xP = (offset + x) / chartFullWidth;
+        int oldSelectedX = selectedIndex;
+        float offset = getPickerOffset(chartFullWidth);
+        float xP = getSelectionX(x, offset);
         selectedCoordinate = xP;
         if (xP < 0) {
             selectedIndex = 0;
             selectedCoordinate = 0f;
+            if (clampSelectionOutOfRange()) {
+                clampSelectionIndex();
+            }
         } else if (xP > 1) {
             selectedIndex = chartData.x.length - 1;
             selectedCoordinate = 1f;
+            if (clampSelectionOutOfRange()) {
+                clampSelectionIndex();
+            }
         } else {
             selectedIndex = chartData.findIndex(startXIndex, endXIndex, xP);
-            if (selectedIndex + 1 < chartData.xPercentage.length) {
-                float dx = Math.abs(chartData.xPercentage[selectedIndex] - xP);
-                float dx2 = Math.abs(chartData.xPercentage[selectedIndex + 1] - xP);
-                if (dx2 < dx) {
-                    selectedIndex++;
-                }
-            }
+            adjustSelectionIndex(xP);
+            clampSelectionIndex();
         }
 
-        if (selectedIndex > endXIndex) selectedIndex = endXIndex;
-        if (selectedIndex < startXIndex) selectedIndex = startXIndex;
-
         if (oldSelectedX != selectedIndex) {
-            legendShowing = true;
-            animateLegend(true);
-            moveLegend(offset);
-            if (dateSelectionListener != null) {
-                dateSelectionListener.onDateSelected(getSelectedDate());
-            }
-
-            runSmoothHaptic();
-            invalidate();
+            onSelectionChanged(offset);
         }
     }
 
@@ -1081,10 +1105,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
         moveLegend();
         if (animateLegentTo == show) return;
         animateLegentTo = show;
-        if (selectionAnimator != null) {
-            selectionAnimator.removeAllListeners();
-            selectionAnimator.cancel();
-        }
+        cancelAnimator(selectionAnimator);
         selectionAnimator = createAnimator(selectionA, show ? 1f : 0f, selectionAnimatorListener)
                 .setDuration(200);
 
@@ -1096,7 +1117,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
 
     public void moveLegend(float offset) {
         if (chartData == null || selectedIndex == -1 || !legendShowing) return;
-        legendSignatureView.setData(selectedIndex, chartData.x[selectedIndex], (ArrayList<LineViewData>) lines, false);
+        updateLegendData(false);
         legendSignatureView.setVisibility(VISIBLE);
         legendSignatureView.measure(
                 MeasureSpec.makeMeasureSpec(getMeasuredWidth(), MeasureSpec.AT_MOST),
@@ -1195,10 +1216,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
                 maxValueAnimator.cancel();
             }
 
-            if (alphaAnimator != null) {
-                alphaAnimator.removeAllListeners();
-                alphaAnimator.cancel();
-            }
+            cancelAnimator(alphaAnimator);
         }
     }
 
@@ -1237,7 +1255,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
 
     public void onPickerDataChanged(boolean animated, boolean force, boolean useAniamtor) {
         if (chartData == null) return;
-        chartFullWidth = (chartWidth / (pickerDelegate.pickerEnd - pickerDelegate.pickerStart));
+        chartFullWidth = getChartFullWidth();
 
         updateIndexes();
         int min = useMinHeight ? findMinValue(startXIndex, endXIndex) : 0;
@@ -1245,7 +1263,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
 
         if (legendShowing && !force) {
             animateLegend(false);
-            moveLegend(chartFullWidth * (pickerDelegate.pickerStart) - HORIZONTAL_PADDING);
+            moveLegend(getPickerOffset(chartFullWidth));
         }
         invalidate();
     }
@@ -1303,10 +1321,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
                 return;
             }
 
-            if (alphaBottomAnimator != null) {
-                alphaBottomAnimator.removeAllListeners();
-                alphaBottomAnimator.cancel();
-            }
+            cancelAnimator(alphaBottomAnimator);
 
             int stepMax = (int) (step + step * 0.2);
             int stepMin = (int) (step - step * 0.2);
@@ -1401,7 +1416,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
 
         updatePickerMinMaxHeight();
         if (legendShowing)
-            legendSignatureView.setData(selectedIndex, chartData.x[selectedIndex], (ArrayList<LineViewData>) lines, true);
+            updateLegendData(true);
     }
 
     protected void updatePickerMinMaxHeight() {
@@ -1422,6 +1437,15 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
                     createAnimator(pickerMinHeight, animatedToPickerMinHeight, pickerMinHeightUpdateListener)
             );
             pickerAnimator = animatorSet;
+            pickerAnimator.start();
+        }
+    }
+
+    protected void animatePickerMaxHeight(int max) {
+        if (max > 0 && max != animatedToPickerMaxHeight) {
+            animatedToPickerMaxHeight = max;
+            if (pickerAnimator != null) pickerAnimator.cancel();
+            pickerAnimator = createAnimator(pickerMaxHeight, animatedToPickerMaxHeight, pickerHeightUpdateListener);
             pickerAnimator.start();
         }
     }
@@ -1474,7 +1498,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
         legendShowing = true;
         legendSignatureView.setVisibility(VISIBLE);
         selectionA = 1f;
-        moveLegend(chartFullWidth * (pickerDelegate.pickerStart) - HORIZONTAL_PADDING);
+        moveLegend(getPickerOffset(chartFullWidth));
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
     }
 
@@ -1502,7 +1526,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
     }
 
     public void moveLegend() {
-        moveLegend(chartFullWidth * (pickerDelegate.pickerStart) - HORIZONTAL_PADDING);
+        moveLegend(getPickerOffset(chartFullWidth));
     }
 
     @Override

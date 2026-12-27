@@ -526,73 +526,25 @@ public final class FloatingToolbar {
         }
 
         private void openOverflow() {
-            final int targetWidth = mOverflowPanelSize.getWidth();
-            final int targetHeight = mOverflowPanelSize.getHeight();
-            final int startWidth = mContentContainer.getWidth();
-            final int startHeight = mContentContainer.getHeight();
-            final float startY = mContentContainer.getY();
-            final float left = mContentContainer.getX();
-            final float right = left + mContentContainer.getWidth();
-            Animation widthAnimation = new Animation() {
-                @Override
-                protected void applyTransformation(float interpolatedTime, Transformation t) {
-                    int deltaWidth = (int) (interpolatedTime * (targetWidth - startWidth));
-                    setWidth(mContentContainer, startWidth + deltaWidth);
-                    if (isInRTLMode()) {
-                        mContentContainer.setX(left);
-                        mMainPanel.setX(0);
-                        mOverflowPanel.setX(0);
-                    } else {
-                        mContentContainer.setX(right - mContentContainer.getWidth());
-                        mMainPanel.setX(mContentContainer.getWidth() - startWidth);
-                        mOverflowPanel.setX(mContentContainer.getWidth() - targetWidth);
-                    }
-                }
-            };
-            Animation heightAnimation = new Animation() {
-                @Override
-                protected void applyTransformation(float interpolatedTime, Transformation t) {
-                    int deltaHeight = (int) (interpolatedTime * (targetHeight - startHeight));
-                    setHeight(mContentContainer, startHeight + deltaHeight);
-                    if (mOpenOverflowUpwards) {
-                        mContentContainer.setY(
-                                startY - (mContentContainer.getHeight() - startHeight));
-                        positionContentYCoordinatesIfOpeningOverflowUpwards();
-                    }
-                }
-            };
-            final float overflowButtonStartX = mOverflowButton.getX();
-            final float overflowButtonTargetX = isInRTLMode() ? overflowButtonStartX + targetWidth - mOverflowButton.getWidth() : overflowButtonStartX - targetWidth + mOverflowButton.getWidth();
-            Animation overflowButtonAnimation = new Animation() {
-                @Override
-                protected void applyTransformation(float interpolatedTime, Transformation t) {
-                    float overflowButtonX = overflowButtonStartX + interpolatedTime * (overflowButtonTargetX - overflowButtonStartX);
-                    float deltaContainerWidth = isInRTLMode() ? 0 : mContentContainer.getWidth() - startWidth;
-                    float actualOverflowButtonX = overflowButtonX + deltaContainerWidth;
-                    mOverflowButton.setX(actualOverflowButtonX);
-                }
-            };
-            widthAnimation.setInterpolator(mLogAccelerateInterpolator);
-            widthAnimation.setDuration(getAdjustedDuration(250));
-            heightAnimation.setInterpolator(mFastOutSlowInInterpolator);
-            heightAnimation.setDuration(getAdjustedDuration(250));
-            overflowButtonAnimation.setInterpolator(mFastOutSlowInInterpolator);
-            overflowButtonAnimation.setDuration(getAdjustedDuration(250));
-            mOpenOverflowAnimation.getAnimations().clear();
-            mOpenOverflowAnimation.addAnimation(widthAnimation);
-            mOpenOverflowAnimation.addAnimation(heightAnimation);
-            mOpenOverflowAnimation.addAnimation(overflowButtonAnimation);
-            mContentContainer.startAnimation(mOpenOverflowAnimation);
-            mIsOverflowOpen = true;
-            mMainPanel.animate().alpha(0).withLayer().setInterpolator(mLinearOutSlowInInterpolator).setDuration(250).start();
-            mOverflowPanel.setAlpha(1);
+            animateOverflow(true);
         }
 
         private void closeOverflow() {
-            final int targetWidth = mMainPanelSize.getWidth();
+            animateOverflow(false);
+        }
+
+        private void animateOverflow(final boolean open) {
+            final Size targetSize = open ? mOverflowPanelSize : mMainPanelSize;
+            final int targetWidth = targetSize.getWidth();
+            final int targetHeight = targetSize.getHeight();
             final int startWidth = mContentContainer.getWidth();
+            final int startHeight = mContentContainer.getHeight();
+            final float startY = mContentContainer.getY();
+            final float bottom = startY + startHeight;
             final float left = mContentContainer.getX();
-            final float right = left + mContentContainer.getWidth();
+            final float right = left + startWidth;
+            final int mainPanelWidth = open ? startWidth : targetWidth;
+            final int overflowPanelWidth = open ? targetWidth : startWidth;
             Animation widthAnimation = new Animation() {
                 @Override
                 protected void applyTransformation(float interpolatedTime, Transformation t) {
@@ -604,14 +556,11 @@ public final class FloatingToolbar {
                         mOverflowPanel.setX(0);
                     } else {
                         mContentContainer.setX(right - mContentContainer.getWidth());
-                        mMainPanel.setX(mContentContainer.getWidth() - targetWidth);
-                        mOverflowPanel.setX(mContentContainer.getWidth() - startWidth);
+                        mMainPanel.setX(mContentContainer.getWidth() - mainPanelWidth);
+                        mOverflowPanel.setX(mContentContainer.getWidth() - overflowPanelWidth);
                     }
                 }
             };
-            final int targetHeight = mMainPanelSize.getHeight();
-            final int startHeight = mContentContainer.getHeight();
-            final float bottom = mContentContainer.getY() + mContentContainer.getHeight();
             Animation heightAnimation = new Animation() {
                 @Override
                 protected void applyTransformation(float interpolatedTime, Transformation t) {
@@ -624,7 +573,16 @@ public final class FloatingToolbar {
                 }
             };
             final float overflowButtonStartX = mOverflowButton.getX();
-            final float overflowButtonTargetX = isInRTLMode() ? overflowButtonStartX - startWidth + mOverflowButton.getWidth() : overflowButtonStartX + startWidth - mOverflowButton.getWidth();
+            final float overflowButtonTargetX;
+            if (isInRTLMode()) {
+                overflowButtonTargetX = open
+                        ? overflowButtonStartX + overflowPanelWidth - mOverflowButton.getWidth()
+                        : overflowButtonStartX - overflowPanelWidth + mOverflowButton.getWidth();
+            } else {
+                overflowButtonTargetX = open
+                        ? overflowButtonStartX - overflowPanelWidth + mOverflowButton.getWidth()
+                        : overflowButtonStartX + overflowPanelWidth - mOverflowButton.getWidth();
+            }
             Animation overflowButtonAnimation = new Animation() {
                 @Override
                 protected void applyTransformation(float interpolatedTime, Transformation t) {
@@ -634,28 +592,34 @@ public final class FloatingToolbar {
                     mOverflowButton.setX(actualOverflowButtonX);
                 }
             };
-            widthAnimation.setInterpolator(mFastOutSlowInInterpolator);
+            widthAnimation.setInterpolator(open ? mLogAccelerateInterpolator : mFastOutSlowInInterpolator);
             widthAnimation.setDuration(getAdjustedDuration(250));
-            heightAnimation.setInterpolator(mLogAccelerateInterpolator);
+            heightAnimation.setInterpolator(open ? mFastOutSlowInInterpolator : mLogAccelerateInterpolator);
             heightAnimation.setDuration(getAdjustedDuration(250));
             overflowButtonAnimation.setInterpolator(mFastOutSlowInInterpolator);
             overflowButtonAnimation.setDuration(getAdjustedDuration(250));
-            mCloseOverflowAnimation.getAnimations().clear();
-            mCloseOverflowAnimation.addAnimation(widthAnimation);
-            mCloseOverflowAnimation.addAnimation(heightAnimation);
-            mCloseOverflowAnimation.addAnimation(overflowButtonAnimation);
-            mContentContainer.startAnimation(mCloseOverflowAnimation);
-            mIsOverflowOpen = false;
-            mMainPanel.animate()
-                    .alpha(1).withLayer()
-                    .setInterpolator(mFastOutLinearInInterpolator)
-                    .setDuration(100)
-                    .start();
-            mOverflowPanel.animate()
-                    .alpha(0).withLayer()
-                    .setInterpolator(mLinearOutSlowInInterpolator)
-                    .setDuration(150)
-                    .start();
+            AnimationSet animationSet = open ? mOpenOverflowAnimation : mCloseOverflowAnimation;
+            animationSet.getAnimations().clear();
+            animationSet.addAnimation(widthAnimation);
+            animationSet.addAnimation(heightAnimation);
+            animationSet.addAnimation(overflowButtonAnimation);
+            mContentContainer.startAnimation(animationSet);
+            mIsOverflowOpen = open;
+            if (open) {
+                mMainPanel.animate().alpha(0).withLayer().setInterpolator(mLinearOutSlowInInterpolator).setDuration(250).start();
+                mOverflowPanel.setAlpha(1);
+            } else {
+                mMainPanel.animate()
+                        .alpha(1).withLayer()
+                        .setInterpolator(mFastOutLinearInInterpolator)
+                        .setDuration(100)
+                        .start();
+                mOverflowPanel.animate()
+                        .alpha(0).withLayer()
+                        .setInterpolator(mLinearOutSlowInInterpolator)
+                        .setDuration(150)
+                        .start();
+            }
         }
 
         private void setPanelsStatesAtRestingPosition() {

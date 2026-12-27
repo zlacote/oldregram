@@ -36,103 +36,79 @@ public class RuleSet {
     public static Pattern pattern = Pattern.compile("[0-9]+");
 
     String format(String str, String intlPrefix, String trunkPrefix, boolean prefixRequired) {
-        if (str.length() >= matchLen) {
-            String begin = str.substring(0, matchLen);
-
-            int val = 0;
-            Matcher matcher = pattern.matcher(begin);
-            if (matcher.find()) {
-                String num = matcher.group(0);
-                val = Integer.parseInt(num);
-            }
-
-            for (PhoneRule rule : rules) {
-                if (val >= rule.minVal && val <= rule.maxVal && str.length() <= rule.maxLen) {
-                    if (prefixRequired) {
-                        if (((rule.flag12 & 0x03) == 0 && trunkPrefix == null && intlPrefix == null) || (trunkPrefix != null && (rule.flag12 & 0x01) != 0) || (intlPrefix != null && (rule.flag12 & 0x02) != 0)) {
-                            return rule.format(str, intlPrefix, trunkPrefix);
-                        }
-                    } else {
-                        if ((trunkPrefix == null && intlPrefix == null) || (trunkPrefix != null && (rule.flag12 & 0x01) != 0) || (intlPrefix != null && (rule.flag12 & 0x02) != 0)) {
-                            return rule.format(str, intlPrefix, trunkPrefix);
-                        }
-                    }
-                }
-            }
-
-            if (!prefixRequired) {
-                if (intlPrefix != null) {
-                    for (PhoneRule rule : rules) {
-                        if (val >= rule.minVal && val <= rule.maxVal && str.length() <= rule.maxLen) {
-                            if (trunkPrefix == null || (rule.flag12 & 0x01) != 0) {
-                                return rule.format(str, intlPrefix, trunkPrefix);
-                            }
-                        }
-                    }
-                } else if (trunkPrefix != null) {
-                    for (PhoneRule rule : rules) {
-                        if (val >= rule.minVal && val <= rule.maxVal && str.length() <= rule.maxLen) {
-                            if (intlPrefix == null || (rule.flag12 & 0x02) != 0) {
-                                return rule.format(str, intlPrefix, trunkPrefix);
-                            }
-                        }
-                    }
-                }
-            }
-
-            return null;
-        } else {
+        if (str.length() < matchLen) {
             return null;
         }
+        final int val = parseValue(str);
+        PhoneRule rule = findRule(val, str.length(), intlPrefix, trunkPrefix, prefixRequired, false);
+        if (rule == null && !prefixRequired) {
+            rule = findFallbackRule(val, str.length(), intlPrefix, trunkPrefix, false, false);
+        }
+        return rule != null ? rule.format(str, intlPrefix, trunkPrefix) : null;
     }
 
     boolean isValid(String str, String intlPrefix, String trunkPrefix, boolean prefixRequired) {
-        if (str.length() >= matchLen) {
-            String begin = str.substring(0, matchLen);
-            int val = 0;
-            Matcher matcher = pattern.matcher(begin);
-            if (matcher.find()) {
-                String num = matcher.group(0);
-                val = Integer.parseInt(num);
-            }
-
-            for (PhoneRule rule : rules) {
-                if (val >= rule.minVal && val <= rule.maxVal && str.length() == rule.maxLen) {
-                    if (prefixRequired) {
-                        if (((rule.flag12 & 0x03) == 0 && trunkPrefix == null && intlPrefix == null) || (trunkPrefix != null && (rule.flag12 & 0x01) != 0) || (intlPrefix != null && (rule.flag12 & 0x02) != 0)) {
-                            return true;
-                        }
-                    } else {
-                        if ((trunkPrefix == null && intlPrefix == null) || (trunkPrefix != null && (rule.flag12 & 0x01) != 0) || (intlPrefix != null && (rule.flag12 & 0x02) != 0)) {
-                            return true;
-                        }
-                    }
-                }
-            }
-
-            if (!prefixRequired) {
-                if (intlPrefix != null && !hasRuleWithIntlPrefix) {
-                    for (PhoneRule rule : rules) {
-                        if (val >= rule.minVal && val <= rule.maxVal && str.length() == rule.maxLen) {
-                            if (trunkPrefix == null || (rule.flag12 & 0x01) != 0) {
-                                return true;
-                            }
-                        }
-                    }
-                } else if (trunkPrefix != null && !hasRuleWithTrunkPrefix) {
-                    for (PhoneRule rule : rules) {
-                        if (val >= rule.minVal && val <= rule.maxVal && str.length() == rule.maxLen) {
-                            if (intlPrefix == null || (rule.flag12 & 0x02) != 0) {
-                                return true;
-                            }
-                        }
-                    }
-                }
-            }
-
-            return false;
-        } else {
+        if (str.length() < matchLen) {
             return false;
         }
+        final int val = parseValue(str);
+        PhoneRule rule = findRule(val, str.length(), intlPrefix, trunkPrefix, prefixRequired, true);
+        if (rule == null && !prefixRequired) {
+            rule = findFallbackRule(val, str.length(), intlPrefix, trunkPrefix, true, true);
+        }
+        return rule != null;
+    }
+
+    private int parseValue(String str) {
+        int val = 0;
+        Matcher matcher = pattern.matcher(str.substring(0, matchLen));
+        if (matcher.find()) {
+            val = Integer.parseInt(matcher.group(0));
+        }
+        return val;
+    }
+
+    private PhoneRule findRule(int val, int length, String intlPrefix, String trunkPrefix, boolean prefixRequired, boolean exactLength) {
+        for (PhoneRule rule : rules) {
+            if (ruleMatches(rule, val, length, exactLength) && matchesPrefixes(rule, intlPrefix, trunkPrefix, prefixRequired)) {
+                return rule;
+            }
+        }
+        return null;
+    }
+
+    private PhoneRule findFallbackRule(int val, int length, String intlPrefix, String trunkPrefix, boolean exactLength, boolean checkHasRule) {
+        if (intlPrefix != null && (!checkHasRule || !hasRuleWithIntlPrefix)) {
+            for (PhoneRule rule : rules) {
+                if (ruleMatches(rule, val, length, exactLength) && (trunkPrefix == null || (rule.flag12 & 0x01) != 0)) {
+                    return rule;
+                }
+            }
+        } else if (trunkPrefix != null && (!checkHasRule || !hasRuleWithTrunkPrefix)) {
+            for (PhoneRule rule : rules) {
+                if (ruleMatches(rule, val, length, exactLength) && (intlPrefix == null || (rule.flag12 & 0x02) != 0)) {
+                    return rule;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean ruleMatches(PhoneRule rule, int val, int length, boolean exactLength) {
+        if (val < rule.minVal || val > rule.maxVal) {
+            return false;
+        }
+        return exactLength ? length == rule.maxLen : length <= rule.maxLen;
+    }
+
+    private static boolean matchesPrefixes(PhoneRule rule, String intlPrefix, String trunkPrefix, boolean prefixRequired) {
+        if (prefixRequired) {
+            return ((rule.flag12 & 0x03) == 0 && trunkPrefix == null && intlPrefix == null)
+                    || (trunkPrefix != null && (rule.flag12 & 0x01) != 0)
+                    || (intlPrefix != null && (rule.flag12 & 0x02) != 0);
+        }
+        return (trunkPrefix == null && intlPrefix == null)
+                || (trunkPrefix != null && (rule.flag12 & 0x01) != 0)
+                || (intlPrefix != null && (rule.flag12 & 0x02) != 0);
     }
 }
