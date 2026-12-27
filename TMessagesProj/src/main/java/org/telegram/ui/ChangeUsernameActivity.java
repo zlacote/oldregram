@@ -22,20 +22,16 @@ import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputType;
-import android.text.Selection;
-import android.text.Spannable;
 import android.text.SpannableString;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.text.TextWatcher;
-import android.text.method.LinkMovementMethod;
 import android.text.style.ClickableSpan;
 import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
@@ -52,7 +48,6 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BotWebViewVibrationEffect;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
@@ -135,30 +130,12 @@ public class ChangeUsernameActivity extends BaseFragment {
         @Override
         public void onClick(View widget) {
             try {
-                android.content.ClipboardManager clipboard = (android.content.ClipboardManager) ApplicationLoader.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE);
-                android.content.ClipData clip = android.content.ClipData.newPlainText("label", url);
-                clipboard.setPrimaryClip(clip);
-                if (BulletinFactory.canShowBulletin(ChangeUsernameActivity.this)) {
+                if (AndroidUtilities.addToClipboard(url) && BulletinFactory.canShowBulletin(ChangeUsernameActivity.this)) {
                     BulletinFactory.createCopyLinkBulletin(ChangeUsernameActivity.this).show();
                 }
             } catch (Exception e) {
                 FileLog.e(e);
             }
-        }
-    }
-    private static class LinkMovementMethodMy extends LinkMovementMethod {
-        @Override
-        public boolean onTouchEvent(TextView widget, Spannable buffer, MotionEvent event) {
-            try {
-                boolean result = super.onTouchEvent(widget, buffer, event);
-                if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
-                    Selection.removeSelection(buffer);
-                }
-                return result;
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-            return false;
         }
     }
 
@@ -396,8 +373,19 @@ public class ChangeUsernameActivity extends BaseFragment {
             return;
         }
 
+        username.active = newActive;
+        int toIndex = getUsernameToggleIndex(usernames, newActive, 4);
+
+        updateUsernameCell(listView, position, shake, username, loadingUsernames);
+
+        if (toIndex >= 0 && position != toIndex) {
+            adapter.moveElement(position, toIndex);
+        }
+    }
+
+    public static int getUsernameToggleIndex(List<TLRPC.TL_username> usernames, boolean newActive, int offset) {
         int toIndex = -1;
-        if (username.active = newActive) {
+        if (newActive) {
             int firstInactive = -1;
             for (int i = 0; i < usernames.size(); ++i) {
                 if (!usernames.get(i).active) {
@@ -406,7 +394,7 @@ public class ChangeUsernameActivity extends BaseFragment {
                 }
             }
             if (firstInactive >= 0) {
-                toIndex = 4 + Math.max(0, firstInactive - 1);
+                toIndex = offset + Math.max(0, firstInactive - 1);
             }
         } else {
             int lastActive = -1;
@@ -416,29 +404,69 @@ public class ChangeUsernameActivity extends BaseFragment {
                 }
             }
             if (lastActive >= 0) {
-                toIndex = 4 + Math.min(usernames.size() - 1, lastActive + 1);
+                toIndex = offset + Math.min(usernames.size() - 1, lastActive + 1);
             }
         }
+        return toIndex;
+    }
 
-        if (listView != null) {
-            for (int i = 0; i < listView.getChildCount(); ++i) {
-                View child = listView.getChildAt(i);
-                if (listView.getChildAdapterPosition(child) == position) {
-                    if (shake) {
-                        AndroidUtilities.shakeView(child);
-                    }
-                    if (child instanceof ChangeUsernameActivity.UsernameCell) {
-                        ((ChangeUsernameActivity.UsernameCell) child).setLoading(loadingUsernames.contains(username.username));
-                        ((ChangeUsernameActivity.UsernameCell) child).update();
-                    }
-                    break;
+    public static void updateUsernameCell(RecyclerView listView, int position, boolean shake, TLRPC.TL_username username, List<String> loadingUsernames) {
+        if (listView == null) {
+            return;
+        }
+        for (int i = 0; i < listView.getChildCount(); ++i) {
+            View child = listView.getChildAt(i);
+            if (listView.getChildAdapterPosition(child) == position) {
+                if (shake) {
+                    AndroidUtilities.shakeView(child);
                 }
+                if (child instanceof UsernameCell) {
+                    ((UsernameCell) child).setLoading(loadingUsernames.contains(username.username));
+                    ((UsernameCell) child).update();
+                }
+                break;
             }
         }
+    }
 
-        if (toIndex >= 0 && position != toIndex) {
-            adapter.moveElement(position, toIndex);
+    public static boolean swapUsernameElements(RecyclerView.Adapter adapter, List<TLRPC.TL_username> usernames, int fromIndex, int toIndex, int offset) {
+        int index1 = fromIndex - offset;
+        int index2 = toIndex - offset;
+        if (index1 >= usernames.size() || index2 >= usernames.size()) {
+            return false;
         }
+        swapUsernameListElements(usernames, index1, index2);
+
+        adapter.notifyItemMoved(fromIndex, toIndex);
+
+        int end = offset + usernames.size() - 1;
+        if (fromIndex == end || toIndex == end) {
+            adapter.notifyItemChanged(fromIndex, 3);
+            adapter.notifyItemChanged(toIndex, 3);
+        }
+        return fromIndex != toIndex;
+    }
+
+    private static void swapUsernameListElements(List<TLRPC.TL_username> list, int index1, int index2) {
+        TLRPC.TL_username username1 = list.get(index1);
+        list.set(index1, list.get(index2));
+        list.set(index2, username1);
+    }
+
+    public static void moveUsernameElement(RecyclerView.Adapter adapter, List<TLRPC.TL_username> usernames, int fromIndex, int toIndex, int offset) {
+        int index1 = fromIndex - offset;
+        int index2 = toIndex - offset;
+        if (index1 >= usernames.size() || index2 >= usernames.size()) {
+            return;
+        }
+
+        TLRPC.TL_username username = usernames.remove(index1);
+        usernames.add(index2, username);
+
+        adapter.notifyItemMoved(fromIndex, toIndex);
+
+        for (int i = 0; i < usernames.size(); ++i)
+            adapter.notifyItemChanged(offset + i);
     }
 
     private InputCell inputCell;
@@ -551,46 +579,13 @@ public class ChangeUsernameActivity extends BaseFragment {
 
 
         public void swapElements(int fromIndex, int toIndex) {
-            int index1 = fromIndex - 4;
-            int index2 = toIndex - 4;
-            if (index1 >= usernames.size() || index2 >= usernames.size()) {
-                return;
-            }
-            if (fromIndex != toIndex) {
+            if (swapUsernameElements(this, usernames, fromIndex, toIndex, 4)) {
                 needReorder = true;
             }
-
-            swapListElements(usernames, index1, index2);
-
-            notifyItemMoved(fromIndex, toIndex);
-
-            int end = 4 + usernames.size() - 1;
-            if (fromIndex == end || toIndex == end) {
-                notifyItemChanged(fromIndex, 3);
-                notifyItemChanged(toIndex, 3);
-            }
-        }
-
-        private void swapListElements(List<TLRPC.TL_username> list, int index1, int index2) {
-            TLRPC.TL_username username1 = list.get(index1);
-            list.set(index1, list.get(index2));
-            list.set(index2, username1);
         }
 
         public void moveElement(int fromIndex, int toIndex) {
-            int index1 = fromIndex - 4;
-            int index2 = toIndex - 4;
-            if (index1 >= usernames.size() || index2 >= usernames.size()) {
-                return;
-            }
-
-            TLRPC.TL_username username = usernames.remove(index1);
-            usernames.add(index2, username);
-
-            notifyItemMoved(fromIndex, toIndex);
-
-            for (int i = 0; i < usernames.size(); ++i)
-                notifyItemChanged(4 + i);
+            moveUsernameElement(this, usernames, fromIndex, toIndex, 4);
         }
     }
 

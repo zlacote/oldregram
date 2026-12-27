@@ -10,15 +10,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.LinearGradient;
-import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
-import android.graphics.Shader;
-import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
@@ -68,7 +64,6 @@ import org.telegram.ui.ActionBar.ThemeDescription;
 import org.telegram.ui.Cells.ShadowSectionCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Components.AlertsCreator;
-import org.telegram.ui.Components.CombinedDrawable;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.FillLastLinearLayoutManager;
 import org.telegram.ui.Components.LayoutHelper;
@@ -79,6 +74,7 @@ import org.telegram.ui.Components.Premium.PremiumButtonView;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import org.telegram.ui.Components.Premium.PremiumGradient;
 import org.telegram.ui.Components.Premium.PremiumNotAvailableBottomSheet;
+import org.telegram.ui.Components.Premium.PremiumPreviewHelper;
 import org.telegram.ui.Components.Premium.PremiumTierCell;
 import org.telegram.ui.Components.Premium.StarParticlesView;
 import org.telegram.ui.Components.RecyclerListView;
@@ -128,9 +124,7 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
 
     FillLastLinearLayoutManager layoutManager;
     //icons
-    Shader shader;
-    Matrix matrix = new Matrix();
-    Paint gradientPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    PremiumPreviewHelper.FeatureGradient featureGradient;
     BackgroundView backgroundView;
     StarParticlesView particlesView;
     boolean isLandscapeMode;
@@ -166,7 +160,7 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
     final Bitmap gradientTextureBitmap = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888);
     final Canvas gradientCanvas = new Canvas(gradientTextureBitmap);
     PremiumGradient.PremiumGradientTools gradientTools = new PremiumGradient.PremiumGradientTools(Theme.key_premiumGradientBackground1, Theme.key_premiumGradientBackground2, Theme.key_premiumGradientBackground3, Theme.key_premiumGradientBackground4);
-    PremiumGradient.PremiumGradientTools tiersGradientTools;
+    PremiumGradient.PremiumGradientTools tiersGradientTools = PremiumPreviewHelper.createVerticalGradientTools(Theme.key_premiumGradient1, Theme.key_premiumGradient2, -1, -1, false);
 
     private boolean forcePremium;
     float progressToFull;
@@ -249,17 +243,6 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
         this.source = source;
     }
 
-    {
-        tiersGradientTools = new PremiumGradient.PremiumGradientTools(Theme.key_premiumGradient1, Theme.key_premiumGradient2, -1, -1);
-        tiersGradientTools.exactly = true;
-        tiersGradientTools.x1 = 0;
-        tiersGradientTools.y1 = 0f;
-        tiersGradientTools.x2 = 0;
-        tiersGradientTools.y2 = 1f;
-        tiersGradientTools.cx = 0;
-        tiersGradientTools.cy = 0;
-    }
-
     public PremiumPreviewFragment setSelectAnnualByDefault() {
         this.selectAnnualByDefault = true;
         return this;
@@ -269,20 +252,7 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
     @Override
     public View createView(Context context) {
         hasOwnBackground = true;
-        shader = new LinearGradient(
-            0, 0, 0, 100,
-            new int[]{
-                Theme.getColor(Theme.key_premiumGradient4),
-                Theme.getColor(Theme.key_premiumGradient3),
-                Theme.getColor(Theme.key_premiumGradient2),
-                Theme.getColor(Theme.key_premiumGradient1),
-                Theme.getColor(Theme.key_premiumGradient0)
-            },
-            new float[]{0f, 0.32f, 0.5f, 0.7f, 1f},
-            Shader.TileMode.CLAMP
-        );
-        shader.setLocalMatrix(matrix);
-        gradientPaint.setShader(shader);
+        featureGradient = new PremiumPreviewHelper.FeatureGradient();
 
         dummyCell = new PremiumFeatureCell(context);
         dummyTierCell = new PremiumTierCell(context);
@@ -369,7 +339,7 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
             @Override
             protected void onSizeChanged(int w, int h, int oldw, int oldh) {
                 super.onSizeChanged(w, h, oldw, oldh);
-                measureGradient(w, h);
+                totalGradientHeight = PremiumPreviewHelper.measureFeatureGradient(premiumFeatures, dummyCell, w, h);
             }
 
             @Override
@@ -539,15 +509,7 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
         premiumButtonView = new PremiumButtonView(context, false);
         updateButtonText(false);
         buttonContainer = new FrameLayout(context);
-
-        buttonDivider = new View(context);
-        buttonDivider.setBackgroundColor(Theme.getColor(Theme.key_divider));
-        buttonContainer.addView(buttonDivider, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1));
-        buttonDivider.getLayoutParams().height = 1;
-        AndroidUtilities.updateViewVisibilityAnimated(buttonDivider, true, 1f, false);
-
-        buttonContainer.addView(premiumButtonView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER_VERTICAL, 16, 0, 16, 0));
-        buttonContainer.setBackgroundColor(getThemedColor(Theme.key_dialogBackground));
+        buttonDivider = PremiumPreviewHelper.setupPremiumButtonContainer(buttonContainer, premiumButtonView, Theme.getColor(Theme.key_divider), getThemedColor(Theme.key_dialogBackground), true);
         contentView.addView(buttonContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 68, Gravity.BOTTOM));
 
         fragmentView = contentView;
@@ -852,16 +814,8 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
         }
     }
 
-    private void measureGradient(int w, int h) {
-        int yOffset = 0;
-        for (int i = 0; i < premiumFeatures.size(); i++) {
-            dummyCell.setData(premiumFeatures.get(i), false);
-            dummyCell.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.AT_MOST));
-            premiumFeatures.get(i).yOffset = yOffset;
-            yOffset += dummyCell.getMeasuredHeight();
-        }
-
-        totalGradientHeight = yOffset;
+    private void updateButtonVisibility(boolean animated) {
+        AndroidUtilities.updateViewVisibilityAnimated(buttonContainer, !getUserConfig().isPremium() || currentSubscriptionTier != null && currentSubscriptionTier.getMonths() < subscriptionTiers.get(selectedTierIndex).getMonths() && !forcePremium, 1f, animated);
     }
 
     private void updateRows() {
@@ -876,7 +830,7 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
         statusRow = rowCount++;
         lastPaddingRow = rowCount++;
 
-        AndroidUtilities.updateViewVisibilityAnimated(buttonContainer, !getUserConfig().isPremium() || currentSubscriptionTier != null && currentSubscriptionTier.getMonths() < subscriptionTiers.get(selectedTierIndex).getMonths() && !forcePremium, 1f, false);
+        updateButtonVisibility(false);
 
         int buttonHeight = buttonContainer.getVisibility() == View.VISIBLE ? AndroidUtilities.dp(64) : 0;
         layoutManager.setAdditionalHeight(buttonHeight + statusBarHeight - AndroidUtilities.dp(16));
@@ -967,26 +921,11 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
                     view = new TextInfoPrivacyCell(context);
                     break;
                 case TYPE_FEATURE:
-                    view = new PremiumFeatureCell(context) {
-                        @Override
-                        protected void dispatchDraw(Canvas canvas) {
-                            AndroidUtilities.rectTmp.set(imageView.getLeft(), imageView.getTop(), imageView.getRight(), imageView.getBottom());
-                            matrix.reset();
-                            matrix.postScale(1f, totalGradientHeight / 100f, 0, 0);
-                            matrix.postTranslate(0, -data.yOffset);
-                            shader.setLocalMatrix(matrix);
-                            canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(8), AndroidUtilities.dp(8), gradientPaint);
-                            super.dispatchDraw(canvas);
-                        }
-                    };
+                    view = PremiumPreviewHelper.createFeatureCell(context, cell -> featureGradient.prepareGradient(totalGradientHeight, cell.data.yOffset));
                     break;
                 case TYPE_SHADOW_SECTION:
                     ShadowSectionCell shadowSectionCell = new ShadowSectionCell(context, 12, Theme.getColor(Theme.key_windowBackgroundGray));
-                    Drawable shadowDrawable = Theme.getThemedDrawable(context, R.drawable.greydivider_bottom, Theme.getColor(Theme.key_windowBackgroundGrayShadow));
-                    Drawable background = new ColorDrawable(Theme.getColor(Theme.key_windowBackgroundGray));
-                    CombinedDrawable combinedDrawable = new CombinedDrawable(background, shadowDrawable, 0, 0);
-                    combinedDrawable.setFullsize(true);
-                    shadowSectionCell.setBackgroundDrawable(combinedDrawable);
+                    shadowSectionCell.setTopBottom(true, false);
                     view = shadowSectionCell;
                     break;
                 case TYPE_HELP_US:
@@ -1003,16 +942,13 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
 
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-            if (position >= featuresStartRow && position < featuresEndRow) {
-                ((PremiumFeatureCell) holder.itemView).setData(premiumFeatures.get(position - featuresStartRow), position != featuresEndRow - 1);
-            } else if (position == statusRow || position == privacyRow) {
+            if (PremiumPreviewHelper.bindFeatureViewHolder(holder, position, featuresStartRow, featuresEndRow, premiumFeatures)) {
+                return;
+            }
+            if (position == statusRow || position == privacyRow) {
                 TextInfoPrivacyCell privacyCell = (TextInfoPrivacyCell) holder.itemView;
 
-                Drawable shadowDrawable = Theme.getThemedDrawable(privacyCell.getContext(), R.drawable.greydivider, Theme.getColor(Theme.key_windowBackgroundGrayShadow));
-                Drawable background = new ColorDrawable(Theme.getColor(Theme.key_windowBackgroundGray));
-                CombinedDrawable combinedDrawable = new CombinedDrawable(background, shadowDrawable, 0, 0);
-                combinedDrawable.setFullsize(true);
-                privacyCell.setBackground(combinedDrawable);
+                privacyCell.setBackground(PremiumPreviewHelper.createShadowBackground(privacyCell.getContext(), R.drawable.greydivider));
 
                 if (position == statusRow) {
                     TLRPC.TL_help_premiumPromo premiumPromo = getMediaDataController().getPremiumPromo();
@@ -1187,7 +1123,7 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
                 @Override
                 protected void onSizeChanged(int w, int h, int oldw, int oldh) {
                     super.onSizeChanged(w, h, oldw, oldh);
-                    measureGradient(w, h);
+                    totalTiersGradientHeight = PremiumPreviewHelper.measureTierGradient(subscriptionTiers, dummyTierCell, w, h);
                 }
             };
             tierListView.setOverScrollMode(OVER_SCROLL_NEVER);
@@ -1241,48 +1177,16 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
                     selectedTierIndex = subscriptionTiers.indexOf(tierCell.getTier());
                     updateButtonText(true);
                     tierCell.setChecked(true, true);
-
-                    for (int i = 0; i < tierListView.getChildCount(); i++) {
-                        View ch = tierListView.getChildAt(i);
+                    AndroidUtilities.forEachViews(tierListView, ch -> {
                         if (ch instanceof PremiumTierCell) {
                             PremiumTierCell otherCell = (PremiumTierCell) ch;
                             if (otherCell.getTier() != tierCell.getTier()) {
                                 otherCell.setChecked(false, true);
                             }
                         }
-                    }
+                    });
 
-                    for (int i = 0; i < tierListView.getHiddenChildCount(); i++) {
-                        View ch = tierListView.getHiddenChildAt(i);
-                        if (ch instanceof PremiumTierCell) {
-                            PremiumTierCell otherCell = (PremiumTierCell) ch;
-                            if (otherCell.getTier() != tierCell.getTier()) {
-                                otherCell.setChecked(false, true);
-                            }
-                        }
-                    }
-
-                    for (int i = 0; i < tierListView.getCachedChildCount(); i++) {
-                        View ch = tierListView.getCachedChildAt(i);
-                        if (ch instanceof PremiumTierCell) {
-                            PremiumTierCell otherCell = (PremiumTierCell) ch;
-                            if (otherCell.getTier() != tierCell.getTier()) {
-                                otherCell.setChecked(false, true);
-                            }
-                        }
-                    }
-
-                    for (int i = 0; i < tierListView.getAttachedScrapChildCount(); i++) {
-                        View ch = tierListView.getAttachedScrapChildAt(i);
-                        if (ch instanceof PremiumTierCell) {
-                            PremiumTierCell otherCell = (PremiumTierCell) ch;
-                            if (otherCell.getTier() != tierCell.getTier()) {
-                                otherCell.setChecked(false, true);
-                            }
-                        }
-                    }
-
-                    AndroidUtilities.updateViewVisibilityAnimated(buttonContainer, !getUserConfig().isPremium() || currentSubscriptionTier != null && currentSubscriptionTier.getMonths() < subscriptionTiers.get(selectedTierIndex).getMonths() && !forcePremium);
+                    updateButtonVisibility(true);
                 }
             });
             Path path = new Path();
@@ -1308,18 +1212,6 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
 
             updatePremiumTiers();
             updateText();
-        }
-
-        private void measureGradient(int w, int h) {
-            int yOffset = 0;
-            for (int i = 0; i < subscriptionTiers.size(); i++) {
-                dummyTierCell.bind(subscriptionTiers.get(i), false);
-                dummyTierCell.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.AT_MOST));
-                subscriptionTiers.get(i).yOffset = yOffset;
-                yOffset += dummyTierCell.getMeasuredHeight();
-            }
-
-            totalTiersGradientHeight = yOffset;
         }
 
         @SuppressLint("NotifyDataSetChanged")
@@ -1582,84 +1474,49 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
     }
 
     public static void sentShowScreenStat(String source) {
-        ConnectionsManager connectionsManager = ConnectionsManager.getInstance(UserConfig.selectedAccount);
+        TLRPC.TL_jsonObject data = new TLRPC.TL_jsonObject();
+        data.value.add(createJsonObjectValue("source", source));
+        sendPremiumAppLogEvent(UserConfig.selectedAccount, "premium.promo_screen_show", data);
+    }
+
+    public static void sentPremiumButtonClick() {
+        sendPremiumAppLogEvent(UserConfig.selectedAccount, "premium.promo_screen_accept", new TLRPC.TL_jsonNull());
+    }
+
+    public static void sentPremiumBuyCanceled() {
+        sendPremiumAppLogEvent(UserConfig.selectedAccount, "premium.promo_screen_fail", new TLRPC.TL_jsonNull());
+    }
+
+    public static void sentShowFeaturePreview(int currentAccount, int type) {
+        TLRPC.TL_jsonObject data = new TLRPC.TL_jsonObject();
+        data.value.add(createJsonObjectValue("item", featureTypeToServerString(type)));
+        sendPremiumAppLogEvent(currentAccount, "premium.promo_screen_tap", data);
+    }
+
+    private static void sendPremiumAppLogEvent(int account, String type, TLRPC.JSONValue data) {
+        ConnectionsManager connectionsManager = ConnectionsManager.getInstance(account);
         TLRPC.TL_help_saveAppLog req = new TLRPC.TL_help_saveAppLog();
         TLRPC.TL_inputAppEvent event = new TLRPC.TL_inputAppEvent();
         event.time = connectionsManager.getCurrentTime();
-        event.type = "premium.promo_screen_show";
-        TLRPC.TL_jsonObject data = new TLRPC.TL_jsonObject();
+        event.type = type;
         event.data = data;
-
-        TLRPC.TL_jsonObjectValue sourceObj = new TLRPC.TL_jsonObjectValue();
-        TLRPC.JSONValue sourceVal;
-        if (source != null) {
-            TLRPC.TL_jsonString jsonString = new TLRPC.TL_jsonString();
-            jsonString.value = source;
-            sourceVal = jsonString;
-        } else {
-            sourceVal = new TLRPC.TL_jsonNull();
-        }
-
-        sourceObj.key = "source";
-        sourceObj.value = sourceVal;
-
-        data.value.add(sourceObj);
         req.events.add(event);
-
         connectionsManager.sendRequest(req, (response, error) -> {
 
         });
     }
 
-    public static void sentPremiumButtonClick() {
-        TLRPC.TL_help_saveAppLog req = new TLRPC.TL_help_saveAppLog();
-        TLRPC.TL_inputAppEvent event = new TLRPC.TL_inputAppEvent();
-        event.time = ConnectionsManager.getInstance(UserConfig.selectedAccount).getCurrentTime();
-        event.type = "premium.promo_screen_accept";
-        event.data = new TLRPC.TL_jsonNull();
-        req.events.add(event);
-
-        ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req, (response, error) -> {
-
-        });
-    }
-
-    public static void sentPremiumBuyCanceled() {
-        TLRPC.TL_help_saveAppLog req = new TLRPC.TL_help_saveAppLog();
-        TLRPC.TL_inputAppEvent event = new TLRPC.TL_inputAppEvent();
-        event.time = ConnectionsManager.getInstance(UserConfig.selectedAccount).getCurrentTime();
-        event.type = "premium.promo_screen_fail";
-        event.data = new TLRPC.TL_jsonNull();
-        req.events.add(event);
-
-        ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req, (response, error) -> {
-
-        });
-    }
-
-    public static void sentShowFeaturePreview(int currentAccount, int type) {
-        TLRPC.TL_help_saveAppLog req = new TLRPC.TL_help_saveAppLog();
-        TLRPC.TL_inputAppEvent event = new TLRPC.TL_inputAppEvent();
-        event.time = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
-        event.type = "premium.promo_screen_tap";
-        TLRPC.TL_jsonObject data = new TLRPC.TL_jsonObject();
-        event.data = data;
-        TLRPC.TL_jsonObjectValue item = new TLRPC.TL_jsonObjectValue();
-        String value = PremiumPreviewFragment.featureTypeToServerString(type);
+    private static TLRPC.TL_jsonObjectValue createJsonObjectValue(String key, String value) {
+        TLRPC.TL_jsonObjectValue objectValue = new TLRPC.TL_jsonObjectValue();
+        objectValue.key = key;
         if (value != null) {
             TLRPC.TL_jsonString jsonString = new TLRPC.TL_jsonString();
             jsonString.value = value;
-            item.value = jsonString;
+            objectValue.value = jsonString;
         } else {
-            item.value = new TLRPC.TL_jsonNull();
+            objectValue.value = new TLRPC.TL_jsonNull();
         }
-        item.key = "item";
-        data.value.add(item);
-        req.events.add(event);
-
-        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
-
-        });
+        return objectValue;
     }
 
     public final static class SubscriptionTier {
@@ -1737,19 +1594,23 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
         }
 
         public String getFormattedPricePerYearRegular() {
-            return BillingController.formatProductPrice(pricePerYearRegular, getCurrency(), subscriptionOption.store_product, googlePlayProductDetails);
+            return formatPrice(pricePerYearRegular);
         }
 
         public String getFormattedPricePerYear() {
-            return BillingController.formatProductPrice(getPricePerYear(), getCurrency(), subscriptionOption.store_product, googlePlayProductDetails);
+            return formatPrice(getPricePerYear());
         }
 
         public String getFormattedPricePerMonth() {
-            return BillingController.formatProductPrice(getPricePerMonth(), getCurrency(), subscriptionOption.store_product, googlePlayProductDetails);
+            return formatPrice(getPricePerMonth());
         }
 
         public String getFormattedPrice() {
-            return BillingController.formatProductPrice(getPrice(), getCurrency(), subscriptionOption.store_product, googlePlayProductDetails);
+            return formatPrice(getPrice());
+        }
+
+        private String formatPrice(long price) {
+            return BillingController.formatProductPrice(price, getCurrency(), subscriptionOption.store_product, googlePlayProductDetails);
         }
 
         public long getPrice() {

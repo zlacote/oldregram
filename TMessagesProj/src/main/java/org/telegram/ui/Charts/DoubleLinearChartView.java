@@ -3,149 +3,35 @@ package org.telegram.ui.Charts;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Paint;
 
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Charts.data.ChartData;
 import org.telegram.ui.Charts.data.DoubleLinearChartData;
 import org.telegram.ui.Charts.view_data.ChartHorizontalLinesData;
 import org.telegram.ui.Charts.view_data.LineViewData;
 
-public class DoubleLinearChartView extends BaseLinearChartView<DoubleLinearChartData> {
+public class DoubleLinearChartView extends BaseDrawableLinearChartView<DoubleLinearChartData> {
 
     public DoubleLinearChartView(Context context) {
         super(context);
     }
 
     @Override
-    protected void drawChart(Canvas canvas) {
-        if (chartData != null) {
-            float fullWidth = (chartWidth / (pickerDelegate.pickerEnd - pickerDelegate.pickerStart));
-            float offset = fullWidth * (pickerDelegate.pickerStart) - HORIZONTAL_PADDING;
-
-            canvas.save();
-            float transitionAlpha = 1f;
-            if (transitionMode == TRANSITION_MODE_PARENT) {
-
-                transitionAlpha = transitionParams.progress > 0.5f ? 0 : 1f - transitionParams.progress * 2f;
-
-                canvas.scale(
-                        1 + 2 * transitionParams.progress, 1f,
-                        transitionParams.pX, transitionParams.pY
-                );
-
-            } else if (transitionMode == TRANSITION_MODE_CHILD) {
-
-                transitionAlpha = transitionParams.progress < 0.3f ? 0 : transitionParams.progress;
-
-                canvas.save();
-                canvas.scale(
-                        transitionParams.progress, transitionParams.progress,
-                        transitionParams.pX, transitionParams.pY
-                );
-            } else if (transitionMode == TRANSITION_MODE_ALPHA_ENTER) {
-                transitionAlpha = transitionParams.progress;
-            }
-
-            for (int k = 0; k < lines.size(); k++) {
-                LineViewData line = lines.get(k);
-                if (!line.enabled && line.alpha == 0) continue;
-
-                int j = 0;
-
-                int[] y = line.line.y;
-
-                line.chartPath.reset();
-                boolean first = true;
-
-                float p;
-                if (chartData.xPercentage.length < 2) {
-                    p = 1f;
-                } else {
-                    p = chartData.xPercentage[1] * fullWidth;
-                }
-
-                int additionalPoints = (int) (HORIZONTAL_PADDING / p) + 1;
-                int localStart = Math.max(0, startXIndex - additionalPoints);
-                int localEnd = Math.min(chartData.xPercentage.length - 1, endXIndex + additionalPoints);
-
-                for (int i = localStart; i <= localEnd; i++) {
-                    if (y[i] < 0) continue;
-                    float xPoint = chartData.xPercentage[i] * fullWidth - offset;
-                    float yPercentage = ((float) y[i] * chartData.linesK[k] - currentMinHeight) / (currentMaxHeight - currentMinHeight);
-                    float padding = line.paint.getStrokeWidth() / 2f;
-                    float yPoint = getMeasuredHeight() - chartBottom - padding - (yPercentage) * (getMeasuredHeight() - chartBottom - SIGNATURE_TEXT_HEIGHT - padding);
-
-                    if (USE_LINES) {
-                        if (j == 0) {
-                            line.linesPath[j++] = xPoint;
-                            line.linesPath[j++] = yPoint;
-                        } else {
-                            line.linesPath[j++] = xPoint;
-                            line.linesPath[j++] = yPoint;
-                            line.linesPath[j++] = xPoint;
-                            line.linesPath[j++] = yPoint;
-                        }
-                    } else {
-                        if (first) {
-                            first = false;
-                            line.chartPath.moveTo(xPoint, yPoint);
-                        } else {
-                            line.chartPath.lineTo(xPoint, yPoint);
-                        }
-                    }
-                }
-
-                if (endXIndex - startXIndex > 100) {
-                    line.paint.setStrokeCap(Paint.Cap.SQUARE);
-                } else {
-                    line.paint.setStrokeCap(Paint.Cap.ROUND);
-                }
-                line.paint.setAlpha((int) (255 * line.alpha * transitionAlpha));
-                if (!USE_LINES) canvas.drawPath(line.chartPath, line.paint);
-                else canvas.drawLines(line.linesPath, 0, j, line.paint);
-            }
-
-            canvas.restore();
-        }
-
+    protected float getLineY(int lineIndex, int value) {
+        return value * chartData.linesK[lineIndex];
     }
 
     @Override
-    protected float getPickerY(int lineIndex, int value, int bottom, int top) {
-        float h = ANIMATE_PICKER_SIZES ? pickerMaxHeight : chartData.maxValue;
-        float yPercentage = (float) value * chartData.linesK[lineIndex] / h;
-        return (1f - yPercentage) * (bottom - top);
+    protected boolean usesPickerMinHeight() {
+        return false;
     }
 
     @Override
-    protected void drawSelection(Canvas canvas) {
-        if (selectedIndex < 0 || !legendShowing) return;
-
-        int alpha = (int) (chartActiveLineAlpha * selectionA);
-
-        float fullWidth = (chartWidth / (pickerDelegate.pickerEnd - pickerDelegate.pickerStart));
-        float offset = fullWidth * (pickerDelegate.pickerStart) - HORIZONTAL_PADDING;
-
-        float xPoint = chartData.xPercentage[selectedIndex] * fullWidth - offset;
-
-
-        selectedLinePaint.setAlpha(alpha);
-        canvas.drawLine(xPoint, 0, xPoint, chartArea.bottom, selectedLinePaint);
-
-        tmpN = lines.size();
-        for (tmpI = 0; tmpI < tmpN; tmpI++) {
-            LineViewData line = lines.get(tmpI);
-            if (!line.enabled && line.alpha == 0) continue;
-            float yPercentage = ((float) line.line.y[selectedIndex] * chartData.linesK[tmpI] - currentMinHeight) / (currentMaxHeight - currentMinHeight);
-            float yPoint = getMeasuredHeight() - chartBottom - (yPercentage) * (getMeasuredHeight() - chartBottom - SIGNATURE_TEXT_HEIGHT);
-
-            line.selectionPaint.setAlpha((int) (255 * line.alpha * selectionA));
-            selectionBackgroundPaint.setAlpha((int) (255 * line.alpha * selectionA));
-
-            canvas.drawPoint(xPoint, yPoint, line.selectionPaint);
-            canvas.drawPoint(xPoint, yPoint, selectionBackgroundPaint);
+    protected float getHorizontalLinesK() {
+        if (chartData.linesK.length < 2) {
+            return 1;
         }
+        int rightIndex = chartData.linesK[0] == 1 ? 1 : 0;
+        return chartData.linesK[rightIndex];
     }
 
     @Override
@@ -162,15 +48,7 @@ public class DoubleLinearChartView extends BaseLinearChartView<DoubleLinearChart
             }
         }
 
-        float transitionAlpha = 1f;
-        if (transitionMode == TRANSITION_MODE_PARENT) {
-            transitionAlpha = 1f - transitionParams.progress;
-        } else if (transitionMode == TRANSITION_MODE_CHILD) {
-            transitionAlpha = transitionParams.progress;
-        } else if (transitionMode == TRANSITION_MODE_ALPHA_ENTER) {
-            transitionAlpha = transitionParams.progress;
-        }
-
+        float transitionAlpha = getChartTransitionAlpha();
 
         linePaint.setAlpha((int) (a.alpha * 0.1f * transitionAlpha));
         int chartHeight = getMeasuredHeight() - chartBottom - SIGNATURE_TEXT_HEIGHT;
@@ -195,32 +73,6 @@ public class DoubleLinearChartView extends BaseLinearChartView<DoubleLinearChart
                 canvas.drawText(a.valuesStr2[i], getMeasuredWidth() - HORIZONTAL_PADDING, y - textOffset, signaturePaint2);
             }
         }
-    }
-
-    public int findMaxValue(int startXIndex, int endXIndex) {
-        if (lines.isEmpty()) {
-            return 0;
-        }
-        int n = lines.size();
-        int max = 0;
-        for (int i = 0; i < n; i++) {
-            int localMax = lines.get(i).enabled ? (int) (chartData.lines.get(i).segmentTree.rMaxQ(startXIndex, endXIndex) * chartData.linesK[i]) : 0;
-            if (localMax > max) max = localMax;
-        }
-        return max;
-    }
-
-    public int findMinValue(int startXIndex, int endXIndex) {
-        if (lines.isEmpty()) {
-            return 0;
-        }
-        int n = lines.size();
-        int min = Integer.MAX_VALUE;
-        for (int i = 0; i < n; i++) {
-            int localMin = lines.get(i).enabled ? (int) (chartData.lines.get(i).segmentTree.rMinQ(startXIndex, endXIndex) * chartData.linesK[i]) : Integer.MAX_VALUE;
-            if (localMin < min) min = localMin;
-        }
-        return min;
     }
 
     protected void updatePickerMinMaxHeight() {
@@ -252,16 +104,5 @@ public class DoubleLinearChartView extends BaseLinearChartView<DoubleLinearChart
             });
             pickerAnimator.start();
         }
-    }
-
-    protected ChartHorizontalLinesData createHorizontalLinesData(int newMaxHeight, int newMinHeight) {
-        float k;
-        if (chartData.linesK.length < 2) {
-            k = 1;
-        } else {
-            int rightIndex = chartData.linesK[0] == 1 ? 1 : 0;
-            k = chartData.linesK[rightIndex];
-        }
-        return new ChartHorizontalLinesData(newMaxHeight, newMinHeight, useMinHeight, k);
     }
 }

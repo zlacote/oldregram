@@ -38,16 +38,11 @@ import org.telegram.messenger.AnimationNotificationsLocker;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.ContactsController;
-import org.telegram.messenger.DocumentObject;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLog;
-import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.LocaleController;
-import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessagesController;
-import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
-import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
@@ -63,16 +58,19 @@ import org.telegram.ui.Cells.ManageChatUserCell;
 import org.telegram.ui.Cells.ShadowSectionCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
-import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CombinedDrawable;
 import org.telegram.ui.Components.DotDividerSpan;
 import org.telegram.ui.Components.FlickerLoadingView;
+import org.telegram.ui.Components.HintInnerCell;
 import org.telegram.ui.Components.InviteLinkBottomSheet;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LinkActionView;
+import org.telegram.ui.Components.ManageChatSelectionAdapter;
 import org.telegram.ui.Components.RecyclerItemsEnterAnimator;
 import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.StickerHintView;
+import org.telegram.ui.Components.ThemeDescriptionHelper;
 import org.telegram.ui.Components.TimerParticles;
 
 import java.util.ArrayList;
@@ -167,63 +165,6 @@ public class ManageLinksActivity extends BaseFragment {
             AndroidUtilities.runOnUIThread(this, 500);
         }
     };
-
-    private static class EmptyView extends LinearLayout implements NotificationCenter.NotificationCenterDelegate {
-
-        private BackupImageView stickerView;
-
-        private final int currentAccount = UserConfig.selectedAccount;
-
-        private static final String stickerSetName = AndroidUtilities.STICKERS_PLACEHOLDER_PACK_NAME;
-
-        public EmptyView(Context context) {
-            super(context);
-
-            setPadding(0, AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12));
-            setOrientation(LinearLayout.VERTICAL);
-
-            stickerView = new BackupImageView(context);
-            addView(stickerView, LayoutHelper.createLinear(104, 104, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 2, 0, 0));
-        }
-
-        private void setSticker() {
-            TLRPC.TL_messages_stickerSet set = MediaDataController.getInstance(currentAccount).getStickerSetByName(stickerSetName);
-            if (set == null) {
-                set = MediaDataController.getInstance(currentAccount).getStickerSetByEmojiOrName(stickerSetName);
-            }
-            if (set != null && set.documents.size() >= 4) {
-                TLRPC.Document document = set.documents.get(3);
-                ImageLocation imageLocation = ImageLocation.getForDocument(document);
-                SvgHelper.SvgDrawable svgThumb = DocumentObject.getSvgThumb(document, Theme.key_windowBackgroundGray, 1.0f);
-                stickerView.setImage(imageLocation, "104_104", "tgs", svgThumb, set);
-            } else {
-                MediaDataController.getInstance(currentAccount).loadStickersByEmojiOrName(stickerSetName, false, set == null);
-            }
-        }
-
-        @Override
-        protected void onAttachedToWindow() {
-            super.onAttachedToWindow();
-            setSticker();
-            NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.diceStickersDidLoad);
-        }
-
-        @Override
-        protected void onDetachedFromWindow() {
-            super.onDetachedFromWindow();
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.diceStickersDidLoad);
-        }
-
-        @Override
-        public void didReceivedNotification(int id, int account, Object... args) {
-            if (id == NotificationCenter.diceStickersDidLoad) {
-                String name = (String) args[0];
-                if (stickerSetName.equals(name)) {
-                    setSticker();
-                }
-            }
-        }
-    }
 
     public ManageLinksActivity(long chatId, long adminId, int invitesCount) {
         super();
@@ -676,39 +617,10 @@ public class ManageLinksActivity extends BaseFragment {
         }
     }
 
-    @SuppressWarnings("FieldCanBeLocal")
-    public class HintInnerCell extends FrameLayout {
-
-        private EmptyView emptyView;
-        private TextView messageTextView;
-
-        public HintInnerCell(Context context) {
-            super(context);
-
-            emptyView = new EmptyView(context);
-            addView(emptyView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 10, 0, 0));
-
-            messageTextView = new TextView(context);
-            messageTextView.setTextColor(Theme.getColor(Theme.key_chats_message));
-            messageTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            messageTextView.setGravity(Gravity.CENTER);
-            messageTextView.setText(isChannel ? LocaleController.getString("PrimaryLinkHelpChannel", R.string.PrimaryLinkHelpChannel) : LocaleController.getString("PrimaryLinkHelp", R.string.PrimaryLinkHelp));
-
-            addView(messageTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT, 52, 143, 52, 18));
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), heightMeasureSpec);
-        }
-    }
-
-    private class ListAdapter extends RecyclerListView.SelectionAdapter {
-
-        private Context mContext;
+    private class ListAdapter extends ManageChatSelectionAdapter {
 
         public ListAdapter(Context context) {
-            mContext = context;
+            super(context);
         }
 
         @Override
@@ -741,7 +653,7 @@ public class ManageLinksActivity extends BaseFragment {
             switch (viewType) {
                 case 0:
                 default:
-                    view = new HintInnerCell(mContext);
+                    view = new HintInnerCell(mContext, new StickerHintView(mContext, 3, true, null), isChannel ? LocaleController.getString("PrimaryLinkHelpChannel", R.string.PrimaryLinkHelpChannel) : LocaleController.getString("PrimaryLinkHelp", R.string.PrimaryLinkHelp));
                     view.setBackgroundDrawable(Theme.getThemedDrawableByKey(mContext, R.drawable.greydivider_bottom, Theme.key_windowBackgroundWhite));
                     break;
                 case 1:
@@ -903,13 +815,6 @@ public class ManageLinksActivity extends BaseFragment {
                     if (user != null) {
                         userCell.setData(user, ContactsController.formatName(user.first_name, user.last_name), LocaleController.formatPluralString("InviteLinkCount", count), drawDivider);
                     }
-            }
-        }
-
-        @Override
-        public void onViewRecycled(RecyclerView.ViewHolder holder) {
-            if (holder.itemView instanceof ManageChatUserCell) {
-                ((ManageChatUserCell) holder.itemView).recycle();
             }
         }
 
@@ -1498,9 +1403,8 @@ public class ManageLinksActivity extends BaseFragment {
     }
 
 
-    private class DiffCallback extends DiffUtil.Callback {
+    private class DiffCallback extends RowDiffCallback {
 
-        int oldRowCount;
         int oldLinksStartRow;
         int oldLinksEndRow;
         int oldRevokedLinksStartRow;
@@ -1508,19 +1412,11 @@ public class ManageLinksActivity extends BaseFragment {
         int oldAdminsStartRow;
         int oldAdminsEndRow;
 
-        SparseIntArray oldPositionToItem = new SparseIntArray();
-        SparseIntArray newPositionToItem = new SparseIntArray();
         ArrayList<TLRPC.TL_chatInviteExported> oldLinks = new ArrayList<>();
         ArrayList<TLRPC.TL_chatInviteExported> oldRevokedLinks = new ArrayList<>();
 
-
         @Override
-        public int getOldListSize() {
-            return oldRowCount;
-        }
-
-        @Override
-        public int getNewListSize() {
+        public int getNewRowCount() {
             return rowCount;
         }
 
@@ -1546,39 +1442,24 @@ public class ManageLinksActivity extends BaseFragment {
             if (oldItemPosition >= oldAdminsStartRow && oldItemPosition < oldAdminsEndRow && newItemPosition >= adminsStartRow && newItemPosition < adminsEndRow) {
                 return (oldItemPosition - oldAdminsStartRow) == (newItemPosition - adminsStartRow);
             }
-            int oldItem = oldPositionToItem.get(oldItemPosition, -1);
-            int newItem = newPositionToItem.get(newItemPosition, -1);
-            return oldItem >= 0 && oldItem == newItem;
-        }
-
-        @Override
-        public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
-            return areItemsTheSame(oldItemPosition, newItemPosition);
+            return isSameMappedPosition(oldItemPosition, newItemPosition);
         }
 
         public void fillPositions(SparseIntArray sparseIntArray) {
-            sparseIntArray.clear();
-            int pointer = 0;
-
-            put(++pointer, helpRow, sparseIntArray);
-            put(++pointer, permanentLinkHeaderRow, sparseIntArray);
-            put(++pointer, permanentLinkRow, sparseIntArray);
-            put(++pointer, dividerRow, sparseIntArray);
-            put(++pointer, createNewLinkRow, sparseIntArray);
-            put(++pointer, revokedHeader, sparseIntArray);
-            put(++pointer, revokeAllRow, sparseIntArray);
-            put(++pointer, createLinkHelpRow, sparseIntArray);
-            put(++pointer, creatorRow, sparseIntArray);
-            put(++pointer, creatorDividerRow, sparseIntArray);
-            put(++pointer, adminsHeaderRow, sparseIntArray);
-            put(++pointer, linksHeaderRow, sparseIntArray);
-            put(++pointer, linksLoadingRow, sparseIntArray);
-        }
-
-        private void put(int id, int position, SparseIntArray sparseIntArray) {
-            if (position >= 0) {
-                sparseIntArray.put(position, id);
-            }
+            fillPositions(sparseIntArray,
+                helpRow,
+                permanentLinkHeaderRow,
+                permanentLinkRow,
+                dividerRow,
+                createNewLinkRow,
+                revokedHeader,
+                revokeAllRow,
+                createLinkHelpRow,
+                creatorRow,
+                creatorDividerRow,
+                adminsHeaderRow,
+                linksHeaderRow,
+                linksLoadingRow);
         }
     }
 
@@ -1614,13 +1495,11 @@ public class ManageLinksActivity extends BaseFragment {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
         ThemeDescription.ThemeDescriptionDelegate cellDelegate = () -> {
+            ThemeDescriptionHelper.updateManageChatUserCells(listView);
             if (listView != null) {
                 int count = listView.getChildCount();
                 for (int a = 0; a < count; a++) {
                     View child = listView.getChildAt(a);
-                    if (child instanceof ManageChatUserCell) {
-                        ((ManageChatUserCell) child).update(0);
-                    }
                     if (child instanceof LinkActionView) {
                         ((LinkActionView) child).updateColors();
                     }

@@ -7,25 +7,19 @@ import android.graphics.Matrix;
 import android.graphics.RectF;
 import android.graphics.SurfaceTexture;
 import android.opengl.GLES20;
-import android.opengl.GLUtils;
-import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.TextureView;
 import android.view.View;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.DispatchQueue;
 import org.telegram.messenger.FileLog;
+import org.telegram.ui.Components.EGLDispatchQueue;
 import org.telegram.ui.Components.Size;
 
 import java.util.concurrent.CountDownLatch;
 
 import javax.microedition.khronos.egl.EGL10;
-import javax.microedition.khronos.egl.EGLConfig;
-import javax.microedition.khronos.egl.EGLContext;
-import javax.microedition.khronos.egl.EGLDisplay;
-import javax.microedition.khronos.egl.EGLSurface;
 
 public class RenderView extends TextureView {
 
@@ -325,14 +319,7 @@ public class RenderView extends TextureView {
         input.clear(() -> painting.setBrush(brush));
     }
 
-    private class CanvasInternal extends DispatchQueue {
-        private static final int EGL_CONTEXT_CLIENT_VERSION = 0x3098;
-        private static final int EGL_OPENGL_ES2_BIT = 4;
-        private SurfaceTexture surfaceTexture;
-        private EGL10 egl10;
-        private EGLDisplay eglDisplay;
-        private EGLContext eglContext;
-        private EGLSurface eglSurface;
+    private class CanvasInternal extends EGLDispatchQueue {
         private boolean initialized;
         private volatile boolean ready;
 
@@ -343,8 +330,7 @@ public class RenderView extends TextureView {
         private Runnable scheduledRunnable;
 
         public CanvasInternal(SurfaceTexture surface) {
-            super("CanvasInternal");
-            surfaceTexture = surface;
+            super("CanvasInternal", surface);
         }
 
         @Override
@@ -358,29 +344,7 @@ public class RenderView extends TextureView {
         }
 
         private boolean initGL() {
-            egl10 = (EGL10) EGLContext.getEGL();
-
-            eglDisplay = egl10.eglGetDisplay(EGL10.EGL_DEFAULT_DISPLAY);
-            if (eglDisplay == EGL10.EGL_NO_DISPLAY) {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.e("eglGetDisplay failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-                }
-                finish();
-                return false;
-            }
-
-            int[] version = new int[2];
-            if (!egl10.eglInitialize(eglDisplay, version)) {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.e("eglInitialize failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-                }
-                finish();
-                return false;
-            }
-
-            int[] configsCount = new int[1];
-            EGLConfig[] configs = new EGLConfig[1];
-            int[] configSpec = new int[]{
+            if (!initEGL(new int[]{
                     EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
                     EGL10.EGL_RED_SIZE, 8,
                     EGL10.EGL_GREEN_SIZE, 8,
@@ -389,53 +353,7 @@ public class RenderView extends TextureView {
                     EGL10.EGL_DEPTH_SIZE, 0,
                     EGL10.EGL_STENCIL_SIZE, 0,
                     EGL10.EGL_NONE
-            };
-            EGLConfig eglConfig;
-            if (!egl10.eglChooseConfig(eglDisplay, configSpec, configs, 1, configsCount)) {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.e("eglChooseConfig failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-                }
-                finish();
-                return false;
-            } else if (configsCount[0] > 0) {
-                eglConfig = configs[0];
-            } else {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.e("eglConfig not initialized");
-                }
-                finish();
-                return false;
-            }
-
-            int[] attrib_list = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL10.EGL_NONE};
-            eglContext = egl10.eglCreateContext(eglDisplay, eglConfig, EGL10.EGL_NO_CONTEXT, attrib_list);
-            if (eglContext == null) {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.e("eglCreateContext failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-                }
-                finish();
-                return false;
-            }
-
-            if (surfaceTexture instanceof SurfaceTexture) {
-                eglSurface = egl10.eglCreateWindowSurface(eglDisplay, eglConfig, surfaceTexture, null);
-            } else {
-                finish();
-                return false;
-            }
-
-            if (eglSurface == null || eglSurface == EGL10.EGL_NO_SURFACE) {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.e("createWindowSurface failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-                }
-                finish();
-                return false;
-            }
-            if (!egl10.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.e("eglMakeCurrent failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-                }
-                finish();
+            })) {
                 return false;
             }
 
@@ -474,13 +392,7 @@ public class RenderView extends TextureView {
             if (!initialized) {
                 return false;
             }
-
-            if (!eglContext.equals(egl10.eglGetCurrentContext()) || !eglSurface.equals(egl10.eglGetCurrentSurface(EGL10.EGL_DRAW))) {
-                if (!egl10.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
-                    return false;
-                }
-            }
-            return true;
+            return ensureCurrentContext(false);
         }
 
         private Runnable drawRunnable = new Runnable() {
@@ -502,7 +414,7 @@ public class RenderView extends TextureView {
 
                 GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA);
 
-                egl10.eglSwapBuffers(eglDisplay, eglSurface);
+                swapBuffers();
                 if (!firstDrawSent) {
                     firstDrawSent = true;
                     AndroidUtilities.runOnUIThread(() -> delegate.onFirstDraw());
@@ -535,32 +447,6 @@ public class RenderView extends TextureView {
             };
 
             postRunnable(scheduledRunnable, 1);
-        }
-
-        public void finish() {
-            if (eglSurface != null) {
-                egl10.eglMakeCurrent(eglDisplay, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_CONTEXT);
-                egl10.eglDestroySurface(eglDisplay, eglSurface);
-                eglSurface = null;
-            }
-            if (eglContext != null) {
-                egl10.eglDestroyContext(eglDisplay, eglContext);
-                eglContext = null;
-            }
-            if (eglDisplay != null) {
-                egl10.eglTerminate(eglDisplay);
-                eglDisplay = null;
-            }
-        }
-
-        public void shutdown() {
-            postRunnable(() -> {
-                finish();
-                Looper looper = Looper.myLooper();
-                if (looper != null) {
-                    looper.quit();
-                }
-            });
         }
 
         public Bitmap getTexture() {

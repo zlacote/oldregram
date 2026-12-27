@@ -9,18 +9,13 @@
 package org.telegram.ui.Components;
 
 import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.RectF;
-import android.os.SystemClock;
-import android.view.HapticFeedbackConstants;
-import android.view.MotionEvent;
 import android.view.View;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MessageObject;
 
 
-public class SeekBar {
+public class SeekBar extends BaseSeekBar {
 
     public interface SeekBarDelegate {
         void onSeekBarDrag(float progress);
@@ -32,92 +27,32 @@ public class SeekBar {
         default void onSeekBarReleased() {}
     }
 
-    private static Paint paint;
-    private static int thumbWidth;
     private float thumbProgress;
-    private int thumbX = 0;
-    private int draggingThumbX = 0;
-    private int thumbDX = 0;
-    private boolean pressed = false;
-    private int width;
-    private int height;
     private SeekBarDelegate delegate;
-    private int backgroundColor;
-    private int cacheColor;
-    private int circleColor;
-    private int progressColor;
-    private int backgroundSelectedColor;
-    private RectF rect = new RectF();
     private int lineHeight = AndroidUtilities.dp(2);
-    private boolean selected;
     private float bufferedProgress;
-    private float currentRadius;
-    private long lastUpdateTime;
-    private View parentView;
     private float alpha = 1f;
 
     public SeekBar(View parent) {
-        if (paint == null) {
-            paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        }
-        parentView = parent;
-        thumbWidth = AndroidUtilities.dp(24);
-        currentRadius = AndroidUtilities.dp(6);
+        super(parent);
     }
 
     public void setDelegate(SeekBarDelegate seekBarDelegate) {
         delegate = seekBarDelegate;
     }
 
-    public boolean onTouch(int action, float x, float y) {
-        if (action == MotionEvent.ACTION_DOWN) {
-            int additionWidth = (height - thumbWidth) / 2;
-            if (x >= -additionWidth && x <= width + additionWidth && y >= 0 && y <= height) {
-                if (!(thumbX - additionWidth <= x && x <= thumbX + thumbWidth + additionWidth)) {
-                    thumbX = (int) x - thumbWidth / 2;
-                    if (thumbX < 0) {
-                        thumbX = 0;
-                    } else if (thumbX > width - thumbWidth) {
-                        thumbX = width - thumbWidth;
-                    }
-                }
-                pressed = true;
-                draggingThumbX = thumbX;
-                thumbDX = (int) (x - thumbX);
-                return true;
-            }
-        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            if (pressed) {
-                thumbX = draggingThumbX;
-                if (action == MotionEvent.ACTION_UP && delegate != null) {
-                    delegate.onSeekBarDrag((float) thumbX / (float) (width - thumbWidth));
-                }
-                pressed = false;
-                return true;
-            }
-        } else if (action == MotionEvent.ACTION_MOVE) {
-            if (pressed) {
-                draggingThumbX = (int) (x - thumbDX);
-                if (draggingThumbX < 0) {
-                    draggingThumbX = 0;
-                } else if (draggingThumbX > width - thumbWidth) {
-                    draggingThumbX = width - thumbWidth;
-                }
-                if (delegate != null) {
-                    delegate.onSeekBarContinuousDrag((float) draggingThumbX / (float) (width - thumbWidth));
-                }
-                return true;
-            }
+    @Override
+    protected void onSeekBarDrag(float progress) {
+        if (delegate != null) {
+            delegate.onSeekBarDrag(progress);
         }
-        return false;
     }
 
-    public void setColors(int background, int cache, int progress, int circle, int selected) {
-        backgroundColor = background;
-        cacheColor = cache;
-        circleColor = circle;
-        progressColor = progress;
-        backgroundSelectedColor = selected;
+    @Override
+    protected void onSeekBarContinuousDrag(float progress) {
+        if (delegate != null) {
+            delegate.onSeekBarContinuousDrag(progress);
+        }
     }
 
     public void setAlpha(float alpha) {
@@ -126,32 +61,11 @@ public class SeekBar {
 
     public void setProgress(float progress) {
         thumbProgress = progress;
-        thumbX = (int) Math.ceil((width - thumbWidth) * thumbProgress);
-        if (thumbX < 0) {
-            thumbX = 0;
-        } else if (thumbX > width - thumbWidth) {
-            thumbX = width - thumbWidth;
-        }
+        thumbX = clampThumbX((int) Math.ceil((width - thumbWidth) * thumbProgress));
     }
 
     public void setBufferedProgress(float value) {
         bufferedProgress = value;
-    }
-
-    public float getProgress() {
-        return (float) thumbX / (float) (width - thumbWidth);
-    }
-
-    public int getThumbX() {
-        return (pressed ? draggingThumbX : thumbX) + thumbWidth / 2;
-    }
-
-    public boolean isDragging() {
-        return pressed;
-    }
-
-    public void setSelected(boolean value) {
-        selected = value;
     }
 
     public void setSize(int w, int h) {
@@ -161,10 +75,6 @@ public class SeekBar {
         width = w;
         height = h;
         setProgress(thumbProgress);
-    }
-
-    public int getWidth() {
-        return width - thumbWidth;
     }
 
     public void setLineHeight(int value) {
@@ -180,39 +90,18 @@ public class SeekBar {
         }
         rect.set(thumbWidth / 2, height / 2 - lineHeight / 2, width - thumbWidth / 2, height / 2 + lineHeight / 2);
         paint.setColor(selected ? backgroundSelectedColor : backgroundColor);
-        drawProgressBar(canvas, rect, paint);
+        drawProgressBar(canvas, rect, paint, thumbWidth / 2f);
         if (bufferedProgress > 0) {
             paint.setColor(selected ? backgroundSelectedColor : cacheColor);
             rect.set(thumbWidth / 2, height / 2 - lineHeight / 2, thumbWidth / 2 + bufferedProgress * (width - thumbWidth), height / 2 + lineHeight / 2);
-            drawProgressBar(canvas, rect, paint);
+            drawProgressBar(canvas, rect, paint, thumbWidth / 2f);
         }
         rect.set(thumbWidth / 2, height / 2 - lineHeight / 2, thumbWidth / 2 + (pressed ? draggingThumbX : thumbX), height / 2 + lineHeight / 2);
         paint.setColor(progressColor);
-        drawProgressBar(canvas, rect, paint);
+        drawProgressBar(canvas, rect, paint, thumbWidth / 2f);
         paint.setColor(circleColor);
 
-        int newRad = AndroidUtilities.dp(pressed ? 8 : 6);
-        if (currentRadius != newRad) {
-            long newUpdateTime = SystemClock.elapsedRealtime();
-            long dt = newUpdateTime - lastUpdateTime;
-            if (dt > 18) {
-                dt = 16;
-            }
-            if (currentRadius < newRad) {
-                currentRadius += AndroidUtilities.dp(1) * (dt / 60.0f);
-                if (currentRadius > newRad) {
-                    currentRadius = newRad;
-                }
-            } else {
-                currentRadius -= AndroidUtilities.dp(1) * (dt / 60.0f);
-                if (currentRadius < newRad) {
-                    currentRadius = newRad;
-                }
-            }
-            if (parentView != null) {
-                parentView.invalidate();
-            }
-        }
+        updateCurrentRadius();
 
         canvas.drawCircle((pressed ? draggingThumbX : thumbX) + thumbWidth / 2, height / 2, currentRadius, paint);
 
@@ -223,78 +112,7 @@ public class SeekBar {
         updateTimestampAnimation();
     }
 
-    protected void onTimestampUpdate(URLSpanNoUnderline link) {
-
-    }
-
-    private final SeekbarTimestamps seekbarTimestamps = new SeekbarTimestamps(new SeekbarTimestamps.Host() {
-        @Override
-        public float barLeft() {
-            return thumbWidth / 2f;
-        }
-
-        @Override
-        public float barRight() {
-            return width - thumbWidth / 2f;
-        }
-
-        @Override
-        public float radius() {
-            return thumbWidth / 2f;
-        }
-
-        @Override
-        public float progress() {
-            return (pressed ? draggingThumbX : thumbX) / (float) (width - thumbWidth);
-        }
-
-        @Override
-        public float labelWidth() {
-            return 0;
-        }
-
-        @Override
-        public boolean usesLabels() {
-            return false;
-        }
-
-        @Override
-        public void invalidate() {
-            if (parentView != null) {
-                parentView.invalidate();
-            }
-        }
-
-        @Override
-        public void onTimestampChanged(int index, Object link, boolean pressed) {
-            if (pressed && parentView != null) {
-                try {
-                    parentView.performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
-                } catch (Exception ignore) {
-                }
-            }
-            if (link != null) {
-                onTimestampUpdate((URLSpanNoUnderline) link);
-            }
-        }
-    });
-
-    public void clearTimestamps() {
-        seekbarTimestamps.clear();
-    }
-
     public void updateTimestamps(MessageObject messageObject, Long videoDuration) {
         seekbarTimestamps.update(messageObject, videoDuration, "audio?");
-    }
-
-    private void drawProgressBar(Canvas canvas, RectF rect, Paint paint) {
-        float radius = thumbWidth / 2f;
-        if (!seekbarTimestamps.drawProgressBar(canvas, rect, paint)) {
-            canvas.drawRoundRect(rect, radius, radius, paint);
-        }
-    }
-
-    private void updateTimestampAnimation() {
-        seekbarTimestamps.updateCurrent(pressed);
     }
 }

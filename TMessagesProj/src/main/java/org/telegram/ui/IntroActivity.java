@@ -27,7 +27,6 @@ import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.opengl.GLES20;
 import android.opengl.GLUtils;
-import android.os.Looper;
 import android.os.Parcelable;
 import android.util.TypedValue;
 import android.view.Display;
@@ -48,8 +47,6 @@ import androidx.viewpager.widget.ViewPager;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildVars;
-import org.telegram.messenger.DispatchQueue;
-import org.telegram.messenger.FileLog;
 import org.telegram.messenger.GenericProvider;
 import org.telegram.messenger.Intro;
 import org.telegram.messenger.LocaleController;
@@ -65,6 +62,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeDescription;
 import org.telegram.ui.Cells.DrawerProfileCell;
 import org.telegram.ui.Components.BottomPagesView;
+import org.telegram.ui.Components.EGLDispatchQueue;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.RLottieImageView;
@@ -74,10 +72,6 @@ import org.telegram.ui.Components.voip.CellFlickerDrawable;
 import java.util.ArrayList;
 
 import javax.microedition.khronos.egl.EGL10;
-import javax.microedition.khronos.egl.EGLConfig;
-import javax.microedition.khronos.egl.EGLContext;
-import javax.microedition.khronos.egl.EGLDisplay;
-import javax.microedition.khronos.egl.EGLSurface;
 import javax.microedition.khronos.opengles.GL10;
 
 public class IntroActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
@@ -240,9 +234,9 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                         Intro.setPage(currentViewPagerPage);
                         Intro.setDate(time);
                         Intro.onDrawFrame(0);
-                        if (eglThread != null && eglThread.isAlive() && eglThread.eglDisplay != null && eglThread.eglSurface != null) {
+                        if (eglThread != null && eglThread.isAlive() && eglThread.hasEGLSurface()) {
                             try {
-                                eglThread.egl10.eglSwapBuffers(eglThread.eglDisplay, eglThread.eglSurface);
+                                eglThread.swapBuffers();
                             } catch (Exception ignored) {} // If display or surface already destroyed
                         }
                     });
@@ -619,16 +613,8 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
-    public class EGLThread extends DispatchQueue {
+    public class EGLThread extends EGLDispatchQueue {
 
-        private final static int EGL_CONTEXT_CLIENT_VERSION = 0x3098;
-        private final static int EGL_OPENGL_ES2_BIT = 4;
-        private SurfaceTexture surfaceTexture;
-        private EGL10 egl10;
-        private EGLDisplay eglDisplay;
-        private EGLConfig eglConfig;
-        private EGLContext eglContext;
-        private EGLSurface eglSurface;
         private boolean initied;
         private int[] textures = new int[24];
 
@@ -647,34 +633,11 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         };
 
         public EGLThread(SurfaceTexture surface) {
-            super("EGLThread");
-            surfaceTexture = surface;
+            super("EGLThread", surface);
         }
 
         private boolean initGL() {
-            egl10 = (EGL10) EGLContext.getEGL();
-
-            eglDisplay = egl10.eglGetDisplay(EGL10.EGL_DEFAULT_DISPLAY);
-            if (eglDisplay == EGL10.EGL_NO_DISPLAY) {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.e("eglGetDisplay failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-                }
-                finish();
-                return false;
-            }
-
-            int[] version = new int[2];
-            if (!egl10.eglInitialize(eglDisplay, version)) {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.e("eglInitialize failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-                }
-                finish();
-                return false;
-            }
-
-            int[] configsCount = new int[1];
-            EGLConfig[] configs = new EGLConfig[1];
-            int[] configSpec = new int[] {
+            if (!initEGL(new int[] {
                     EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
                     EGL10.EGL_RED_SIZE, 8,
                     EGL10.EGL_GREEN_SIZE, 8,
@@ -685,52 +648,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                     EGL10.EGL_SAMPLE_BUFFERS, 1,
                     EGL10.EGL_SAMPLES, 2,
                     EGL10.EGL_NONE
-            };
-            if (!egl10.eglChooseConfig(eglDisplay, configSpec, configs, 1, configsCount)) {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.e("eglChooseConfig failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-                }
-                finish();
-                return false;
-            } else if (configsCount[0] > 0) {
-                eglConfig = configs[0];
-            } else {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.e("eglConfig not initialized");
-                }
-                finish();
-                return false;
-            }
-
-            int[] attrib_list = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL10.EGL_NONE };
-            eglContext = egl10.eglCreateContext(eglDisplay, eglConfig, EGL10.EGL_NO_CONTEXT, attrib_list);
-            if (eglContext == null) {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.e("eglCreateContext failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-                }
-                finish();
-                return false;
-            }
-
-            if (surfaceTexture instanceof SurfaceTexture) {
-                eglSurface = egl10.eglCreateWindowSurface(eglDisplay, eglConfig, surfaceTexture, null);
-            } else {
-                finish();
-                return false;
-            }
-
-            if (eglSurface == null || eglSurface == EGL10.EGL_NO_SURFACE) {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.e("createWindowSurface failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-                }
-                finish();
-                return false;
-            }
-            if (!egl10.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.e("eglMakeCurrent failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-                }
-                finish();
+            })) {
                 return false;
             }
 
@@ -792,22 +710,6 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             Intro.setPowerfulTextures(textures[17], textures[18], textures[16], textures[15]);
         }
 
-        public void finish() {
-            if (eglSurface != null) {
-                egl10.eglMakeCurrent(eglDisplay, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_CONTEXT);
-                egl10.eglDestroySurface(eglDisplay, eglSurface);
-                eglSurface = null;
-            }
-            if (eglContext != null) {
-                egl10.eglDestroyContext(eglDisplay, eglContext);
-                eglContext = null;
-            }
-            if (eglDisplay != null) {
-                egl10.eglTerminate(eglDisplay);
-                eglDisplay = null;
-            }
-        }
-
         private Runnable drawRunnable = new Runnable() {
             @Override
             public void run() {
@@ -816,20 +718,15 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                 }
 
                 long current = System.currentTimeMillis();
-                if (!eglContext.equals(egl10.eglGetCurrentContext()) || !eglSurface.equals(egl10.eglGetCurrentSurface(EGL10.EGL_DRAW))) {
-                    if (!egl10.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
-                        if (BuildVars.LOGS_ENABLED) {
-                            FileLog.e("eglMakeCurrent failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-                        }
-                        return;
-                    }
+                if (!ensureCurrentContext(true)) {
+                    return;
                 }
                 int deltaDrawMs = (int) Math.min(current - lastDrawFrame, 16);
                 float time = (current - currentDate) / 1000.0f;
                 Intro.setPage(currentViewPagerPage);
                 Intro.setDate(time);
                 Intro.onDrawFrame(deltaDrawMs);
-                egl10.eglSwapBuffers(eglDisplay, eglSurface);
+                swapBuffers();
                 lastDrawFrame = current;
 
                 if (maxRefreshRate == 0) {
@@ -854,17 +751,21 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             loadTexture(bitmapProvider, index, false);
         }
 
-        private void loadTexture(GenericProvider<Void, Bitmap> bitmapProvider, int index, boolean rebind) {
+        private void bindTexture(int index, boolean rebind) {
             if (rebind) {
                 GLES20.glDeleteTextures(1, textures, index);
                 GLES20.glGenTextures(1, textures, index);
             }
-            Bitmap bm = bitmapProvider.provide(null);
             GLES20.glBindTexture(GL10.GL_TEXTURE_2D, textures[index]);
             GLES20.glTexParameteri(GL10.GL_TEXTURE_2D, GL10.GL_TEXTURE_MIN_FILTER, GL10.GL_LINEAR);
             GLES20.glTexParameteri(GL10.GL_TEXTURE_2D, GL10.GL_TEXTURE_MAG_FILTER, GL10.GL_LINEAR);
             GLES20.glTexParameteri(GL10.GL_TEXTURE_2D, GL10.GL_TEXTURE_WRAP_S, GL10.GL_CLAMP_TO_EDGE);
             GLES20.glTexParameteri(GL10.GL_TEXTURE_2D, GL10.GL_TEXTURE_WRAP_T, GL10.GL_CLAMP_TO_EDGE);
+        }
+
+        private void loadTexture(GenericProvider<Void, Bitmap> bitmapProvider, int index, boolean rebind) {
+            Bitmap bm = bitmapProvider.provide(null);
+            bindTexture(index, rebind);
             GLUtils.texImage2D(GL10.GL_TEXTURE_2D, 0, bm, 0);
             bm.recycle();
         }
@@ -876,17 +777,8 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         private void loadTexture(int resId, int index, int tintColor, boolean rebind) {
             Drawable drawable = getParentActivity().getResources().getDrawable(resId);
             if (drawable instanceof BitmapDrawable) {
-                if (rebind) {
-                    GLES20.glDeleteTextures(1, textures, index);
-                    GLES20.glGenTextures(1, textures, index);
-                }
-
                 Bitmap bitmap = ((BitmapDrawable) drawable).getBitmap();
-                GLES20.glBindTexture(GL10.GL_TEXTURE_2D, textures[index]);
-                GLES20.glTexParameteri(GL10.GL_TEXTURE_2D, GL10.GL_TEXTURE_MIN_FILTER, GL10.GL_LINEAR);
-                GLES20.glTexParameteri(GL10.GL_TEXTURE_2D, GL10.GL_TEXTURE_MAG_FILTER, GL10.GL_LINEAR);
-                GLES20.glTexParameteri(GL10.GL_TEXTURE_2D, GL10.GL_TEXTURE_WRAP_S, GL10.GL_CLAMP_TO_EDGE);
-                GLES20.glTexParameteri(GL10.GL_TEXTURE_2D, GL10.GL_TEXTURE_WRAP_T, GL10.GL_CLAMP_TO_EDGE);
+                bindTexture(index, rebind);
 
                 if (tintColor != 0) {
                     Bitmap tempBitmap = Bitmap.createBitmap(bitmap.getWidth(), bitmap.getHeight(), Bitmap.Config.ARGB_8888);
@@ -900,16 +792,6 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                     GLUtils.texImage2D(GL10.GL_TEXTURE_2D, 0, bitmap, 0);
                 }
             }
-        }
-
-        public void shutdown() {
-            postRunnable(() -> {
-                finish();
-                Looper looper = Looper.myLooper();
-                if (looper != null) {
-                    looper.quit();
-                }
-            });
         }
 
         public void setSurfaceTextureSize(int width, int height) {

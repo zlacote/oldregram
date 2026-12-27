@@ -55,11 +55,14 @@ import org.telegram.ui.Cells.HeaderCell;
 import org.telegram.ui.Cells.ManageChatTextCell;
 import org.telegram.ui.Cells.ManageChatUserCell;
 import org.telegram.ui.Cells.ShadowSectionCell;
+import org.telegram.ui.Components.ActionBarScrollHelper;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.ManageChatSelectionAdapter;
 import org.telegram.ui.Components.RadialProgressView;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.ShareLocationDrawable;
+import org.telegram.ui.Components.ThemeDescriptionHelper;
 import org.telegram.ui.Components.UndoView;
 
 import java.util.ArrayList;
@@ -73,7 +76,7 @@ public class PeopleNearbyActivity extends BaseFragment implements NotificationCe
     private LinearLayoutManager layoutManager;
 
     private View actionBarBackground;
-    private AnimatorSet actionBarAnimator;
+    private ActionBarScrollHelper actionBarScrollHelper;
 
     private String currentGroupCreateAddress;
     private String currentGroupCreateDisplayAddress;
@@ -191,12 +194,7 @@ public class PeopleNearbyActivity extends BaseFragment implements NotificationCe
         }
     }
 
-    private class DiffCallback extends DiffUtil.Callback {
-
-        int oldRowCount;
-
-        SparseIntArray oldPositionToItem = new SparseIntArray();
-        SparseIntArray newPositionToItem = new SparseIntArray();
+    private class DiffCallback extends RowDiffCallback {
 
         int oldUsersStartRow;
         int oldUsersEndRow;
@@ -208,12 +206,7 @@ public class PeopleNearbyActivity extends BaseFragment implements NotificationCe
         private final ArrayList<TLRPC.TL_peerLocated> oldChats = new ArrayList<>();
 
         @Override
-        public int getOldListSize() {
-            return oldRowCount;
-        }
-
-        @Override
-        public int getNewListSize() {
+        public int getNewRowCount() {
             return rowCount;
         }
 
@@ -225,29 +218,20 @@ public class PeopleNearbyActivity extends BaseFragment implements NotificationCe
             if (newItemPosition >= chatsStartRow && newItemPosition < chatsEndRow && oldItemPosition >= oldChatsStartRow && oldItemPosition < oldChatsEndRow) {
                 return MessageObject.getPeerId(oldChats.get(oldItemPosition - oldChatsStartRow).peer) == MessageObject.getPeerId(chats.get(newItemPosition - chatsStartRow).peer);
             }
-            int oldIndex = oldPositionToItem.get(oldItemPosition, -1);
-            int newIndex = newPositionToItem.get(newItemPosition, -1);
-            return oldIndex == newIndex && oldIndex >= 0;
-        }
-
-        @Override
-        public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
-            return areItemsTheSame(oldItemPosition, newItemPosition);
+            return isSameMappedPosition(oldItemPosition, newItemPosition);
         }
 
         public void fillPositions(SparseIntArray sparseIntArray) {
-            sparseIntArray.clear();
-            int pointer = 0;
-
-            put(++pointer, helpRow, sparseIntArray);
-            put(++pointer, helpSectionRow, sparseIntArray);
-            put(++pointer, usersHeaderRow, sparseIntArray);
-            put(++pointer, showMoreRow, sparseIntArray);
-            put(++pointer, usersSectionRow, sparseIntArray);
-            put(++pointer, chatsHeaderRow, sparseIntArray);
-            put(++pointer, chatsCreateRow, sparseIntArray);
-            put(++pointer, chatsSectionRow, sparseIntArray);
-            put(++pointer, showMeRow, sparseIntArray);
+            fillPositions(sparseIntArray,
+                helpRow,
+                helpSectionRow,
+                usersHeaderRow,
+                showMoreRow,
+                usersSectionRow,
+                chatsHeaderRow,
+                chatsCreateRow,
+                chatsSectionRow,
+                showMeRow);
         }
 
         public void saveCurrentState() {
@@ -259,12 +243,6 @@ public class PeopleNearbyActivity extends BaseFragment implements NotificationCe
             oldUsers.addAll(users);
             oldChats.addAll(chats);
             fillPositions(oldPositionToItem);
-        }
-
-        private void put(int id, int position, SparseIntArray sparseIntArray) {
-            if (position >= 0) {
-                sparseIntArray.put(position, id);
-            }
         }
     }
 
@@ -443,6 +421,7 @@ public class PeopleNearbyActivity extends BaseFragment implements NotificationCe
         actionBarBackground.setAlpha(0.0f);
         frameLayout.addView(actionBarBackground, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         frameLayout.addView(actionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        actionBarScrollHelper = new ActionBarScrollHelper(actionBar, actionBarBackground, listView, layoutManager, 150);
 
         undoView = new UndoView(context);
         frameLayout.addView(undoView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.LEFT, 8, 0, 8, 8));
@@ -451,50 +430,8 @@ public class PeopleNearbyActivity extends BaseFragment implements NotificationCe
         return fragmentView;
     }
 
-    private int[] location = new int[2];
     private void checkScroll(boolean animated) {
-        int first = layoutManager.findFirstVisibleItemPosition();
-        boolean show;
-        if (first != 0) {
-            show = true;
-        } else {
-            RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(first);
-            if (holder == null) {
-                show = true;
-            } else {
-                HintInnerCell hintInnerCell = (HintInnerCell) holder.itemView;
-                hintInnerCell.titleTextView.getLocationOnScreen(location);
-                show = location[1] + hintInnerCell.titleTextView.getMeasuredHeight() < actionBar.getBottom();
-            }
-        }
-        boolean visible = actionBarBackground.getTag() == null;
-        if (show != visible) {
-            actionBarBackground.setTag(show ? null : 1);
-            if (actionBarAnimator != null) {
-                actionBarAnimator.cancel();
-                actionBarAnimator = null;
-            }
-            if (animated) {
-                actionBarAnimator = new AnimatorSet();
-                actionBarAnimator.playTogether(
-                        ObjectAnimator.ofFloat(actionBarBackground, View.ALPHA, show ? 1.0f : 0.0f),
-                        ObjectAnimator.ofFloat(actionBar.getTitleTextView(), View.ALPHA, show ? 1.0f : 0.0f)
-                );
-                actionBarAnimator.setDuration(150);
-                actionBarAnimator.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        if (animation.equals(actionBarAnimator)) {
-                            actionBarAnimator = null;
-                        }
-                    }
-                });
-                actionBarAnimator.start();
-            } else {
-                actionBarBackground.setAlpha(show ? 1.0f : 0.0f);
-                actionBar.getTitleTextView().setAlpha(show ? 1.0f : 0.0f);
-            }
-        }
+        actionBarScrollHelper.checkScroll(animated, view -> ((HintInnerCell) view).titleTextView);
     }
 
     private void openGroupCreate() {
@@ -886,12 +823,10 @@ public class PeopleNearbyActivity extends BaseFragment implements NotificationCe
         }
     }
 
-    private class ListAdapter extends RecyclerListView.SelectionAdapter {
-
-        private Context mContext;
+    private class ListAdapter extends ManageChatSelectionAdapter {
 
         public ListAdapter(Context context) {
-            mContext = context;
+            super(context);
         }
 
         @Override
@@ -1030,13 +965,6 @@ public class PeopleNearbyActivity extends BaseFragment implements NotificationCe
         }
 
         @Override
-        public void onViewRecycled(RecyclerView.ViewHolder holder) {
-            if (holder.itemView instanceof ManageChatUserCell) {
-                ((ManageChatUserCell) holder.itemView).recycle();
-            }
-        }
-
-        @Override
         public int getItemViewType(int position) {
             if (position == helpRow) {
                 return 5;
@@ -1061,17 +989,7 @@ public class PeopleNearbyActivity extends BaseFragment implements NotificationCe
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
-        ThemeDescription.ThemeDescriptionDelegate cellDelegate = () -> {
-            if (listView != null) {
-                int count = listView.getChildCount();
-                for (int a = 0; a < count; a++) {
-                    View child = listView.getChildAt(a);
-                    if (child instanceof ManageChatUserCell) {
-                        ((ManageChatUserCell) child).update(0);
-                    }
-                }
-            }
-        };
+        ThemeDescription.ThemeDescriptionDelegate cellDelegate = () -> ThemeDescriptionHelper.updateManageChatUserCells(listView);
 
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{ManageChatUserCell.class, ManageChatTextCell.class, HeaderCell.class, TextView.class, HintInnerCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
         themeDescriptions.add(new ThemeDescription(fragmentView, ThemeDescription.FLAG_BACKGROUND | ThemeDescription.FLAG_CHECKTAG, null, null, null, null, Theme.key_windowBackgroundGray));

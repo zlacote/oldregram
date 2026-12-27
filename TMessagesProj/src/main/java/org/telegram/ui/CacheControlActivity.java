@@ -837,7 +837,35 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
     private static int LISTDIR_DOCTYPE2_TEMP = 4;
     private static int LISTDIR_DOCTYPE2_OTHER = 5;
 
-    public static int countDirJava(String fileName, int docType) {
+    private static boolean shouldSkipDirEntry(String name, int docType) {
+        if (".".equals(name)) {
+            return true;
+        }
+        if (docType > 0 && name.length() >= 4) {
+            String namelc = name.toLowerCase();
+            boolean isMusic = namelc.endsWith(".mp3") || namelc.endsWith(".m4a");
+            boolean isEmoji = namelc.endsWith(".tgs") || namelc.endsWith(".webm");
+            boolean isTemp = namelc.endsWith(".tmp") || namelc.endsWith(".temp") || namelc.endsWith(".preload");
+
+            if (
+                isMusic && docType == LISTDIR_DOCTYPE_OTHER_THAN_MUSIC ||
+                !isMusic && docType == LISTDIR_DOCTYPE_MUSIC ||
+                isEmoji && docType == LISTDIR_DOCTYPE2_OTHER ||
+                !isEmoji && docType == LISTDIR_DOCTYPE2_EMOJI ||
+                isTemp && docType == LISTDIR_DOCTYPE2_OTHER ||
+                !isTemp && docType == LISTDIR_DOCTYPE2_TEMP
+            ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int walkDirJava(String fileName, int docType, Utilities.Callback<File> onFile) {
+        return walkDirJava(fileName, docType, onFile, null);
+    }
+
+    private static int walkDirJava(String fileName, int docType, Utilities.Callback<File> onFile, Utilities.Callback<String> onDirectory) {
         int count = 0;
         File dir = new File(fileName);
         if (dir.exists()) {
@@ -845,31 +873,20 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
             for (int i = 0; i < entries.length; ++i) {
                 File entry = entries[i];
                 String name = entry.getName();
-                if (".".equals(name)) {
+                if (shouldSkipDirEntry(name, docType)) {
                     continue;
                 }
-
-                if (docType > 0 && name.length() >= 4) {
-                    String namelc = name.toLowerCase();
-                    boolean isMusic = namelc.endsWith(".mp3") || namelc.endsWith(".m4a");
-                    boolean isEmoji = namelc.endsWith(".tgs") || namelc.endsWith(".webm");
-                    boolean isTemp = namelc.endsWith(".tmp") || namelc.endsWith(".temp") || namelc.endsWith(".preload");
-
-                    if (
-                        isMusic && docType == LISTDIR_DOCTYPE_OTHER_THAN_MUSIC ||
-                        !isMusic && docType == LISTDIR_DOCTYPE_MUSIC ||
-                        isEmoji && docType == LISTDIR_DOCTYPE2_OTHER ||
-                        !isEmoji && docType == LISTDIR_DOCTYPE2_EMOJI ||
-                        isTemp && docType == LISTDIR_DOCTYPE2_OTHER ||
-                        !isTemp && docType == LISTDIR_DOCTYPE2_TEMP
-                    ) {
-                        continue;
-                    }
-                }
-
                 if (entry.isDirectory()) {
-                    count += countDirJava(fileName + "/" + name, docType);
+                    String childName = fileName + "/" + name;
+                    if (onDirectory != null) {
+                        onDirectory.run(childName);
+                    } else {
+                        count += walkDirJava(childName, docType, onFile, null);
+                    }
                 } else {
+                    if (onFile != null) {
+                        onFile.run(entry);
+                    }
                     count++;
                 }
             }
@@ -877,49 +894,23 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
         return count;
     }
 
+    public static int countDirJava(String fileName, int docType) {
+        return walkDirJava(fileName, docType, null);
+    }
+
     public static void cleanDirJava(String fileName, int docType, int[] p, Utilities.Callback<Float> onProgress) {
-        int count = countDirJava(fileName, docType);
-        if (p == null) {
-            p = new int[] { 0 };
-        }
-        File dir = new File(fileName);
-        if (dir.exists()) {
-            File[] entries = dir.listFiles();
-            for (int i = 0; i < entries.length; ++i) {
-                File entry = entries[i];
-                String name = entry.getName();
-                if (".".equals(name)) {
-                    continue;
-                }
+        final int[] counter = p == null ? new int[] { 0 } : p;
+        cleanDirJavaInternal(fileName, docType, counter, onProgress);
+    }
 
-                if (docType > 0 && name.length() >= 4) {
-                    String namelc = name.toLowerCase();
-                    boolean isMusic = namelc.endsWith(".mp3") || namelc.endsWith(".m4a");
-                    boolean isEmoji = namelc.endsWith(".tgs") || namelc.endsWith(".webm");
-                    boolean isTemp = namelc.endsWith(".tmp") || namelc.endsWith(".temp") || namelc.endsWith(".preload");
+    private static void cleanDirJavaInternal(String fileName, int docType, int[] p, Utilities.Callback<Float> onProgress) {
+        final int count = walkDirJava(fileName, docType, null);
+        walkDirJava(fileName, docType, entry -> {
+            entry.delete();
 
-                    if (
-                        isMusic && docType == LISTDIR_DOCTYPE_OTHER_THAN_MUSIC ||
-                        !isMusic && docType == LISTDIR_DOCTYPE_MUSIC ||
-                        isEmoji && docType == LISTDIR_DOCTYPE2_OTHER ||
-                        !isEmoji && docType == LISTDIR_DOCTYPE2_EMOJI ||
-                        isTemp && docType == LISTDIR_DOCTYPE2_OTHER ||
-                        !isTemp && docType == LISTDIR_DOCTYPE2_TEMP
-                    ) {
-                        continue;
-                    }
-                }
-
-                if (entry.isDirectory()) {
-                    cleanDirJava(fileName + "/" + name, docType, p, onProgress);
-                } else {
-                    entry.delete();
-
-                    p[0]++;
-                    onProgress.run(p[0] / (float) count);
-                }
-            }
-        }
+            p[0]++;
+            onProgress.run(p[0] / (float) count);
+        }, childName -> cleanDirJavaInternal(childName, docType, p, onProgress));
     }
 
     private void cleanupFoldersInternal(Utilities.Callback2<Float, Boolean> onProgress, Runnable onDone) {

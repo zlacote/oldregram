@@ -10408,24 +10408,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         return true;
     }
 
-    private class DiffCallback extends DiffUtil.Callback {
+    private class DiffCallback extends RowDiffCallback {
 
-        int oldRowCount;
-
-        SparseIntArray oldPositionToItem = new SparseIntArray();
-        SparseIntArray newPositionToItem = new SparseIntArray();
         ArrayList<TLRPC.ChatParticipant> oldChatParticipant = new ArrayList<>();
         ArrayList<Integer> oldChatParticipantSorted = new ArrayList<>();
         int oldMembersStartRow;
         int oldMembersEndRow;
 
         @Override
-        public int getOldListSize() {
-            return oldRowCount;
-        }
-
-        @Override
-        public int getNewListSize() {
+        public int getNewRowCount() {
             return rowCount;
         }
 
@@ -10449,95 +10440,80 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     return oldItem.user_id == newItem.user_id;
                 }
             }
-            int oldIndex = oldPositionToItem.get(oldItemPosition, -1);
-            int newIndex = newPositionToItem.get(newItemPosition, -1);
-            return oldIndex == newIndex && oldIndex >= 0;
-        }
-
-        @Override
-        public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
-            return areItemsTheSame(oldItemPosition, newItemPosition);
+            return isSameMappedPosition(oldItemPosition, newItemPosition);
         }
 
         public void fillPositions(SparseIntArray sparseIntArray) {
-            sparseIntArray.clear();
-            int pointer = 0;
-            put(++pointer, setAvatarRow, sparseIntArray);
-            put(++pointer, setAvatarSectionRow, sparseIntArray);
-            put(++pointer, numberSectionRow, sparseIntArray);
-            put(++pointer, numberRow, sparseIntArray);
-            put(++pointer, setUsernameRow, sparseIntArray);
-            put(++pointer, bioRow, sparseIntArray);
-            put(++pointer, phoneSuggestionRow, sparseIntArray);
-            put(++pointer, phoneSuggestionSectionRow, sparseIntArray);
-            put(++pointer, passwordSuggestionRow, sparseIntArray);
-            put(++pointer, passwordSuggestionSectionRow, sparseIntArray);
-            put(++pointer, settingsSectionRow, sparseIntArray);
-            put(++pointer, settingsSectionRow2, sparseIntArray);
-            put(++pointer, exteraRow, sparseIntArray);
-            put(++pointer, ayuRow, sparseIntArray);
-            put(++pointer, notificationRow, sparseIntArray);
-            put(++pointer, languageRow, sparseIntArray);
-            put(++pointer, premiumRow, sparseIntArray);
-            put(++pointer, premiumSectionsRow, sparseIntArray);
-            put(++pointer, privacyRow, sparseIntArray);
-            put(++pointer, dataRow, sparseIntArray);
-            put(++pointer, liteModeRow, sparseIntArray);
-            put(++pointer, chatRow, sparseIntArray);
-            put(++pointer, filtersRow, sparseIntArray);
-            put(++pointer, stickersRow, sparseIntArray);
-            put(++pointer, devicesRow, sparseIntArray);
-            put(++pointer, devicesSectionRow, sparseIntArray);
-            put(++pointer, helpHeaderRow, sparseIntArray);
-            put(++pointer, questionRow, sparseIntArray);
-            put(++pointer, policyRow, sparseIntArray);
-            put(++pointer, helpSectionCell, sparseIntArray);
-            put(++pointer, debugHeaderRow, sparseIntArray);
-            put(++pointer, sendLogsRow, sparseIntArray);
-            put(++pointer, sendLastLogsRow, sparseIntArray);
-            put(++pointer, clearLogsRow, sparseIntArray);
-            put(++pointer, switchBackendRow, sparseIntArray);
-            put(++pointer, versionRow, sparseIntArray);
-            put(++pointer, emptyRow, sparseIntArray);
-            put(++pointer, bottomPaddingRow, sparseIntArray);
-            put(++pointer, infoHeaderRow, sparseIntArray);
-            put(++pointer, phoneRow, sparseIntArray);
-            put(++pointer, locationRow, sparseIntArray);
-            put(++pointer, userInfoRow, sparseIntArray);
-            put(++pointer, channelInfoRow, sparseIntArray);
-            put(++pointer, usernameRow, sparseIntArray);
-            put(++pointer, idDcRow, sparseIntArray);
-            //put(++pointer, notificationsDividerRow, sparseIntArray);
-            put(++pointer, reportDividerRow, sparseIntArray);
-            put(++pointer, notificationsRow, sparseIntArray);
-            put(++pointer, infoSectionRow, sparseIntArray);
-            put(++pointer, sendMessageRow, sparseIntArray);
-            put(++pointer, reportRow, sparseIntArray);
-            put(++pointer, reportReactionRow, sparseIntArray);
-            put(++pointer, addToContactsRow, sparseIntArray);
-            put(++pointer, settingsTimerRow, sparseIntArray);
-            put(++pointer, settingsKeyRow, sparseIntArray);
-            put(++pointer, secretSettingsSectionRow, sparseIntArray);
-            put(++pointer, membersHeaderRow, sparseIntArray);
-            put(++pointer, addMemberRow, sparseIntArray);
-            put(++pointer, subscribersRow, sparseIntArray);
-            put(++pointer, subscribersRequestsRow, sparseIntArray);
-            put(++pointer, administratorsRow, sparseIntArray);
-            put(++pointer, blockedUsersRow, sparseIntArray);
-            put(++pointer, membersSectionRow, sparseIntArray);
-            put(++pointer, sharedMediaRow, sparseIntArray);
-            put(++pointer, unblockRow, sparseIntArray);
-            put(++pointer, addToGroupButtonRow, sparseIntArray);
-            put(++pointer, addToGroupInfoRow, sparseIntArray);
-            put(++pointer, joinRow, sparseIntArray);
-            put(++pointer, lastSectionRow, sparseIntArray);
-            put(++pointer, notificationsSimpleRow, sparseIntArray);
-        }
-
-        private void put(int id, int position, SparseIntArray sparseIntArray) {
-            if (position >= 0) {
-                sparseIntArray.put(position, id);
-            }
+            fillPositions(sparseIntArray,
+                setAvatarRow,
+                setAvatarSectionRow,
+                numberSectionRow,
+                numberRow,
+                setUsernameRow,
+                bioRow,
+                phoneSuggestionRow,
+                phoneSuggestionSectionRow,
+                passwordSuggestionRow,
+                passwordSuggestionSectionRow,
+                settingsSectionRow,
+                settingsSectionRow2,
+                exteraRow,
+                ayuRow,
+                notificationRow,
+                languageRow,
+                premiumRow,
+                premiumSectionsRow,
+                privacyRow,
+                dataRow,
+                liteModeRow,
+                chatRow,
+                filtersRow,
+                stickersRow,
+                devicesRow,
+                devicesSectionRow,
+                helpHeaderRow,
+                questionRow,
+                policyRow,
+                helpSectionCell,
+                debugHeaderRow,
+                sendLogsRow,
+                sendLastLogsRow,
+                clearLogsRow,
+                switchBackendRow,
+                versionRow,
+                emptyRow,
+                bottomPaddingRow,
+                infoHeaderRow,
+                phoneRow,
+                locationRow,
+                userInfoRow,
+                channelInfoRow,
+                usernameRow,
+                idDcRow,
+                reportDividerRow,
+                notificationsRow,
+                infoSectionRow,
+                sendMessageRow,
+                reportRow,
+                reportReactionRow,
+                addToContactsRow,
+                settingsTimerRow,
+                settingsKeyRow,
+                secretSettingsSectionRow,
+                membersHeaderRow,
+                addMemberRow,
+                subscribersRow,
+                subscribersRequestsRow,
+                administratorsRow,
+                blockedUsersRow,
+                membersSectionRow,
+                sharedMediaRow,
+                unblockRow,
+                addToGroupButtonRow,
+                addToGroupInfoRow,
+                joinRow,
+                lastSectionRow,
+                notificationsSimpleRow);
         }
     }
 

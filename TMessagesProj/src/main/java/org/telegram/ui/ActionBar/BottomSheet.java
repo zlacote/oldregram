@@ -32,9 +32,7 @@ import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
-import android.view.VelocityTracker;
 import android.view.View;
-import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -131,7 +129,6 @@ public class BottomSheet extends Dialog {
 
     protected boolean calcMandatoryInsets;
 
-    private int touchSlop;
     private boolean useFastDismiss;
     protected Interpolator openInterpolator = CubicBezierInterpolator.EASE_OUT_QUINT;
 
@@ -198,15 +195,9 @@ public class BottomSheet extends Dialog {
 
     }
 
-    public class ContainerView extends FrameLayout implements NestedScrollingParent {
+    public class ContainerView extends FrameLayout implements NestedScrollingParent, SheetSwipeHelper.Host {
 
-        private VelocityTracker velocityTracker = null;
-        private int startedTrackingX;
-        private int startedTrackingY;
-        private int startedTrackingPointerId = -1;
-        private boolean maybeStartTracking = false;
-        private boolean startedTracking = false;
-        private AnimatorSet currentAnimation = null;
+        private final SheetSwipeHelper swipeHelper;
         private NestedScrollingParentHelper nestedScrollingParentHelper;
         private Rect rect = new Rect();
         private int keyboardHeight;
@@ -215,6 +206,7 @@ public class BottomSheet extends Dialog {
 
         public ContainerView(Context context) {
             super(context);
+            swipeHelper = new SheetSwipeHelper(this);
             nestedScrollingParentHelper = new NestedScrollingParentHelper(this);
             setWillNotDraw(false);
         }
@@ -231,7 +223,7 @@ public class BottomSheet extends Dialog {
             if (dismissed || !allowNestedScroll) {
                 return;
             }
-            cancelCurrentAnimation();
+            swipeHelper.cancelCurrentAnimation();
         }
 
         @Override
@@ -240,8 +232,7 @@ public class BottomSheet extends Dialog {
             if (dismissed || !allowNestedScroll) {
                 return;
             }
-            float currentTranslation = containerView.getTranslationY();
-            checkDismiss(0, 0);
+            swipeHelper.checkDismiss(0, 0);
         }
 
         @Override
@@ -249,7 +240,7 @@ public class BottomSheet extends Dialog {
             if (dismissed || !allowNestedScroll) {
                 return;
             }
-            cancelCurrentAnimation();
+            swipeHelper.cancelCurrentAnimation();
             if (dyUnconsumed != 0) {
                 float currentTranslation = containerView.getTranslationY();
                 currentTranslation -= dyUnconsumed;
@@ -266,7 +257,7 @@ public class BottomSheet extends Dialog {
             if (dismissed || !allowNestedScroll) {
                 return;
             }
-            cancelCurrentAnimation();
+            swipeHelper.cancelCurrentAnimation();
             float currentTranslation = containerView.getTranslationY();
             if (currentTranslation > 0 && dy > 0) {
                 currentTranslation -= dy;
@@ -294,113 +285,99 @@ public class BottomSheet extends Dialog {
             return nestedScrollingParentHelper.getNestedScrollAxes();
         }
 
-        private void checkDismiss(float velX, float velY) {
-            float translationY = containerView.getTranslationY();
-            boolean backAnimation = translationY < AndroidUtilities.getPixelsInCM(0.8f, false) && (velY < 3500 || Math.abs(velY) < Math.abs(velX)) || velY < 0 && Math.abs(velY) >= 3500;
-            if (!backAnimation) {
-                boolean allowOld = allowCustomAnimation;
-                allowCustomAnimation = false;
-                useFastDismiss = true;
-                dismiss();
-                allowCustomAnimation = allowOld;
-            } else {
-                currentAnimation = new AnimatorSet();
-                ValueAnimator invalidateContainer = ValueAnimator.ofFloat(0, 1);
-                invalidateContainer.addUpdateListener(a -> {
-                    if (container != null) {
-                        container.invalidate();
-                    }
-                });
-                currentAnimation.playTogether(
-                    ObjectAnimator.ofFloat(containerView, "translationY", 0),
-                    invalidateContainer
-                );
-                currentAnimation.setDuration((int) (250 * (Math.max(0, translationY) / AndroidUtilities.getPixelsInCM(0.8f, false))));
-                currentAnimation.setInterpolator(CubicBezierInterpolator.DEFAULT);
-                currentAnimation.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        if (currentAnimation != null && currentAnimation.equals(animation)) {
-                            currentAnimation = null;
-                        }
-                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.startAllHeavyOperations, 512);
-                    }
-                });
-                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.stopAllHeavyOperations, 512);
-                currentAnimation.start();
-            }
-        }
-
-        private void cancelCurrentAnimation() {
-            if (currentAnimation != null) {
-                currentAnimation.cancel();
-                currentAnimation = null;
-            }
-        }
-
-        private float y = 0f;
         public boolean processTouchEvent(MotionEvent ev, boolean intercept) {
-            if (dismissed) {
-                return false;
-            }
-            if (onContainerTouchEvent(ev)) {
-                return true;
-            }
+            return swipeHelper.processTouchEvent(ev, intercept);
+        }
 
-            if (canDismissWithTouchOutside() && ev != null && (ev.getAction() == MotionEvent.ACTION_DOWN || ev.getAction() == MotionEvent.ACTION_MOVE) && (!startedTracking && !maybeStartTracking && ev.getPointerCount() == 1)) {
-                startedTrackingX = (int) ev.getX();
-                startedTrackingY = (int) ev.getY();
-                if (startedTrackingY < containerView.getTop() || startedTrackingX < containerView.getLeft() || startedTrackingX > containerView.getRight()) {
-                    onDismissWithTouchOutside();
-                    return true;
-                }
-                onScrollUpBegin(y);
-                startedTrackingPointerId = ev.getPointerId(0);
-                maybeStartTracking = true;
-                cancelCurrentAnimation();
-                if (velocityTracker != null) {
-                    velocityTracker.clear();
-                }
-            } else if (ev != null && ev.getAction() == MotionEvent.ACTION_MOVE && ev.getPointerId(0) == startedTrackingPointerId) {
-                if (velocityTracker == null) {
-                    velocityTracker = VelocityTracker.obtain();
-                }
-                float dx = Math.abs((int) (ev.getX() - startedTrackingX));
-                float dy = (int) ev.getY() - startedTrackingY;
-                boolean canScrollUp = onScrollUp(y + dy);
-                velocityTracker.addMovement(ev);
-                if (!disableScroll && maybeStartTracking && !startedTracking && (dy > 0 && dy / 3.0f > Math.abs(dx) && Math.abs(dy) >= touchSlop)) {
-                    startedTrackingY = (int) ev.getY();
-                    maybeStartTracking = false;
-                    startedTracking = true;
-                    requestDisallowInterceptTouchEvent(true);
-                } else if (startedTracking) {
-                    y += dy;
-                    if (!canScrollUp)
-                        y = Math.max(y, 0);
-                    containerView.setTranslationY(Math.max(y, 0));
-                    startedTrackingY = (int) ev.getY();
-                    container.invalidate();
-                }
-            } else if (ev == null || ev.getPointerId(0) == startedTrackingPointerId && (ev.getAction() == MotionEvent.ACTION_CANCEL || ev.getAction() == MotionEvent.ACTION_UP || ev.getAction() == MotionEvent.ACTION_POINTER_UP)) {
-                if (velocityTracker == null) {
-                    velocityTracker = VelocityTracker.obtain();
-                }
-                velocityTracker.computeCurrentVelocity(1000);
-                onScrollUpEnd(y);
-                if (startedTracking || y > 0) {
-                    checkDismiss(velocityTracker.getXVelocity(), velocityTracker.getYVelocity());
-                } else {
-                    maybeStartTracking = false;
-                }
-                startedTracking = false;
-                if (velocityTracker != null) {
-                    velocityTracker.recycle();
-                    velocityTracker = null;
-                }
-                startedTrackingPointerId = -1;
+        @Override
+        public boolean isSheetDismissed() {
+            return dismissed;
+        }
+
+        @Override
+        public View getSheetTouchView() {
+            return this;
+        }
+
+        @Override
+        public View getSheetContainerView() {
+            return containerView;
+        }
+
+        @Override
+        public boolean canDismissWithTouchOutside() {
+            return BottomSheet.this.canDismissWithTouchOutside();
+        }
+
+        @Override
+        public void onDismissWithTouchOutside() {
+            BottomSheet.this.onDismissWithTouchOutside();
+        }
+
+        @Override
+        public boolean onContainerTouchEvent(MotionEvent ev) {
+            return BottomSheet.this.onContainerTouchEvent(ev);
+        }
+
+        @Override
+        public boolean isScrollDisabled() {
+            return disableScroll;
+        }
+
+        @Override
+        public boolean canDismissWithSwipe() {
+            return BottomSheet.this.canDismissWithSwipe();
+        }
+
+        @Override
+        public void onScrollUpBegin(float translationY) {
+            BottomSheet.this.onScrollUpBegin(translationY);
+        }
+
+        @Override
+        public boolean onScrollUp(float translationY) {
+            return BottomSheet.this.onScrollUp(translationY);
+        }
+
+        @Override
+        public void onScrollUpEnd(float translationY) {
+            BottomSheet.this.onScrollUpEnd(translationY);
+        }
+
+        @Override
+        public void onSwipeDismiss() {
+            boolean allowOld = allowCustomAnimation;
+            allowCustomAnimation = false;
+            useFastDismiss = true;
+            dismiss();
+            allowCustomAnimation = allowOld;
+        }
+
+        @Override
+        public boolean useAccumulatedTranslation() {
+            return true;
+        }
+
+        @Override
+        public int getSwipeBackDurationFactor() {
+            return 250;
+        }
+
+        @Override
+        public Interpolator getSwipeBackInterpolator() {
+            return CubicBezierInterpolator.DEFAULT;
+        }
+
+        @Override
+        public boolean needsSwipeBackInvalidator() {
+            return true;
+        }
+
+        @Override
+        public void onSwipeTranslationChanged() {
+            if (container != null) {
+                container.invalidate();
             }
-            return !intercept && maybeStartTracking || startedTracking || !canDismissWithSwipe();
         }
 
         @Override
@@ -533,48 +510,7 @@ public class BottomSheet extends Dialog {
                     continue;
                 }
                 if (!onCustomLayout(child, left, top, right, bottom - (drawNavigationBar ? getBottomInset() : 0))) {
-                    final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) child.getLayoutParams();
-
-                    final int width = child.getMeasuredWidth();
-                    final int height = child.getMeasuredHeight();
-
-                    int childLeft;
-                    int childTop;
-
-                    int gravity = lp.gravity;
-                    if (gravity == -1) {
-                        gravity = Gravity.TOP | Gravity.LEFT;
-                    }
-
-                    final int absoluteGravity = gravity & Gravity.HORIZONTAL_GRAVITY_MASK;
-                    final int verticalGravity = gravity & Gravity.VERTICAL_GRAVITY_MASK;
-
-                    switch (absoluteGravity & Gravity.HORIZONTAL_GRAVITY_MASK) {
-                        case Gravity.CENTER_HORIZONTAL:
-                            childLeft = (right - left - width) / 2 + lp.leftMargin - lp.rightMargin;
-                            break;
-                        case Gravity.RIGHT:
-                            childLeft = right - width - lp.rightMargin;
-                            break;
-                        case Gravity.LEFT:
-                        default:
-                            childLeft = lp.leftMargin;
-                    }
-
-                    switch (verticalGravity) {
-                        case Gravity.CENTER_VERTICAL:
-                            childTop = (bottom - top - height) / 2 + lp.topMargin - lp.bottomMargin;
-                            break;
-                        case Gravity.BOTTOM:
-                            childTop = (bottom - top) - height - lp.bottomMargin;
-                            break;
-                        default:
-                            childTop = lp.topMargin;
-                    }
-                    if (lastInsets != null) {
-                        childLeft += getLeftInset();
-                    }
-                    child.layout(childLeft, childTop, childLeft + width, childTop + height);
+                    SheetLayoutHelper.layoutChildByGravity(child, left, top, right, bottom, lastInsets != null ? getLeftInset() : 0);
                 }
             }
             if (layoutCount == 0 && startAnimationRunnable != null && !waitingKeyboard) {
@@ -602,9 +538,7 @@ public class BottomSheet extends Dialog {
 
         @Override
         public void requestDisallowInterceptTouchEvent(boolean disallowIntercept) {
-            if (maybeStartTracking && !startedTracking) {
-                onTouchEvent(null);
-            }
+            swipeHelper.handleRequestDisallowInterceptTouchEvent();
             super.requestDisallowInterceptTouchEvent(disallowIntercept);
         }
 
@@ -942,9 +876,6 @@ public class BottomSheet extends Dialog {
         } else {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
         }
-        ViewConfiguration vc = ViewConfiguration.get(context);
-        touchSlop = vc.getScaledTouchSlop();
-
         Rect padding = new Rect();
         shadowDrawable = context.getResources().getDrawable(R.drawable.sheet_shadow_round).mutate();
         shadowDrawable.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_dialogBackground), PorterDuff.Mode.MULTIPLY));
@@ -1191,16 +1122,7 @@ public class BottomSheet extends Dialog {
             return;
         }
         focusable = value;
-        Window window = getWindow();
-        WindowManager.LayoutParams params = window.getAttributes();
-        if (focusable) {
-            params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
-            params.flags &=~ WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
-        } else {
-            params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
-            params.flags |= WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
-        }
-        window.setAttributes(params);
+        DialogWindowHelper.applyFocusable(getWindow(), focusable);
     }
 
     public void setShowWithoutAnimation(boolean value) {

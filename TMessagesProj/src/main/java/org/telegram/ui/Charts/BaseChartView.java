@@ -396,7 +396,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
         super.onDraw(canvas);
     }
 
-    protected float getTransitionAlpha() {
+    protected float getChartTransitionAlpha() {
         if (transitionMode == TRANSITION_MODE_PARENT) {
             return 1f - transitionParams.progress;
         } else if (transitionMode == TRANSITION_MODE_CHILD) {
@@ -461,7 +461,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
 
         tmpN = bottomSignatureDate.size();
 
-        float transitionAlpha = getTransitionAlpha();
+        float transitionAlpha = getChartTransitionAlpha();
 
         for (tmpI = 0; tmpI < tmpN; tmpI++) {
             int resultAlpha = bottomSignatureDate.get(tmpI).alpha;
@@ -511,7 +511,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
         if (chartData == null) {
             return;
         }
-        float transitionAlpha = getTransitionAlpha();
+        float transitionAlpha = getChartTransitionAlpha();
 
         linePaint.setAlpha((int) (hintLinePaintAlpha * transitionAlpha));
         signaturePaint.setAlpha((int) (255 * signaturePaintAlpha * transitionAlpha));
@@ -578,7 +578,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
             }
         }
 
-        float transitionAlpha = getTransitionAlpha();
+        float transitionAlpha = getChartTransitionAlpha();
         linePaint.setAlpha((int) (a.alpha * (hintLinePaintAlpha / 255f) * transitionAlpha * additionalOutAlpha));
         signaturePaint.setAlpha((int) (a.alpha * signaturePaintAlpha * transitionAlpha * additionalOutAlpha));
     }

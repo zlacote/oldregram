@@ -125,14 +125,7 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
             buttonContainer.setVisibility(View.GONE);
         }
 
-        gradientTools = new PremiumGradient.PremiumGradientTools(Theme.key_premiumGradient1, Theme.key_premiumGradient2, Theme.key_premiumGradient3, Theme.key_premiumGradient4);
-        gradientTools.exactly = true;
-        gradientTools.x1 = 0;
-        gradientTools.y1 = 1f;
-        gradientTools.x2 = 0;
-        gradientTools.y2 = 0f;
-        gradientTools.cx = 0;
-        gradientTools.cy = 0;
+        gradientTools = PremiumPreviewHelper.createVerticalGradientTools(Theme.key_premiumGradient1, Theme.key_premiumGradient2, Theme.key_premiumGradient3, Theme.key_premiumGradient4, true);
 
         paddingRow = rowCount++;
         featuresStartRow = rowCount;
@@ -202,16 +195,10 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
         });
 
         buttonContainer = new FrameLayout(getContext());
+        boolean isPremium = UserConfig.getInstance(currentAccount).isPremium();
+        PremiumPreviewHelper.setupPremiumButtonContainer(buttonContainer, premiumButtonView, getThemedColor(Theme.key_divider), getThemedColor(Theme.key_dialogBackground), !isPremium);
 
-        View buttonDivider = new View(getContext());
-        buttonDivider.setBackgroundColor(getThemedColor(Theme.key_divider));
-        buttonContainer.addView(buttonDivider, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1));
-        buttonDivider.getLayoutParams().height = 1;
-        AndroidUtilities.updateViewVisibilityAnimated(buttonDivider, true, 1f, false);
-
-        if (!UserConfig.getInstance(currentAccount).isPremium()) {
-            buttonContainer.addView(premiumButtonView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER_VERTICAL, 16, 0, 16, 0));
-            buttonContainer.setBackgroundColor(getThemedColor(Theme.key_dialogBackground));
+        if (!isPremium) {
             containerView.addView(buttonContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 68, Gravity.BOTTOM));
         }
     }
@@ -219,7 +206,7 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
     @Override
     protected void onPreMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         super.onPreMeasure(widthMeasureSpec, heightMeasureSpec);
-        measureGradient(View.MeasureSpec.getSize(widthMeasureSpec), View.MeasureSpec.getSize(heightMeasureSpec));
+        totalGradientHeight = PremiumPreviewHelper.measureFeatureGradient(premiumFeatures, dummyCell, View.MeasureSpec.getSize(widthMeasureSpec), View.MeasureSpec.getSize(heightMeasureSpec));
         container.getLocationOnScreen(coords);
     }
 
@@ -528,15 +515,10 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
                     break;
                 default:
                 case 1:
-                    view = new PremiumFeatureCell(context) {
-                        @Override
-                        protected void dispatchDraw(Canvas canvas) {
-                            AndroidUtilities.rectTmp.set(imageView.getLeft(), imageView.getTop(), imageView.getRight(), imageView.getBottom());
-                            gradientTools.gradientMatrix(0, 0, getMeasuredWidth(), totalGradientHeight, 0, -data.yOffset);
-                            canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(8), AndroidUtilities.dp(8), gradientTools.paint);
-                            super.dispatchDraw(canvas);
-                        }
-                    };
+                    view = PremiumPreviewHelper.createFeatureCell(context, cell -> {
+                        gradientTools.gradientMatrix(0, 0, cell.getMeasuredWidth(), totalGradientHeight, 0, -cell.data.yOffset);
+                        return gradientTools.paint;
+                    });
                     break;
                 case 2:
                     view = new ShadowSectionCell(context, 12, getThemedColor(Theme.key_windowBackgroundGray));
@@ -559,9 +541,7 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
 
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-            if (position >= featuresStartRow && position < featuresEndRow) {
-                ((PremiumFeatureCell) holder.itemView).setData(premiumFeatures.get(position - featuresStartRow), position != featuresEndRow - 1);
-            }
+            PremiumPreviewHelper.bindFeatureViewHolder(holder, position, featuresStartRow, featuresEndRow, premiumFeatures);
         }
 
         @Override
@@ -589,18 +569,6 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             return holder.getItemViewType() == 1;
         }
-    }
-
-    private void measureGradient(int w, int h) {
-        int yOffset = 0;
-        for (int i = 0; i < premiumFeatures.size(); i++) {
-            dummyCell.setData(premiumFeatures.get(i), false);
-            dummyCell.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.AT_MOST));
-            premiumFeatures.get(i).yOffset = yOffset;
-            yOffset += dummyCell.getMeasuredHeight();
-        }
-
-        totalGradientHeight = yOffset;
     }
 
     @Override

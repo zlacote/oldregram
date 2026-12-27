@@ -80,7 +80,6 @@ import org.telegram.ui.Components.TypefaceSpan;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.concurrent.CountDownLatch;
 
 public class ChatEditTypeActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
@@ -829,45 +828,12 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
             }
 
             int toIndex = -1;
-            boolean changed = username.active != newActive;
-            if (changed) {
-                if (username.active = newActive) {
-                    int firstInactive = -1;
-                    for (int i = 0; i < usernames.size(); ++i) {
-                        if (!usernames.get(i).active) {
-                            firstInactive = i;
-                            break;
-                        }
-                    }
-                    if (firstInactive >= 0) {
-                        toIndex = 1 + Math.max(0, firstInactive - 1);
-                    }
-                } else {
-                    int lastActive = -1;
-                    for (int i = 0; i < usernames.size(); ++i) {
-                        if (usernames.get(i).active) {
-                            lastActive = i;
-                        }
-                    }
-                    if (lastActive >= 0) {
-                        toIndex = 1 + Math.min(usernames.size() - 1, lastActive + 1);
-                    }
-                }
+            if (username.active != newActive) {
+                username.active = newActive;
+                toIndex = ChangeUsernameActivity.getUsernameToggleIndex(usernames, newActive, 1);
             }
 
-            for (int i = 0; i < getChildCount(); ++i) {
-                View child = getChildAt(i);
-                if (getChildAdapterPosition(child) == position) {
-                    if (shake) {
-                        AndroidUtilities.shakeView(child);
-                    }
-                    if (child instanceof ChangeUsernameActivity.UsernameCell) {
-                        ((ChangeUsernameActivity.UsernameCell) child).setLoading(loadingUsernames.contains(username.username));
-                        ((ChangeUsernameActivity.UsernameCell) child).update();
-                    }
-                    break;
-                }
-            }
+            ChangeUsernameActivity.updateUsernameCell(this, position, shake, username, loadingUsernames);
 
             if (toIndex >= 0 && position != toIndex) {
                 adapter.moveElement(position, toIndex);
@@ -970,46 +936,13 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
         private class Adapter extends RecyclerListView.SelectionAdapter {
 
             public void swapElements(int fromIndex, int toIndex) {
-                int index1 = fromIndex - 1;
-                int index2 = toIndex - 1;
-                if (index1 >= usernames.size() || index2 >= usernames.size()) {
-                    return;
-                }
-                if (fromIndex != toIndex) {
+                if (ChangeUsernameActivity.swapUsernameElements(this, usernames, fromIndex, toIndex, 1)) {
                     needReorder = true;
                 }
-
-                swapListElements(usernames, index1, index2);
-
-                notifyItemMoved(fromIndex, toIndex);
-
-                int end = 1 + usernames.size() - 1;
-                if (fromIndex == end || toIndex == end) {
-                    notifyItemChanged(fromIndex, 3);
-                    notifyItemChanged(toIndex, 3);
-                }
-            }
-
-            private void swapListElements(List<TLRPC.TL_username> list, int index1, int index2) {
-                TLRPC.TL_username username1 = list.get(index1);
-                list.set(index1, list.get(index2));
-                list.set(index2, username1);
             }
 
             public void moveElement(int fromIndex, int toIndex) {
-                int index1 = fromIndex - 1;
-                int index2 = toIndex - 1;
-                if (index1 >= usernames.size() || index2 >= usernames.size()) {
-                    return;
-                }
-
-                TLRPC.TL_username username = usernames.remove(index1);
-                usernames.add(index2, username);
-
-                notifyItemMoved(fromIndex, toIndex);
-
-                for (int i = 0; i < usernames.size(); ++i)
-                    notifyItemChanged(1 + i);
+                ChangeUsernameActivity.moveUsernameElement(this, usernames, fromIndex, toIndex, 1);
             }
 
             @NonNull

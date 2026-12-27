@@ -51,7 +51,7 @@ public class StackBarChartView extends BaseChartView<StackBarChartData, StackBar
             line.linesPathBottomSize = 0;
         }
 
-        float transitionAlpha = getTransitionAlpha();
+        float transitionAlpha = getChartTransitionAlpha();
         canvas.save();
         if (transitionMode == TRANSITION_MODE_PARENT) {
             postTransition = true;

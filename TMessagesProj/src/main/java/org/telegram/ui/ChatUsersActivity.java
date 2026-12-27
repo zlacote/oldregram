@@ -75,10 +75,12 @@ import org.telegram.ui.Components.FlickerLoadingView;
 import org.telegram.ui.Components.GigagroupConvertAlert;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.ManageChatSelectionAdapter;
 import org.telegram.ui.Components.RadialProgressView;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.SlideChooseView;
 import org.telegram.ui.Components.StickerEmptyView;
+import org.telegram.ui.Components.ThemeDescriptionHelper;
 import org.telegram.ui.Components.UndoView;
 
 import java.util.ArrayList;
@@ -2450,9 +2452,8 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
         }
     }
 
-    private class SearchAdapter extends RecyclerListView.SelectionAdapter {
+    private class SearchAdapter extends ManageChatSelectionAdapter {
 
-        private Context mContext;
         private ArrayList<Object> searchResult = new ArrayList<>();
         private LongSparseArray<TLObject> searchResultMap = new LongSparseArray<>();
         private ArrayList<CharSequence> searchResultNames = new ArrayList<>();
@@ -2466,7 +2467,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
         private int globalStartRow;
 
         public SearchAdapter(Context context) {
-            mContext = context;
+            super(context);
             searchAdapterHelper = new SearchAdapterHelper(true);
             searchAdapterHelper.setDelegate(searchId -> {
                 if (!searchAdapterHelper.isSearchInProgress()) {
@@ -2910,13 +2911,6 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
         }
 
         @Override
-        public void onViewRecycled(RecyclerView.ViewHolder holder) {
-            if (holder.itemView instanceof ManageChatUserCell) {
-                ((ManageChatUserCell) holder.itemView).recycle();
-            }
-        }
-
-        @Override
         public int getItemViewType(int i) {
             if (i == globalStartRow || i == groupStartRow || i == contactsStartRow) {
                 return 1;
@@ -2925,12 +2919,10 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
         }
     }
 
-    private class ListAdapter extends RecyclerListView.SelectionAdapter {
-
-        private Context mContext;
+    private class ListAdapter extends ManageChatSelectionAdapter {
 
         public ListAdapter(Context context) {
-            mContext = context;
+            super(context);
         }
 
         @Override
@@ -3407,13 +3399,6 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
         }
 
         @Override
-        public void onViewRecycled(RecyclerView.ViewHolder holder) {
-            if (holder.itemView instanceof ManageChatUserCell) {
-                ((ManageChatUserCell) holder.itemView).recycle();
-            }
-        }
-
-        @Override
         public int getItemViewType(int position) {
             if (position == addNewRow || position == addNew2Row || position == recentActionsRow || position == gigaConvertRow) {
                 return 2;
@@ -3531,11 +3516,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
         }
     }
 
-    private class DiffCallback extends DiffUtil.Callback {
-
-        int oldRowCount;
-        SparseIntArray oldPositionToItem = new SparseIntArray();
-        SparseIntArray newPositionToItem = new SparseIntArray();
+    private class DiffCallback extends RowDiffCallback {
 
         int oldParticipantsStartRow;
         int oldParticipantsEndRow;
@@ -3549,12 +3530,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
         private ArrayList<TLObject> oldContacts = new ArrayList<>();
 
         @Override
-        public int getOldListSize() {
-            return oldRowCount;
-        }
-
-        @Override
-        public int getNewListSize() {
+        public int getNewRowCount() {
             return rowCount;
         }
 
@@ -3582,48 +3558,39 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
         }
 
         public void fillPositions(SparseIntArray sparseIntArray) {
-            sparseIntArray.clear();
-            int pointer = 0;
-            put(++pointer, recentActionsRow, sparseIntArray);
-            put(++pointer, addNewRow, sparseIntArray);
-            put(++pointer, addNew2Row, sparseIntArray);
-            put(++pointer, addNewSectionRow, sparseIntArray);
-            put(++pointer, restricted1SectionRow, sparseIntArray);
-            put(++pointer, participantsDividerRow, sparseIntArray);
-            put(++pointer, participantsDivider2Row, sparseIntArray);
-            put(++pointer, gigaHeaderRow, sparseIntArray);
-            put(++pointer, gigaConvertRow, sparseIntArray);
-            put(++pointer, gigaInfoRow, sparseIntArray);
-            put(++pointer, participantsInfoRow, sparseIntArray);
-            put(++pointer, blockedEmptyRow, sparseIntArray);
-            put(++pointer, permissionsSectionRow, sparseIntArray);
-            put(++pointer, sendMessagesRow, sparseIntArray);
-            put(++pointer, sendMediaRow, sparseIntArray);
-            put(++pointer, sendStickersRow, sparseIntArray);
-            put(++pointer, sendPollsRow, sparseIntArray);
-            put(++pointer, embedLinksRow, sparseIntArray);
-            put(++pointer, addUsersRow, sparseIntArray);
-            put(++pointer, pinMessagesRow, sparseIntArray);
-            if (isForum) {
-                put(++pointer, manageTopicsRow, sparseIntArray);
-            }
-            put(++pointer, changeInfoRow, sparseIntArray);
-            put(++pointer, removedUsersRow, sparseIntArray);
-            put(++pointer, contactsHeaderRow, sparseIntArray);
-            put(++pointer, botHeaderRow, sparseIntArray);
-            put(++pointer, membersHeaderRow, sparseIntArray);
-            put(++pointer, slowmodeRow, sparseIntArray);
-            put(++pointer, slowmodeSelectRow, sparseIntArray);
-            put(++pointer, slowmodeInfoRow, sparseIntArray);
-            put(++pointer, loadingProgressRow, sparseIntArray);
-            put(++pointer, loadingUserCellRow, sparseIntArray);
-            put(++pointer, loadingHeaderRow, sparseIntArray);
-        }
-
-        private void put(int id, int position, SparseIntArray sparseIntArray) {
-            if (position >= 0) {
-                sparseIntArray.put(position, id);
-            }
+            fillPositions(sparseIntArray,
+                recentActionsRow,
+                addNewRow,
+                addNew2Row,
+                addNewSectionRow,
+                restricted1SectionRow,
+                participantsDividerRow,
+                participantsDivider2Row,
+                gigaHeaderRow,
+                gigaConvertRow,
+                gigaInfoRow,
+                participantsInfoRow,
+                blockedEmptyRow,
+                permissionsSectionRow,
+                sendMessagesRow,
+                sendMediaRow,
+                sendStickersRow,
+                sendPollsRow,
+                embedLinksRow,
+                addUsersRow,
+                pinMessagesRow,
+                isForum ? manageTopicsRow : SKIP_POSITION,
+                changeInfoRow,
+                removedUsersRow,
+                contactsHeaderRow,
+                botHeaderRow,
+                membersHeaderRow,
+                slowmodeRow,
+                slowmodeSelectRow,
+                slowmodeInfoRow,
+                loadingProgressRow,
+                loadingUserCellRow,
+                loadingHeaderRow);
         }
     }
 
@@ -3667,17 +3634,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
-        ThemeDescription.ThemeDescriptionDelegate cellDelegate = () -> {
-            if (listView != null) {
-                int count = listView.getChildCount();
-                for (int a = 0; a < count; a++) {
-                    View child = listView.getChildAt(a);
-                    if (child instanceof ManageChatUserCell) {
-                        ((ManageChatUserCell) child).update(0);
-                    }
-                }
-            }
-        };
+        ThemeDescription.ThemeDescriptionDelegate cellDelegate = () -> ThemeDescriptionHelper.updateManageChatUserCells(listView);
 
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{HeaderCell.class, ManageChatUserCell.class, ManageChatTextCell.class, TextCheckCell2.class, TextSettingsCell.class, SlideChooseView.class}, null, null, null, Theme.key_windowBackgroundWhite));
         themeDescriptions.add(new ThemeDescription(fragmentView, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_windowBackgroundGray));

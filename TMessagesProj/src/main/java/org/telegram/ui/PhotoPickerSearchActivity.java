@@ -1,27 +1,18 @@
 package org.telegram.ui;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.AnimatorSet;
-import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.MotionEvent;
-import android.view.VelocityTracker;
 import android.view.View;
-import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.view.animation.Interpolator;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
-import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -30,32 +21,18 @@ import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
-import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeDescription;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.EditTextEmoji;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.ScrollSlidingTextTabStrip;
 import org.telegram.ui.Components.SizeNotifierFrameLayout;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 
-public class PhotoPickerSearchActivity extends BaseFragment {
-
-    private static class ViewPage extends FrameLayout {
-        private BaseFragment parentFragment;
-        private FrameLayout fragmentView;
-        private ActionBar actionBar;
-        private RecyclerListView listView;
-        private int selectedType;
-
-        public ViewPage(Context context) {
-            super(context);
-        }
-    }
+public class PhotoPickerSearchActivity extends BaseTabsFragment {
 
     private PhotoPickerActivity imagesSearch;
     private PhotoPickerActivity gifsSearch;
@@ -66,22 +43,7 @@ public class PhotoPickerSearchActivity extends BaseFragment {
     private int selectPhotoType;
     private ChatActivity chatActivity;
 
-    private boolean swipeBackEnabled = true;
-
     private final static int search_button = 0;
-
-    private Paint backgroundPaint = new Paint();
-    private ScrollSlidingTextTabStrip scrollSlidingTextTabStrip;
-    private ViewPage[] viewPages = new ViewPage[2];
-    private AnimatorSet tabsAnimation;
-    private boolean tabsAnimationInProgress;
-    private boolean animatingForward;
-    private boolean backAnimation;
-    private int maximumVelocity;
-    private static final Interpolator interpolator = t -> {
-        --t;
-        return t * t * t * t * t + 1.0F;
-    };
 
     public PhotoPickerSearchActivity(HashMap<Object, Object> selectedPhotos, ArrayList<Object> selectedPhotosOrder, int selectPhotoType, boolean allowCaption, ChatActivity chatActivity) {
         super();
@@ -151,81 +113,14 @@ public class PhotoPickerSearchActivity extends BaseFragment {
         scrollSlidingTextTabStrip.setUseSameWidth(true);
         scrollSlidingTextTabStrip.setColors(Theme.key_chat_attachActiveTab, Theme.key_chat_attachActiveTab, Theme.key_chat_attachUnactiveTab, Theme.key_dialogButtonSelector);
         actionBar.addView(scrollSlidingTextTabStrip, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44, Gravity.LEFT | Gravity.BOTTOM));
-        scrollSlidingTextTabStrip.setDelegate(new ScrollSlidingTextTabStrip.ScrollSlidingTabStripDelegate() {
-            @Override
-            public void onPageSelected(int id, boolean forward) {
-                if (viewPages[0].selectedType == id) {
-                    return;
-                }
-                swipeBackEnabled = id == scrollSlidingTextTabStrip.getFirstTabId();
-                viewPages[1].selectedType = id;
-                viewPages[1].setVisibility(View.VISIBLE);
-                switchToCurrentSelectedMode(true);
-                animatingForward = forward;
-                if (id == 0) {
-                    searchItem.setSearchFieldHint(LocaleController.getString("SearchImagesTitle", R.string.SearchImagesTitle));
-                } else {
-                    searchItem.setSearchFieldHint(LocaleController.getString("SearchGifsTitle", R.string.SearchGifsTitle));
-                }
-            }
+        scrollSlidingTextTabStrip.setDelegate(this);
 
-            @Override
-            public void onPageScrolled(float progress) {
-                if (progress == 1 && viewPages[1].getVisibility() != View.VISIBLE) {
-                    return;
-                }
-                if (animatingForward) {
-                    viewPages[0].setTranslationX(-progress * viewPages[0].getMeasuredWidth());
-                    viewPages[1].setTranslationX(viewPages[0].getMeasuredWidth() - progress * viewPages[0].getMeasuredWidth());
-                } else {
-                    viewPages[0].setTranslationX(progress * viewPages[0].getMeasuredWidth());
-                    viewPages[1].setTranslationX(progress * viewPages[0].getMeasuredWidth() - viewPages[0].getMeasuredWidth());
-                }
-                if (progress == 1) {
-                    ViewPage tempPage = viewPages[0];
-                    viewPages[0] = viewPages[1];
-                    viewPages[1] = tempPage;
-                    viewPages[1].setVisibility(View.GONE);
-                }
-            }
-        });
-
-        ViewConfiguration configuration = ViewConfiguration.get(context);
-        maximumVelocity = configuration.getScaledMaximumFlingVelocity();
+        initSwipeVelocity(context);
 
         SizeNotifierFrameLayout sizeNotifierFrameLayout;
         fragmentView = sizeNotifierFrameLayout = new SizeNotifierFrameLayout(context) {
 
-            private int startedTrackingPointerId;
-            private boolean startedTracking;
-            private boolean maybeStartTracking;
-            private int startedTrackingX;
-            private int startedTrackingY;
-            private VelocityTracker velocityTracker;
             private boolean globalIgnoreLayout;
-
-            private boolean prepareForMoving(MotionEvent ev, boolean forward) {
-                int id = scrollSlidingTextTabStrip.getNextPageId(forward);
-                if (id < 0) {
-                    return false;
-                }
-                getParent().requestDisallowInterceptTouchEvent(true);
-                maybeStartTracking = false;
-                startedTracking = true;
-                startedTrackingX = (int) ev.getX();
-                actionBar.setEnabled(false);
-                scrollSlidingTextTabStrip.setEnabled(false);
-                viewPages[1].selectedType = id;
-                viewPages[1].setVisibility(View.VISIBLE);
-                animatingForward = forward;
-                switchToCurrentSelectedMode(true);
-                if (forward) {
-                    viewPages[1].setTranslationX(viewPages[0].getMeasuredWidth());
-                } else {
-                    viewPages[1].setTranslationX(-viewPages[0].getMeasuredWidth());
-                }
-                return true;
-            }
 
             @Override
             public void forceHasOverlappingRendering(boolean hasOverlappingRendering) {
@@ -369,37 +264,6 @@ public class PhotoPickerSearchActivity extends BaseFragment {
                 super.requestLayout();
             }
 
-            public boolean checkTabsAnimationInProgress() {
-                if (tabsAnimationInProgress) {
-                    boolean cancel = false;
-                    if (backAnimation) {
-                        if (Math.abs(viewPages[0].getTranslationX()) < 1) {
-                            viewPages[0].setTranslationX(0);
-                            viewPages[1].setTranslationX(viewPages[0].getMeasuredWidth() * (animatingForward ? 1 : -1));
-                            cancel = true;
-                        }
-                    } else if (Math.abs(viewPages[1].getTranslationX()) < 1) {
-                        viewPages[0].setTranslationX(viewPages[0].getMeasuredWidth() * (animatingForward ? -1 : 1));
-                        viewPages[1].setTranslationX(0);
-                        cancel = true;
-                    }
-                    if (cancel) {
-                        if (tabsAnimation != null) {
-                            tabsAnimation.cancel();
-                            tabsAnimation = null;
-                        }
-                        tabsAnimationInProgress = false;
-                    }
-                    return tabsAnimationInProgress;
-                }
-                return false;
-            }
-
-            @Override
-            public boolean onInterceptTouchEvent(MotionEvent ev) {
-                return checkTabsAnimationInProgress() || scrollSlidingTextTabStrip.isAnimatingIndicator() || onTouchEvent(ev);
-            }
-
             @Override
             protected void onDraw(Canvas canvas) {
                 backgroundPaint.setColor(Theme.getColor(Theme.key_windowBackgroundGray));
@@ -407,150 +271,13 @@ public class PhotoPickerSearchActivity extends BaseFragment {
             }
 
             @Override
+            public boolean onInterceptTouchEvent(MotionEvent ev) {
+                return interceptTouchEvent(ev, this);
+            }
+
+            @Override
             public boolean onTouchEvent(MotionEvent ev) {
-                if (!parentLayout.checkTransitionAnimation() && !checkTabsAnimationInProgress()) {
-                    if (ev != null) {
-                        if (velocityTracker == null) {
-                            velocityTracker = VelocityTracker.obtain();
-                        }
-                        velocityTracker.addMovement(ev);
-                    }
-                    if (ev != null && ev.getAction() == MotionEvent.ACTION_DOWN && !startedTracking && !maybeStartTracking) {
-                        startedTrackingPointerId = ev.getPointerId(0);
-                        maybeStartTracking = true;
-                        startedTrackingX = (int) ev.getX();
-                        startedTrackingY = (int) ev.getY();
-                        velocityTracker.clear();
-                    } else if (ev != null && ev.getAction() == MotionEvent.ACTION_MOVE && ev.getPointerId(0) == startedTrackingPointerId) {
-                        int dx = (int) (ev.getX() - startedTrackingX);
-                        int dy = Math.abs((int) ev.getY() - startedTrackingY);
-                        if (startedTracking && (animatingForward && dx > 0 || !animatingForward && dx < 0)) {
-                            if (!prepareForMoving(ev, dx < 0)) {
-                                maybeStartTracking = true;
-                                startedTracking = false;
-                                viewPages[0].setTranslationX(0);
-                                viewPages[1].setTranslationX(animatingForward ? viewPages[0].getMeasuredWidth() : -viewPages[0].getMeasuredWidth());
-                                scrollSlidingTextTabStrip.selectTabWithId(viewPages[1].selectedType, 0);
-                            }
-                        }
-                        if (maybeStartTracking && !startedTracking) {
-                            float touchSlop = AndroidUtilities.getPixelsInCM(0.3f, true);
-                            if (Math.abs(dx) >= touchSlop && Math.abs(dx) > dy) {
-                                prepareForMoving(ev, dx < 0);
-                            }
-                        } else if (startedTracking) {
-                            viewPages[0].setTranslationX(dx);
-                            if (animatingForward) {
-                                viewPages[1].setTranslationX(viewPages[0].getMeasuredWidth() + dx);
-                            } else {
-                                viewPages[1].setTranslationX(dx - viewPages[0].getMeasuredWidth());
-                            }
-                            float scrollProgress = Math.abs(dx) / (float) viewPages[0].getMeasuredWidth();
-                            scrollSlidingTextTabStrip.selectTabWithId(viewPages[1].selectedType, scrollProgress);
-                        }
-                    } else if (ev == null || ev.getPointerId(0) == startedTrackingPointerId && (ev.getAction() == MotionEvent.ACTION_CANCEL || ev.getAction() == MotionEvent.ACTION_UP || ev.getAction() == MotionEvent.ACTION_POINTER_UP)) {
-                        velocityTracker.computeCurrentVelocity(1000, maximumVelocity);
-                        float velX;
-                        float velY;
-                        if (ev != null && ev.getAction() != MotionEvent.ACTION_CANCEL) {
-                            velX = velocityTracker.getXVelocity();
-                            velY = velocityTracker.getYVelocity();
-                            if (!startedTracking) {
-                                if (Math.abs(velX) >= 3000 && Math.abs(velX) > Math.abs(velY)) {
-                                    prepareForMoving(ev, velX < 0);
-                                }
-                            }
-                        } else {
-                            velX = 0;
-                            velY = 0;
-                        }
-                        if (startedTracking) {
-                            float x = viewPages[0].getX();
-                            tabsAnimation = new AnimatorSet();
-                            backAnimation = Math.abs(x) < viewPages[0].getMeasuredWidth() / 3.0f && (Math.abs(velX) < 3500 || Math.abs(velX) < Math.abs(velY));
-                            float distToMove;
-                            float dx;
-                            if (backAnimation) {
-                                dx = Math.abs(x);
-                                if (animatingForward) {
-                                    tabsAnimation.playTogether(
-                                            ObjectAnimator.ofFloat(viewPages[0], View.TRANSLATION_X, 0),
-                                            ObjectAnimator.ofFloat(viewPages[1], View.TRANSLATION_X, viewPages[1].getMeasuredWidth())
-                                    );
-                                } else {
-                                    tabsAnimation.playTogether(
-                                            ObjectAnimator.ofFloat(viewPages[0], View.TRANSLATION_X, 0),
-                                            ObjectAnimator.ofFloat(viewPages[1], View.TRANSLATION_X, -viewPages[1].getMeasuredWidth())
-                                    );
-                                }
-                            } else {
-                                dx = viewPages[0].getMeasuredWidth() - Math.abs(x);
-                                if (animatingForward) {
-                                    tabsAnimation.playTogether(
-                                            ObjectAnimator.ofFloat(viewPages[0], View.TRANSLATION_X, -viewPages[0].getMeasuredWidth()),
-                                            ObjectAnimator.ofFloat(viewPages[1], View.TRANSLATION_X, 0)
-                                    );
-                                } else {
-                                    tabsAnimation.playTogether(
-                                            ObjectAnimator.ofFloat(viewPages[0], View.TRANSLATION_X, viewPages[0].getMeasuredWidth()),
-                                            ObjectAnimator.ofFloat(viewPages[1], View.TRANSLATION_X, 0)
-                                    );
-                                }
-                            }
-                            tabsAnimation.setInterpolator(interpolator);
-
-                            int width = getMeasuredWidth();
-                            int halfWidth = width / 2;
-                            float distanceRatio = Math.min(1.0f, 1.0f * dx / (float) width);
-                            float distance = (float) halfWidth + (float) halfWidth * AndroidUtilities.distanceInfluenceForSnapDuration(distanceRatio);
-                            velX = Math.abs(velX);
-                            int duration;
-                            if (velX > 0) {
-                                duration = 4 * Math.round(1000.0f * Math.abs(distance / velX));
-                            } else {
-                                float pageDelta = dx / getMeasuredWidth();
-                                duration = (int) ((pageDelta + 1.0f) * 100.0f);
-                            }
-                            duration = Math.max(150, Math.min(duration, 600));
-
-                            tabsAnimation.setDuration(duration);
-                            tabsAnimation.addListener(new AnimatorListenerAdapter() {
-                                @Override
-                                public void onAnimationEnd(Animator animator) {
-                                    tabsAnimation = null;
-                                    if (backAnimation) {
-                                        viewPages[1].setVisibility(View.GONE);
-                                    } else {
-                                        ViewPage tempPage = viewPages[0];
-                                        viewPages[0] = viewPages[1];
-                                        viewPages[1] = tempPage;
-                                        viewPages[1].setVisibility(View.GONE);
-                                        swipeBackEnabled = viewPages[0].selectedType == scrollSlidingTextTabStrip.getFirstTabId();
-                                        scrollSlidingTextTabStrip.selectTabWithId(viewPages[0].selectedType, 1.0f);
-                                    }
-                                    tabsAnimationInProgress = false;
-                                    maybeStartTracking = false;
-                                    startedTracking = false;
-                                    actionBar.setEnabled(true);
-                                    scrollSlidingTextTabStrip.setEnabled(true);
-                                }
-                            });
-                            tabsAnimation.start();
-                            tabsAnimationInProgress = true;
-                            startedTracking = false;
-                        } else {
-                            maybeStartTracking = false;
-                            actionBar.setEnabled(true);
-                            scrollSlidingTextTabStrip.setEnabled(true);
-                        }
-                        if (velocityTracker != null) {
-                            velocityTracker.recycle();
-                            velocityTracker = null;
-                        }
-                    }
-                    return startedTracking;
-                }
-                return false;
+                return handleTouchEvent(ev, this);
             }
         };
         sizeNotifierFrameLayout.setWillNotDraw(false);
@@ -582,18 +309,7 @@ public class PhotoPickerSearchActivity extends BaseFragment {
         gifsSearch.setParentFragment(this);
 
         for (int a = 0; a < viewPages.length; a++) {
-            viewPages[a] = new ViewPage(context) {
-                @Override
-                public void setTranslationX(float translationX) {
-                    super.setTranslationX(translationX);
-                    if (tabsAnimationInProgress) {
-                        if (viewPages[0] == this) {
-                            float scrollProgress = Math.abs(viewPages[0].getTranslationX()) / (float) viewPages[0].getMeasuredWidth();
-                            scrollSlidingTextTabStrip.selectTabWithId(viewPages[1].selectedType, scrollProgress);
-                        }
-                    }
-                }
-            };
+            viewPages[a] = createViewPage(context);
             sizeNotifierFrameLayout.addView(viewPages[a], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
             if (a == 0) {
                 viewPages[a].parentFragment = imagesSearch;
@@ -655,7 +371,7 @@ public class PhotoPickerSearchActivity extends BaseFragment {
         sizeNotifierFrameLayout.addView(imagesSearch.writeButtonContainer, LayoutHelper.createFrame(60, 60, Gravity.RIGHT | Gravity.BOTTOM, 0, 0, 12, 10));
         sizeNotifierFrameLayout.addView(imagesSearch.selectedCountView, LayoutHelper.createFrame(42, 24, Gravity.RIGHT | Gravity.BOTTOM, 0, 0, -2, 9));
 
-        updateTabs();
+        updateTabs(LocaleController.getString("ImagesTab2", R.string.ImagesTab2), LocaleController.getString("GifsTab2", R.string.GifsTab2));
         switchToCurrentSelectedMode(false);
         swipeBackEnabled = scrollSlidingTextTabStrip.getCurrentTabId() == scrollSlidingTextTabStrip.getFirstTabId();
 
@@ -667,6 +383,15 @@ public class PhotoPickerSearchActivity extends BaseFragment {
         }
 
         return fragmentView;
+    }
+
+    @Override
+    protected void onTabPageSelected(int id) {
+        if (id == 0) {
+            searchItem.setSearchFieldHint(LocaleController.getString("SearchImagesTitle", R.string.SearchImagesTitle));
+        } else {
+            searchItem.setSearchFieldHint(LocaleController.getString("SearchGifsTitle", R.string.SearchGifsTitle));
+        }
     }
 
     @Override
@@ -702,11 +427,6 @@ public class PhotoPickerSearchActivity extends BaseFragment {
     }
 
     @Override
-    public boolean isSwipeBackEnabled(MotionEvent event) {
-        return swipeBackEnabled;
-    }
-
-    @Override
     public void onFragmentDestroy() {
         if (imagesSearch != null) {
             imagesSearch.onFragmentDestroy();
@@ -726,14 +446,6 @@ public class PhotoPickerSearchActivity extends BaseFragment {
         if (gifsSearch != null) {
             gifsSearch.onConfigurationChanged(newConfig);
         }
-    }
-
-    private void setScrollY(float value) {
-        actionBar.setTranslationY(value);
-        for (int a = 0; a < viewPages.length; a++) {
-            viewPages[a].listView.setPinnedSectionOffsetY((int) value);
-        }
-        fragmentView.invalidate();
     }
 
     private void searchText(String text) {
@@ -774,34 +486,6 @@ public class PhotoPickerSearchActivity extends BaseFragment {
     public void setMaxSelectedPhotos(int value, boolean order) {
         imagesSearch.setMaxSelectedPhotos(value, order);
         gifsSearch.setMaxSelectedPhotos(value, order);
-    }
-
-    private void updateTabs() {
-        if (scrollSlidingTextTabStrip == null) {
-            return;
-        }
-        scrollSlidingTextTabStrip.addTextTab(0, LocaleController.getString("ImagesTab2", R.string.ImagesTab2));
-        scrollSlidingTextTabStrip.addTextTab(1, LocaleController.getString("GifsTab2", R.string.GifsTab2));
-        scrollSlidingTextTabStrip.setVisibility(View.VISIBLE);
-        actionBar.setExtraHeight(AndroidUtilities.dp(44));
-        int id = scrollSlidingTextTabStrip.getCurrentTabId();
-        if (id >= 0) {
-            viewPages[0].selectedType = id;
-        }
-        scrollSlidingTextTabStrip.finishAddingTabs();
-    }
-
-    private void switchToCurrentSelectedMode(boolean animated) {
-        for (int a = 0; a < viewPages.length; a++) {
-            viewPages[a].listView.stopScroll();
-        }
-        int a = animated ? 1 : 0;
-        RecyclerView.Adapter currentAdapter = viewPages[a].listView.getAdapter();
-        viewPages[a].listView.setPinnedHeaderShadowDrawable(null);
-        if (actionBar.getTranslationY() != 0) {
-            LinearLayoutManager layoutManager = (LinearLayoutManager) viewPages[a].listView.getLayoutManager();
-            layoutManager.scrollToPositionWithOffset(0, (int) actionBar.getTranslationY());
-        }
     }
 
     @Override

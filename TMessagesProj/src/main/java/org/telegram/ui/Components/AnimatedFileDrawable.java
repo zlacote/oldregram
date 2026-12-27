@@ -12,16 +12,11 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.ColorFilter;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.PixelFormat;
-import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
-import android.graphics.drawable.Animatable;
-import android.graphics.drawable.BitmapDrawable;
 import android.os.Build;
 import android.view.View;
 
@@ -42,9 +37,8 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-public class AnimatedFileDrawable extends BitmapDrawable implements Animatable, BitmapsCache.Cacheable {
+public class AnimatedFileDrawable extends BaseAnimatedDrawable {
 
-    public boolean skipFrameUpdate;
     public long currentTime;
 
     private static native long createDecoder(String src, int[] params, int account, long streamFileSize, Object readCallback, boolean preview);
@@ -80,17 +74,10 @@ public class AnimatedFileDrawable extends BitmapDrawable implements Animatable, 
     private int lastTimeStamp;
     private int invalidateAfter = 50;
     private final int[] metaData = new int[5];
-    private Runnable loadFrameTask;
-    private Bitmap renderingBitmap;
     private int renderingBitmapTime;
-    private Bitmap nextRenderingBitmap;
     private int nextRenderingBitmapTime;
-    private Bitmap backgroundBitmap;
     private int backgroundBitmapTime;
-    private boolean destroyWhenDone;
     private boolean decoderCreated;
-    private boolean decodeSingleFrame;
-    private boolean singleFrameDecoded;
     private boolean forceDecodeAfterNextFrame;
     private File path;
     private long streamFileSize;
@@ -125,13 +112,6 @@ public class AnimatedFileDrawable extends BitmapDrawable implements Animatable, 
 
     private Matrix shaderMatrixBackgroundDraw;
 
-    private float scaleX = 1.0f;
-    private float scaleY = 1.0f;
-    private boolean applyTransformation;
-    private final RectF dstRect = new RectF();
-    private volatile boolean isRunning;
-    private volatile boolean isRecycled;
-    public volatile long nativePtr;
     private DispatchQueue decodeQueue;
     private float startTime;
     private float endTime;
@@ -141,8 +121,6 @@ public class AnimatedFileDrawable extends BitmapDrawable implements Animatable, 
     private float scaleFactor = 1f;
     public boolean isWebmSticker;
     private final TLRPC.Document document;
-    private RectF[] dstRectBackground = new RectF[DrawingInBackgroundThreadDrawable.THREAD_COUNT];
-    private Paint[] backgroundPaint = new Paint[DrawingInBackgroundThreadDrawable.THREAD_COUNT];
     private Matrix[] shaderMatrixBackground = new Matrix[DrawingInBackgroundThreadDrawable.THREAD_COUNT];
     private Path[] roundPathBackground = new Path[DrawingInBackgroundThreadDrawable.THREAD_COUNT];
 
@@ -159,7 +137,6 @@ public class AnimatedFileDrawable extends BitmapDrawable implements Animatable, 
     private boolean limitFps;
 
     public int repeatCount;
-    BitmapsCache bitmapsCache;
     BitmapsCache.Metadata cacheMetadata;
 
     private static ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(8, new ThreadPoolExecutor.DiscardPolicy());
@@ -174,30 +151,14 @@ public class AnimatedFileDrawable extends BitmapDrawable implements Animatable, 
         }
     };
 
-    boolean generatingCache;
-    Runnable cacheGenRunnable;
     private Runnable uiRunnableGenerateCache = new Runnable() {
         @Override
         public void run() {
-            if (!isRecycled && !destroyWhenDone && !generatingCache && cacheGenRunnable == null) {
+            if (!isRecycled && !destroyWhenDone && !generatingCache && cacheGenerateTask == null) {
                 startTime = System.currentTimeMillis();
-                if (RLottieDrawable.lottieCacheGenerateQueue == null) {
-                    RLottieDrawable.createCacheGenQueue();
-                }
                 generatingCache = true;
                 loadFrameTask = null;
-                BitmapsCache.incrementTaskCounter();
-                RLottieDrawable.lottieCacheGenerateQueue.postRunnable(cacheGenRunnable = () -> {
-                    bitmapsCache.createCache();
-                    AndroidUtilities.runOnUIThread(() -> {
-                        if (cacheGenRunnable != null) {
-                            BitmapsCache.decrementTaskCounter();
-                            cacheGenRunnable = null;
-                        }
-                        generatingCache = false;
-                        scheduleNextGetFrame();
-                    });
-                });
+                postCacheGeneration(false, () -> scheduleNextGetFrame());
             }
         }
     };
@@ -561,13 +522,6 @@ public class AnimatedFileDrawable extends BitmapDrawable implements Animatable, 
         }
     }
 
-    public void setAllowDecodeSingleFrame(boolean value) {
-        decodeSingleFrame = value;
-        if (decodeSingleFrame) {
-            scheduleNextGetFrame();
-        }
-    }
-
     public void seekTo(long ms, boolean removeLoading) {
         seekTo(ms, removeLoading, false);
     }
@@ -595,6 +549,7 @@ public class AnimatedFileDrawable extends BitmapDrawable implements Animatable, 
         }
     }
 
+    @Override
     public void recycle() {
         if (!secondParentViews.isEmpty()) {
             recycleWithSecond = true;
@@ -602,25 +557,14 @@ public class AnimatedFileDrawable extends BitmapDrawable implements Animatable, 
         }
         isRunning = false;
         isRecycled = true;
-        if (cacheGenRunnable != null) {
-            BitmapsCache.decrementTaskCounter();
-            RLottieDrawable.lottieCacheGenerateQueue.cancelRunnable(cacheGenRunnable);
-            cacheGenRunnable = null;
-        }
+        cancelCacheGeneration();
         if (loadFrameTask == null) {
             if (nativePtr != 0) {
                 destroyDecoder(nativePtr);
                 nativePtr = 0;
             }
 
-            ArrayList<Bitmap> bitmapToRecycle = new ArrayList<>();
-            bitmapToRecycle.add(renderingBitmap);
-            bitmapToRecycle.add(nextRenderingBitmap);
-            bitmapToRecycle.add(backgroundBitmap);
-
-            renderingBitmap = null;
-            nextRenderingBitmap = null;
-            backgroundBitmap = null;
+            ArrayList<Bitmap> bitmapToRecycle = detachBitmapsForRecycle();
 
             if (decodeQueue != null) {
                 decodeQueue.recycle();
@@ -659,20 +603,6 @@ public class AnimatedFileDrawable extends BitmapDrawable implements Animatable, 
     }
 
     @Override
-    protected void finalize() throws Throwable {
-        try {
-            recycle();
-        } finally {
-            super.finalize();
-        }
-    }
-
-    @Override
-    public int getOpacity() {
-        return PixelFormat.TRANSPARENT;
-    }
-
-    @Override
     public void start() {
         if (isRunning || parents.size() == 0 && !ignoreNoParent) {
             return;
@@ -703,9 +633,10 @@ public class AnimatedFileDrawable extends BitmapDrawable implements Animatable, 
         return metaData[4];
     }
 
-    private void scheduleNextGetFrame() {
+    @Override
+    protected boolean scheduleNextGetFrame() {
         if (loadFrameTask != null || nextRenderingBitmap != null || !canLoadFrames() || destroyWhenDone || !isRunning && (!decodeSingleFrame || decodeSingleFrame && singleFrameDecoded) || parents.size() == 0 && !ignoreNoParent || generatingCache) {
-            return;
+            return false;
         }
         long ms = 0;
         if (lastFrameDecodeTime != 0) {
@@ -723,20 +654,11 @@ public class AnimatedFileDrawable extends BitmapDrawable implements Animatable, 
             }
             decodeQueue.postRunnable(loadFrameTask = loadFrameRunnable, ms);
         }
+        return true;
     }
 
     public boolean isLoadingStream() {
         return stream != null && stream.isWaitingForLoad();
-    }
-
-    @Override
-    public void stop() {
-        isRunning = false;
-    }
-
-    @Override
-    public boolean isRunning() {
-        return isRunning;
     }
 
     @Override
@@ -761,40 +683,23 @@ public class AnimatedFileDrawable extends BitmapDrawable implements Animatable, 
         return width;
     }
 
-    @Override
-    protected void onBoundsChange(Rect bounds) {
-        super.onBoundsChange(bounds);
-        applyTransformation = true;
-    }
-
-    @Override
-    public void draw(Canvas canvas) {
-        drawInternal(canvas, false, System.currentTimeMillis(), 0);
-    }
-
-    public void drawInBackground(Canvas canvas, float x, float y, float w, float h, int alpha, ColorFilter colorFilter, int threadIndex) {
-        if (dstRectBackground[threadIndex] == null) {
-            dstRectBackground[threadIndex] = new RectF();
-            backgroundPaint[threadIndex] = new Paint();
-            backgroundPaint[threadIndex].setFilterBitmap(true);
-        }
-        backgroundPaint[threadIndex].setAlpha(alpha);
-        backgroundPaint[threadIndex].setColorFilter(colorFilter);
-        dstRectBackground[threadIndex].set(x, y, x + w, y + h);
-        drawInternal(canvas, true, 0, threadIndex);
-    }
-
     public void drawInternal(Canvas canvas, boolean drawInBackground, long currentTime, int threadIndex) {
+        drawInternal(canvas, null, drawInBackground, currentTime, threadIndex);
+    }
+
+    @Override
+    protected void drawInternal(Canvas canvas, Paint overridePaint, boolean drawInBackground, long time, int threadIndex) {
         if (!canLoadFrames() || destroyWhenDone) {
             return;
         }
 
+        long currentTime = time;
         if (currentTime == 0) {
             currentTime = System.currentTimeMillis();
         }
 
         RectF rect = drawInBackground ? dstRectBackground[threadIndex] : dstRect;
-        Paint paint = drawInBackground ? backgroundPaint[threadIndex] : getPaint();
+        Paint paint = overridePaint != null ? overridePaint : (drawInBackground ? backgroundPaint[threadIndex] : getPaint());
 
         if (!drawInBackground) {
             updateCurrentFrame(currentTime, false);
@@ -908,27 +813,6 @@ public class AnimatedFileDrawable extends BitmapDrawable implements Animatable, 
         return width;
     }
 
-    public Bitmap getRenderingBitmap() {
-        return renderingBitmap;
-    }
-
-    public Bitmap getNextRenderingBitmap() {
-        return nextRenderingBitmap;
-    }
-
-    public Bitmap getBackgroundBitmap() {
-        return backgroundBitmap;
-    }
-
-    public Bitmap getAnimatedBitmap() {
-        if (renderingBitmap != null) {
-            return renderingBitmap;
-        } else if (nextRenderingBitmap != null) {
-            return nextRenderingBitmap;
-        }
-        return null;
-    }
-
     public void setActualDrawRect(float x, float y, float width, float height) {
         float bottom = y + height;
         float right = x + width;
@@ -1027,7 +911,6 @@ public class AnimatedFileDrawable extends BitmapDrawable implements Animatable, 
 
     long cacheGenerateTimestamp;
     Bitmap generatingCacheBitmap;
-    long cacheGenerateNativePtr;
     int tryCount;
     int lastMetadata;
 
@@ -1110,10 +993,10 @@ public class AnimatedFileDrawable extends BitmapDrawable implements Animatable, 
         if (bitmap == null) {
             bitmap = getNextFrame();
         }
-        AndroidUtilities.rectTmp2.set(0, 0, bitmap.getWidth(), bitmap.getHeight());
-        canvas.drawBitmap(getBackgroundBitmap(), AndroidUtilities.rectTmp2, getBounds(), getPaint());
+        drawBitmapToBounds(canvas, bitmap);
     }
 
+    @Override
     public boolean canLoadFrames() {
         if (precache) {
             return bitmapsCache != null;
@@ -1128,6 +1011,7 @@ public class AnimatedFileDrawable extends BitmapDrawable implements Animatable, 
         }
     }
 
+    @Override
     public void updateCurrentFrame(long now, boolean b) {
         if (isRunning) {
             if (renderingBitmap == null && nextRenderingBitmap == null) {

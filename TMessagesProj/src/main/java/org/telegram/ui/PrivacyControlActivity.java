@@ -1427,64 +1427,40 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
         }
     }
 
-    private class DiffCallback extends DiffUtil.Callback {
-
-        int oldRowCount;
-
-        SparseIntArray oldPositionToItem = new SparseIntArray();
-        SparseIntArray newPositionToItem = new SparseIntArray();
+    private class DiffCallback extends RowDiffCallback {
 
         @Override
-        public int getOldListSize() {
-            return oldRowCount;
-        }
-
-        @Override
-        public int getNewListSize() {
+        public int getNewRowCount() {
             return rowCount;
         }
 
         @Override
         public boolean areItemsTheSame(int oldItemPosition, int newItemPosition) {
-            int oldIndex = oldPositionToItem.get(oldItemPosition, -1);
-            int newIndex = newPositionToItem.get(newItemPosition, -1);
-            return oldIndex == newIndex && oldIndex >= 0;
-        }
-
-        @Override
-        public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
-            return areItemsTheSame(oldItemPosition, newItemPosition);
+            return isSameMappedPosition(oldItemPosition, newItemPosition);
         }
 
         public void fillPositions(SparseIntArray sparseIntArray) {
-            sparseIntArray.clear();
-            int pointer = 0;
-            put(++pointer, messageRow, sparseIntArray);
-            put(++pointer, sectionRow, sparseIntArray);
-            put(++pointer, everybodyRow, sparseIntArray);
-            put(++pointer, myContactsRow, sparseIntArray);
-            put(++pointer, nobodyRow, sparseIntArray);
-            put(++pointer, detailRow, sparseIntArray);
-            put(++pointer, shareSectionRow, sparseIntArray);
-            put(++pointer, alwaysShareRow, sparseIntArray);
-            put(++pointer, neverShareRow, sparseIntArray);
-            put(++pointer, shareDetailRow, sparseIntArray);
-            put(++pointer, phoneSectionRow, sparseIntArray);
-            put(++pointer, phoneEverybodyRow, sparseIntArray);
-            put(++pointer, phoneContactsRow, sparseIntArray);
-            put(++pointer, phoneDetailRow, sparseIntArray);
-            put(++pointer, photoForRestRow, sparseIntArray);
-            put(++pointer, currentPhotoForRestRow, sparseIntArray);
-            put(++pointer, photoForRestDescriptionRow, sparseIntArray);
-            put(++pointer, p2pSectionRow, sparseIntArray);
-            put(++pointer, p2pRow, sparseIntArray);
-            put(++pointer, p2pDetailRow, sparseIntArray);
-        }
-
-        private void put(int id, int position, SparseIntArray sparseIntArray) {
-            if (position >= 0) {
-                sparseIntArray.put(position, id);
-            }
+            fillPositions(sparseIntArray,
+                messageRow,
+                sectionRow,
+                everybodyRow,
+                myContactsRow,
+                nobodyRow,
+                detailRow,
+                shareSectionRow,
+                alwaysShareRow,
+                neverShareRow,
+                shareDetailRow,
+                phoneSectionRow,
+                phoneEverybodyRow,
+                phoneContactsRow,
+                phoneDetailRow,
+                photoForRestRow,
+                currentPhotoForRestRow,
+                photoForRestDescriptionRow,
+                p2pSectionRow,
+                p2pRow,
+                p2pDetailRow);
         }
     }
 
