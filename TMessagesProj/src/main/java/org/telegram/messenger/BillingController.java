@@ -13,6 +13,7 @@ import androidx.core.util.Consumer;
 import com.android.billingclient.api.BillingClient;
 import com.android.billingclient.api.BillingClientStateListener;
 import com.android.billingclient.api.BillingFlowParams;
+import com.android.billingclient.api.PendingPurchasesParams;
 import com.android.billingclient.api.BillingResult;
 import com.android.billingclient.api.ConsumeParams;
 import com.android.billingclient.api.ProductDetails;
@@ -72,7 +73,10 @@ public class BillingController implements PurchasesUpdatedListener, BillingClien
 
     private BillingController(Context ctx) {
         billingClient = BillingClient.newBuilder(ctx)
-                .enablePendingPurchases()
+                .enablePendingPurchases(PendingPurchasesParams.newBuilder()
+                        .enableOneTimeProducts()
+                        .enablePrepaidPlans()
+                        .build())
                 .setListener(this)
                 .build();
     }
@@ -201,7 +205,7 @@ public class BillingController implements PurchasesUpdatedListener, BillingClien
                     for (Purchase purchase : list) {
                         if (purchase.isAcknowledged()) {
                             for (BillingFlowParams.ProductDetailsParams params : productDetails) {
-                                String productId = params.zza().getProductId();
+                                String productId = params.b().getProductId();
                                 if (purchase.getProducts().contains(productId)) {
                                     productsToBeConsumed.incrementAndGet();
                                     billingClient.consumeAsync(ConsumeParams.newBuilder()
@@ -242,7 +246,7 @@ public class BillingController implements PurchasesUpdatedListener, BillingClien
         if (ok) {
             for (BillingFlowParams.ProductDetailsParams params : productDetails) {
                 accountInstance.getUserConfig().billingPaymentPurpose = paymentPurpose;
-                accountInstance.getUserConfig().awaitBillingProductIds.add(params.zza().getProductId()); // params.getProductDetails().getProductId()
+                accountInstance.getUserConfig().awaitBillingProductIds.add(params.b().getProductId()); // params.getProductDetails().getProductId()
             }
             accountInstance.getUserConfig().saveConfig(false);
         }

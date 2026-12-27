@@ -78,14 +78,16 @@ import com.google.android.gms.wallet.PaymentDataRequest;
 import com.google.android.gms.wallet.PaymentsClient;
 import com.google.android.gms.wallet.Wallet;
 import com.google.android.gms.wallet.WalletConstants;
+import com.stripe.android.ApiResultCallback;
+import com.stripe.android.CardUtils;
 import com.stripe.android.Stripe;
-import com.stripe.android.TokenCallback;
-import com.stripe.android.exception.APIConnectionException;
-import com.stripe.android.exception.APIException;
+import com.stripe.android.core.exception.APIConnectionException;
+import com.stripe.android.core.exception.APIException;
+import com.stripe.android.model.Address;
 import com.stripe.android.model.Card;
+import com.stripe.android.model.CardBrand;
+import com.stripe.android.model.CardParams;
 import com.stripe.android.model.Token;
-import com.stripe.android.net.StripeApiHandler;
-import com.stripe.android.net.TokenParser;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -2802,7 +2804,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                             put("parameters", new JSONObject() {{
                                 put("gateway", "stripe");
                                 put("stripe:publishableKey", providerApiKey);
-                                put("stripe:version", StripeApiHandler.VERSION);
+                                put("stripe:version", Stripe.API_VERSION);
                             }});
                         }
                     }});
@@ -3227,10 +3229,14 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                                 cardName = "Android Pay";
                             }
                         } else {
-                            Token t = TokenParser.parseToken(token);
-                            paymentJson = String.format(Locale.US, "{\"type\":\"%1$s\", \"id\":\"%2$s\"}", t.getType(), t.getId());
-                            Card card = t.getCard();
-                            cardName = card.getBrand() + " *" + card.getLast4();
+                            Token t = Token.fromJson(new JSONObject(token));
+                            if (t != null) {
+                                paymentJson = String.format(Locale.US, "{\"type\":\"%1$s\", \"id\":\"%2$s\"}", t.getType().getCode(), t.getId());
+                                Card card = t.getCard();
+                                if (card != null) {
+                                    cardName = getCardBrandName(card.getBrand()) + " *" + card.getLast4();
+                                }
+                            }
                         }
                         goToNextStep();
                     } catch (JSONException e) {
@@ -3662,6 +3668,92 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         }
     }
 
+    private static String getCardBrandName(CardBrand brand) {
+        if (brand == null) {
+            return "Unknown";
+        }
+        switch (brand) {
+            case Visa:
+                return "Visa";
+            case MasterCard:
+                return "MasterCard";
+            case AmericanExpress:
+                return "American Express";
+            case Discover:
+                return "Discover";
+            case JCB:
+                return "JCB";
+            case DinersClub:
+                return "Diners Club";
+            case UnionPay:
+                return "UnionPay";
+            case CartesBancaires:
+                return "Cartes Bancaires";
+            case Interac:
+                return "Interac";
+            default:
+                return "Unknown";
+        }
+    }
+
+    private static boolean isWholePositiveNumber(String value) {
+        if (value == null || value.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isValidLuhnNumber(String cardNumber) {
+        if (cardNumber == null || cardNumber.isEmpty()) {
+            return false;
+        }
+        boolean isOdd = true;
+        int sum = 0;
+        for (int i = cardNumber.length() - 1; i >= 0; i--) {
+            char c = cardNumber.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+            int digit = c - '0';
+            isOdd = !isOdd;
+            if (isOdd) {
+                digit *= 2;
+            }
+            if (digit > 9) {
+                digit -= 9;
+            }
+            sum += digit;
+        }
+        return sum % 10 == 0;
+    }
+
+    private static int normalizeCardYear(int year) {
+        if (year >= 0 && year < 100) {
+            String currentYear = String.valueOf(Calendar.getInstance().get(Calendar.YEAR));
+            String prefix = currentYear.substring(0, currentYear.length() - 2);
+            year = Integer.parseInt(prefix + String.format(Locale.US, "%02d", year));
+        }
+        return year;
+    }
+
+    private static boolean hasCardYearPassed(int year) {
+        return normalizeCardYear(year) < Calendar.getInstance().get(Calendar.YEAR);
+    }
+
+    private static boolean hasCardMonthPassed(int year, int month) {
+        if (hasCardYearPassed(year)) {
+            return true;
+        }
+        Calendar now = Calendar.getInstance();
+        return normalizeCardYear(year) == now.get(Calendar.YEAR) && month < now.get(Calendar.MONTH) + 1;
+    }
+
     private boolean sendCardData() {
         Integer month;
         Integer year;
@@ -3674,27 +3766,31 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             month = null;
             year = null;
         }
-        Card card = new Card(
-                inputFields[FIELD_CARD].getText().toString(),
-                month,
-                year,
-                inputFields[FIELD_CVV].getText().toString(),
-                inputFields[FIELD_CARDNAME].getText().toString(),
-                null, null, null, null,
-                inputFields[FIELD_CARD_POSTCODE].getText().toString(),
-                inputFields[FIELD_CARD_COUNTRY].getText().toString(),
-                null);
-        cardName = card.getBrand() + " *" + card.getLast4();
-        if (!card.validateNumber()) {
+        String rawCardNumber = inputFields[FIELD_CARD].getText().toString().trim().replaceAll("\\s+|-", "");
+        CardBrand cardBrand = CardUtils.getPossibleCardBrand(rawCardNumber);
+        boolean validNumber = !rawCardNumber.isEmpty() && isWholePositiveNumber(rawCardNumber) && isValidLuhnNumber(rawCardNumber);
+        if (validNumber) {
+            if (cardBrand == CardBrand.AmericanExpress) {
+                validNumber = rawCardNumber.length() == 15;
+            } else if (cardBrand == CardBrand.DinersClub) {
+                validNumber = rawCardNumber.length() == 14;
+            } else {
+                validNumber = rawCardNumber.length() == 16;
+            }
+        }
+        boolean validExpiry = month != null && month >= 1 && month <= 12 && year != null && !hasCardYearPassed(year) && !hasCardMonthPassed(year, month);
+        String cvcValue = inputFields[FIELD_CVV].getText().toString();
+        boolean validCvc = isWholePositiveNumber(cvcValue.trim()) && (cardBrand == CardBrand.AmericanExpress ? cvcValue.trim().length() == 4 : cvcValue.trim().length() == 3);
+        if (!validNumber) {
             shakeField(FIELD_CARD);
             return false;
-        } else if (!card.validateExpMonth() || !card.validateExpYear() || !card.validateExpiryDate()) {
+        } else if (!validExpiry) {
             shakeField(FIELD_EXPIRE_DATE);
             return false;
         } else if (need_card_name && inputFields[FIELD_CARDNAME].length() == 0) {
             shakeField(FIELD_CARDNAME);
             return false;
-        } else if (!card.validateCVC()) {
+        } else if (!validCvc) {
             shakeField(FIELD_CVV);
             return false;
         } else if (need_card_country && inputFields[FIELD_CARD_COUNTRY].length() == 0) {
@@ -3704,16 +3800,29 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             shakeField(FIELD_CARD_POSTCODE);
             return false;
         }
+        Address address = new Address.Builder()
+                .setPostalCode(inputFields[FIELD_CARD_POSTCODE].getText().toString())
+                .setCountry(inputFields[FIELD_CARD_COUNTRY].getText().toString())
+                .build();
+        CardParams card = new CardParams(
+                inputFields[FIELD_CARD].getText().toString(),
+                month,
+                year,
+                cvcValue,
+                inputFields[FIELD_CARDNAME].getText().toString(),
+                address);
+        cardName = getCardBrandName(card.getBrand()) + " *" + card.getLast4();
         showEditDoneProgress(true, true);
         try {
             if ("stripe".equals(paymentForm.native_provider)) {
-                Stripe stripe = new Stripe(providerApiKey);
-                stripe.createToken(card, new TokenCallback() {
+                Stripe stripe = new Stripe(PaymentFormActivity.this, providerApiKey);
+                stripe.createCardToken(card, null, null, new ApiResultCallback<Token>() {
+                            @Override
                             public void onSuccess(Token token) {
                                 if (canceled) {
                                     return;
                                 }
-                                paymentJson = String.format(Locale.US, "{\"type\":\"%1$s\", \"id\":\"%2$s\"}", token.getType(), token.getId());
+                                paymentJson = String.format(Locale.US, "{\"type\":\"%1$s\", \"id\":\"%2$s\"}", token.getType().getCode(), token.getId());
                                 AndroidUtilities.runOnUIThread(() -> {
                                     goToNextStep();
                                     showEditDoneProgress(true, false);
@@ -3721,6 +3830,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                                 });
                             }
 
+                            @Override
                             public void onError(Exception error) {
                                 if (canceled) {
                                     return;
@@ -3746,7 +3856,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                             cardObject.put("number", card.getNumber());
                             cardObject.put("expiration_month", String.format(Locale.US, "%02d", card.getExpMonth()));
                             cardObject.put("expiration_year", "" + card.getExpYear());
-                            cardObject.put("security_code", "" + card.getCVC());
+                            cardObject.put("security_code", "" + card.getCvc());
                             jsonObject.put("card", cardObject);
 
                             URL connectionUrl;
