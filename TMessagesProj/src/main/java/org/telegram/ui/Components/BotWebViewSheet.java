@@ -34,7 +34,6 @@ import androidx.dynamicanimation.animation.SpringForce;
 
 import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
@@ -50,7 +49,6 @@ import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
-import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.Theme;
@@ -991,27 +989,7 @@ public class BotWebViewSheet extends Dialog implements NotificationCenter.Notifi
     }
 
     public boolean onCheckDismissByUser() {
-        if (needCloseConfirmation) {
-            String botName = null;
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(botId);
-            if (user != null) {
-                botName = ContactsController.formatName(user.first_name, user.last_name);
-            }
-
-            AlertDialog dialog = new AlertDialog.Builder(getContext())
-                    .setTitle(botName)
-                    .setMessage(LocaleController.getString(R.string.BotWebViewChangesMayNotBeSaved))
-                    .setPositiveButton(LocaleController.getString(R.string.BotWebViewCloseAnyway), (dialog2, which) -> dismiss())
-                    .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
-                    .create();
-            dialog.show();
-            TextView textView = (TextView) dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-            textView.setTextColor(getColor(Theme.key_text_RedBold));
-            return false;
-        } else {
-            dismiss();
-            return true;
-        }
+        return BotWebViewMenuContainer.checkCloseConfirmation(getContext(), currentAccount, botId, needCloseConfirmation, getColor(Theme.key_text_RedBold), this::dismiss);
     }
 
     public void dismiss(Runnable callback) {

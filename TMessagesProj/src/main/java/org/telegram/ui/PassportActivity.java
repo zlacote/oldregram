@@ -6238,17 +6238,6 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         return new EncryptionResult(paddedData, encrypyed_file_secret, file_secret, file_hash, file_key, file_iv);
     }
 
-    private void showAlertWithText(String title, String text) {
-        if (getParentActivity() == null) {
-            return;
-        }
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setPositiveButton(LocaleController.getString("OK", R.string.OK), null);
-        builder.setTitle(title);
-        builder.setMessage(text);
-        showDialog(builder.create());
-    }
-
     private void onPasscodeError(boolean clear) {
         if (getParentActivity() == null) {
             return;

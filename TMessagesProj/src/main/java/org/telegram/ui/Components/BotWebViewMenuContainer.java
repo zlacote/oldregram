@@ -420,24 +420,28 @@ public class BotWebViewMenuContainer extends FrameLayout implements Notification
     }
 
     public boolean onCheckDismissByUser() {
+        return checkCloseConfirmation(getContext(), currentAccount, botId, needCloseConfirmation, getColor(Theme.key_text_RedBold), this::dismiss);
+    }
+
+    public static boolean checkCloseConfirmation(Context context, int currentAccount, long botId, boolean needCloseConfirmation, int redButtonColor, Runnable onDismiss) {
         if (needCloseConfirmation) {
             String botName = null;
             TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(botId);
             if (user != null) {
                 botName = ContactsController.formatName(user.first_name, user.last_name);
             }
-            AlertDialog dialog = new AlertDialog.Builder(getContext())
+            AlertDialog dialog = new AlertDialog.Builder(context)
                     .setTitle(botName)
                     .setMessage(LocaleController.getString(R.string.BotWebViewChangesMayNotBeSaved))
-                    .setPositiveButton(LocaleController.getString(R.string.BotWebViewCloseAnyway), (dialog2, which) -> dismiss())
+                    .setPositiveButton(LocaleController.getString(R.string.BotWebViewCloseAnyway), (dialog2, which) -> onDismiss.run())
                     .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                     .create();
             dialog.show();
             TextView textView = (TextView) dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-            textView.setTextColor(getColor(Theme.key_text_RedBold));
+            textView.setTextColor(redButtonColor);
             return false;
         } else {
-            dismiss();
+            onDismiss.run();
             return true;
         }
     }

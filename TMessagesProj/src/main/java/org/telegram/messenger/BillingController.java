@@ -103,6 +103,13 @@ public class BillingController implements PurchasesUpdatedListener, BillingClien
         return amount + " " + currency;
     }
 
+    public static String formatProductPrice(long price, String currency, String storeProduct, ProductDetails productDetails) {
+        if (BuildVars.useInvoiceBilling() || storeProduct == null) {
+            return getInstance().formatCurrency(price, currency);
+        }
+        return productDetails == null ? "" : getInstance().formatCurrency(price, currency, 6);
+    }
+
     public int getCurrencyExp(String currency) {
         Integer exp = currencyExpMap.get(currency);
         if (exp == null) {

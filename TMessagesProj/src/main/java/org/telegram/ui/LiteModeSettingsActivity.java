@@ -890,71 +890,62 @@ public class LiteModeSettingsActivity extends BaseFragment {
             }
         }
 
-        private float onActiveT;
-        private ValueAnimator onActiveAnimator;
+        private ActiveTintAnimator onActiveTint;
+        private ActiveTintAnimator offActiveTint;
+
         private void updateOnActive(boolean active) {
-            final float activeT = active ? 1f : 0f;
-            if (onActiveT != activeT) {
-                onActiveT = activeT;
-
-                if (onActiveAnimator != null) {
-                    onActiveAnimator.cancel();
-                    onActiveAnimator = null;
-                }
-
-                onActiveAnimator = ValueAnimator.ofFloat(onActiveT, activeT);
-                onActiveAnimator.addUpdateListener(anm -> rightTextView.setTextColor(ColorUtils.blendARGB(
-                    Theme.getColor(Theme.key_windowBackgroundWhiteGrayText),
-                    Theme.getColor(Theme.key_windowBackgroundWhiteBlueText),
-                    onActiveT = (float) anm.getAnimatedValue()
-                )));
-                onActiveAnimator.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        rightTextView.setTextColor(ColorUtils.blendARGB(
-                            Theme.getColor(Theme.key_windowBackgroundWhiteGrayText),
-                            Theme.getColor(Theme.key_windowBackgroundWhiteBlueText),
-                            onActiveT = (float) activeT
-                        ));
-                    }
-                });
-                onActiveAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-                onActiveAnimator.setDuration(320);
-                onActiveAnimator.start();
+            if (onActiveTint == null) {
+                onActiveTint = new ActiveTintAnimator(rightTextView);
             }
+            onActiveTint.update(active);
         }
 
-        private float offActiveT;
-        private ValueAnimator offActiveAnimator;
         private void updateOffActive(boolean active) {
-            final float activeT = active ? 1f : 0f;
-            if (offActiveT != activeT) {
-                offActiveT = activeT;
+            if (offActiveTint == null) {
+                offActiveTint = new ActiveTintAnimator(leftTextView);
+            }
+            offActiveTint.update(active);
+        }
 
-                if (offActiveAnimator != null) {
-                    offActiveAnimator.cancel();
-                    offActiveAnimator = null;
-                }
+        private class ActiveTintAnimator {
+            private final TextView targetView;
+            private float activeT;
+            private ValueAnimator animator;
 
-                offActiveAnimator = ValueAnimator.ofFloat(offActiveT, activeT);
-                offActiveAnimator.addUpdateListener(anm -> leftTextView.setTextColor(ColorUtils.blendARGB(
+            private ActiveTintAnimator(TextView targetView) {
+                this.targetView = targetView;
+            }
+
+            private void update(boolean active) {
+                final float targetT = active ? 1f : 0f;
+                if (activeT != targetT) {
+                    activeT = targetT;
+
+                    if (animator != null) {
+                        animator.cancel();
+                        animator = null;
+                    }
+
+                    animator = ValueAnimator.ofFloat(activeT, targetT);
+                    animator.addUpdateListener(anm -> targetView.setTextColor(ColorUtils.blendARGB(
                         Theme.getColor(Theme.key_windowBackgroundWhiteGrayText),
                         Theme.getColor(Theme.key_windowBackgroundWhiteBlueText),
-                        offActiveT = (float) anm.getAnimatedValue()
-                )));
-                offActiveAnimator.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        leftTextView.setTextColor(ColorUtils.blendARGB(
-                            Theme.getColor(Theme.key_windowBackgroundWhiteGrayText),
-                            Theme.getColor(Theme.key_windowBackgroundWhiteBlueText),
-                            offActiveT = (float) activeT
-                        ));
-                    }
-                });
-                offActiveAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-                offActiveAnimator.setDuration(320);
-                offActiveAnimator.start();
+                        activeT = (float) anm.getAnimatedValue()
+                    )));
+                    animator.addListener(new AnimatorListenerAdapter() {
+                        @Override
+                        public void onAnimationEnd(Animator animation) {
+                            targetView.setTextColor(ColorUtils.blendARGB(
+                                Theme.getColor(Theme.key_windowBackgroundWhiteGrayText),
+                                Theme.getColor(Theme.key_windowBackgroundWhiteBlueText),
+                                activeT = targetT
+                            ));
+                        }
+                    });
+                    animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                    animator.setDuration(320);
+                    animator.start();
+                }
             }
         }
 

@@ -152,6 +152,7 @@ import org.telegram.ui.Components.SeekBar;
 import org.telegram.ui.Components.SeekBarAccessibilityDelegate;
 import org.telegram.ui.Components.SeekBarWaveform;
 import org.telegram.ui.Components.SlotsDrawable;
+import org.telegram.ui.Components.SpoilerRevealHelper;
 import org.telegram.ui.Components.StaticLayoutEx;
 import org.telegram.ui.Components.TextStyleSpan;
 import org.telegram.ui.Components.TimerParticles;
@@ -10169,21 +10170,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
         mediaSpoilerRevealX = x;
         mediaSpoilerRevealY = y;
-
-        ValueAnimator animator = ValueAnimator.ofFloat(0, 1).setDuration((long) MathUtils.clamp(mediaSpoilerRevealMaxRadius * 0.3f, 250, 550));
-        animator.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
-        animator.addUpdateListener(animation -> {
-            mediaSpoilerRevealProgress = (float) animation.getAnimatedValue();
+        SpoilerRevealHelper.start(mediaSpoilerRevealMaxRadius, progress -> {
+            mediaSpoilerRevealProgress = progress;
+            invalidate();
+        }, () -> {
+            currentMessageObject.isMediaSpoilersRevealed = true;
             invalidate();
         });
-        animator.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                currentMessageObject.isMediaSpoilersRevealed = true;
-                invalidate();
-            }
-        });
-        animator.start();
     }
 
     private void drawBlurredPhoto(Canvas canvas) {

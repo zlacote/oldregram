@@ -23,7 +23,6 @@ import android.view.View;
 
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
-import androidx.core.math.MathUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DownloadController;
@@ -38,8 +37,8 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.CanvasButton;
 import org.telegram.ui.Components.CheckBoxBase;
-import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.FlickerLoadingView;
+import org.telegram.ui.Components.SpoilerRevealHelper;
 import org.telegram.ui.Components.spoilers.SpoilerEffect;
 import org.telegram.ui.PhotoViewer;
 
@@ -416,22 +415,14 @@ public class SharedPhotoVideoCell2 extends View {
     public void startRevealMedia(float x, float y) {
         spoilerRevealX = x;
         spoilerRevealY = y;
-
-        spoilerMaxRadius = (float) Math.sqrt(Math.pow(getWidth(), 2) + Math.pow(getHeight(), 2));
-        ValueAnimator animator = ValueAnimator.ofFloat(0, 1).setDuration((long) MathUtils.clamp(spoilerMaxRadius * 0.3f, 250, 550));
-        animator.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
-        animator.addUpdateListener(animation -> {
-            spoilerRevealProgress = (float) animation.getAnimatedValue();
+        spoilerMaxRadius = SpoilerRevealHelper.maxRadius(getWidth(), getHeight());
+        SpoilerRevealHelper.start(spoilerMaxRadius, progress -> {
+            spoilerRevealProgress = progress;
+            invalidate();
+        }, () -> {
+            currentMessageObject.isMediaSpoilersRevealedInSharedMedia = true;
             invalidate();
         });
-        animator.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                currentMessageObject.isMediaSpoilersRevealedInSharedMedia = true;
-                invalidate();
-            }
-        });
-        animator.start();
     }
 
     @Override

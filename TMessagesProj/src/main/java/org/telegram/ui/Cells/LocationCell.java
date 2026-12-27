@@ -12,6 +12,7 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.drawable.ShapeDrawable;
@@ -25,6 +26,7 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
@@ -113,6 +115,26 @@ public class LocationCell extends FrameLayout {
             default:
                 return 0xffec638b;
         }
+    }
+
+    public static Bitmap createPlaceBitmap(int num, Bitmap[] cache) {
+        if (cache[num % 7] != null) {
+            return cache[num % 7];
+        }
+        try {
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setColor(0xffffffff);
+            Bitmap bitmap = Bitmap.createBitmap(AndroidUtilities.dp(12), AndroidUtilities.dp(12), Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bitmap);
+            canvas.drawCircle(AndroidUtilities.dp(6), AndroidUtilities.dp(6), AndroidUtilities.dp(6), paint);
+            paint.setColor(getColorForIndex(num));
+            canvas.drawCircle(AndroidUtilities.dp(6), AndroidUtilities.dp(6), AndroidUtilities.dp(5), paint);
+            canvas.setBitmap(null);
+            return cache[num % 7] = bitmap;
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+        return null;
     }
 
     private float enterAlpha = 0f;

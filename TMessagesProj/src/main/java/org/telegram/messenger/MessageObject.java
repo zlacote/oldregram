@@ -41,6 +41,7 @@ import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.ArticleViewer.WebPageUtils;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
@@ -2913,38 +2914,6 @@ public class MessageObject {
         return ((TLRPC.TL_messageMediaPoll) getMedia(messageOwner)).poll.id;
     }
 
-    private TLRPC.Photo getPhotoWithId(TLRPC.WebPage webPage, long id) {
-        if (webPage == null || webPage.cached_page == null) {
-            return null;
-        }
-        if (webPage.photo != null && webPage.photo.id == id) {
-            return webPage.photo;
-        }
-        for (int a = 0; a < webPage.cached_page.photos.size(); a++) {
-            TLRPC.Photo photo = webPage.cached_page.photos.get(a);
-            if (photo.id == id) {
-                return photo;
-            }
-        }
-        return null;
-    }
-
-    private TLRPC.Document getDocumentWithId(TLRPC.WebPage webPage, long id) {
-        if (webPage == null || webPage.cached_page == null) {
-            return null;
-        }
-        if (webPage.document != null && webPage.document.id == id) {
-            return webPage.document;
-        }
-        for (int a = 0; a < webPage.cached_page.documents.size(); a++) {
-            TLRPC.Document document = webPage.cached_page.documents.get(a);
-            if (document.id == id) {
-                return document;
-            }
-        }
-        return null;
-    }
-
     public boolean isSupergroup() {
         if (localSupergroup) {
             return true;
@@ -2969,7 +2938,7 @@ public class MessageObject {
         TLRPC.TL_message message = null;
         if (pageBlock instanceof TLRPC.TL_pageBlockPhoto) {
             TLRPC.TL_pageBlockPhoto pageBlockPhoto = (TLRPC.TL_pageBlockPhoto) pageBlock;
-            TLRPC.Photo photo = getPhotoWithId(webPage, pageBlockPhoto.photo_id);
+            TLRPC.Photo photo = WebPageUtils.getPhotoWithId(webPage, pageBlockPhoto.photo_id);
             if (photo == webPage.photo) {
                 return this;
             }
@@ -2978,13 +2947,13 @@ public class MessageObject {
             message.media.photo = photo;
         } else if (pageBlock instanceof TLRPC.TL_pageBlockVideo) {
             TLRPC.TL_pageBlockVideo pageBlockVideo = (TLRPC.TL_pageBlockVideo) pageBlock;
-            TLRPC.Document document = getDocumentWithId(webPage, pageBlockVideo.video_id);
+            TLRPC.Document document = WebPageUtils.getDocumentWithId(webPage, pageBlockVideo.video_id);
             if (document == webPage.document) {
                 return this;
             }
             message = new TLRPC.TL_message();
             message.media = new TLRPC.TL_messageMediaDocument();
-            message.media.document = getDocumentWithId(webPage, pageBlockVideo.video_id);
+            message.media.document = WebPageUtils.getDocumentWithId(webPage, pageBlockVideo.video_id);
         }
         message.message = "";
         message.realId = getId();

@@ -261,7 +261,7 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
             public void onItemClick(int id) {
                 if (id == -1) {
                     if (otherwiseReloginDays >= 0 && parentLayout.getFragmentStack().size() == 1) {
-                        showSetForcePasswordAlert();
+                        showForceSetPasswordAlert(otherwiseReloginDays);
                     } else {
                         finishFragment();
                     }
@@ -1829,17 +1829,6 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
         return !(dog < 0 || dot < dog);
     }
 
-    private void showAlertWithText(String title, String text) {
-        if (getParentActivity() == null) {
-            return;
-        }
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setPositiveButton(LocaleController.getString("OK", R.string.OK), null);
-        builder.setTitle(title);
-        builder.setMessage(text);
-        showDialog(builder.create());
-    }
-
     private void setNewPassword(final boolean clear) {
         if (clear && waitingForEmail && currentPassword.has_password) {
             needShowProgress();
@@ -2139,7 +2128,7 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
     @Override
     public boolean onBackPressed() {
         if (otherwiseReloginDays >= 0 && parentLayout.getFragmentStack().size() == 1) {
-            showSetForcePasswordAlert();
+            showForceSetPasswordAlert(otherwiseReloginDays);
             return false;
         }
         finishFragment();
@@ -2155,17 +2144,6 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
         }
 
         return super.finishFragment(animated);
-    }
-
-    private void showSetForcePasswordAlert() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(LocaleController.getString("Warning", R.string.Warning));
-        builder.setMessage(LocaleController.formatPluralString("ForceSetPasswordAlertMessageShort", otherwiseReloginDays));
-        builder.setPositiveButton(LocaleController.getString("TwoStepVerificationSetPassword", R.string.TwoStepVerificationSetPassword), null);
-
-        builder.setNegativeButton(LocaleController.getString("ForceSetPasswordCancel", R.string.ForceSetPasswordCancel), (a1, a2) -> finishFragment());
-        AlertDialog alertDialog = builder.show();
-        ((TextView)alertDialog.getButton(DialogInterface.BUTTON_NEGATIVE)).setTextColor(Theme.getColor(Theme.key_text_RedBold));
     }
 
     public void setBlockingAlert(int otherwiseRelogin) {

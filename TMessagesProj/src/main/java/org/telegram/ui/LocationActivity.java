@@ -1578,25 +1578,6 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
     }
 
     private Bitmap[] bitmapCache = new Bitmap[7];
-    private Bitmap createPlaceBitmap(int num) {
-        if (bitmapCache[num % 7] != null) {
-            return bitmapCache[num % 7];
-        }
-        try {
-            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            paint.setColor(0xffffffff);
-            Bitmap bitmap = Bitmap.createBitmap(AndroidUtilities.dp(12), AndroidUtilities.dp(12), Bitmap.Config.ARGB_8888);
-            Canvas canvas = new Canvas(bitmap);
-            canvas.drawCircle(AndroidUtilities.dp(6), AndroidUtilities.dp(6), AndroidUtilities.dp(6), paint);
-            paint.setColor(LocationCell.getColorForIndex(num));
-            canvas.drawCircle(AndroidUtilities.dp(6), AndroidUtilities.dp(6), AndroidUtilities.dp(5), paint);
-            canvas.setBitmap(null);
-            return bitmapCache[num % 7] = bitmap;
-        } catch (Throwable e) {
-            FileLog.e(e);
-        }
-        return null;
-    }
 
     private void updatePlacesMarkers(ArrayList<TLRPC.TL_messageMediaVenue> places) {
         if (places == null) {
@@ -1610,7 +1591,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
             TLRPC.TL_messageMediaVenue venue = places.get(a);
             try {
                 IMapsProvider.IMarkerOptions options = ApplicationLoader.getMapsProvider().onCreateMarkerOptions().position(new IMapsProvider.LatLng(venue.geo.lat, venue.geo._long));
-                options.icon(createPlaceBitmap(a));
+                options.icon(LocationCell.createPlaceBitmap(a, bitmapCache));
                 options.anchor(0.5f, 0.5f);
                 options.title(venue.title);
                 options.snippet(venue.address);

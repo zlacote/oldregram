@@ -135,6 +135,7 @@ import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
+import org.telegram.ui.Components.CountryHintHelper;
 import org.telegram.ui.Components.CustomPhoneKeyboardView;
 import org.telegram.ui.Components.Easings;
 import org.telegram.ui.Components.EditTextBoldCursor;
@@ -2527,50 +2528,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
         private int wasCountryHintIndex = -1;
         private void invalidateCountryHint() {
-            String code = countryCodeForHint;
-            String str = phoneField.getText() != null ? phoneField.getText().toString().replace(" ", "") : "";
-
-            if (phoneFormatMap.get(code) != null && !phoneFormatMap.get(code).isEmpty()) {
-                int index = -1;
-                List<String> patterns = phoneFormatMap.get(code);
-                if (!str.isEmpty()) {
-                    for (int i = 0; i < patterns.size(); i++) {
-                        String pattern = patterns.get(i);
-                        if (str.startsWith(pattern.replace(" ", "").replace("X", "").replace("0", ""))) {
-                            index = i;
-                            break;
-                        }
-                    }
-                }
-                if (index == -1) {
-                    for (int i = 0; i < patterns.size(); i++) {
-                        String pattern = patterns.get(i);
-                        if (pattern.startsWith("X") || pattern.startsWith("0")) {
-                            index = i;
-                            break;
-                        }
-                    }
-                    if (index == -1) {
-                        index = 0;
-                    }
-                }
-
-                if (wasCountryHintIndex != index) {
-                    String hint = phoneFormatMap.get(code).get(index);
-                    int ss = phoneField.getSelectionStart(), se = phoneField.getSelectionEnd();
-                    phoneField.setHintText(hint != null ? hint.replace('X', '0') : null);
-                    phoneField.setSelection(
-                        Math.max(0, Math.min(phoneField.length(), ss)),
-                        Math.max(0, Math.min(phoneField.length(), se))
-                    );
-                    wasCountryHintIndex = index;
-                }
-            } else if (wasCountryHintIndex != -1) {
-                int ss = phoneField.getSelectionStart(), se = phoneField.getSelectionEnd();
-                phoneField.setHintText(null);
-                phoneField.setSelection(ss, se);
-                wasCountryHintIndex = -1;
-            }
+            wasCountryHintIndex = CountryHintHelper.updateHint(phoneField, countryCodeForHint, phoneFormatMap, wasCountryHintIndex);
         }
 
         private void setCountryButtonText(CharSequence cs) {

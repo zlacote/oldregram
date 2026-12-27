@@ -11125,11 +11125,11 @@ public class MessagesController extends BaseController implements NotificationCe
         sendToggleChannelRequest(req);
     }
 
-    private void sendToggleChannelRequest(TLRPC.TLObject req) {
+    private void sendToggleChannelRequest(TLObject req) {
         sendToggleChatRequest(req, null, null);
     }
 
-    private void sendToggleChatRequest(TLRPC.TLObject req, Runnable onSuccess, Runnable onError) {
+    private void sendToggleChatRequest(TLObject req, Runnable onSuccess, Runnable onError) {
         getConnectionsManager().sendRequest(req, (response, error) -> {
             if (response != null) {
                 processUpdates((TLRPC.Updates) response, false);

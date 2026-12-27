@@ -287,73 +287,24 @@ public final class BulletinFactory {
     }
 
     public Bulletin createUsersBulletin(List<TLRPC.User> users, CharSequence text, CharSequence subtitle) {
-        final Bulletin.UsersLayout layout = new Bulletin.UsersLayout(getContext(), subtitle != null, resourcesProvider);
-        int count = 0;
-        if (users != null) {
-            for (int i = 0; i < users.size(); ++i) {
-                if (count >= 3)
-                    break;
-                TLRPC.User user = users.get(i);
-                if (user != null) {
-                    layout.avatarsImageView.setCount(++count);
-                    layout.avatarsImageView.setObject(count - 1, UserConfig.selectedAccount, user);
-                }
-            }
-            if (users.size() == 1) {
-                layout.avatarsImageView.setTranslationX(AndroidUtilities.dp(4));
-                layout.avatarsImageView.setScaleX(1.2f);
-                layout.avatarsImageView.setScaleY(1.2f);
-            } else {
-                layout.avatarsImageView.setScaleX(1f);
-                layout.avatarsImageView.setScaleY(1f);
-            }
-        }
-        layout.avatarsImageView.commitTransition(false);
-
-
-        if (subtitle != null) {
-            layout.textView.setSingleLine(true);
-            layout.textView.setMaxLines(1);
-            layout.textView.setText(text);
-            layout.subtitleView.setText(subtitle);
-            layout.subtitleView.setSingleLine(true);
-            layout.subtitleView.setMaxLines(1);
-            if (layout.linearLayout.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
-                int margin = AndroidUtilities.dp(12 + 56 + 2 - (3 - count) * 12);
-                if (LocaleController.isRTL) {
-                    ((ViewGroup.MarginLayoutParams) layout.linearLayout.getLayoutParams()).rightMargin = margin;
-                } else {
-                    ((ViewGroup.MarginLayoutParams) layout.linearLayout.getLayoutParams()).leftMargin = margin;
-                }
-            }
-        } else {
-            layout.textView.setSingleLine(false);
-            layout.textView.setMaxLines(2);
-            layout.textView.setText(text);
-            if (layout.textView.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
-                int margin = AndroidUtilities.dp(12 + 56 + 2 - (3 - count) * 12);
-                if (LocaleController.isRTL) {
-                    ((ViewGroup.MarginLayoutParams) layout.textView.getLayoutParams()).rightMargin = margin;
-                } else {
-                    ((ViewGroup.MarginLayoutParams) layout.textView.getLayoutParams()).leftMargin = margin;
-                }
-            }
-        }
-
-        return create(layout, Bulletin.DURATION_PROLONG);
+        return createAvatarsBulletin(users, text, subtitle, 2, false);
     }
 
     public Bulletin createChatsBulletin(List<TLObject> objects, CharSequence text, CharSequence subtitle) {
+        return createAvatarsBulletin(objects, text, subtitle, 6, true);
+    }
+
+    private Bulletin createAvatarsBulletin(List<?> objects, CharSequence text, CharSequence subtitle, int marginExtra, boolean shiftRtl) {
         final Bulletin.UsersLayout layout = new Bulletin.UsersLayout(getContext(), subtitle != null, resourcesProvider);
         int count = 0;
         if (objects != null) {
             for (int i = 0; i < objects.size(); ++i) {
                 if (count >= 3)
                     break;
-                TLObject object = objects.get(i);
+                Object object = objects.get(i);
                 if (object != null) {
                     layout.avatarsImageView.setCount(++count);
-                    layout.avatarsImageView.setObject(count - 1, UserConfig.selectedAccount, object);
+                    layout.avatarsImageView.setObject(count - 1, UserConfig.selectedAccount, (TLObject) object);
                 }
             }
             if (objects.size() == 1) {
@@ -375,7 +326,7 @@ public final class BulletinFactory {
             layout.subtitleView.setSingleLine(true);
             layout.subtitleView.setMaxLines(1);
             if (layout.linearLayout.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
-                int margin = AndroidUtilities.dp(12 + 56 + 6 - (3 - count) * 12);
+                int margin = AndroidUtilities.dp(12 + 56 + marginExtra - (3 - count) * 12);
                 if (LocaleController.isRTL) {
                     ((ViewGroup.MarginLayoutParams) layout.linearLayout.getLayoutParams()).rightMargin = margin;
                 } else {
@@ -387,7 +338,7 @@ public final class BulletinFactory {
             layout.textView.setMaxLines(2);
             layout.textView.setText(text);
             if (layout.textView.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
-                int margin = AndroidUtilities.dp(12 + 56 + 6 - (3 - count) * 12);
+                int margin = AndroidUtilities.dp(12 + 56 + marginExtra - (3 - count) * 12);
                 if (LocaleController.isRTL) {
                     ((ViewGroup.MarginLayoutParams) layout.textView.getLayoutParams()).rightMargin = margin;
                 } else {
@@ -395,7 +346,7 @@ public final class BulletinFactory {
                 }
             }
         }
-        if (LocaleController.isRTL) {
+        if (shiftRtl && LocaleController.isRTL) {
             layout.avatarsImageView.setTranslationX(AndroidUtilities.dp(32 - (count - 1) * 12));
         }
 

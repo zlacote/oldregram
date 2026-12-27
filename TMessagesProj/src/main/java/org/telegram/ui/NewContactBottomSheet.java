@@ -50,6 +50,7 @@ import org.telegram.ui.ActionBar.ThemeDescription;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.AnimatedPhoneNumberEditText;
 import org.telegram.ui.Components.ContextProgressView;
+import org.telegram.ui.Components.CountryHintHelper;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OutlineEditText;
@@ -796,47 +797,7 @@ public class NewContactBottomSheet extends BottomSheet implements AdapterView.On
 
 
     private void invalidateCountryHint() {
-        String code = countryCodeForHint;
-        String str = phoneField.getText() != null ? phoneField.getText().toString().replace(" ", "") : "";
-
-        if (phoneFormatMap.get(code) != null && !phoneFormatMap.get(code).isEmpty()) {
-            int index = -1;
-            List<String> patterns = phoneFormatMap.get(code);
-            if (!str.isEmpty()) {
-                for (int i = 0; i < patterns.size(); i++) {
-                    String pattern = patterns.get(i);
-                    if (str.startsWith(pattern.replace(" ", "").replace("X", "").replace("0", ""))) {
-                        index = i;
-                        break;
-                    }
-                }
-            }
-            if (index == -1) {
-                for (int i = 0; i < patterns.size(); i++) {
-                    String pattern = patterns.get(i);
-                    if (pattern.startsWith("X") || pattern.startsWith("0")) {
-                        index = i;
-                        break;
-                    }
-                }
-                if (index == -1) {
-                    index = 0;
-                }
-            }
-
-            if (wasCountryHintIndex != index) {
-                String hint = phoneFormatMap.get(code).get(index);
-                int ss = phoneField.getSelectionStart(), se = phoneField.getSelectionEnd();
-                phoneField.setHintText(hint != null ? hint.replace('X', '0') : null);
-                phoneField.setSelection(ss, se);
-                wasCountryHintIndex = index;
-            }
-        } else if (wasCountryHintIndex != -1) {
-            int ss = phoneField.getSelectionStart(), se = phoneField.getSelectionEnd();
-            phoneField.setHintText(null);
-            phoneField.setSelection(ss, se);
-            wasCountryHintIndex = -1;
-        }
+        wasCountryHintIndex = CountryHintHelper.updateHint(phoneField, countryCodeForHint, phoneFormatMap, wasCountryHintIndex);
     }
 
     @Override

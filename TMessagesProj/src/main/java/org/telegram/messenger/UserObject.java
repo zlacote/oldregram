@@ -15,6 +15,45 @@ import org.telegram.tgnet.TLRPC;
 
 public class UserObject {
 
+    public static int compareOnlineStatus(TLRPC.User user1, TLRPC.User user2, int currentTime) {
+        int status1 = 0;
+        int status2 = 0;
+        if (user1 != null) {
+            if (user1.self) {
+                status1 = currentTime + 50000;
+            } else if (user1.status != null) {
+                status1 = user1.status.expires;
+            }
+        }
+        if (user2 != null) {
+            if (user2.self) {
+                status2 = currentTime + 50000;
+            } else if (user2.status != null) {
+                status2 = user2.status.expires;
+            }
+        }
+        if (status1 > 0 && status2 > 0) {
+            if (status1 > status2) {
+                return 1;
+            } else if (status1 < status2) {
+                return -1;
+            }
+            return 0;
+        } else if (status1 < 0 && status2 < 0) {
+            if (status1 > status2) {
+                return 1;
+            } else if (status1 < status2) {
+                return -1;
+            }
+            return 0;
+        } else if (status1 < 0 && status2 > 0 || status1 == 0 && status2 != 0) {
+            return -1;
+        } else if (status2 < 0 && status1 > 0 || status2 == 0 && status1 != 0) {
+            return 1;
+        }
+        return 0;
+    }
+
     public static boolean isDeleted(TLRPC.User user) {
         return user == null || user instanceof TLRPC.TL_userDeleted_old2 || user instanceof TLRPC.TL_userEmpty || user.deleted;
     }

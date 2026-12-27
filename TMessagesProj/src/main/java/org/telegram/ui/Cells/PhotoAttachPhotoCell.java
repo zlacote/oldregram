@@ -12,7 +12,6 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
-import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -42,7 +41,6 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.core.graphics.ColorUtils;
-import androidx.core.math.MathUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLoader;
@@ -58,6 +56,7 @@ import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.CheckBox2;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.SpoilerRevealHelper;
 import org.telegram.ui.Components.spoilers.SpoilerEffect;
 import org.telegram.ui.PhotoViewer;
 
@@ -217,22 +216,14 @@ public class PhotoAttachPhotoCell extends FrameLayout {
     public void startRevealMedia(float x, float y) {
         spoilerRevealX = x;
         spoilerRevealY = y;
-
-        spoilerMaxRadius = (float) Math.sqrt(Math.pow(getWidth(), 2) + Math.pow(getHeight(), 2));
-        ValueAnimator animator = ValueAnimator.ofFloat(0, 1).setDuration((long) MathUtils.clamp(spoilerMaxRadius * 0.3f, 250, 550));
-        animator.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
-        animator.addUpdateListener(animation -> {
-            spoilerRevealProgress = (float) animation.getAnimatedValue();
+        spoilerMaxRadius = SpoilerRevealHelper.maxRadius(getWidth(), getHeight());
+        SpoilerRevealHelper.start(spoilerMaxRadius, progress -> {
+            spoilerRevealProgress = progress;
+            invalidate();
+        }, () -> {
+            photoEntry.isAttachSpoilerRevealed = true;
             invalidate();
         });
-        animator.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                photoEntry.isAttachSpoilerRevealed = true;
-                invalidate();
-            }
-        });
-        animator.start();
     }
 
     public void setHasSpoiler(boolean hasSpoiler) {

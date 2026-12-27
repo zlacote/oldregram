@@ -685,36 +685,29 @@ public class DataUsage2Activity extends BaseFragment {
             }
         }
 
+        private boolean isSingleNetworkType() {
+            return currentType == TYPE_MOBILE || currentType == TYPE_WIFI || currentType == TYPE_ROAMING;
+        }
+
         private int getSentItemsCount(int dataType) {
-            switch (currentType) {
-                case TYPE_MOBILE:
-                case TYPE_WIFI:
-                case TYPE_ROAMING:
-                    return StatsController.getInstance(currentAccount).getSentItemsCount(currentType - 1, dataType);
-                case TYPE_ALL:
-                default:
-                    return (
-                            StatsController.getInstance(currentAccount).getSentItemsCount(0, dataType) +
-                            StatsController.getInstance(currentAccount).getSentItemsCount(1, dataType) +
-                            StatsController.getInstance(currentAccount).getSentItemsCount(2, dataType)
-                    );
-            }
+            return sumItems(dataType, false);
         }
 
         private int getReceivedItemsCount(int dataType) {
-            switch (currentType) {
-                case TYPE_MOBILE:
-                case TYPE_WIFI:
-                case TYPE_ROAMING:
-                    return StatsController.getInstance(currentAccount).getRecivedItemsCount(currentType - 1, dataType);
-                case TYPE_ALL:
-                default:
-                    return (
-                            StatsController.getInstance(currentAccount).getRecivedItemsCount(0, dataType) +
-                            StatsController.getInstance(currentAccount).getRecivedItemsCount(1, dataType) +
-                            StatsController.getInstance(currentAccount).getRecivedItemsCount(2, dataType)
-                    );
+            return sumItems(dataType, true);
+        }
+
+        private int sumItems(int dataType, boolean received) {
+            StatsController controller = StatsController.getInstance(currentAccount);
+            if (isSingleNetworkType()) {
+                int network = currentType - 1;
+                return received ? controller.getRecivedItemsCount(network, dataType) : controller.getSentItemsCount(network, dataType);
             }
+            int result = 0;
+            for (int network = 0; network < 3; network++) {
+                result += received ? controller.getRecivedItemsCount(network, dataType) : controller.getSentItemsCount(network, dataType);
+            }
+            return result;
         }
 
         private long getBytesCount(int dataType) {
@@ -722,49 +715,36 @@ public class DataUsage2Activity extends BaseFragment {
         }
 
         private int getCallsTotalTime() {
-            switch (currentType) {
-                case TYPE_MOBILE:
-                case TYPE_WIFI:
-                case TYPE_ROAMING:
-                    return StatsController.getInstance(currentAccount).getCallsTotalTime(currentType - 1);
-                case TYPE_ALL:
-                default:
-                    return StatsController.getInstance(currentAccount).getCallsTotalTime(0) +
-                            StatsController.getInstance(currentAccount).getCallsTotalTime(1) +
-                            StatsController.getInstance(currentAccount).getCallsTotalTime(2);
+            StatsController controller = StatsController.getInstance(currentAccount);
+            if (isSingleNetworkType()) {
+                return controller.getCallsTotalTime(currentType - 1);
             }
+            int result = 0;
+            for (int network = 0; network < 3; network++) {
+                result += controller.getCallsTotalTime(network);
+            }
+            return result;
         }
 
         private long getSentBytesCount(int dataType) {
-            switch (currentType) {
-                case TYPE_MOBILE:
-                case TYPE_WIFI:
-                case TYPE_ROAMING:
-                    return StatsController.getInstance(currentAccount).getSentBytesCount(currentType - 1, dataType);
-                case TYPE_ALL:
-                default:
-                    return (
-                        StatsController.getInstance(currentAccount).getSentBytesCount(0, dataType) +
-                        StatsController.getInstance(currentAccount).getSentBytesCount(1, dataType) +
-                        StatsController.getInstance(currentAccount).getSentBytesCount(2, dataType)
-                    );
-            }
+            return sumBytes(dataType, false);
         }
 
         private long getReceivedBytesCount(int dataType) {
-            switch (currentType) {
-                case TYPE_MOBILE:
-                case TYPE_WIFI:
-                case TYPE_ROAMING:
-                    return StatsController.getInstance(currentAccount).getReceivedBytesCount(currentType - 1, dataType);
-                case TYPE_ALL:
-                default:
-                    return (
-                        StatsController.getInstance(currentAccount).getReceivedBytesCount(0, dataType) +
-                        StatsController.getInstance(currentAccount).getReceivedBytesCount(1, dataType) +
-                        StatsController.getInstance(currentAccount).getReceivedBytesCount(2, dataType)
-                    );
+            return sumBytes(dataType, true);
+        }
+
+        private long sumBytes(int dataType, boolean received) {
+            StatsController controller = StatsController.getInstance(currentAccount);
+            if (isSingleNetworkType()) {
+                int network = currentType - 1;
+                return received ? controller.getReceivedBytesCount(network, dataType) : controller.getSentBytesCount(network, dataType);
             }
+            long result = 0;
+            for (int network = 0; network < 3; network++) {
+                result += received ? controller.getReceivedBytesCount(network, dataType) : controller.getSentBytesCount(network, dataType);
+            }
+            return result;
         }
 
         private long getResetStatsDate() {

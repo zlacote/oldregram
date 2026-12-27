@@ -4771,7 +4771,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
         }
     }
 
-    private static final class WebPageUtils {
+    public static final class WebPageUtils {
 
         private WebPageUtils() {
         }

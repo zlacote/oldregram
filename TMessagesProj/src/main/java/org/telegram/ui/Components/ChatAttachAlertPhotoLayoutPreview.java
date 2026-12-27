@@ -37,7 +37,6 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.core.graphics.ColorUtils;
-import androidx.core.math.MathUtils;
 import androidx.exifinterface.media.ExifInterface;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -61,6 +60,7 @@ import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatActionCell;
 import org.telegram.ui.ChatActivity;
+import org.telegram.ui.Components.SpoilerRevealHelper;
 import org.telegram.ui.Components.spoilers.SpoilerEffect;
 import org.telegram.ui.PhotoViewer;
 
@@ -2264,23 +2264,15 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
                 private void startRevealMedia(float x, float y) {
                     spoilerRevealX = x;
                     spoilerRevealY = y;
-
                     RectF drawingRect = drawingRect();
-                    spoilerMaxRadius = (float) Math.sqrt(Math.pow(drawingRect.width(), 2) + Math.pow(drawingRect.height(), 2));
-                    ValueAnimator animator = ValueAnimator.ofFloat(0, 1).setDuration((long) MathUtils.clamp(spoilerMaxRadius * 0.3f, 250, 550));
-                    animator.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
-                    animator.addUpdateListener(animation -> {
-                        spoilerRevealProgress = (float) animation.getAnimatedValue();
+                    spoilerMaxRadius = SpoilerRevealHelper.maxRadius(drawingRect.width(), drawingRect.height());
+                    SpoilerRevealHelper.start(spoilerMaxRadius, progress -> {
+                        spoilerRevealProgress = progress;
+                        invalidate();
+                    }, () -> {
+                        photoEntry.isChatPreviewSpoilerRevealed = true;
                         invalidate();
                     });
-                    animator.addListener(new AnimatorListenerAdapter() {
-                        @Override
-                        public void onAnimationEnd(Animator animation) {
-                            photoEntry.isChatPreviewSpoilerRevealed = true;
-                            invalidate();
-                        }
-                    });
-                    animator.start();
                 }
 
                 private float visibleT = 1;
