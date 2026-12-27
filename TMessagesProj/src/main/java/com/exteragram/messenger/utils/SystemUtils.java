@@ -18,7 +18,6 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.hardware.biometrics.BiometricManager;
-import android.hardware.fingerprint.FingerprintManager;
 import android.net.Uri;
 import android.os.Build;
 
@@ -128,12 +127,6 @@ public class SystemUtils {
                 //noinspection deprecation
                 return biometricManager.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS;
             }
-        } else if (Build.VERSION.SDK_INT >= 23) {
-            FingerprintManager fingerprintManager = ApplicationLoader.applicationContext.getSystemService(FingerprintManager.class);
-            if (fingerprintManager == null) {
-                return false;
-            }
-            return fingerprintManager.isHardwareDetected() && fingerprintManager.hasEnrolledFingerprints();
         }
         return false;
     }
