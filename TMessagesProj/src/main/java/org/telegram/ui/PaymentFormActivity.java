@@ -20,6 +20,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.IntentSender;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
@@ -69,6 +70,8 @@ import androidx.dynamicanimation.animation.FloatValueHolder;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 
+import com.google.android.gms.common.api.ApiException;
+import com.google.android.gms.common.api.ResolvableApiException;
 import com.google.android.gms.common.api.Status;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.wallet.AutoResolveHelper;
@@ -2839,7 +2842,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
 
                 PaymentDataRequest request = PaymentDataRequest.fromJson(paymentDataRequest.toString());
                 if (request != null) {
-                    AutoResolveHelper.resolveTask(paymentsClient.loadPaymentData(request), getParentActivity(), LOAD_PAYMENT_DATA_REQUEST_CODE);
+                    resolvePaymentTask(paymentsClient.loadPaymentData(request));
                 }
             } catch (JSONException e) {
                 FileLog.e(e);
@@ -3047,6 +3050,36 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                         FileLog.e("isReadyToPay failed", task1.getException());
                     }
                 });
+    }
+
+    private void resolvePaymentTask(Task<PaymentData> task) {
+        task.addOnCompleteListener(task1 -> {
+            if (task1.isSuccessful()) {
+                Intent data = new Intent();
+                PaymentData paymentData = task1.getResult();
+                if (paymentData != null) {
+                    paymentData.putIntoIntent(data);
+                }
+                onActivityResultFragment(LOAD_PAYMENT_DATA_REQUEST_CODE, Activity.RESULT_OK, data);
+            } else {
+                Exception error = task1.getException();
+                if (error instanceof ResolvableApiException && getParentActivity() != null) {
+                    try {
+                        ((ResolvableApiException) error).startResolutionForResult(getParentActivity(), LOAD_PAYMENT_DATA_REQUEST_CODE);
+                    } catch (IntentSender.SendIntentException e) {
+                        FileLog.e(e);
+                        onActivityResultFragment(LOAD_PAYMENT_DATA_REQUEST_CODE, Activity.RESULT_CANCELED, null);
+                    }
+                } else if (error instanceof ApiException) {
+                    Intent data = new Intent();
+                    AutoResolveHelper.putStatusIntoIntent(data, ((ApiException) error).getStatus());
+                    onActivityResultFragment(LOAD_PAYMENT_DATA_REQUEST_CODE, AutoResolveHelper.RESULT_ERROR, data);
+                } else {
+                    FileLog.e(error);
+                    onActivityResultFragment(LOAD_PAYMENT_DATA_REQUEST_CODE, Activity.RESULT_CANCELED, null);
+                }
+            }
+        });
     }
 
     private String getTotalPriceString(ArrayList<TLRPC.TL_labeledPrice> prices) {

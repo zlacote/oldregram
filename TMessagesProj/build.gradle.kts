@@ -44,7 +44,7 @@ android {
 
     defaultConfig {
         applicationId = appPackage
-        minSdk = 21
+        minSdk = 24
         targetSdk = 37
         versionCode = appVersionCode
         versionName = appVersionName
@@ -105,6 +105,7 @@ android {
 
     buildFeatures {
         buildConfig = true
+        resValues = true
     }
 
     lint {
