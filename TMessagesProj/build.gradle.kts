@@ -84,8 +84,10 @@ android {
 
     sourceSets {
         getByName("main") {
-            jniLibs.setSrcDirs(listOf("jni"))
-            res.setSrcDirs(listOf("src/main/res", "src/main/res-solar", "src/main/res-tabs"))
+            jniLibs.directories.clear()
+            jniLibs.directories.add("jni")
+            res.directories.clear()
+            res.directories.addAll(listOf("src/main/res", "src/main/res-solar", "src/main/res-tabs"))
         }
         getByName("release") {
             manifest.srcFile("config/release/AndroidManifest.xml")
@@ -132,8 +134,7 @@ android {
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             isShrinkResources = false
-            isMultiDexEnabled = true
-            isZipAlignEnabled = false
+            multiDexEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro")
             ndk {
                 debugSymbolLevel = "FULL"
@@ -147,8 +148,7 @@ android {
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
-            isMultiDexEnabled = true
-            isZipAlignEnabled = true
+            multiDexEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro")
             ndk {
                 debugSymbolLevel = "FULL"
