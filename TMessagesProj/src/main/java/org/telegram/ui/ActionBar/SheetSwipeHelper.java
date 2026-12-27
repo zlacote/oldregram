@@ -9,6 +9,7 @@ import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.ViewGroup;
 import android.view.animation.Interpolator;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -102,7 +103,7 @@ public class SheetSwipeHelper {
                 startedTrackingY = (int) ev.getY();
                 maybeStartTracking = false;
                 startedTracking = true;
-                host.getSheetTouchView().requestDisallowInterceptTouchEvent(true);
+                ((ViewGroup) host.getSheetTouchView()).requestDisallowInterceptTouchEvent(true);
             } else if (startedTracking) {
                 if (host.useAccumulatedTranslation()) {
                     y += dy;

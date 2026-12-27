@@ -163,7 +163,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
 
     public class TouchHelperCallback extends ReorderTouchHelperCallback {
 
-        public TouchHelperCallback() {
+        public TouchHelperCallback(RecyclerListView listView) {
             super(listView);
         }
 
@@ -318,7 +318,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         };
         layoutManager.setOrientation(LinearLayoutManager.VERTICAL);
         listView.setLayoutManager(layoutManager);
-        itemTouchHelper = new ItemTouchHelper(new TouchHelperCallback());
+        itemTouchHelper = new ItemTouchHelper(new TouchHelperCallback(listView));
         itemTouchHelper.attachToRecyclerView(listView);
         itemAnimator = (DefaultItemAnimator) listView.getItemAnimator();
         itemAnimator.setSupportsChangeAnimations(false);

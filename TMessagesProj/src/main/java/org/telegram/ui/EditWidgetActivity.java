@@ -120,7 +120,7 @@ public class EditWidgetActivity extends BaseFragment {
 
         private boolean moved;
 
-        public TouchHelperCallback() {
+        public TouchHelperCallback(RecyclerListView listView) {
             super(listView);
         }
 
@@ -770,7 +770,7 @@ public class EditWidgetActivity extends BaseFragment {
         listView.setAdapter(listAdapter);
         ((DefaultItemAnimator) listView.getItemAnimator()).setDelayAnimations(false);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        itemTouchHelper = new ItemTouchHelper(new TouchHelperCallback());
+        itemTouchHelper = new ItemTouchHelper(new TouchHelperCallback(listView));
         itemTouchHelper.attachToRecyclerView(listView);
         listView.setOnItemClickListener((view, position) -> {
             if (position == selectChatsRow) {

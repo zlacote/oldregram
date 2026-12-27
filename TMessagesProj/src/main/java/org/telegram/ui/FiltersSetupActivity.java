@@ -598,7 +598,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         ((DefaultItemAnimator) listView.getItemAnimator()).setDelayAnimations(false);
         listView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
         listView.setVerticalScrollBarEnabled(false);
-        itemTouchHelper = new ItemTouchHelper(new TouchHelperCallback());
+        itemTouchHelper = new ItemTouchHelper(new TouchHelperCallback(listView));
         itemTouchHelper.attachToRecyclerView(listView);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         listView.setAdapter(adapter = new ListAdapter(context));
@@ -1003,7 +1003,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
 
     public class TouchHelperCallback extends ReorderTouchHelperCallback {
 
-        public TouchHelperCallback() {
+        public TouchHelperCallback(RecyclerListView listView) {
             super(listView);
         }
 

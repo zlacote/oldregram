@@ -2,6 +2,7 @@ package org.telegram.ui;
 
 import android.app.Dialog;
 import android.content.Intent;
+import android.os.Bundle;
 
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -15,6 +16,10 @@ import org.telegram.ui.Components.RadialProgressView;
  * GroupCreateFinalActivity and ChatEditActivity.
  */
 public abstract class BaseChatEditActivity extends BaseFragment implements ImageUpdater.ImageUpdaterDelegate, NotificationCenter.NotificationCenterDelegate {
+
+    public BaseChatEditActivity(Bundle args) {
+        super(args);
+    }
 
     protected AvatarProgressController avatarProgressController;
     protected RadialProgressView avatarProgressView;
