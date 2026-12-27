@@ -357,3 +357,6 @@
 /gradle/wrapper/gradle-wrapper.jar
 /gradle/wrapper/gradle-wrapper.properties
 /TMessagesProj/jni/CMakeLists.txt
+/TMessagesProj/src/main/java/com/exteragram/messenger/camera/CameraXUtils.java
+/TMessagesProj/jni/rlottie/src/vector/vdrawhelper.cpp
+/TMessagesProj/jni/rlottie/src/vector/vdrawhelper_neon.cpp
