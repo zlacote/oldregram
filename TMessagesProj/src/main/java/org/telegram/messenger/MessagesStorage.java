@@ -8928,7 +8928,7 @@ public class MessagesStorage extends BaseController {
         });
     }
 
-    private static NativeByteBuffer[] serializeEncryptedChat(TLRPC.EncryptedChat chat) {
+    private static NativeByteBuffer[] serializeEncryptedChat(TLRPC.EncryptedChat chat) throws Exception {
         if ((chat.key_hash == null || chat.key_hash.length < 16) && chat.auth_key != null) {
             chat.key_hash = AndroidUtilities.calcAuthKeyHash(chat.auth_key);
         }
