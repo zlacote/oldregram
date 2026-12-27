@@ -108,82 +108,10 @@ public class JoinCallAlert extends BottomSheet {
         void didSelectChat(TLRPC.InputPeer peer, boolean hasFewPeers, boolean schedule);
     }
 
-    public class BottomSheetCell extends FrameLayout {
-
-        private View background;
-        private TextView[] textView = new TextView[2];
-        private boolean hasBackground;
+    public class BottomSheetCell extends BottomSheetButtonCell {
 
         public BottomSheetCell(Context context, boolean withoutBackground) {
-            super(context);
-
-            hasBackground = !withoutBackground;
-            setBackground(null);
-
-            background = new View(context);
-            if (hasBackground) {
-                background.setBackground(Theme.AdaptiveRipple.filledRectByKey(Theme.key_featuredStickers_addButton, 4));
-            }
-            addView(background, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, 0, 16, withoutBackground ? 0 : 16, 16, 16));
-
-            for (int a = 0; a < 2; a++) {
-                textView[a] = new TextView(context);
-                textView[a].setFocusable(false);
-                textView[a].setLines(1);
-                textView[a].setSingleLine(true);
-                textView[a].setGravity(Gravity.CENTER_HORIZONTAL);
-                textView[a].setEllipsize(TextUtils.TruncateAt.END);
-                textView[a].setGravity(Gravity.CENTER);
-                if (hasBackground) {
-                    textView[a].setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText));
-                    textView[a].setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
-                } else {
-                    textView[a].setTextColor(Theme.getColor(Theme.key_featuredStickers_addButton));
-                }
-                textView[a].setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                textView[a].setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-                textView[a].setPadding(0, 0, 0, hasBackground ? 0 : AndroidUtilities.dp(13));
-                addView(textView[a], LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 24, 0, 24, 0));
-                if (a == 1) {
-                    textView[a].setAlpha(0.0f);
-                }
-            }
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(hasBackground ? 80 : 50), MeasureSpec.EXACTLY));
-        }
-
-        private CharSequence text;
-
-        public void setText(CharSequence text, boolean animated) {
-            this.text = text;
-            if (!animated) {
-                textView[0].setText(text);
-            } else {
-                textView[1].setText(text);
-                animationInProgress = true;
-                AnimatorSet animatorSet = new AnimatorSet();
-                animatorSet.setDuration(180);
-                animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT);
-                animatorSet.playTogether(
-                        ObjectAnimator.ofFloat(textView[0], View.ALPHA, 1.0f, 0.0f),
-                        ObjectAnimator.ofFloat(textView[0], View.TRANSLATION_Y, 0, -AndroidUtilities.dp(10)),
-                        ObjectAnimator.ofFloat(textView[1], View.ALPHA, 0.0f, 1.0f),
-                        ObjectAnimator.ofFloat(textView[1], View.TRANSLATION_Y, AndroidUtilities.dp(10), 0)
-                );
-                animatorSet.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        animationInProgress = false;
-                        TextView temp = textView[0];
-                        textView[0] = textView[1];
-                        textView[1] = temp;
-                    }
-                });
-                animatorSet.start();
-            }
+            super(context, withoutBackground, true, true, true, inProgress -> animationInProgress = inProgress);
         }
 
         @Override
@@ -191,9 +119,6 @@ public class JoinCallAlert extends BottomSheet {
             super.onInitializeAccessibilityNodeInfo(info);
             info.setClassName("android.widget.Button");
             info.setClickable(true);
-            if (text != null) {
-//                info.setText(text);
-            }
         }
     }
 

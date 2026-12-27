@@ -129,23 +129,64 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         return false;
     }
 
-    public class ImportingHistory {
+    public class ImportProgress {
+        public HashMap<String, Float> uploadProgresses = new HashMap<>();
+        public HashMap<String, Long> uploadSize = new HashMap<>();
+        public long totalSize;
+        public long uploadedSize;
+        public int uploadProgress;
+        public double estimatedUploadSpeed;
+        protected long lastUploadTime;
+        protected long lastUploadSize;
+        public int timeUntilFinish = Integer.MAX_VALUE;
+
+        public long getUploadedCount() {
+            return uploadedSize;
+        }
+
+        public long getTotalCount() {
+            return totalSize;
+        }
+
+        protected boolean updateUploadProgress(String path, long sz, float progress, boolean updateSpeed) {
+            uploadProgresses.put(path, progress);
+            uploadSize.put(path, sz);
+            uploadedSize = 0;
+            for (HashMap.Entry<String, Long> entry : uploadSize.entrySet()) {
+                uploadedSize += entry.getValue();
+            }
+            long newTime = SystemClock.elapsedRealtime();
+            if (updateSpeed && uploadedSize != lastUploadSize && newTime != lastUploadTime) {
+                double dt = (newTime - lastUploadTime) / 1000.0;
+                double uploadSpeed = (uploadedSize - lastUploadSize) / dt;
+                if (estimatedUploadSpeed == 0) {
+                    estimatedUploadSpeed = uploadSpeed;
+                } else {
+                    double coef = 0.01;
+                    estimatedUploadSpeed = coef * uploadSpeed + (1 - coef) * estimatedUploadSpeed;
+                }
+                timeUntilFinish = (int) ((totalSize - uploadedSize) * 1000 / (double) estimatedUploadSpeed);
+                lastUploadSize = uploadedSize;
+                lastUploadTime = newTime;
+            }
+            float pr = getUploadedCount() / (float) getTotalCount();
+            int newProgress = (int) (pr * 100);
+            if (uploadProgress != newProgress) {
+                uploadProgress = newProgress;
+                return true;
+            }
+            return false;
+        }
+    }
+
+    public class ImportingHistory extends ImportProgress {
         public String historyPath;
         public ArrayList<Uri> mediaPaths = new ArrayList<>();
         public HashSet<String> uploadSet = new HashSet<>();
-        public HashMap<String, Float> uploadProgresses = new HashMap<>();
-        public HashMap<String, Long> uploadSize = new HashMap<>();
         public ArrayList<String> uploadMedia = new ArrayList<>();
         public TLRPC.InputPeer peer;
-        public long totalSize;
-        public long uploadedSize;
         public long dialogId;
         public long importId;
-        public int uploadProgress;
-        public double estimatedUploadSpeed;
-        private long lastUploadTime;
-        private long lastUploadSize;
-        public int timeUntilFinish = Integer.MAX_VALUE;
 
         private void initImport(TLRPC.InputFile inputFile) {
             TLRPC.TL_messages_initHistoryImport req = new TLRPC.TL_messages_initHistoryImport();
@@ -176,14 +217,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             }, ConnectionsManager.RequestFlagFailOnServerErrors);
         }
 
-        public long getUploadedCount() {
-            return uploadedSize;
-        }
-
-        public long getTotalCount() {
-            return totalSize;
-        }
-
         private void onFileFailedToUpload(String path) {
             if (path.equals(historyPath)) {
                 importingHistoryMap.remove(dialogId);
@@ -197,30 +230,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
         
         private void addUploadProgress(String path, long sz, float progress) {
-            uploadProgresses.put(path, progress);
-            uploadSize.put(path, sz);
-            uploadedSize = 0;
-            for (HashMap.Entry<String, Long> entry : uploadSize.entrySet()) {
-                uploadedSize += entry.getValue();
-            }
-            long newTime = SystemClock.elapsedRealtime();
-            if (!path.equals(historyPath) && uploadedSize != lastUploadSize && newTime != lastUploadTime) {
-                double dt = (newTime - lastUploadTime) / 1000.0;
-                double uploadSpeed = (uploadedSize - lastUploadSize) / dt;
-                if (estimatedUploadSpeed == 0) {
-                    estimatedUploadSpeed = uploadSpeed;
-                } else {
-                    double coef = 0.01;
-                    estimatedUploadSpeed = coef * uploadSpeed + (1 - coef) * estimatedUploadSpeed;
-                }
-                timeUntilFinish = (int) ((totalSize - uploadedSize) * 1000 / (double) estimatedUploadSpeed);
-                lastUploadSize = uploadedSize;
-                lastUploadTime = newTime;
-            }
-            float pr = getUploadedCount() / (float) getTotalCount();
-            int newProgress = (int) (pr * 100);
-            if (uploadProgress != newProgress) {
-                uploadProgress = newProgress;
+            if (updateUploadProgress(path, sz, progress, !path.equals(historyPath))) {
                 getNotificationCenter().postNotificationName(NotificationCenter.historyImportProgressChanged, dialogId);
             }
         }
@@ -338,25 +348,14 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
     }
 
-    public class ImportingStickers {
+    public class ImportingStickers extends ImportProgress {
 
         public HashMap<String, ImportingSticker> uploadSet = new HashMap<>();
-        public HashMap<String, Float> uploadProgresses = new HashMap<>();
-        public HashMap<String, Long> uploadSize = new HashMap<>();
         public ArrayList<ImportingSticker> uploadMedia = new ArrayList<>();
 
         public String shortName;
         public String title;
         public String software;
-
-        public long totalSize;
-        public long uploadedSize;
-
-        public int uploadProgress;
-        public double estimatedUploadSpeed;
-        private long lastUploadTime;
-        private long lastUploadSize;
-        public int timeUntilFinish = Integer.MAX_VALUE;
 
         private void initImport() {
             getNotificationCenter().postNotificationName(NotificationCenter.stickersImportProgressChanged, shortName);
@@ -364,14 +363,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             for (int a = 0, N = uploadMedia.size(); a < N; a++) {
                 getFileLoader().uploadFile(uploadMedia.get(a).path, false, true, ConnectionsManager.FileTypeFile);
             }
-        }
-
-        public long getUploadedCount() {
-            return uploadedSize;
-        }
-
-        public long getTotalCount() {
-            return totalSize;
         }
 
         private void onFileFailedToUpload(String path) {
@@ -382,30 +373,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
 
         private void addUploadProgress(String path, long sz, float progress) {
-            uploadProgresses.put(path, progress);
-            uploadSize.put(path, sz);
-            uploadedSize = 0;
-            for (HashMap.Entry<String, Long> entry : uploadSize.entrySet()) {
-                uploadedSize += entry.getValue();
-            }
-            long newTime = SystemClock.elapsedRealtime();
-            if (uploadedSize != lastUploadSize && newTime != lastUploadTime) {
-                double dt = (newTime - lastUploadTime) / 1000.0;
-                double uploadSpeed = (uploadedSize - lastUploadSize) / dt;
-                if (estimatedUploadSpeed == 0) {
-                    estimatedUploadSpeed = uploadSpeed;
-                } else {
-                    double coef = 0.01;
-                    estimatedUploadSpeed = coef * uploadSpeed + (1 - coef) * estimatedUploadSpeed;
-                }
-                timeUntilFinish = (int) ((totalSize - uploadedSize) * 1000 / (double) estimatedUploadSpeed);
-                lastUploadSize = uploadedSize;
-                lastUploadTime = newTime;
-            }
-            float pr = getUploadedCount() / (float) getTotalCount();
-            int newProgress = (int) (pr * 100);
-            if (uploadProgress != newProgress) {
-                uploadProgress = newProgress;
+            if (updateUploadProgress(path, sz, progress, true)) {
                 getNotificationCenter().postNotificationName(NotificationCenter.stickersImportProgressChanged, shortName);
             }
         }

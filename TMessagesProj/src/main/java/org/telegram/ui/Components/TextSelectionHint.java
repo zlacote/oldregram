@@ -18,6 +18,7 @@ import android.view.animation.Interpolator;
 import android.view.animation.OvershootInterpolator;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.ui.Charts.BaseChartView;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
@@ -166,7 +167,7 @@ public class TextSelectionHint extends View {
 
 
         if (currentEnd == animateToEnd) {
-            roundedRect(path, textLayout.getPrimaryHorizontal(animateToEnd), textLayout.getLineTop(line), textLayout.getPrimaryHorizontal(animateToEnd) + AndroidUtilities.dpf2(4), textLayout.getLineBottom(line), AndroidUtilities.dpf2(4), AndroidUtilities.dpf2(4), false, true);
+            BaseChartView.RoundedRect(path, textLayout.getPrimaryHorizontal(animateToEnd), textLayout.getLineTop(line), textLayout.getPrimaryHorizontal(animateToEnd) + AndroidUtilities.dpf2(4), textLayout.getLineBottom(line), AndroidUtilities.dpf2(4), AndroidUtilities.dpf2(4), false, true, false, false);
             canvas.drawPath(path, selectionPaint);
         }
 
@@ -187,7 +188,7 @@ public class TextSelectionHint extends View {
         y = textLayout.getLineBottom(line);
 
         if (currentStart == animateToStart) {
-            roundedRect(path, -AndroidUtilities.dp(4), textLayout.getLineTop(line), 0, textLayout.getLineBottom(line), AndroidUtilities.dp(4), AndroidUtilities.dp(4), true, false);
+            BaseChartView.RoundedRect(path, -AndroidUtilities.dp(4), textLayout.getLineTop(line), 0, textLayout.getLineBottom(line), AndroidUtilities.dp(4), AndroidUtilities.dp(4), true, false, false, false);
             canvas.drawPath(path, selectionPaint);
         }
 
@@ -205,42 +206,6 @@ public class TextSelectionHint extends View {
         canvas.restore();
         canvas.restore();
 
-    }
-
-    private void roundedRect(Path path, float left, float top, float right, float bottom, float rx, float ry,
-                             boolean tl, boolean tr) {
-        path.reset();
-        if (rx < 0) rx = 0;
-        if (ry < 0) ry = 0;
-        float width = right - left;
-        float height = bottom - top;
-        if (rx > width / 2) rx = width / 2;
-        if (ry > height / 2) ry = height / 2;
-        float widthMinusCorners = (width - (2 * rx));
-        float heightMinusCorners = (height - (2 * ry));
-
-        path.moveTo(right, top + ry);
-        if (tr)
-            path.rQuadTo(0, -ry, -rx, -ry);
-        else {
-            path.rLineTo(0, -ry);
-            path.rLineTo(-rx, 0);
-        }
-        path.rLineTo(-widthMinusCorners, 0);
-        if (tl)
-            path.rQuadTo(-rx, 0, -rx, ry);
-        else {
-            path.rLineTo(-rx, 0);
-            path.rLineTo(0, ry);
-        }
-        path.rLineTo(0, heightMinusCorners);
-        path.rLineTo(0, ry);
-        path.rLineTo(rx, 0);
-        path.rLineTo(widthMinusCorners, 0);
-        path.rLineTo(rx, 0);
-        path.rLineTo(0, -ry);
-        path.rLineTo(0, -heightMinusCorners);
-        path.close();
     }
 
     private void drawSelection(Canvas canvas, StaticLayout layout, int selectionStart, int selectionEnd) {

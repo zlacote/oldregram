@@ -2208,6 +2208,32 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
         }
     }
 
+    private static class OverviewStatValue {
+        String title;
+        String primary;
+        String secondary;
+        boolean up;
+    }
+
+    private static OverviewStatValue formatOverviewStat(double current, double previous, String title, boolean withPercent) {
+        OverviewStatValue value = new OverviewStatValue();
+        int dif = (int) (current - previous);
+        float difPercent = previous == 0 ? 0 : Math.abs(dif / (float) previous * 100f);
+        value.title = title;
+        value.primary = AndroidUtilities.formatWholeNumber((int) current, 0);
+        if (dif == 0 || difPercent == 0) {
+            value.secondary = "";
+        } else if (withPercent && difPercent == (int) difPercent) {
+            value.secondary = String.format(Locale.ENGLISH, "%s (%d%s)", (dif > 0 ? "+" : "") + AndroidUtilities.formatWholeNumber(dif, 0), (int) difPercent, "%");
+        } else if (withPercent) {
+            value.secondary = String.format(Locale.ENGLISH, "%s (%.1f%s)", (dif > 0 ? "+" : "") + AndroidUtilities.formatWholeNumber(dif, 0), difPercent, "%");
+        } else {
+            value.secondary = String.format(Locale.ENGLISH, "%s", (dif > 0 ? "+" : "") + AndroidUtilities.formatWholeNumber(dif, 0));
+        }
+        value.up = dif >= 0;
+        return value;
+    }
+
     public static class OverviewChannelData {
 
         String followersTitle;
@@ -2229,48 +2255,25 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
         String notificationsPrimary;
 
         public OverviewChannelData(TLRPC.TL_stats_broadcastStats stats) {
-            int dif = (int) (stats.followers.current - stats.followers.previous);
-            float difPercent = stats.followers.previous == 0 ? 0 : Math.abs(dif / (float) stats.followers.previous * 100f);
-            followersTitle = LocaleController.getString("FollowersChartTitle", R.string.FollowersChartTitle);
-            followersPrimary = AndroidUtilities.formatWholeNumber((int) stats.followers.current, 0);
+            OverviewStatValue value = formatOverviewStat(stats.followers.current, stats.followers.previous, LocaleController.getString("FollowersChartTitle", R.string.FollowersChartTitle), true);
+            followersTitle = value.title;
+            followersPrimary = value.primary;
+            followersSecondary = value.secondary;
+            followersUp = value.up;
 
-            if (dif == 0 || difPercent == 0) {
-                followersSecondary = "";
-            } else if (difPercent == (int) difPercent) {
-                followersSecondary = String.format(Locale.ENGLISH, "%s (%d%s)", (dif > 0 ? "+" : "") + AndroidUtilities.formatWholeNumber(dif, 0), (int) difPercent, "%");
-            } else {
-                followersSecondary = String.format(Locale.ENGLISH, "%s (%.1f%s)", (dif > 0 ? "+" : "") + AndroidUtilities.formatWholeNumber(dif, 0), difPercent, "%");
-            }
-            followersUp = dif >= 0;
+            value = formatOverviewStat(stats.shares_per_post.current, stats.shares_per_post.previous, LocaleController.getString("SharesPerPost", R.string.SharesPerPost), true);
+            sharesTitle = value.title;
+            sharesPrimary = value.primary;
+            sharesSecondary = value.secondary;
+            sharesUp = value.up;
 
-            dif = (int) (stats.shares_per_post.current - stats.shares_per_post.previous);
-            difPercent = stats.shares_per_post.previous == 0 ? 0 : Math.abs(dif / (float) stats.shares_per_post.previous * 100f);
-            sharesTitle = LocaleController.getString("SharesPerPost", R.string.SharesPerPost);
-            sharesPrimary = AndroidUtilities.formatWholeNumber((int) stats.shares_per_post.current, 0);
+            value = formatOverviewStat(stats.views_per_post.current, stats.views_per_post.previous, LocaleController.getString("ViewsPerPost", R.string.ViewsPerPost), true);
+            viewsTitle = value.title;
+            viewsPrimary = value.primary;
+            viewsSecondary = value.secondary;
+            viewsUp = value.up;
 
-            if (dif == 0 || difPercent == 0) {
-                sharesSecondary = "";
-            } else if (difPercent == (int) difPercent) {
-                sharesSecondary = String.format(Locale.ENGLISH, "%s (%d%s)", (dif > 0 ? "+" : "") + AndroidUtilities.formatWholeNumber(dif, 0), (int) difPercent, "%");
-            } else {
-                sharesSecondary = String.format(Locale.ENGLISH, "%s (%.1f%s)", (dif > 0 ? "+" : "") + AndroidUtilities.formatWholeNumber(dif, 0), difPercent, "%");
-            }
-            sharesUp = dif >= 0;
-
-            dif = (int) (stats.views_per_post.current - stats.views_per_post.previous);
-            difPercent = stats.views_per_post.previous == 0 ? 0 : Math.abs(dif / (float) stats.views_per_post.previous * 100f);
-            viewsTitle = LocaleController.getString("ViewsPerPost", R.string.ViewsPerPost);
-            viewsPrimary = AndroidUtilities.formatWholeNumber((int) stats.views_per_post.current, 0);
-            if (dif == 0 || difPercent == 0) {
-                viewsSecondary = "";
-            } else if (difPercent == (int) difPercent) {
-                viewsSecondary = String.format(Locale.ENGLISH, "%s (%d%s)", (dif > 0 ? "+" : "") + AndroidUtilities.formatWholeNumber(dif, 0), (int) difPercent, "%");
-            } else {
-                viewsSecondary = String.format(Locale.ENGLISH, "%s (%.1f%s)", (dif > 0 ? "+" : "") + AndroidUtilities.formatWholeNumber(dif, 0), difPercent, "%");
-            }
-            viewsUp = dif >= 0;
-
-            difPercent = (float) (stats.enabled_notifications.part / stats.enabled_notifications.total * 100f);
+            float difPercent = (float) (stats.enabled_notifications.part / stats.enabled_notifications.total * 100f);
             notificationsTitle = LocaleController.getString("EnabledNotifications", R.string.EnabledNotifications);
             if (difPercent == (int) difPercent) {
                 notificationsPrimary = String.format(Locale.ENGLISH, "%d%s", (int) difPercent, "%");
@@ -2303,54 +2306,29 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
         boolean postingMembersUp;
 
         public OverviewChatData(TLRPC.TL_stats_megagroupStats stats) {
-            int dif = (int) (stats.members.current - stats.members.previous);
-            float difPercent = stats.members.previous == 0 ? 0 : Math.abs(dif / (float) stats.members.previous * 100f);
-            membersTitle = LocaleController.getString("MembersOverviewTitle", R.string.MembersOverviewTitle);
-            membersPrimary = AndroidUtilities.formatWholeNumber((int) stats.members.current, 0);
+            OverviewStatValue value = formatOverviewStat(stats.members.current, stats.members.previous, LocaleController.getString("MembersOverviewTitle", R.string.MembersOverviewTitle), false);
+            membersTitle = value.title;
+            membersPrimary = value.primary;
+            membersSecondary = value.secondary;
+            membersUp = value.up;
 
-            if (dif == 0 || difPercent == 0) {
-                membersSecondary = "";
-            } else if (difPercent == (int) difPercent) {
-                membersSecondary = String.format(Locale.ENGLISH, "%s (%d%s)", (dif > 0 ? "+" : "") + AndroidUtilities.formatWholeNumber(dif, 0), (int) difPercent, "%");
-            } else {
-                membersSecondary = String.format(Locale.ENGLISH, "%s (%.1f%s)", (dif > 0 ? "+" : "") + AndroidUtilities.formatWholeNumber(dif, 0), difPercent, "%");
-            }
-            membersUp = dif >= 0;
+            value = formatOverviewStat(stats.viewers.current, stats.viewers.previous, LocaleController.getString("ViewingMembers", R.string.ViewingMembers), false);
+            viewingMembersTitle = value.title;
+            viewingMembersPrimary = value.primary;
+            viewingMembersSecondary = value.secondary;
+            viewingMembersUp = value.up;
 
-            dif = (int) (stats.viewers.current - stats.viewers.previous);
-            difPercent = stats.viewers.previous == 0 ? 0 : Math.abs(dif / (float) stats.viewers.previous * 100f);
-            viewingMembersTitle =  LocaleController.getString("ViewingMembers", R.string.ViewingMembers);
-            viewingMembersPrimary = AndroidUtilities.formatWholeNumber((int) stats.viewers.current, 0);
+            value = formatOverviewStat(stats.posters.current, stats.posters.previous, LocaleController.getString("PostingMembers", R.string.PostingMembers), false);
+            postingMembersTitle = value.title;
+            postingMembersPrimary = value.primary;
+            postingMembersSecondary = value.secondary;
+            postingMembersUp = value.up;
 
-            if (dif == 0 || difPercent == 0) {
-                viewingMembersSecondary = "";
-            } else {
-                viewingMembersSecondary = String.format(Locale.ENGLISH, "%s", (dif > 0 ? "+" : "") + AndroidUtilities.formatWholeNumber(dif, 0));
-            }
-            viewingMembersUp = dif >= 0;
-
-
-            dif = (int) (stats.posters.current - stats.posters.previous);
-            difPercent = stats.posters.previous == 0 ? 0 : Math.abs(dif / (float) stats.posters.previous * 100f);
-            postingMembersTitle = LocaleController.getString("PostingMembers", R.string.PostingMembers);
-            postingMembersPrimary = AndroidUtilities.formatWholeNumber((int) stats.posters.current, 0);
-            if (dif == 0 || difPercent == 0) {
-                postingMembersSecondary = "";
-            } else {
-                postingMembersSecondary = String.format(Locale.ENGLISH, "%s", (dif > 0 ? "+" : "") + AndroidUtilities.formatWholeNumber(dif, 0));
-            }
-            postingMembersUp = dif >= 0;
-
-            dif = (int) (stats.messages.current - stats.messages.previous);
-            difPercent = stats.messages.previous == 0 ? 0 : Math.abs(dif / (float) stats.messages.previous * 100f);
-            messagesTitle = LocaleController.getString("MessagesOverview", R.string.MessagesOverview);
-            messagesPrimary = AndroidUtilities.formatWholeNumber((int) stats.messages.current, 0);
-            if (dif == 0 || difPercent == 0) {
-                messagesSecondary = "";
-            } else {
-                messagesSecondary = String.format(Locale.ENGLISH, "%s", (dif > 0 ? "+" : "") + AndroidUtilities.formatWholeNumber(dif, 0));
-            }
-            messagesUp = dif >= 0;
+            value = formatOverviewStat(stats.messages.current, stats.messages.previous, LocaleController.getString("MessagesOverview", R.string.MessagesOverview), false);
+            messagesTitle = value.title;
+            messagesPrimary = value.primary;
+            messagesSecondary = value.secondary;
+            messagesUp = value.up;
         }
     }
 

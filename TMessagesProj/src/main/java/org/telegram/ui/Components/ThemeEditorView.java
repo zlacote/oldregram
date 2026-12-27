@@ -1522,8 +1522,8 @@ public class ThemeEditorView {
             windowLayoutParams = new WindowManager.LayoutParams();
             windowLayoutParams.width = editorWidth;
             windowLayoutParams.height = editorHeight;
-            windowLayoutParams.x = getSideCoord(true, sidex, px, editorWidth);
-            windowLayoutParams.y = getSideCoord(false, sidey, py, editorHeight);
+            windowLayoutParams.x = FloatingWindowHelper.getSideCoord(true, sidex, px, editorWidth);
+            windowLayoutParams.y = FloatingWindowHelper.getSideCoord(false, sidey, py, editorHeight);
             windowLayoutParams.format = PixelFormat.TRANSLUCENT;
             windowLayoutParams.gravity = Gravity.TOP | Gravity.LEFT;
             windowLayoutParams.type = WindowManager.LayoutParams.LAST_APPLICATION_WINDOW;
@@ -1565,27 +1565,6 @@ public class ThemeEditorView {
         animatorSet.setInterpolator(decelerateInterpolator);
         animatorSet.setDuration(150);
         animatorSet.start();
-    }
-
-    private static int getSideCoord(boolean isX, int side, float p, int sideSize) {
-        int total;
-        if (isX) {
-            total = AndroidUtilities.displaySize.x - sideSize;
-        } else {
-            total = AndroidUtilities.displaySize.y - sideSize - ActionBar.getCurrentActionBarHeight();
-        }
-        int result;
-        if (side == 0) {
-            result = AndroidUtilities.dp(10);
-        } else if (side == 1) {
-            result = total - AndroidUtilities.dp(10);
-        } else {
-            result = Math.round((total - AndroidUtilities.dp(20)) * p) + AndroidUtilities.dp(10);
-        }
-        if (!isX) {
-            result += ActionBar.getCurrentActionBarHeight();
-        }
-        return result;
     }
 
     private void hide() {
@@ -1642,8 +1621,8 @@ public class ThemeEditorView {
         int sidey = preferences.getInt("sidey", 0);
         float px = preferences.getFloat("px", 0);
         float py = preferences.getFloat("py", 0);
-        windowLayoutParams.x = getSideCoord(true, sidex, px, editorWidth);
-        windowLayoutParams.y = getSideCoord(false, sidey, py, editorHeight);
+        windowLayoutParams.x = FloatingWindowHelper.getSideCoord(true, sidex, px, editorWidth);
+        windowLayoutParams.y = FloatingWindowHelper.getSideCoord(false, sidey, py, editorHeight);
         try {
             if (windowView.getParent() != null) {
                 windowManager.updateViewLayout(windowView, windowLayoutParams);
@@ -1659,86 +1638,11 @@ public class ThemeEditorView {
         }
     }
 
-    private void animateToBoundsMaybe() {
-        int startX = getSideCoord(true, 0, 0, editorWidth);
-        int endX = getSideCoord(true, 1, 0, editorWidth);
-        int startY = getSideCoord(false, 0, 0, editorHeight);
-        int endY = getSideCoord(false, 1, 0, editorHeight);
-        ArrayList<Animator> animators = null;
-        SharedPreferences.Editor editor = preferences.edit();
-        int maxDiff = AndroidUtilities.dp(20);
-        boolean slideOut = false;
-        if (Math.abs(startX - windowLayoutParams.x) <= maxDiff || windowLayoutParams.x < 0 && windowLayoutParams.x > -editorWidth / 4) {
-            if (animators == null) {
-                animators = new ArrayList<>();
-            }
-            editor.putInt("sidex", 0);
-            if (windowView.getAlpha() != 1.0f) {
-                animators.add(ObjectAnimator.ofFloat(windowView, View.ALPHA, 1.0f));
-            }
-            animators.add(ObjectAnimator.ofInt(this, "x", startX));
-        } else if (Math.abs(endX - windowLayoutParams.x) <= maxDiff || windowLayoutParams.x > AndroidUtilities.displaySize.x - editorWidth && windowLayoutParams.x < AndroidUtilities.displaySize.x - editorWidth / 4 * 3) {
-            if (animators == null) {
-                animators = new ArrayList<>();
-            }
-            editor.putInt("sidex", 1);
-            if (windowView.getAlpha() != 1.0f) {
-                animators.add(ObjectAnimator.ofFloat(windowView, View.ALPHA, 1.0f));
-            }
-            animators.add(ObjectAnimator.ofInt(this, "x", endX));
-        } else if (windowView.getAlpha() != 1.0f) {
-            if (animators == null) {
-                animators = new ArrayList<>();
-            }
-            if (windowLayoutParams.x < 0) {
-                animators.add(ObjectAnimator.ofInt(this, "x", -editorWidth));
-            } else {
-                animators.add(ObjectAnimator.ofInt(this, "x", AndroidUtilities.displaySize.x));
-            }
-            slideOut = true;
-        } else {
-            editor.putFloat("px", (windowLayoutParams.x - startX) / (float) (endX - startX));
-            editor.putInt("sidex", 2);
-        }
-        if (!slideOut) {
-            if (Math.abs(startY - windowLayoutParams.y) <= maxDiff || windowLayoutParams.y <= ActionBar.getCurrentActionBarHeight()) {
-                if (animators == null) {
-                    animators = new ArrayList<>();
-                }
-                editor.putInt("sidey", 0);
-                animators.add(ObjectAnimator.ofInt(this, "y", startY));
-            } else if (Math.abs(endY - windowLayoutParams.y) <= maxDiff) {
-                if (animators == null) {
-                    animators = new ArrayList<>();
-                }
-                editor.putInt("sidey", 1);
-                animators.add(ObjectAnimator.ofInt(this, "y", endY));
-            } else {
-                editor.putFloat("py", (windowLayoutParams.y - startY) / (float) (endY - startY));
-                editor.putInt("sidey", 2);
-            }
-            editor.apply();
-        }
-        if (animators != null) {
-            if (decelerateInterpolator == null) {
-                decelerateInterpolator = new DecelerateInterpolator();
-            }
-            AnimatorSet animatorSet = new AnimatorSet();
-            animatorSet.setInterpolator(decelerateInterpolator);
-            animatorSet.setDuration(150);
-            if (slideOut) {
-                animators.add(ObjectAnimator.ofFloat(windowView, View.ALPHA, 0.0f));
-                animatorSet.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        Theme.saveCurrentTheme(themeInfo, true, false, false);
-                        destroy();
-                    }
-                });
-            }
-            animatorSet.playTogether(animators);
-            animatorSet.start();
-        }
+private void animateToBoundsMaybe() {
+        FloatingWindowHelper.animateToBoundsMaybe(this, windowLayoutParams, windowView, preferences, editorWidth, editorHeight, () -> {
+            Theme.saveCurrentTheme(themeInfo, true, false, false);
+            destroy();
+        });
     }
 
     @Keep

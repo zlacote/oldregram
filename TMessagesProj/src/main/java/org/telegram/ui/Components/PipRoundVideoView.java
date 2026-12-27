@@ -234,8 +234,8 @@ public class PipRoundVideoView implements NotificationCenter.NotificationCenterD
             windowLayoutParams = new WindowManager.LayoutParams();
             windowLayoutParams.width = videoWidth;
             windowLayoutParams.height = videoHeight;
-            windowLayoutParams.x = getSideCoord(true, sidex, px, videoWidth);
-            windowLayoutParams.y = getSideCoord(false, sidey, py, videoHeight);
+            windowLayoutParams.x = FloatingWindowHelper.getSideCoord(true, sidex, px, videoWidth);
+            windowLayoutParams.y = FloatingWindowHelper.getSideCoord(false, sidey, py, videoHeight);
             windowLayoutParams.format = PixelFormat.TRANSLUCENT;
             windowLayoutParams.gravity = Gravity.TOP | Gravity.LEFT;
             windowLayoutParams.type = WindowManager.LayoutParams.LAST_APPLICATION_WINDOW;
@@ -249,27 +249,6 @@ public class PipRoundVideoView implements NotificationCenter.NotificationCenterD
         currentAccount = UserConfig.selectedAccount;
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
         runShowHideAnimation(true);
-    }
-
-    private static int getSideCoord(boolean isX, int side, float p, int sideSize) {
-        int total;
-        if (isX) {
-            total = AndroidUtilities.displaySize.x - sideSize;
-        } else {
-            total = AndroidUtilities.displaySize.y - sideSize - ActionBar.getCurrentActionBarHeight();
-        }
-        int result;
-        if (side == 0) {
-            result = AndroidUtilities.dp(10);
-        } else if (side == 1) {
-            result = total - AndroidUtilities.dp(10);
-        } else {
-            result = Math.round((total - AndroidUtilities.dp(20)) * p) + AndroidUtilities.dp(10);
-        }
-        if (!isX) {
-            result += ActionBar.getCurrentActionBarHeight();
-        }
-        return result;
     }
 
     @Override
@@ -329,8 +308,8 @@ public class PipRoundVideoView implements NotificationCenter.NotificationCenterD
         int sidey = preferences.getInt("sidey", 0);
         float px = preferences.getFloat("px", 0);
         float py = preferences.getFloat("py", 0);
-        windowLayoutParams.x = getSideCoord(true, sidex, px, videoWidth);
-        windowLayoutParams.y = getSideCoord(false, sidey, py, videoHeight);
+        windowLayoutParams.x = FloatingWindowHelper.getSideCoord(true, sidex, px, videoWidth);
+        windowLayoutParams.y = FloatingWindowHelper.getSideCoord(false, sidey, py, videoHeight);
         windowManager.updateViewLayout(windowView, windowLayoutParams);
     }
 
@@ -394,88 +373,13 @@ public class PipRoundVideoView implements NotificationCenter.NotificationCenterD
         hideShowAnimation.start();
     }
 
-    private void animateToBoundsMaybe() {
-        int startX = getSideCoord(true, 0, 0, videoWidth);
-        int endX = getSideCoord(true, 1, 0, videoWidth);
-        int startY = getSideCoord(false, 0, 0, videoHeight);
-        int endY = getSideCoord(false, 1, 0, videoHeight);
-        ArrayList<Animator> animators = null;
-        SharedPreferences.Editor editor = preferences.edit();
-        int maxDiff = AndroidUtilities.dp(20);
-        boolean slideOut = false;
-        if (Math.abs(startX - windowLayoutParams.x) <= maxDiff || windowLayoutParams.x < 0 && windowLayoutParams.x > -videoWidth / 4) {
-            if (animators == null) {
-                animators = new ArrayList<>();
+private void animateToBoundsMaybe() {
+        FloatingWindowHelper.animateToBoundsMaybe(this, windowLayoutParams, windowView, preferences, videoWidth, videoHeight, () -> {
+            close(false);
+            if (onCloseRunnable != null) {
+                onCloseRunnable.run();
             }
-            editor.putInt("sidex", 0);
-            if (windowView.getAlpha() != 1.0f) {
-                animators.add(ObjectAnimator.ofFloat(windowView, View.ALPHA, 1.0f));
-            }
-            animators.add(ObjectAnimator.ofInt(this, "x", startX));
-        } else if (Math.abs(endX - windowLayoutParams.x) <= maxDiff || windowLayoutParams.x > AndroidUtilities.displaySize.x - videoWidth && windowLayoutParams.x < AndroidUtilities.displaySize.x - videoWidth / 4 * 3) {
-            if (animators == null) {
-                animators = new ArrayList<>();
-            }
-            editor.putInt("sidex", 1);
-            if (windowView.getAlpha() != 1.0f) {
-                animators.add(ObjectAnimator.ofFloat(windowView, View.ALPHA, 1.0f));
-            }
-            animators.add(ObjectAnimator.ofInt(this, "x", endX));
-        } else if (windowView.getAlpha() != 1.0f) {
-            if (animators == null) {
-                animators = new ArrayList<>();
-            }
-            if (windowLayoutParams.x < 0) {
-                animators.add(ObjectAnimator.ofInt(this, "x", -videoWidth));
-            } else {
-                animators.add(ObjectAnimator.ofInt(this, "x", AndroidUtilities.displaySize.x));
-            }
-            slideOut = true;
-        } else {
-            editor.putFloat("px", (windowLayoutParams.x - startX) / (float) (endX - startX));
-            editor.putInt("sidex", 2);
-        }
-        if (!slideOut) {
-            if (Math.abs(startY - windowLayoutParams.y) <= maxDiff || windowLayoutParams.y <= ActionBar.getCurrentActionBarHeight()) {
-                if (animators == null) {
-                    animators = new ArrayList<>();
-                }
-                editor.putInt("sidey", 0);
-                animators.add(ObjectAnimator.ofInt(this, "y", startY));
-            } else if (Math.abs(endY - windowLayoutParams.y) <= maxDiff) {
-                if (animators == null) {
-                    animators = new ArrayList<>();
-                }
-                editor.putInt("sidey", 1);
-                animators.add(ObjectAnimator.ofInt(this, "y", endY));
-            } else {
-                editor.putFloat("py", (windowLayoutParams.y - startY) / (float) (endY - startY));
-                editor.putInt("sidey", 2);
-            }
-            editor.apply();
-        }
-        if (animators != null) {
-            if (decelerateInterpolator == null) {
-                decelerateInterpolator = new DecelerateInterpolator();
-            }
-            AnimatorSet animatorSet = new AnimatorSet();
-            animatorSet.setInterpolator(decelerateInterpolator);
-            animatorSet.setDuration(150);
-            if (slideOut) {
-                animators.add(ObjectAnimator.ofFloat(windowView, View.ALPHA, 0.0f));
-                animatorSet.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        close(false);
-                        if (onCloseRunnable != null) {
-                            onCloseRunnable.run();
-                        }
-                    }
-                });
-            }
-            animatorSet.playTogether(animators);
-            animatorSet.start();
-        }
+        });
     }
 
     @Keep

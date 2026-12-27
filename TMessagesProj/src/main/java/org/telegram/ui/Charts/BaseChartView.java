@@ -550,7 +550,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
     protected void drawChart(Canvas canvas) {
     }
 
-    protected void drawHorizontalLines(Canvas canvas, ChartHorizontalLinesData a) {
+    private void applyHorizontalLinesAlpha(ChartHorizontalLinesData a) {
         int n = a.values.length;
 
         float additionalOutAlpha = 1f;
@@ -571,6 +571,11 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
         }
         linePaint.setAlpha((int) (a.alpha * (hintLinePaintAlpha / 255f) * transitionAlpha * additionalOutAlpha));
         signaturePaint.setAlpha((int) (a.alpha * signaturePaintAlpha * transitionAlpha * additionalOutAlpha));
+    }
+
+    protected void drawHorizontalLines(Canvas canvas, ChartHorizontalLinesData a) {
+        int n = a.values.length;
+        applyHorizontalLinesAlpha(a);
         int chartHeight = getMeasuredHeight() - chartBottom - SIGNATURE_TEXT_HEIGHT;
         for (int i = useMinHeight ? 0 : 1; i < n; i++) {
             int y = (int) ((getMeasuredHeight() - chartBottom) - chartHeight * ((a.values[i] - currentMinHeight) / (currentMaxHeight - currentMinHeight)));
@@ -580,25 +585,7 @@ public abstract class BaseChartView<T extends ChartData, L extends LineViewData>
 
     protected void drawSignaturesToHorizontalLines(Canvas canvas, ChartHorizontalLinesData a) {
         int n = a.values.length;
-
-        float additionalOutAlpha = 1f;
-        if (n > 2) {
-            float v = (a.values[1] - a.values[0]) / (float) (currentMaxHeight - currentMinHeight);
-            if (v < 0.1) {
-                additionalOutAlpha = v / 0.1f;
-            }
-        }
-
-        float transitionAlpha = 1f;
-        if (transitionMode == TRANSITION_MODE_PARENT) {
-            transitionAlpha = 1f - transitionParams.progress;
-        } else if (transitionMode == TRANSITION_MODE_CHILD) {
-            transitionAlpha = transitionParams.progress;
-        } else if (transitionMode == TRANSITION_MODE_ALPHA_ENTER) {
-            transitionAlpha = transitionParams.progress;
-        }
-        linePaint.setAlpha((int) (a.alpha * (hintLinePaintAlpha / 255f) * transitionAlpha * additionalOutAlpha));
-        signaturePaint.setAlpha((int) (a.alpha * signaturePaintAlpha * transitionAlpha * additionalOutAlpha));
+        applyHorizontalLinesAlpha(a);
         int chartHeight = getMeasuredHeight() - chartBottom - SIGNATURE_TEXT_HEIGHT;
 
         int textOffset = (int) (SIGNATURE_TEXT_HEIGHT - signaturePaint.getTextSize());
