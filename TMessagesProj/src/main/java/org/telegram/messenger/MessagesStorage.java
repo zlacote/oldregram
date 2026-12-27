@@ -1708,7 +1708,7 @@ public class MessagesStorage extends BaseController {
         });
     }
 
-    private ArrayList<MessageObject> loadGroupedMessages(long dialogId, long groupId) {
+    private ArrayList<MessageObject> loadGroupedMessages(long dialogId, long groupId) throws Exception {
         SQLiteCursor cursor = database.queryFinalized(String.format(Locale.US, "SELECT data FROM messages_v2 WHERE uid = %s AND group_id = %s ORDER BY date DESC", dialogId, groupId));
         ArrayList<MessageObject> messageObjects = null;
         while (cursor.next()) {
