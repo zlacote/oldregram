@@ -44,7 +44,7 @@ import org.telegram.ui.FilteredSearchView;
 
 import com.exteragram.messenger.ExteraConfig;
 
-public class SharedAudioCell extends BaseAudioCell {
+public class SharedAudioCell extends BaseAudioCell implements NotificationCenter.NotificationCenterDelegate {
 
     private SpannableStringBuilder dotSpan;
     private CheckBox2 checkBox;
