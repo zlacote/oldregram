@@ -20,6 +20,7 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentSender;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -89,10 +90,10 @@ import androidx.core.graphics.ColorUtils;
 
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.utils.CanvasUtils;
-import com.google.android.gms.auth.api.signin.GoogleSignIn;
-import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
-import com.google.android.gms.auth.api.signin.GoogleSignInClient;
-import com.google.android.gms.auth.api.signin.GoogleSignInOptions;
+import com.google.android.gms.auth.api.identity.GetSignInIntentRequest;
+import com.google.android.gms.auth.api.identity.Identity;
+import com.google.android.gms.auth.api.identity.SignInClient;
+import com.google.android.gms.auth.api.identity.SignInCredential;
 import com.google.android.gms.common.api.ApiException;
 
 import org.telegram.PhoneFormat.PhoneFormat;
@@ -5287,7 +5288,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         private String phone, emailPhone;
         private String requestPhone, phoneHash;
 
-        private GoogleSignInAccount googleAccount;
+        private SignInCredential googleAccount;
 
         public LoginActivitySetupEmail(Context context) {
             super(context);
@@ -5390,7 +5391,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
                         if (request == BasePermissionsActivity.REQUEST_CODE_SIGN_IN_WITH_GOOGLE) {
                             try {
-                                googleAccount = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class);
+                                googleAccount = Identity.getSignInClient(getContext()).getSignInCredentialFromIntent(data);
                                 onNextPressed(null);
                             } catch (ApiException e) {
                                 FileLog.e(e);
@@ -5399,11 +5400,17 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     }
                 }, NotificationCenter.onActivityResultReceived);
 
-                GoogleSignInClient googleClient = GoogleSignIn.getClient(getContext(), new GoogleSignInOptions.Builder()
-                        .requestIdToken(BuildVars.GOOGLE_AUTH_CLIENT_ID)
-                        .requestEmail()
-                        .build());
-                googleClient.signOut().addOnCompleteListener(command -> getParentActivity().startActivityForResult(googleClient.getSignInIntent(), BasePermissionsActivity.REQUEST_CODE_SIGN_IN_WITH_GOOGLE));
+                SignInClient googleClient = Identity.getSignInClient(getContext());
+                GetSignInIntentRequest googleRequest = GetSignInIntentRequest.builder()
+                        .setServerClientId(BuildVars.GOOGLE_AUTH_CLIENT_ID)
+                        .build();
+                googleClient.signOut().addOnCompleteListener(command -> googleClient.getSignInIntent(googleRequest).addOnSuccessListener(pendingIntent -> {
+                    try {
+                        getParentActivity().startIntentSenderForResult(pendingIntent.getIntentSender(), BasePermissionsActivity.REQUEST_CODE_SIGN_IN_WITH_GOOGLE, null, 0, 0, 0);
+                    } catch (IntentSender.SendIntentException e) {
+                        FileLog.e(e);
+                    }
+                }).addOnFailureListener(e -> FileLog.e(e)));
             });
         }
 
@@ -5470,7 +5477,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 return;
             }
 
-            String email = googleAccount != null ? googleAccount.getEmail() : emailField.getText().toString();
+            String email = googleAccount != null ? googleAccount.getId() : emailField.getText().toString();
             Bundle params = new Bundle();
             params.putString("phone", phone);
             params.putString("ephone", emailPhone);
@@ -5490,7 +5497,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     verifyEmail.purpose = purpose;
                 }
                 TLRPC.TL_emailVerificationGoogle verificationGoogle = new TLRPC.TL_emailVerificationGoogle();
-                verificationGoogle.token = googleAccount.getIdToken();
+                verificationGoogle.token = googleAccount.getGoogleIdToken();
                 verifyEmail.verification = verificationGoogle;
 
                 googleAccount = null;
@@ -5611,7 +5618,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
         private boolean resetRequestPending;
         private boolean nextPressed;
-        private GoogleSignInAccount googleAccount;
+        private SignInCredential googleAccount;
 
         private int resetAvailablePeriod, resetPendingDate;
         private String phone, emailPhone, email;
@@ -5712,7 +5719,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
                         if (request == BasePermissionsActivity.REQUEST_CODE_SIGN_IN_WITH_GOOGLE) {
                             try {
-                                googleAccount = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class);
+                                googleAccount = Identity.getSignInClient(getContext()).getSignInCredentialFromIntent(data);
                                 onNextPressed(null);
                             } catch (ApiException e) {
                                 FileLog.e(e);
@@ -5721,11 +5728,17 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     }
                 }, NotificationCenter.onActivityResultReceived);
 
-                GoogleSignInClient googleClient = GoogleSignIn.getClient(getContext(), new GoogleSignInOptions.Builder()
-                                .requestIdToken(BuildVars.GOOGLE_AUTH_CLIENT_ID)
-                                .requestEmail()
-                                .build());
-                googleClient.signOut().addOnCompleteListener(command -> getParentActivity().startActivityForResult(googleClient.getSignInIntent(), BasePermissionsActivity.REQUEST_CODE_SIGN_IN_WITH_GOOGLE));
+                SignInClient googleClient = Identity.getSignInClient(getContext());
+                GetSignInIntentRequest googleRequest = GetSignInIntentRequest.builder()
+                        .setServerClientId(BuildVars.GOOGLE_AUTH_CLIENT_ID)
+                        .build();
+                googleClient.signOut().addOnCompleteListener(command -> googleClient.getSignInIntent(googleRequest).addOnSuccessListener(pendingIntent -> {
+                    try {
+                        getParentActivity().startIntentSenderForResult(pendingIntent.getIntentSender(), BasePermissionsActivity.REQUEST_CODE_SIGN_IN_WITH_GOOGLE, null, 0, 0, 0);
+                    } catch (IntentSender.SendIntentException e) {
+                        FileLog.e(e);
+                    }
+                }).addOnFailureListener(e -> FileLog.e(e)));
             });
 
             cantAccessEmailFrameLayout = new FrameLayout(context);
@@ -6182,7 +6195,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 request.phone_code_hash = phoneHash;
                 if (googleAccount != null) {
                     TLRPC.TL_emailVerificationGoogle verification = new TLRPC.TL_emailVerificationGoogle();
-                    verification.token = googleAccount.getIdToken();
+                    verification.token = googleAccount.getGoogleIdToken();
                     request.email_verification = verification;
                 } else {
                     TLRPC.TL_emailVerificationCode verification = new TLRPC.TL_emailVerificationCode();
