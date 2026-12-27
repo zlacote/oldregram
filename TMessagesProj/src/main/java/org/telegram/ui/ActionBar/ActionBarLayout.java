@@ -15,7 +15,6 @@ import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
-import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Outline;
@@ -28,7 +27,6 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
-import android.view.Menu;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
@@ -49,31 +47,19 @@ import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.ImageLoader;
 import org.telegram.messenger.MessagesController;
-import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
-import org.telegram.ui.Components.BackButtonMenu;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.CubicBezierInterpolator;
-import org.telegram.ui.Components.FloatingDebug.FloatingDebugController;
-import org.telegram.ui.Components.FloatingDebug.FloatingDebugProvider;
-import org.telegram.ui.Components.GroupCallPip;
 import org.telegram.ui.Components.LayoutHelper;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 import com.exteragram.messenger.ExteraConfig;
 
-public class ActionBarLayout extends FrameLayout implements INavigationLayout, FloatingDebugProvider {
+public class ActionBarLayout extends BaseNavigationLayout {
 
-    public boolean highlightActionButtons = false;
     private boolean attached;
-
-    @Override
-    public void setHighlightActionButtons(boolean highlightActionButtons) {
-        this.highlightActionButtons = highlightActionButtons;
-    }
 
     public class LayoutContainer extends FrameLayout {
 
@@ -83,8 +69,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         private int fragmentPanTranslationOffset;
         private Paint backgroundPaint = new Paint();
         private int backgroundColor;
-
-        private boolean wasPortrait;
 
         public LayoutContainer(Context context) {
             super(context); 
@@ -126,11 +110,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             int width = MeasureSpec.getSize(widthMeasureSpec);
             int height = MeasureSpec.getSize(heightMeasureSpec);
-            boolean isPortrait = height > width;
-            if (wasPortrait != isPortrait && isInPreviewMode()) {
-                finishPreviewFragment();
-            }
-            wasPortrait = isPortrait;
+            checkPreviewOrientation(width, height);
 
             int count = getChildCount();
             int actionBarHeight = 0;
@@ -297,15 +277,12 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private Runnable waitingForKeyboardCloseRunnable;
     private Runnable delayedOpenAnimationRunnable;
 
-    private boolean inBubbleMode;
-
     private boolean inPreviewMode;
     private boolean previewOpenAnimationInProgress;
     private ColorDrawable previewBackgroundDrawable;
 
     public LayoutContainer containerView; /* Contest: private -> public temp hack bc I don't know how to blur action bar otherwise */
     private LayoutContainer containerViewBack;
-    private DrawerLayoutContainer drawerLayoutContainer;
     private ActionBar currentActionBar;
 
     private BaseFragment newFragment;
@@ -331,20 +308,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private boolean beginTrackingSent;
     private boolean transitionAnimationInProgress;
     private boolean transitionAnimationPreviewMode;
-    private ArrayList<int[]> animateStartColors = new ArrayList<>();
-    private ArrayList<int[]> animateEndColors = new ArrayList<>();
 
-    StartColorsProvider startColorsProvider = new StartColorsProvider();
-    public Theme.MessageDrawable messageDrawableOutStart;
-    public Theme.MessageDrawable messageDrawableOutMediaStart;
-    public ThemeAnimationSettings.onAnimationProgress animationProgressListener;
-
-    private ArrayList<ArrayList<ThemeDescription>> themeAnimatorDescriptions = new ArrayList<>();
-    private ArrayList<ThemeDescription> presentingFragmentDescriptions;
-    private ArrayList<ThemeDescription.ThemeDescriptionDelegate> themeAnimatorDelegate = new ArrayList<>();
     private AnimatorSet themeAnimatorSet;
     AnimationNotificationsLocker notificationsLocker = new AnimationNotificationsLocker();
-    private float themeAnimationValue;
     private boolean animateThemeAfterAnimation;
     private Theme.ThemeInfo animateSetThemeAfterAnimation;
     private boolean animateSetThemeNightAfterAnimation;
@@ -353,30 +319,19 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private boolean rebuildLastAfterAnimation;
     private boolean showLastAfterAnimation;
     private long transitionAnimationStartTime;
-    private boolean inActionMode;
     private int startedTrackingPointerId;
     private Runnable onCloseAnimationEndRunnable;
     private Runnable onOpenAnimationEndRunnable;
-    private boolean useAlphaAnimations;
-    private View backgroundView;
-    private boolean removeActionBarExtraHeight;
     private Runnable animationRunnable;
 
     private float animationProgress;
     private long lastFrameTime;
 
-    private String titleOverlayText;
-    private int titleOverlayTextId;
-    private Runnable overlayAction;
-
-    private INavigationLayoutDelegate delegate;
     protected Activity parentActivity;
 
     private List<BaseFragment> fragmentsStack;
-    private List<BackButtonMenu.PulledDialog> pulledDialogs;
     private Rect rect = new Rect();
     private boolean delayedAnimationResumed;
-    private Runnable onFragmentStackChangedListener;
 
     private int overrideWidthOffset = -1;
 
@@ -437,31 +392,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
     }
 
-    @Override
-    public void setInBubbleMode(boolean value) {
-        inBubbleMode = value;
-    }
-
-    @Override
-    public boolean isInBubbleMode() {
-        return inBubbleMode;
-    }
-
-    @Override
-    public void drawHeaderShadow(Canvas canvas, int y) {
-        drawHeaderShadow(canvas, Theme.dividerPaint.getAlpha(), y);
-    }
-
-    @Override
-    public void drawHeaderShadow(Canvas canvas, int alpha, int y) {
-        int a = Theme.dividerPaint.getAlpha();
-        if (alpha > a) alpha = a;
-        Theme.dividerPaint.setAlpha(alpha);
-        if (!ExteraConfig.disableDividers)
-            canvas.drawLine(0, y, getMeasuredWidth(), y, Theme.dividerPaint);
-        Theme.dividerPaint.setAlpha(a);
-    }
-
     @Keep
     public void setInnerTranslationX(float value) {
         innerTranslationX = value;
@@ -518,14 +448,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         if (!fragmentsStack.isEmpty()) {
             BaseFragment lastFragment = fragmentsStack.get(fragmentsStack.size() - 1);
             lastFragment.onResume();
-        }
-    }
-
-    @Override
-    public void onUserLeaveHint() {
-        if (!fragmentsStack.isEmpty()) {
-            BaseFragment lastFragment = fragmentsStack.get(fragmentsStack.size() - 1);
-            lastFragment.onUserLeaveHint();
         }
     }
 
@@ -623,27 +545,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         if (inPreviewMode || transitionAnimationPreviewMode || previewOpenAnimationInProgress) {
             final ViewGroup v = oldFragment != null && oldFragment.inPreviewMode ? containerViewBack : containerView;
             drawPreviewDrawables(canvas, v);
-            if (v.getAlpha() < 1f) {
-                canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (v.getAlpha() * 255), Canvas.ALL_SAVE_FLAG);
-            } else {
-                canvas.save();
-            }
-            canvas.concat(v.getMatrix());
-            v.draw(canvas);
-            if (foregroundDrawable != null) {
-                final View child = v.getChildAt(0);
-                if (child != null) {
-                    final MarginLayoutParams lp = (MarginLayoutParams) child.getLayoutParams();
-                    final Rect rect = new Rect();
-                    child.getLocalVisibleRect(rect);
-                    rect.offset(lp.leftMargin, lp.topMargin);
-                    rect.top += AndroidUtilities.statusBarHeight - 1;
-                    foregroundDrawable.setAlpha((int) (v.getAlpha() * 255));
-                    foregroundDrawable.setBounds(rect);
-                    foregroundDrawable.draw(canvas);
-                }
-            }
-            canvas.restore();
+            drawPreviewFragmentView(canvas, v, foregroundDrawable, null);
         }
     }
 
@@ -653,18 +555,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             previewBackgroundDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
             previewBackgroundDrawable.draw(canvas);
             if (previewMenu == null) {
-                int width = AndroidUtilities.dp(32), height = width / 2;
-                int x = (getMeasuredWidth() - width) / 2;
-                int y = (int) (view.getTop() + containerView.getTranslationY() - AndroidUtilities.dp(12 + 0));
-                Theme.moveUpDrawable.setBounds(x, y, x + width, y + height);
-                Theme.moveUpDrawable.draw(canvas);
+                drawMoveUpDrawable(canvas, containerView, view.getTop(), -1);
             }
         }
-    }
-
-    @Override
-    public void setDelegate(INavigationLayoutDelegate INavigationLayoutDelegate) {
-        delegate = INavigationLayoutDelegate;
     }
 
     private void onSlideAnimationEnd(final boolean backAnimation) {
@@ -912,30 +805,13 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     @Override
-    public void onBackPressed() {
-        if (transitionAnimationPreviewMode || startedTracking || checkTransitionAnimation() || fragmentsStack.isEmpty()) {
-            return;
-        }
-        if (GroupCallPip.onBackPressed()) {
-            return;
-        }
-        if (currentActionBar != null && !currentActionBar.isActionModeShowed() && currentActionBar.isSearchFieldVisible) {
-            currentActionBar.closeSearchField();
-            return;
-        }
-        BaseFragment lastFragment = fragmentsStack.get(fragmentsStack.size() - 1);
-        if (lastFragment.onBackPressed()) {
-            if (!fragmentsStack.isEmpty()) {
-                closeLastFragment(true);
-            }
-        }
+    protected boolean isBackPressBlocked() {
+        return transitionAnimationPreviewMode;
     }
 
     @Override
-    public void onLowMemory() {
-        for (BaseFragment fragment : fragmentsStack) {
-            fragment.onLowMemory();
-        }
+    protected ActionBar getCurrentActionBar() {
+        return currentActionBar;
     }
 
     private void onAnimationEndCheck(boolean byCheck) {
@@ -962,13 +838,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         containerViewBack.setAlpha(1.0f);
         containerViewBack.setScaleX(1.0f);
         containerViewBack.setScaleY(1.0f);
-    }
-
-    public BaseFragment getLastFragment() {
-        if (fragmentsStack.isEmpty()) {
-            return null;
-        }
-        return fragmentsStack.get(fragmentsStack.size() - 1);
     }
 
     @Override
@@ -1465,11 +1334,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         return fragmentsStack;
     }
 
-    @Override
-    public void setFragmentStackChangedListener(Runnable onFragmentStackChanged) {
-        this.onFragmentStackChangedListener = onFragmentStackChanged;
-    }
-
     private void onFragmentStackChanged(String action) {
         if (onFragmentStackChangedListener != null) {
             onFragmentStackChangedListener.run();
@@ -1627,10 +1491,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             delayedOpenAnimationRunnable = null;
         }
         closeLastFragment(true);
-    }
-
-    public void closeLastFragment(boolean animated) {
-        closeLastFragment(animated, false);
     }
 
     public void closeLastFragment(boolean animated, boolean forceNoAnimation) {
@@ -1927,91 +1787,17 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     @Keep
     public void setThemeAnimationValue(float value) {
-        themeAnimationValue = value;
-        for (int j = 0, N = themeAnimatorDescriptions.size(); j < N; j++) {
-            ArrayList<ThemeDescription> descriptions = themeAnimatorDescriptions.get(j);
-            int[] startColors = animateStartColors.get(j);
-            int[] endColors = animateEndColors.get(j);
-            int rE, gE, bE, aE, rS, gS, bS, aS, a, r, g, b;
-            for (int i = 0, N2 = descriptions.size(); i < N2; i++) {
-                rE = Color.red(endColors[i]);
-                gE = Color.green(endColors[i]);
-                bE = Color.blue(endColors[i]);
-                aE = Color.alpha(endColors[i]);
-
-                rS = Color.red(startColors[i]);
-                gS = Color.green(startColors[i]);
-                bS = Color.blue(startColors[i]);
-                aS = Color.alpha(startColors[i]);
-
-                a = Math.min(255, (int) (aS + (aE - aS) * value));
-                r = Math.min(255, (int) (rS + (rE - rS) * value));
-                g = Math.min(255, (int) (gS + (gE - gS) * value));
-                b = Math.min(255, (int) (bS + (bE - bS) * value));
-                int color = Color.argb(a, r, g, b);
-                ThemeDescription description = descriptions.get(i);
-                description.setAnimatedColor(color);
-                description.setColor(color, false, false);
-            }
-        }
-        for (int j = 0, N = themeAnimatorDelegate.size(); j < N; j++) {
-            ThemeDescription.ThemeDescriptionDelegate delegate = themeAnimatorDelegate.get(j);
-            if (delegate != null) {
-                delegate.didSetColor();
-                delegate.onAnimationProgress(value);
-            }
-        }
-        if (presentingFragmentDescriptions != null) {
-            for (int i = 0, N = presentingFragmentDescriptions.size(); i < N; i++) {
-                ThemeDescription description = presentingFragmentDescriptions.get(i);
-                int key = description.getCurrentKey();
-                description.setColor(Theme.getColor(key), false, false);
-            }
-        }
-        if (animationProgressListener != null) {
-            animationProgressListener.setProgress(value);
-        }
-        if (delegate != null) {
-            delegate.onThemeProgress(value);
-        }
+        applyThemeAnimationValue(value);
     }
 
     @Keep
     @Override
     public float getThemeAnimationValue() {
-        return themeAnimationValue;
-    }
-
-    private void addStartDescriptions(ArrayList<ThemeDescription> descriptions) {
-        if (descriptions == null) {
-            return;
-        }
-        themeAnimatorDescriptions.add(descriptions);
-        int[] startColors = new int[descriptions.size()];
-        animateStartColors.add(startColors);
-        for (int a = 0, N = descriptions.size(); a < N; a++) {
-            ThemeDescription description = descriptions.get(a);
-            startColors[a] = description.getSetColor();
-            ThemeDescription.ThemeDescriptionDelegate delegate = description.setDelegateDisabled();
-            if (delegate != null && !themeAnimatorDelegate.contains(delegate)) {
-                themeAnimatorDelegate.add(delegate);
-            }
-        }
-    }
-
-    private void addEndDescriptions(ArrayList<ThemeDescription> descriptions) {
-        if (descriptions == null) {
-            return;
-        }
-        int[] endColors = new int[descriptions.size()];
-        animateEndColors.add(endColors);
-        for (int a = 0, N = descriptions.size(); a < N; a++) {
-            endColors[a] = descriptions.get(a).getSetColor();
-        }
+        return super.getThemeAnimationValue();
     }
 
     @Override
-    public void animateThemedValues(ThemeAnimationSettings settings, Runnable onDone) {
+    protected boolean tryDeferThemeAnimation(ThemeAnimationSettings settings, Runnable onDone) {
         if (transitionAnimationInProgress || startedTracking) {
             animateThemeAfterAnimation = true;
             animateSetThemeAfterAnimation = settings.theme;
@@ -2020,152 +1806,62 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             if (onDone != null) {
                 onDone.run();
             }
-            return;
+            return true;
         }
+        return false;
+    }
+
+    @Override
+    protected void cancelPendingThemeAnimation() {
         if (themeAnimatorSet != null) {
             themeAnimatorSet.cancel();
             themeAnimatorSet = null;
         }
-        final int fragmentCount = settings.onlyTopFragment ? 1 : fragmentsStack.size();
-        Runnable next = () -> {
-            boolean startAnimation = false;
-            for (int i = 0; i < fragmentCount; i++) {
-                BaseFragment fragment;
-                if (i == 0) {
-                    fragment = getLastFragment();
-                } else {
-                    if (!inPreviewMode && !transitionAnimationPreviewMode || fragmentsStack.size() <= 1) {
-                        continue;
-                    }
-                    fragment = fragmentsStack.get(fragmentsStack.size() - 2);
-                }
-                if (fragment != null) {
-                    startAnimation = true;
-                    if (settings.resourcesProvider != null) {
-                        if (messageDrawableOutStart == null) {
-                            messageDrawableOutStart = new Theme.MessageDrawable(Theme.MessageDrawable.TYPE_TEXT, true, false, startColorsProvider);
-                            messageDrawableOutStart.isCrossfadeBackground = true;
-                            messageDrawableOutMediaStart = new Theme.MessageDrawable(Theme.MessageDrawable.TYPE_MEDIA, true, false, startColorsProvider);
-                            messageDrawableOutMediaStart.isCrossfadeBackground = true;
-                        }
-                        startColorsProvider.saveColors(settings.resourcesProvider);
-                    }
-                    ArrayList<ThemeDescription> descriptions = fragment.getThemeDescriptions();
-                    addStartDescriptions(descriptions);
-                    if (fragment.visibleDialog instanceof BottomSheet) {
-                        BottomSheet sheet = (BottomSheet) fragment.visibleDialog;
-                        addStartDescriptions(sheet.getThemeDescriptions());
-                    } else if (fragment.visibleDialog instanceof AlertDialog) {
-                        AlertDialog dialog = (AlertDialog) fragment.visibleDialog;
-                        addStartDescriptions(dialog.getThemeDescriptions());
-                    }
-                    if (i == 0) {
-                        if (settings.afterStartDescriptionsAddedRunnable != null) {
-                            settings.afterStartDescriptionsAddedRunnable.run();
-                        }
-                    }
-                    addEndDescriptions(descriptions);
-                    if (fragment.visibleDialog instanceof BottomSheet) {
-                        addEndDescriptions(((BottomSheet) fragment.visibleDialog).getThemeDescriptions());
-                    } else if (fragment.visibleDialog instanceof AlertDialog) {
-                        addEndDescriptions(((AlertDialog) fragment.visibleDialog).getThemeDescriptions());
-                    }
-                }
-            }
-            if (startAnimation) {
-                if (!settings.onlyTopFragment) {
-                    int count = fragmentsStack.size() - (inPreviewMode || transitionAnimationPreviewMode ? 2 : 1);
-                    for (int a = 0; a < count; a++) {
-                        BaseFragment fragment = fragmentsStack.get(a);
-                        fragment.clearViews();
-                        fragment.setParentLayout(this);
-                    }
-                }
-                if (settings.instant) {
-                    setThemeAnimationValue(1.0f);
-                    themeAnimatorDescriptions.clear();
-                    animateStartColors.clear();
-                    animateEndColors.clear();
-                    themeAnimatorDelegate.clear();
-                    presentingFragmentDescriptions = null;
-                    animationProgressListener = null;
-                    if (settings.afterAnimationRunnable != null) {
-                        settings.afterAnimationRunnable.run();
-                    }
-                    if (onDone != null) {
-                        onDone.run();
-                    }
-                    return;
-                }
-                Theme.setAnimatingColor(true);
-                setThemeAnimationValue(0f);
-                if (settings.beforeAnimationRunnable != null) {
-                    settings.beforeAnimationRunnable.run();
-                }
-                animationProgressListener = settings.animationProgress;
-                if (animationProgressListener != null) {
-                    animationProgressListener.setProgress(0);
-                }
-                notificationsLocker.lock();
-                themeAnimatorSet = new AnimatorSet();
-                themeAnimatorSet.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        notificationsLocker.unlock();
-                        if (animation.equals(themeAnimatorSet)) {
-                            themeAnimatorDescriptions.clear();
-                            animateStartColors.clear();
-                            animateEndColors.clear();
-                            themeAnimatorDelegate.clear();
-                            Theme.setAnimatingColor(false);
-                            presentingFragmentDescriptions = null;
-                            animationProgressListener = null;
-                            themeAnimatorSet = null;
-                            if (settings.afterAnimationRunnable != null) {
-                                settings.afterAnimationRunnable.run();
-                            }
-                        }
-                    }
+    }
 
-                    @Override
-                    public void onAnimationCancel(Animator animation) {
-                        if (animation.equals(themeAnimatorSet)) {
-                            themeAnimatorDescriptions.clear();
-                            animateStartColors.clear();
-                            animateEndColors.clear();
-                            themeAnimatorDelegate.clear();
-                            Theme.setAnimatingColor(false);
-                            presentingFragmentDescriptions = null;
-                            animationProgressListener = null;
-                            themeAnimatorSet = null;
-                            if (settings.afterAnimationRunnable != null) {
-                                settings.afterAnimationRunnable.run();
-                            }
-                        }
-                    }
-                });
-                themeAnimatorSet.playTogether(ObjectAnimator.ofFloat(this, "themeAnimationValue", 0.0f, 1.0f));
-                themeAnimatorSet.setDuration(settings.duration);
-                themeAnimatorSet.start();
-            }
-            if (onDone != null) {
-                onDone.run();
-            }
-        };
-        if (fragmentCount >= 1 && settings.applyTheme) {
-            if (settings.accentId != -1 && settings.theme != null) {
-                settings.theme.setCurrentAccentId(settings.accentId);
-                Theme.saveThemeAccents(settings.theme, true, false, true, false);
-            }
-            if (onDone == null) {
-                Theme.applyTheme(settings.theme, settings.nightTheme);
-                next.run();
-            } else {
-                Theme.applyThemeInBackground(settings.theme, settings.nightTheme, () -> AndroidUtilities.runOnUIThread(next));
-            }
-        } else {
-            next.run();
+    @Override
+    protected boolean isThemePreviewActive() {
+        return inPreviewMode || transitionAnimationPreviewMode;
+    }
+
+    @Override
+    protected void prepareFragmentsForThemeAnimation(int count) {
+        for (int a = 0; a < count; a++) {
+            BaseFragment fragment = fragmentsStack.get(a);
+            fragment.clearViews();
+            fragment.setParentLayout(this);
         }
+    }
+
+    @Override
+    protected void startThemeAnimationAnimator(ThemeAnimationSettings settings) {
+        notificationsLocker.lock();
+        themeAnimatorSet = new AnimatorSet();
+        themeAnimatorSet.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                notificationsLocker.unlock();
+                if (animation.equals(themeAnimatorSet)) {
+                    clearThemeAnimationState(true);
+                    Theme.setAnimatingColor(false);
+                    themeAnimatorSet = null;
+                    runAfterThemeAnimation(settings);
+                }
+            }
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                if (animation.equals(themeAnimatorSet)) {
+                    clearThemeAnimationState(true);
+                    Theme.setAnimatingColor(false);
+                    themeAnimatorSet = null;
+                    runAfterThemeAnimation(settings);
+                }
+            }
+        });
+        themeAnimatorSet.playTogether(ObjectAnimator.ofFloat(this, "themeAnimationValue", 0.0f, 1.0f));
+        themeAnimatorSet.setDuration(settings.duration);
+        themeAnimatorSet.start();
     }
 
     @Override
@@ -2202,30 +1898,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         if (showLastAfter) {
             showLastFragment();
         }
-    }
-
-    @Override
-    public boolean onKeyUp(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_MENU && !checkTransitionAnimation() && !startedTracking && currentActionBar != null) {
-            currentActionBar.onMenuButtonPressed();
-        }
-        return super.onKeyUp(keyCode, event);
-    }
-
-    @Override
-    public void onActionModeStarted(Object mode) {
-        if (currentActionBar != null) {
-            currentActionBar.setVisibility(GONE);
-        }
-        inActionMode = true;
-    }
-
-    @Override
-    public void onActionModeFinished(Object mode) {
-        if (currentActionBar != null) {
-            currentActionBar.setVisibility(VISIBLE);
-        }
-        inActionMode = false;
     }
 
     private void onCloseAnimationEnd() {
@@ -2278,10 +1950,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     @Override
-    public void startActivityForResult(final Intent intent, final int requestCode) {
-        if (parentActivity == null) {
-            return;
-        }
+    protected void beforeStartActivityForResult() {
         if (transitionAnimationInProgress) {
             if (currentAnimation != null) {
                 currentAnimation.cancel();
@@ -2294,70 +1963,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             }
             containerView.invalidate();
         }
-        if (intent != null) {
-            parentActivity.startActivityForResult(intent, requestCode);
-        }
-    }
-
-    @Override
-    public Theme.MessageDrawable getMessageDrawableOutStart() {
-        return messageDrawableOutStart;
-    }
-
-    @Override
-    public Theme.MessageDrawable getMessageDrawableOutMediaStart() {
-        return messageDrawableOutMediaStart;
-    }
-
-    @Override
-    public List<BackButtonMenu.PulledDialog> getPulledDialogs() {
-        return pulledDialogs;
-    }
-
-    @Override
-    public void setPulledDialogs(List<BackButtonMenu.PulledDialog> pulledDialogs) {
-        this.pulledDialogs = pulledDialogs;
-    }
-
-    @Override
-    public void setUseAlphaAnimations(boolean value) {
-        useAlphaAnimations = value;
-    }
-
-    @Override
-    public void setBackgroundView(View view) {
-        backgroundView = view;
-    }
-
-    @Override
-    public void setDrawerLayoutContainer(DrawerLayoutContainer layout) {
-        drawerLayoutContainer = layout;
-    }
-
-    public DrawerLayoutContainer getDrawerLayoutContainer() {
-        return drawerLayoutContainer;
-    }
-
-    public void setRemoveActionBarExtraHeight(boolean value) {
-        removeActionBarExtraHeight = value;
-    }
-
-    @Override
-    public void setTitleOverlayText(String title, int titleId, Runnable action) {
-        titleOverlayText = title;
-        titleOverlayTextId = titleId;
-        overlayAction = action;
-        for (int a = 0; a < fragmentsStack.size(); a++) {
-            BaseFragment fragment = fragmentsStack.get(a);
-            if (fragment.actionBar != null) {
-                fragment.actionBar.setTitleOverlayText(titleOverlayText, titleOverlayTextId, action);
-            }
-        }
-    }
-
-    @Override
-    public boolean extendActionMode(Menu menu) {
-        return !fragmentsStack.isEmpty() && fragmentsStack.get(fragmentsStack.size() - 1).extendActionMode(menu);
     }
 
     @Override
@@ -2375,32 +1980,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     @Override
     public FrameLayout getOverlayContainerView() {
         return this;
-    }
-
-    @Override
-    public List<FloatingDebugController.DebugItem> onGetDebugItems() {
-        BaseFragment fragment = getLastFragment();
-        if (fragment != null) {
-            List<FloatingDebugController.DebugItem> items = new ArrayList<>();
-            if (fragment instanceof FloatingDebugProvider) {
-                items.addAll(((FloatingDebugProvider) fragment).onGetDebugItems());
-            }
-            observeDebugItemsFromView(items, fragment.getFragmentView());
-            return items;
-        }
-        return Collections.emptyList();
-    }
-
-    private void observeDebugItemsFromView(List<FloatingDebugController.DebugItem> items, View v) {
-        if (v instanceof FloatingDebugProvider) {
-            items.addAll(((FloatingDebugProvider) v).onGetDebugItems());
-        }
-        if (v instanceof ViewGroup) {
-            ViewGroup vg = (ViewGroup) v;
-            for (int i = 0; i < vg.getChildCount(); i++) {
-                observeDebugItemsFromView(items, vg.getChildAt(i));
-            }
-        }
     }
 
     ArrayList<String> lastActions = new ArrayList<>();

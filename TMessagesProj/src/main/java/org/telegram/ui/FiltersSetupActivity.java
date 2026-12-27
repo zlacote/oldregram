@@ -58,6 +58,7 @@ import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import org.telegram.ui.Components.ProgressButton;
 import org.telegram.ui.Components.RLottieImageView;
 import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.ReorderTouchHelperCallback;
 import org.telegram.ui.Components.UndoView;
 
 import java.util.ArrayList;
@@ -73,8 +74,6 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
     private UndoView undoView;
 
     private boolean orderChanged;
-
-    private boolean ignoreUpdates;
 
     public static class TextCell extends FrameLayout {
 
@@ -658,9 +657,6 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.dialogFiltersUpdated) {
-            if (ignoreUpdates) {
-                return;
-            }
             updateRows(true);
         } else if (id == NotificationCenter.suggestedFiltersLoaded) {
             updateRows(true);
@@ -783,12 +779,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                 case VIEW_TYPE_FILTER:
                     FilterCell filterCell = new FilterCell(mContext);
                     filterCell.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-                    filterCell.setOnReorderButtonTouchListener((v, event) -> {
-                        if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                            itemTouchHelper.startDrag(listView.getChildViewHolder(filterCell));
-                        }
-                        return false;
-                    });
+                    filterCell.setOnReorderButtonTouchListener(ReorderTouchHelperCallback.createDragTouchListener(listView, itemTouchHelper, filterCell));
                     filterCell.setOnOptionsClick(v -> {
                         FilterCell cell = (FilterCell) v.getParent();
                         MessagesController.DialogFilter filter = cell.getCurrentFilter();
@@ -1010,7 +1001,11 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         }
     }
 
-    public class TouchHelperCallback extends ItemTouchHelper.Callback {
+    public class TouchHelperCallback extends ReorderTouchHelperCallback {
+
+        public TouchHelperCallback() {
+            super(listView);
+        }
 
         @Override
         public boolean isLongPressDragEnabled() {
@@ -1018,25 +1013,14 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         }
 
         @Override
-        public int getMovementFlags(RecyclerView recyclerView, RecyclerView.ViewHolder viewHolder) {
-            if (viewHolder.getItemViewType() != VIEW_TYPE_FILTER) {
-                return makeMovementFlags(0, 0);
-            }
-            return makeMovementFlags(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0);
+        protected int getDragViewType() {
+            return VIEW_TYPE_FILTER;
         }
 
         @Override
-        public boolean onMove(RecyclerView recyclerView, RecyclerView.ViewHolder source, RecyclerView.ViewHolder target) {
-            if (source.getItemViewType() != target.getItemViewType()) {
-                return false;
-            }
-            adapter.swapElements(source.getAdapterPosition(), target.getAdapterPosition());
+        protected boolean swapElements(int fromPosition, int toPosition) {
+            adapter.swapElements(fromPosition, toPosition);
             return true;
-        }
-
-        @Override
-        public void onChildDraw(Canvas c, RecyclerView recyclerView, RecyclerView.ViewHolder viewHolder, float dX, float dY, int actionState, boolean isCurrentlyActive) {
-            super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive);
         }
 
         private void resetDefaultPosition() {
@@ -1055,26 +1039,9 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         }
 
         @Override
-        public void onSelectedChanged(RecyclerView.ViewHolder viewHolder, int actionState) {
-            if (actionState != ItemTouchHelper.ACTION_STATE_IDLE) {
-                listView.cancelClickRunnables(false);
-                viewHolder.itemView.setPressed(true);
-            } else {
-                AndroidUtilities.cancelRunOnUIThread(this::resetDefaultPosition);
-                AndroidUtilities.runOnUIThread(this::resetDefaultPosition, 320);
-            }
-            super.onSelectedChanged(viewHolder, actionState);
-        }
-
-        @Override
-        public void onSwiped(RecyclerView.ViewHolder viewHolder, int direction) {
-
-        }
-
-        @Override
-        public void clearView(RecyclerView recyclerView, RecyclerView.ViewHolder viewHolder) {
-            super.clearView(recyclerView, viewHolder);
-            viewHolder.itemView.setPressed(false);
+        protected void onDragFinished() {
+            AndroidUtilities.cancelRunOnUIThread(this::resetDefaultPosition);
+            AndroidUtilities.runOnUIThread(this::resetDefaultPosition, 320);
         }
     }
 

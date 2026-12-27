@@ -8,44 +8,22 @@
 
 package org.telegram.ui;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.AnimatorSet;
-import android.animation.ObjectAnimator;
-import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
-import android.graphics.Canvas;
-import android.graphics.Outline;
-import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
-import android.graphics.RectF;
 import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
 import android.text.Editable;
-import android.text.InputFilter;
-import android.text.TextPaint;
 import android.text.TextUtils;
-import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
-import android.view.KeyEvent;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
-import android.view.accessibility.AccessibilityNodeInfo;
-import android.view.animation.DecelerateInterpolator;
-import android.view.animation.OvershootInterpolator;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.recyclerview.widget.GridLayoutManager;
@@ -62,9 +40,7 @@ import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
-import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
-import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.tgnet.ConnectionsManager;
@@ -74,9 +50,7 @@ import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
-import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.AlertDialog;
-import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeDescription;
 import org.telegram.ui.Cells.DividerCell;
@@ -92,16 +66,13 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RadialProgressView;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.RecyclerViewItemRangeSelector;
-import org.telegram.ui.Components.SizeNotifierFrameLayout;
 import org.telegram.ui.Components.StickerEmptyView;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 
-import com.exteragram.messenger.ExteraConfig;
-import com.exteragram.messenger.utils.CanvasUtils;
 
-public class PhotoPickerActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
+public class PhotoPickerActivity extends PhotoPickerBaseActivity {
 
     public interface PhotoPickerActivityDelegate {
         void selectedPhotosChanged();
@@ -122,9 +93,6 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
     }
 
     private int type;
-    private HashMap<Object, Object> selectedPhotos;
-    private ArrayList<Object> selectedPhotosOrder;
-    private CharSequence caption;
     private boolean allowIndices;
 
     private ArrayList<MediaController.SearchImage> searchResult = new ArrayList<>();
@@ -139,51 +107,25 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
     private String nextImagesSearchOffset;
     private int imageReqId;
     private int lastSearchToken;
-    private boolean allowCaption;
     private boolean searchingUser;
     private String lastSearchImageString;
 
-    private int maxSelectedPhotos;
-    private boolean allowOrder = true;
-
     private MediaController.AlbumEntry selectedAlbum;
 
-    private RecyclerListView listView;
-    private ListAdapter listAdapter;
     private GridLayoutManager layoutManager;
     private StickerEmptyView emptyView;
     private FlickerLoadingView flickerView;
-    private ActionBarMenuItem searchItem;
     private ActionBarMenuSubItem showAsListItem;
     private int itemSize = 100;
-    private boolean sendPressed;
-    private int selectPhotoType;
-    private ChatActivity chatActivity;
     private RecyclerViewItemRangeSelector itemRangeSelector;
     private int alertOnlyOnce;
     private boolean shouldSelect;
 
     private boolean listSort;
 
-    protected FrameLayout frameLayout2;
-    protected FrameLayout writeButtonContainer;
-    protected View selectedCountView;
-    protected View shadow;
-    protected EditTextEmoji commentTextView;
-    private ImageView writeButton;
-    private Drawable writeButtonDrawable;
-    private SizeNotifierFrameLayout sizeNotifierFrameLayout;
     private int itemsPerRow = 3;
-    private TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-    private RectF rect = new RectF();
-    private Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private AnimatorSet animatorSet;
 
     private boolean isDocumentsPicker;
-
-    private ActionBarPopupWindow sendPopupWindow;
-    private ActionBarPopupWindow.ActionBarPopupWindowLayout sendPopupLayout;
-    private ActionBarMenuSubItem[] itemCells;
 
     private String initialSearchString;
 
@@ -195,10 +137,6 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
 
     private PhotoPickerActivityDelegate delegate;
     private PhotoPickerActivitySearchDelegate searchDelegate;
-
-    private final int dialogBackgroundKey;
-    private final int textKey;
-    private final int selectorKey;
 
     private PhotoViewer.PhotoViewerProvider provider = new PhotoViewer.EmptyPhotoViewerProvider() {
         @Override
@@ -457,20 +395,10 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
     }
 
     @Override
-    public boolean onFragmentCreate() {
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.closeChats);
-        return super.onFragmentCreate();
-    }
-
-    @Override
     public void onFragmentDestroy() {
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.closeChats);
         if (imageReqId != 0) {
             ConnectionsManager.getInstance(currentAccount).cancelRequest(imageReqId, true);
             imageReqId = 0;
-        }
-        if (commentTextView != null) {
-            commentTextView.onDestroy();
         }
         super.onFragmentDestroy();
     }
@@ -480,11 +408,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
     public View createView(Context context) {
         listSort = false;
 
-        actionBar.setBackgroundColor(Theme.getColor(dialogBackgroundKey));
-        actionBar.setTitleColor(Theme.getColor(textKey));
-        actionBar.setItemsColor(Theme.getColor(textKey), false);
-        actionBar.setItemsBackgroundColor(Theme.getColor(selectorKey), false);
-        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
+        configureActionBarTheme();
         if (selectedAlbum != null) {
             actionBar.setTitle(selectedAlbum.bucketName);
         } else if (type == 0) {
@@ -590,10 +514,8 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
             }
         }
 
-        sizeNotifierFrameLayout = new SizeNotifierFrameLayout(context) {
+        sizeNotifierFrameLayout = new PhotoPickerBaseActivity.PickerSizeNotifierFrameLayout(context, this, true) {
 
-            private int lastNotifyWidth;
-            private boolean ignoreLayout;
             private int lastItemSize;
 
             @Override
@@ -652,111 +574,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
                     emptyView.setTranslationY(0);
                 }
 
-                int childCount = getChildCount();
-                for (int i = 0; i < childCount; i++) {
-                    View child = getChildAt(i);
-                    if (child == null || child.getVisibility() == GONE) {
-                        continue;
-                    }
-                    if (commentTextView != null && commentTextView.isPopupView(child)) {
-                        if (AndroidUtilities.isInMultiwindow || AndroidUtilities.isTablet()) {
-                            if (AndroidUtilities.isTablet()) {
-                                child.measure(MeasureSpec.makeMeasureSpec(widthSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(Math.min(AndroidUtilities.dp(AndroidUtilities.isTablet() ? 200 : 320), heightSize - AndroidUtilities.statusBarHeight + getPaddingTop()), MeasureSpec.EXACTLY));
-                            } else {
-                                child.measure(MeasureSpec.makeMeasureSpec(widthSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(heightSize - AndroidUtilities.statusBarHeight + getPaddingTop(), MeasureSpec.EXACTLY));
-                            }
-                        } else {
-                            child.measure(MeasureSpec.makeMeasureSpec(widthSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(child.getLayoutParams().height, MeasureSpec.EXACTLY));
-                        }
-                    } else {
-                        measureChildWithMargins(child, widthMeasureSpec, 0, heightMeasureSpec, 0);
-                    }
-                }
-            }
-
-            @Override
-            protected void onLayout(boolean changed, int l, int t, int r, int b) {
-                if (lastNotifyWidth != r - l) {
-                    lastNotifyWidth = r - l;
-                    if (listAdapter != null) {
-                        listAdapter.notifyDataSetChanged();
-                    }
-                    if (sendPopupWindow != null && sendPopupWindow.isShowing()) {
-                        sendPopupWindow.dismiss();
-                    }
-                }
-                final int count = getChildCount();
-
-                int keyboardSize = 0;
-                int paddingBottom = commentTextView != null && frameLayout2.getParent() == this && keyboardSize <= AndroidUtilities.dp(20) && !AndroidUtilities.isInMultiwindow && !AndroidUtilities.isTablet() ? commentTextView.getEmojiPadding() : 0;
-                setBottomClip(paddingBottom);
-
-                for (int i = 0; i < count; i++) {
-                    final View child = getChildAt(i);
-                    if (child.getVisibility() == GONE) {
-                        continue;
-                    }
-                    final LayoutParams lp = (LayoutParams) child.getLayoutParams();
-
-                    final int width = child.getMeasuredWidth();
-                    final int height = child.getMeasuredHeight();
-
-                    int childLeft;
-                    int childTop;
-
-                    int gravity = lp.gravity;
-                    if (gravity == -1) {
-                        gravity = Gravity.TOP | Gravity.LEFT;
-                    }
-
-                    final int absoluteGravity = gravity & Gravity.HORIZONTAL_GRAVITY_MASK;
-                    final int verticalGravity = gravity & Gravity.VERTICAL_GRAVITY_MASK;
-
-                    switch (absoluteGravity & Gravity.HORIZONTAL_GRAVITY_MASK) {
-                        case Gravity.CENTER_HORIZONTAL:
-                            childLeft = (r - l - width) / 2 + lp.leftMargin - lp.rightMargin;
-                            break;
-                        case Gravity.RIGHT:
-                            childLeft = (r - l) - width - lp.rightMargin - getPaddingRight();
-                            break;
-                        case Gravity.LEFT:
-                        default:
-                            childLeft = lp.leftMargin + getPaddingLeft();
-                    }
-
-                    switch (verticalGravity) {
-                        case Gravity.TOP:
-                            childTop = lp.topMargin + getPaddingTop();
-                            break;
-                        case Gravity.CENTER_VERTICAL:
-                            childTop = ((b - paddingBottom) - t - height) / 2 + lp.topMargin - lp.bottomMargin;
-                            break;
-                        case Gravity.BOTTOM:
-                            childTop = ((b - paddingBottom) - t) - height - lp.bottomMargin;
-                            break;
-                        default:
-                            childTop = lp.topMargin;
-                    }
-
-                    if (commentTextView != null && commentTextView.isPopupView(child)) {
-                        if (AndroidUtilities.isTablet()) {
-                            childTop = getMeasuredHeight() - child.getMeasuredHeight();
-                        } else {
-                            childTop = getMeasuredHeight() + keyboardSize - child.getMeasuredHeight();
-                        }
-                    }
-                    child.layout(childLeft, childTop, childLeft + width, childTop + height);
-                }
-
-                notifyHeightChanged();
-            }
-
-            @Override
-            public void requestLayout() {
-                if (ignoreLayout) {
-                    return;
-                }
-                super.requestLayout();
+                measureChildrenForPopup(widthMeasureSpec, heightMeasureSpec, widthSize, heightSize);
             }
         };
         sizeNotifierFrameLayout.setBackgroundColor(Theme.getColor(dialogBackgroundKey));
@@ -974,214 +792,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
         }
 
         if (needsBottomLayout) {
-            shadow = new View(context);
-            shadow.setBackgroundResource(R.drawable.header_shadow_reverse);
-            shadow.setTranslationY(AndroidUtilities.dp(48));
-            sizeNotifierFrameLayout.addView(shadow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 3, Gravity.BOTTOM | Gravity.LEFT, 0, 0, 0, 48));
-
-            frameLayout2 = new FrameLayout(context);
-            frameLayout2.setBackgroundColor(Theme.getColor(dialogBackgroundKey));
-            frameLayout2.setVisibility(View.INVISIBLE);
-            frameLayout2.setTranslationY(AndroidUtilities.dp(48));
-            sizeNotifierFrameLayout.addView(frameLayout2, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.LEFT | Gravity.BOTTOM));
-            frameLayout2.setOnTouchListener((v, event) -> true);
-
-            if (commentTextView != null) {
-                commentTextView.onDestroy();
-            }
-            commentTextView = new EditTextEmoji(context, sizeNotifierFrameLayout, null, EditTextEmoji.STYLE_DIALOG, false);
-            InputFilter[] inputFilters = new InputFilter[1];
-            inputFilters[0] = new InputFilter.LengthFilter(MessagesController.getInstance(UserConfig.selectedAccount).maxCaptionLength);
-            commentTextView.setFilters(inputFilters);
-            commentTextView.setHint(LocaleController.getString("AddCaption", R.string.AddCaption));
-            commentTextView.onResume();
-            EditTextBoldCursor editText = commentTextView.getEditText();
-            editText.setMaxLines(1);
-            editText.setSingleLine(true);
-            frameLayout2.addView(commentTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT, 0, 0, 84, 0));
-            if (caption != null) {
-                commentTextView.setText(caption);
-            }
-            commentTextView.getEditText().addTextChangedListener(new TextWatcher() {
-                @Override
-                public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-
-                }
-
-                @Override
-                public void onTextChanged(CharSequence s, int start, int before, int count) {
-
-                }
-
-                @Override
-                public void afterTextChanged(Editable s) {
-                    if (delegate != null) {
-                        delegate.onCaptionChanged(s);
-                    }
-                }
-            });
-
-            writeButtonContainer = new FrameLayout(context) {
-                @Override
-                public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
-                    super.onInitializeAccessibilityNodeInfo(info);
-                    info.setText(LocaleController.formatPluralString("AccDescrSendPhotos", selectedPhotos.size()));
-                    info.setClassName(Button.class.getName());
-                    info.setLongClickable(true);
-                    info.setClickable(true);
-                }
-            };
-            writeButtonContainer.setFocusable(true);
-            writeButtonContainer.setFocusableInTouchMode(true);
-            writeButtonContainer.setVisibility(View.INVISIBLE);
-            writeButtonContainer.setScaleX(0.2f);
-            writeButtonContainer.setScaleY(0.2f);
-            writeButtonContainer.setAlpha(0.0f);
-            sizeNotifierFrameLayout.addView(writeButtonContainer, LayoutHelper.createFrame(60, 60, Gravity.RIGHT | Gravity.BOTTOM, 0, 0, 12, 10));
-
-            writeButton = new ImageView(context);
-            writeButtonDrawable = CanvasUtils.createFabBackground(true);
-            writeButton.setBackgroundDrawable(writeButtonDrawable);
-            writeButton.setImageResource(R.drawable.attach_send);
-            writeButton.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            writeButton.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_dialogFloatingIcon), PorterDuff.Mode.MULTIPLY));
-            writeButton.setScaleType(ImageView.ScaleType.CENTER);
-            writeButton.setOutlineProvider(new ViewOutlineProvider() {
-                @SuppressLint("NewApi")
-                @Override
-                public void getOutline(View view, Outline outline) {
-                    if (ExteraConfig.squareFab) {
-                        outline.setRoundRect(0, 0, AndroidUtilities.dp(56), AndroidUtilities.dp(56), AndroidUtilities.dp(16));
-                    } else {
-                        outline.setOval(0, 0, AndroidUtilities.dp(56), AndroidUtilities.dp(56));
-                    }
-                }
-            });
-            writeButtonContainer.addView(writeButton, LayoutHelper.createFrame(56, 56, Gravity.LEFT | Gravity.TOP, 2, 0, 0, 0));
-            writeButton.setOnClickListener(v -> {
-                if (chatActivity != null && chatActivity.isInScheduleMode()) {
-                    AlertsCreator.createScheduleDatePickerDialog(getParentActivity(), chatActivity.getDialogId(), this::sendSelectedPhotos);
-                } else {
-                    sendSelectedPhotos(true, 0);
-                }
-            });
-            writeButton.setOnLongClickListener(view -> {
-                if (chatActivity == null || maxSelectedPhotos == 1) {
-                    return false;
-                }
-                TLRPC.Chat chat = chatActivity.getCurrentChat();
-                TLRPC.User user = chatActivity.getCurrentUser();
-
-                if (sendPopupLayout == null) {
-                    sendPopupLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(getParentActivity());
-                    sendPopupLayout.setAnimationEnabled(false);
-                    sendPopupLayout.setOnTouchListener(new View.OnTouchListener() {
-
-                        private android.graphics.Rect popupRect = new android.graphics.Rect();
-
-                        @Override
-                        public boolean onTouch(View v, MotionEvent event) {
-                            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                                if (sendPopupWindow != null && sendPopupWindow.isShowing()) {
-                                    v.getHitRect(popupRect);
-                                    if (!popupRect.contains((int) event.getX(), (int) event.getY())) {
-                                        sendPopupWindow.dismiss();
-                                    }
-                                }
-                            }
-                            return false;
-                        }
-                    });
-                    sendPopupLayout.setDispatchKeyEventListener(keyEvent -> {
-                        if (keyEvent.getKeyCode() == KeyEvent.KEYCODE_BACK && keyEvent.getRepeatCount() == 0 && sendPopupWindow != null && sendPopupWindow.isShowing()) {
-                            sendPopupWindow.dismiss();
-                        }
-                    });
-                    sendPopupLayout.setShownFromBottom(false);
-
-                    itemCells = new ActionBarMenuSubItem[2];
-                    for (int a = 0; a < 2; a++) {
-                        if (a == 0 && !chatActivity.canScheduleMessage() || a == 1 && UserObject.isUserSelf(user)) {
-                            continue;
-                        }
-                        int num = a;
-                        itemCells[a] = new ActionBarMenuSubItem(getParentActivity(), a == 0, a == 1);
-                        if (num == 0) {
-                            if (UserObject.isUserSelf(user)) {
-                                itemCells[a].setTextAndIcon(LocaleController.getString("SetReminder", R.string.SetReminder), R.drawable.msg_calendar2);
-                            } else {
-                                itemCells[a].setTextAndIcon(LocaleController.getString("ScheduleMessage", R.string.ScheduleMessage), R.drawable.msg_calendar2);
-                            }
-                        } else {
-                            itemCells[a].setTextAndIcon(LocaleController.getString("SendWithoutSound", R.string.SendWithoutSound), R.drawable.input_notify_off);
-                        }
-                        itemCells[a].setMinimumWidth(AndroidUtilities.dp(196));
-
-                        sendPopupLayout.addView(itemCells[a], LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
-                        itemCells[a].setOnClickListener(v -> {
-                            if (sendPopupWindow != null && sendPopupWindow.isShowing()) {
-                                sendPopupWindow.dismiss();
-                            }
-                            if (num == 0) {
-                                AlertsCreator.createScheduleDatePickerDialog(getParentActivity(), chatActivity.getDialogId(), this::sendSelectedPhotos);
-                            } else {
-                                sendSelectedPhotos(true, 0);
-                            }
-                        });
-                    }
-                    sendPopupLayout.setupRadialSelectors(Theme.getColor(selectorKey));
-
-                    sendPopupWindow = new ActionBarPopupWindow(sendPopupLayout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
-                    sendPopupWindow.setAnimationEnabled(false);
-                    sendPopupWindow.setAnimationStyle(R.style.PopupContextAnimation2);
-                    sendPopupWindow.setOutsideTouchable(true);
-                    sendPopupWindow.setClippingEnabled(true);
-                    sendPopupWindow.setInputMethodMode(ActionBarPopupWindow.INPUT_METHOD_NOT_NEEDED);
-                    sendPopupWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED);
-                    sendPopupWindow.getContentView().setFocusableInTouchMode(true);
-                }
-
-                sendPopupLayout.measure(View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST));
-                sendPopupWindow.setFocusable(true);
-                int[] location = new int[2];
-                view.getLocationInWindow(location);
-                sendPopupWindow.showAtLocation(view, Gravity.LEFT | Gravity.TOP, location[0] + view.getMeasuredWidth() - sendPopupLayout.getMeasuredWidth() + AndroidUtilities.dp(8), location[1] - sendPopupLayout.getMeasuredHeight() - AndroidUtilities.dp(2));
-                sendPopupWindow.dimBehind();
-                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                return false;
-            });
-
-            textPaint.setTextSize(AndroidUtilities.dp(12));
-            textPaint.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
-
-            selectedCountView = new View(context) {
-                @Override
-                protected void onDraw(Canvas canvas) {
-                    String text = String.format("%d", Math.max(1, selectedPhotosOrder.size()));
-                    int textSize = (int) Math.ceil(textPaint.measureText(text));
-                    int size = Math.max(AndroidUtilities.dp(16) + textSize, AndroidUtilities.dp(24));
-                    int cx = getMeasuredWidth() / 2;
-                    int cy = getMeasuredHeight() / 2;
-
-                    textPaint.setColor(Theme.getColor(Theme.key_dialogRoundCheckBoxCheck));
-                    paint.setColor(Theme.getColor(dialogBackgroundKey));
-                    rect.set(cx - size / 2, 0, cx + size / 2, getMeasuredHeight());
-                    canvas.drawRoundRect(rect, AndroidUtilities.dp(12), AndroidUtilities.dp(12), paint);
-
-                    paint.setColor(Theme.getColor(Theme.key_dialogRoundCheckBox));
-                    rect.set(cx - size / 2 + AndroidUtilities.dp(2), AndroidUtilities.dp(2), cx + size / 2 - AndroidUtilities.dp(2), getMeasuredHeight() - AndroidUtilities.dp(2));
-                    canvas.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
-
-                    canvas.drawText(text, cx - textSize / 2, AndroidUtilities.dp(16.2f), textPaint);
-                }
-            };
-            selectedCountView.setAlpha(0.0f);
-            selectedCountView.setScaleX(0.2f);
-            selectedCountView.setScaleY(0.2f);
-            sizeNotifierFrameLayout.addView(selectedCountView, LayoutHelper.createFrame(42, 24, Gravity.RIGHT | Gravity.BOTTOM, 0, 0, -2, 9));
-            if (selectPhotoType != PhotoAlbumPickerActivity.SELECT_TYPE_ALL) {
-                commentTextView.setVisibility(View.GONE);
-            }
+            createBottomLayout(context, true);
         }
         allowIndices = (selectedAlbum != null || type == 0 || type == 1) && allowOrder;
 
@@ -1216,21 +827,6 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
         needsBottomLayout = false;
     }
 
-    private void applyCaption() {
-        if (commentTextView == null || commentTextView.length() <= 0) {
-            return;
-        }
-        Object imageId = selectedPhotosOrder.get(0);
-        Object entry = selectedPhotos.get(imageId);
-        if (entry instanceof MediaController.PhotoEntry) {
-            MediaController.PhotoEntry photoEntry = (MediaController.PhotoEntry) entry;
-            photoEntry.caption = commentTextView.getText().toString();
-        } else if (entry instanceof MediaController.SearchImage) {
-            MediaController.SearchImage searchImage = (MediaController.SearchImage) entry;
-            searchImage.caption = commentTextView.getText().toString();
-        }
-    }
-
     private void onListItemClick(View view, Object item) {
         boolean add;
         if (addToSelectedPhotos(item, -1) == -1) {
@@ -1260,12 +856,6 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
     @Override
     public void onResume() {
         super.onResume();
-        if (listAdapter != null) {
-            listAdapter.notifyDataSetChanged();
-        }
-        if (commentTextView != null) {
-            commentTextView.onResume();
-        }
         if (searchItem != null) {
             searchItem.openSearch(true);
             if (!TextUtils.isEmpty(initialSearchString)) {
@@ -1274,18 +864,6 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
                 processSearch(searchItem.getSearchField());
             }
             getParentActivity().getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
-        }
-    }
-
-    @Override
-    public void onPause() {
-        super.onPause();
-    }
-
-    @Override
-    public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.closeChats) {
-            removeSelfFromStack(true);
         }
     }
 
@@ -1360,80 +938,9 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
         updateSearchInterface();
     }
 
-    private boolean showCommentTextView(boolean show, boolean animated) {
-        if (commentTextView == null) {
-            return false;
-        }
-        if (show == (frameLayout2.getTag() != null)) {
-            return false;
-        }
-        if (animatorSet != null) {
-            animatorSet.cancel();
-        }
-        frameLayout2.setTag(show ? 1 : null);
-        if (commentTextView.getEditText().isFocused()) {
-            AndroidUtilities.hideKeyboard(commentTextView.getEditText());
-        }
-        commentTextView.hidePopup(true);
-        if (show) {
-            frameLayout2.setVisibility(View.VISIBLE);
-            writeButtonContainer.setVisibility(View.VISIBLE);
-        }
-        if (animated) {
-            animatorSet = new AnimatorSet();
-            ArrayList<Animator> animators = new ArrayList<>();
-            animators.add(ObjectAnimator.ofFloat(writeButtonContainer, View.SCALE_X, show ? 1.0f : 0.2f));
-            animators.add(ObjectAnimator.ofFloat(writeButtonContainer, View.SCALE_Y, show ? 1.0f : 0.2f));
-            animators.add(ObjectAnimator.ofFloat(writeButtonContainer, View.ALPHA, show ? 1.0f : 0.0f));
-            animators.add(ObjectAnimator.ofFloat(selectedCountView, View.SCALE_X, show ? 1.0f : 0.2f));
-            animators.add(ObjectAnimator.ofFloat(selectedCountView, View.SCALE_Y, show ? 1.0f : 0.2f));
-            animators.add(ObjectAnimator.ofFloat(selectedCountView, View.ALPHA, show ? 1.0f : 0.0f));
-            animators.add(ObjectAnimator.ofFloat(frameLayout2, View.TRANSLATION_Y, show ? 0 : AndroidUtilities.dp(48)));
-            animators.add(ObjectAnimator.ofFloat(shadow, View.TRANSLATION_Y, show ? 0 : AndroidUtilities.dp(48)));
-
-            animatorSet.playTogether(animators);
-            animatorSet.setInterpolator(new DecelerateInterpolator());
-            animatorSet.setDuration(180);
-            animatorSet.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    if (animation.equals(animatorSet)) {
-                        if (!show) {
-                            frameLayout2.setVisibility(View.INVISIBLE);
-                            writeButtonContainer.setVisibility(View.INVISIBLE);
-                        }
-                        animatorSet = null;
-                    }
-                }
-
-                @Override
-                public void onAnimationCancel(Animator animation) {
-                    if (animation.equals(animatorSet)) {
-                        animatorSet = null;
-                    }
-                }
-            });
-            animatorSet.start();
-        } else {
-            writeButtonContainer.setScaleX(show ? 1.0f : 0.2f);
-            writeButtonContainer.setScaleY(show ? 1.0f : 0.2f);
-            writeButtonContainer.setAlpha(show ? 1.0f : 0.0f);
-            selectedCountView.setScaleX(show ? 1.0f : 0.2f);
-            selectedCountView.setScaleY(show ? 1.0f : 0.2f);
-            selectedCountView.setAlpha(show ? 1.0f : 0.0f);
-            frameLayout2.setTranslationY(show ? 0 : AndroidUtilities.dp(48));
-            shadow.setTranslationY(show ? 0 : AndroidUtilities.dp(48));
-            if (!show) {
-                frameLayout2.setVisibility(View.INVISIBLE);
-                writeButtonContainer.setVisibility(View.INVISIBLE);
-            }
-        }
-        return true;
-    }
-
+    @Override
     public void setMaxSelectedPhotos(int value, boolean order) {
-        maxSelectedPhotos = value;
-        allowOrder = order;
+        super.setMaxSelectedPhotos(value, order);
         if (value > 0 && type == 1) {
             maxSelectedPhotos = 1;
         }
@@ -1529,41 +1036,6 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
     public void onTransitionAnimationEnd(boolean isOpen, boolean backward) {
         if (isOpen && searchItem != null) {
             AndroidUtilities.showKeyboard(searchItem.getSearchField());
-        }
-    }
-
-    @Override
-    public boolean onBackPressed() {
-        if (commentTextView != null && commentTextView.isPopupShowing()) {
-            commentTextView.hidePopup(true);
-            return false;
-        }
-        return super.onBackPressed();
-    }
-
-    public void updatePhotosButton(int animated) {
-        int count = selectedPhotos.size();
-
-        if (count == 0) {
-            selectedCountView.setPivotX(0);
-            selectedCountView.setPivotY(0);
-            showCommentTextView(false, animated != 0);
-        } else {
-            selectedCountView.invalidate();
-            if (!showCommentTextView(true, animated != 0) && animated != 0) {
-                selectedCountView.setPivotX(AndroidUtilities.dp(21));
-                selectedCountView.setPivotY(AndroidUtilities.dp(12));
-                AnimatorSet animatorSet = new AnimatorSet();
-                animatorSet.playTogether(
-                        ObjectAnimator.ofFloat(selectedCountView, View.SCALE_X, animated == 1 ? 1.1f : 0.9f, 1.0f),
-                        ObjectAnimator.ofFloat(selectedCountView, View.SCALE_Y, animated == 1 ? 1.1f : 0.9f, 1.0f));
-                animatorSet.setInterpolator(new OvershootInterpolator());
-                animatorSet.setDuration(180);
-                animatorSet.start();
-            } else {
-                selectedCountView.setPivotX(0);
-                selectedCountView.setPivotY(0);
-            }
         }
     }
 
@@ -1757,6 +1229,18 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
         delegate.actionButtonPressed(false, notify, scheduleDate);
         if (selectPhotoType != PhotoAlbumPickerActivity.SELECT_TYPE_WALLPAPER && (delegate == null || delegate.canFinishFragment())) {
             finishFragment();
+        }
+    }
+
+    @Override
+    protected void onSendRequested(boolean notify, int scheduleDate) {
+        sendSelectedPhotos(notify, scheduleDate);
+    }
+
+    @Override
+    protected void onCaptionChanged(Editable s) {
+        if (delegate != null) {
+            delegate.onCaptionChanged(s);
         }
     }
 
@@ -1963,24 +1447,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
 
     @Override
     public ArrayList<ThemeDescription> getThemeDescriptions() {
-        ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
-
-        themeDescriptions.add(new ThemeDescription(sizeNotifierFrameLayout, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, dialogBackgroundKey));
-
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, dialogBackgroundKey));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_ITEMSCOLOR, null, null, null, null, textKey));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_TITLECOLOR, null, null, null, null, textKey));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_SELECTORCOLOR, null, null, null, null, selectorKey));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_SEARCH, null, null, null, null, textKey));
-        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_SEARCHPLACEHOLDER, null, null, null, null, Theme.key_chat_messagePanelHint));
-        themeDescriptions.add(new ThemeDescription(searchItem != null ? searchItem.getSearchField() : null, ThemeDescription.FLAG_CURSORCOLOR, null, null, null, null, textKey));
-
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, dialogBackgroundKey));
-
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{View.class}, null, new Drawable[]{Theme.chat_attachEmptyDrawable}, null, Theme.key_chat_attachEmptyImage));
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{View.class}, null, null, null, Theme.key_chat_attachPhotoBackground));
-
-        return themeDescriptions;
+        return createThemeDescriptions(true);
     }
 
     @Override

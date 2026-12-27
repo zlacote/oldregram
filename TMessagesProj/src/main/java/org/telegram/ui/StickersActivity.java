@@ -16,7 +16,6 @@ import android.graphics.Canvas;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -76,6 +75,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.NumberTextView;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.ReorderTouchHelperCallback;
 import org.telegram.ui.Components.ReorderingBulletinLayout;
 import org.telegram.ui.Components.ReorderingHintDrawable;
 import org.telegram.ui.Components.ShareAlert;
@@ -104,9 +104,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
     private NumberTextView selectedCountTextView;
     private TrendingStickersAlert trendingStickersAlert;
 
-    private ActionBarMenuItem archiveMenuItem;
     private ActionBarMenuItem deleteMenuItem;
-    private ActionBarMenuItem shareMenuItem;
 
     private int activeReorderingRequests;
     private boolean needReorder;
@@ -147,7 +145,6 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
     private boolean isListeningForFeaturedUpdate;
     ArrayList<TLRPC.TL_messages_stickerSet> frozenEmojiPacks;
 
-    private ArrayList<TLRPC.TL_messages_stickerSet> emojiPacks;
     private List<TLRPC.StickerSetCovered> getFeaturedSets() {
         final MediaDataController mediaDataController = MediaDataController.getInstance(currentAccount);
         List<TLRPC.StickerSetCovered> featuredStickerSets;
@@ -164,7 +161,11 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         return featuredStickerSets;
     }
 
-    public class TouchHelperCallback extends ItemTouchHelper.Callback {
+    public class TouchHelperCallback extends ReorderTouchHelperCallback {
+
+        public TouchHelperCallback() {
+            super(listView);
+        }
 
         @Override
         public boolean isLongPressDragEnabled() {
@@ -172,46 +173,19 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         }
 
         @Override
-        public int getMovementFlags(@NonNull RecyclerView recyclerView, RecyclerView.ViewHolder viewHolder) {
-            if (viewHolder.getItemViewType() != ListAdapter.TYPE_STICKER_SET) {
-                return makeMovementFlags(0, 0);
-            }
-            return makeMovementFlags(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0);
+        protected int getDragViewType() {
+            return ListAdapter.TYPE_STICKER_SET;
         }
 
         @Override
-        public boolean onMove(@NonNull RecyclerView recyclerView, RecyclerView.ViewHolder source, RecyclerView.ViewHolder target) {
-            if (source.getItemViewType() != target.getItemViewType()) {
-                return false;
-            }
-            listAdapter.swapElements(source.getAdapterPosition(), target.getAdapterPosition());
+        protected boolean swapElements(int fromPosition, int toPosition) {
+            listAdapter.swapElements(fromPosition, toPosition);
             return true;
         }
 
         @Override
-        public void onChildDraw(@NonNull Canvas c, @NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder, float dX, float dY, int actionState, boolean isCurrentlyActive) {
-            super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive);
-        }
-
-        @Override
-        public void onSelectedChanged(RecyclerView.ViewHolder viewHolder, int actionState) {
-            if (actionState == ItemTouchHelper.ACTION_STATE_IDLE) {
-                sendReorder();
-            } else {
-                listView.cancelClickRunnables(false);
-                viewHolder.itemView.setPressed(true);
-            }
-            super.onSelectedChanged(viewHolder, actionState);
-        }
-
-        @Override
-        public void onSwiped(@NonNull RecyclerView.ViewHolder viewHolder, int direction) {
-        }
-
-        @Override
-        public void clearView(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
-            super.clearView(recyclerView, viewHolder);
-            viewHolder.itemView.setPressed(false);
+        protected void onDragFinished() {
+            sendReorder();
         }
     }
 
@@ -293,8 +267,8 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         actionMode.addView(selectedCountTextView, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1.0f, 72, 0, 0, 0));
         selectedCountTextView.setOnTouchListener((v, event) -> true);
 
-        shareMenuItem = actionMode.addItemWithWidth(MENU_SHARE, R.drawable.msg_share, AndroidUtilities.dp(54));
-        archiveMenuItem = actionMode.addItemWithWidth(MENU_ARCHIVE, R.drawable.msg_archive, AndroidUtilities.dp(54));
+        actionMode.addItemWithWidth(MENU_SHARE, R.drawable.msg_share, AndroidUtilities.dp(54));
+        actionMode.addItemWithWidth(MENU_ARCHIVE, R.drawable.msg_archive, AndroidUtilities.dp(54));
         deleteMenuItem = actionMode.addItemWithWidth(MENU_DELETE, R.drawable.msg_delete, AndroidUtilities.dp(54));
 
         ArrayList<TLRPC.TL_messages_stickerSet> sets;
@@ -1340,12 +1314,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                     };
                     view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     StickerSetCell stickerSetCell = (StickerSetCell) view;
-                    stickerSetCell.setOnReorderButtonTouchListener((v, event) -> {
-                        if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                            itemTouchHelper.startDrag(listView.getChildViewHolder(stickerSetCell));
-                        }
-                        return false;
-                    });
+                    stickerSetCell.setOnReorderButtonTouchListener(ReorderTouchHelperCallback.createDragTouchListener(listView, itemTouchHelper, stickerSetCell));
                     stickerSetCell.setOnOptionsClick(v -> {
                         StickerSetCell cell = (StickerSetCell) v.getParent();
                         TLRPC.TL_messages_stickerSet stickerSet = cell.getStickersSet();
@@ -1424,7 +1393,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             int index1 = fromIndex - stickersStartRow;
             int index2 = toIndex - stickersStartRow;
 
-            swapListElements(stickerSets, index1, index2);
+            Collections.swap(stickerSets, index1, index2);
             Collections.sort(mediaDataController.getStickerSets(currentType), (o1, o2) -> {
                 int i1 = stickerSets.indexOf(o1);
                 int i2 = stickerSets.indexOf(o2);
@@ -1440,12 +1409,6 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 notifyItemRangeChanged(fromIndex, UPDATE_DIVIDER);
                 notifyItemRangeChanged(toIndex, UPDATE_DIVIDER);
             }
-        }
-
-        private void swapListElements(List<TLRPC.TL_messages_stickerSet> list, int index1, int index2) {
-            TLRPC.TL_messages_stickerSet set1 = list.get(index1);
-            list.set(index1, list.get(index2));
-            list.set(index2, set1);
         }
 
         public void toggleSelected(int position) {
@@ -1538,61 +1501,6 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 return text;
             }
         }
-    }
-
-    private void checkPack(TLRPC.TL_messages_stickerSet set) {
-        if (set == null) {
-            return;
-        }
-        if (emojiPacks == null) {
-            emojiPacks = new ArrayList<>();
-            emojiPacks.add(set);
-            return;
-        }
-        boolean found = false;
-        for (int i = 0; i < emojiPacks.size(); ++i) {
-            if (emojiPacks.get(i).set.id == set.set.id) {
-                found = true;
-                break;
-            }
-        }
-        if (!found) {
-            emojiPacks.add(set);
-        }
-    }
-    private void checkPack(TLRPC.StickerSetCovered covered) {
-        if (covered == null) {
-            return;
-        }
-        if (emojiPacks == null) {
-            emojiPacks = new ArrayList<>();
-            emojiPacks.add(convertFeatured(covered));
-            return;
-        }
-        boolean found = false;
-        for (int i = 0; i < emojiPacks.size(); ++i) {
-            if (emojiPacks.get(i).set.id == covered.set.id) {
-                found = true;
-                break;
-            }
-        }
-        if (!found) {
-            emojiPacks.add(convertFeatured(covered));
-        }
-    }
-    private TLRPC.TL_messages_stickerSet convertFeatured(TLRPC.StickerSetCovered covered) {
-        if (covered == null) {
-            return null;
-        }
-        TLRPC.TL_messages_stickerSet stickerSet = new TLRPC.TL_messages_stickerSet();
-        stickerSet.set = covered.set;
-        if (covered instanceof TLRPC.TL_stickerSetFullCovered) {
-            stickerSet.documents = ((TLRPC.TL_stickerSetFullCovered) covered).documents;
-            stickerSet.packs = ((TLRPC.TL_stickerSetFullCovered) covered).packs;
-        } else {
-            stickerSet.documents = covered.covers;
-        }
-        return stickerSet;
     }
 
     private String getLinkForSet(TLRPC.TL_messages_stickerSet stickerSet) {

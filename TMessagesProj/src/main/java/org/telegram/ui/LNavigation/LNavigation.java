@@ -5,31 +5,24 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
-import android.app.Activity;
 import android.content.Context;
-import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
-import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.util.AttributeSet;
 import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
-import android.view.KeyEvent;
-import android.view.Menu;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -48,43 +41,29 @@ import org.telegram.messenger.ImageLoader;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
-import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
-import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
-import org.telegram.ui.ActionBar.BottomSheet;
-import org.telegram.ui.ActionBar.DrawerLayoutContainer;
+import org.telegram.ui.ActionBar.BaseNavigationLayout;
 import org.telegram.ui.ActionBar.INavigationLayout;
-import org.telegram.ui.ActionBar.MenuDrawable;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.ActionBar.ThemeDescription;
-import org.telegram.ui.Cells.CheckBoxCell;
-import org.telegram.ui.Components.BackButtonMenu;
-import org.telegram.ui.Components.FloatingDebug.FloatingDebugController;
-import org.telegram.ui.Components.FloatingDebug.FloatingDebugProvider;
-import org.telegram.ui.Components.GroupCallPip;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.SeekBarView;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 
-public class LNavigation extends FrameLayout implements INavigationLayout, FloatingDebugProvider {
-    private final static boolean ALLOW_OPEN_STIFFNESS_CONTROL = false;
-    private final static boolean USE_ACTIONBAR_CROSSFADE = false;
-    private static float SPRING_STIFFNESS = 1000f;
-    private static float SPRING_DAMPING_RATIO = 1f;
+public class LNavigation extends BaseNavigationLayout {
+    private final static float SPRING_STIFFNESS = 1000f;
+    private final static float SPRING_DAMPING_RATIO = 1f;
     private final static float SPRING_STIFFNESS_PREVIEW = 650f;
     private final static float SPRING_STIFFNESS_PREVIEW_OUT = 800f;
     private final static float SPRING_STIFFNESS_PREVIEW_EXPAND = 750f;
     private final static float SPRING_MULTIPLIER = 1000f;
-    private List<BackButtonMenu.PulledDialog> pulledDialogs = new ArrayList<>();
 
     /**
      * Temp rect to calculate if it's ignored view
@@ -102,11 +81,6 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
     private Paint dimmPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     /**
-     * Flag if we should remove extra height for action bar
-     */
-    private boolean removeActionBarExtraHeight;
-
-    /**
      * Current fragment stack
      */
     private List<BaseFragment> fragmentStack = new ArrayList<>();
@@ -115,21 +89,6 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
      * Unmodifiable fragment stack for {@link LNavigation#getFragmentStack()}
      */
     private List<BaseFragment> unmodifiableFragmentStack = Collections.unmodifiableList(fragmentStack);
-
-    /**
-     * Delegate for this view
-     */
-    private INavigationLayoutDelegate delegate;
-
-    /**
-     * A listener when fragment stack is being changed
-     */
-    private Runnable onFragmentStackChangedListener;
-
-    /**
-     * Drawer layout container (For the swipe-back-to-drawer feature)
-     */
-    private DrawerLayoutContainer drawerLayoutContainer;
 
     /**
      * Currently running spring animation
@@ -172,21 +131,6 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
     private Runnable delayedPresentAnimation;
 
     /**
-     * If navigation is used in bubble mode
-     */
-    private boolean isInBubbleMode;
-
-    /**
-     * If device is currently showing action mode over our ActionBar
-     */
-    private boolean isInActionMode;
-
-    /**
-     * If menu buttons in preview should be highlighted
-     */
-    private boolean highlightActionButtons = false;
-
-    /**
      * Custom animation in progress
      */
     private AnimatorSet customAnimation;
@@ -222,34 +166,14 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
     private Paint blurPaint = new Paint(Paint.DITHER_FLAG | Paint.ANTI_ALIAS_FLAG);
 
     /**
-     * Back button drawable
-     */
-    private MenuDrawable menuDrawable = new MenuDrawable(MenuDrawable.TYPE_DEFAULT);
-
-    /**
      * View that captured current touch input
      */
     private View touchCapturedView;
 
     /**
-     * Flag if layout was portrait
-     */
-    private boolean wasPortrait;
-
-    /**
      * Callback after preview fragment is opened
      */
     private Runnable previewOpenCallback;
-
-    /**
-     * Flag if navigation view should disappear when last fragment closes
-     */
-    private boolean useAlphaAnimations;
-
-    /**
-     * Background view for tablets
-     */
-    private View backgroundView;
 
     /**
      * Flag that indicates that user can press button of the preview menu
@@ -261,29 +185,8 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
      */
     private boolean isFirstHoverAllowed;
 
-    // TODO: Split theme logic to another component
     private ValueAnimator themeAnimator;
-    private StartColorsProvider startColorsProvider = new StartColorsProvider();
-    private Theme.MessageDrawable messageDrawableOutStart;
-    private Theme.MessageDrawable messageDrawableOutMediaStart;
-    private ThemeAnimationSettings.onAnimationProgress animationProgressListener;
-    private ArrayList<ThemeDescription.ThemeDescriptionDelegate> themeAnimatorDelegate = new ArrayList<>();
     int animationIndex = -1;
-    private ArrayList<ThemeDescription> presentingFragmentDescriptions;
-
-    private float themeAnimationValue;
-    private ArrayList<ArrayList<ThemeDescription>> themeAnimatorDescriptions = new ArrayList<>();
-    private ArrayList<int[]> animateStartColors = new ArrayList<>();
-    private ArrayList<int[]> animateEndColors = new ArrayList<>();
-
-    private int fromBackgroundColor;
-
-    private LinearLayout stiffnessControl;
-    private CheckBoxCell openChatCheckbox;
-
-    private String titleOverlayTitle;
-    private int titleOverlayTitleId;
-    private Runnable titleOverlayAction;
 
     public LNavigation(@NonNull Context context) {
         this(context, null);
@@ -291,14 +194,13 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
 
     public LNavigation(@NonNull Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
+        pulledDialogs = new ArrayList<>();
 
         overlayLayout = new FrameLayout(context);
         addView(overlayLayout);
 
         dimmPaint.setColor(0x7a000000);
         setWillNotDraw(false);
-
-        menuDrawable.setRoundCap();
 
         int touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         gestureDetector = new GestureDetectorCompat(context, new GestureDetector.SimpleOnGestureListener() {
@@ -334,7 +236,7 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
 
                 if (!isSwipeInProgress && !isSwipeDisallowed) {
                     if (Math.abs(distanceX) >= Math.abs(distanceY) * 1.5f && distanceX <= -touchSlop && !isIgnoredView(getForegroundView(), e2, ignoreRect) &&
-                            getLastFragment() != null && getLastFragment().canBeginSlide() && getLastFragment().isSwipeBackEnabled(e2) && fragmentStack.size() >= 2 && !isInActionMode &&
+                            getLastFragment() != null && getLastFragment().canBeginSlide() && getLastFragment().isSwipeBackEnabled(e2) && fragmentStack.size() >= 2 && !inActionMode &&
                             !isInPreviewMode()) {
                         isSwipeInProgress = true;
 
@@ -389,68 +291,6 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
         });
         gestureDetector.setIsLongpressEnabled(false);
 
-        stiffnessControl = new LinearLayout(context);
-        stiffnessControl.setElevation(AndroidUtilities.dp(12));
-        stiffnessControl.setOrientation(LinearLayout.VERTICAL);
-        stiffnessControl.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-
-        TextView titleView = new TextView(context);
-        titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-        titleView.setGravity(Gravity.CENTER);
-        titleView.setText(String.format(Locale.ROOT, "Stiffness: %f", SPRING_STIFFNESS));
-        stiffnessControl.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 36));
-
-        SeekBarView seekBarView = new SeekBarView(context);
-        seekBarView.setReportChanges(true);
-        seekBarView.setDelegate(new SeekBarView.SeekBarViewDelegate() {
-            @Override
-            public void onSeekBarDrag(boolean stop, float progress) {
-                titleView.setText(String.format(Locale.ROOT, "Stiffness: %f", 500f + progress * 1000f));
-                if (stop) {
-                    SPRING_STIFFNESS = 500f + progress * 1000f;
-                }
-            }
-
-            @Override
-            public void onSeekBarPressed(boolean pressed) {
-
-            }
-        });
-        seekBarView.setProgress((SPRING_STIFFNESS - 500f) / 1000f);
-        stiffnessControl.addView(seekBarView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 38));
-
-        TextView dampingTitle = new TextView(context);
-        dampingTitle.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-        dampingTitle.setGravity(Gravity.CENTER);
-        dampingTitle.setText(String.format(Locale.ROOT, "Damping ratio: %f", SPRING_DAMPING_RATIO));
-        stiffnessControl.addView(dampingTitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 36));
-
-        seekBarView = new SeekBarView(context);
-        seekBarView.setReportChanges(true);
-        seekBarView.setDelegate(new SeekBarView.SeekBarViewDelegate() {
-            @Override
-            public void onSeekBarDrag(boolean stop, float progress) {
-                dampingTitle.setText(String.format(Locale.ROOT, "Damping ratio: %f", 0.2f + progress * 0.8f));
-                if (stop) {
-                    SPRING_DAMPING_RATIO = 0.2f + progress * 0.8f;
-                }
-            }
-
-            @Override
-            public void onSeekBarPressed(boolean pressed) {
-
-            }
-        });
-        seekBarView.setProgress((SPRING_DAMPING_RATIO - 0.2f) / 0.8f);
-        stiffnessControl.addView(seekBarView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 38));
-
-        openChatCheckbox = new CheckBoxCell(context, 1);
-        openChatCheckbox.setText("Show chat open measurement", null, false, false);
-        openChatCheckbox.setOnClickListener(v -> openChatCheckbox.setChecked(!openChatCheckbox.isChecked(), true));
-        stiffnessControl.addView(openChatCheckbox, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 36));
-
-        stiffnessControl.setVisibility(GONE);
-        overlayLayout.addView(stiffnessControl, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
     }
 
     @Override
@@ -460,14 +300,6 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
         }
 
         super.addView(child, index, params);
-    }
-
-    public boolean doShowOpenChat() {
-        return openChatCheckbox.isChecked();
-    }
-
-    public LinearLayout getStiffnessControl() {
-        return stiffnessControl;
     }
 
     @Override
@@ -909,36 +741,6 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
         }
     }
 
-    @Override
-    public List<FloatingDebugController.DebugItem> onGetDebugItems() {
-        List<FloatingDebugController.DebugItem> items = new ArrayList<>();
-        BaseFragment fragment = getLastFragment();
-        if (fragment != null) {
-            if (fragment instanceof FloatingDebugProvider) {
-                items.addAll(((FloatingDebugProvider) fragment).onGetDebugItems());
-            }
-            observeDebugItemsFromView(items, fragment.getFragmentView());
-        }
-        if (ALLOW_OPEN_STIFFNESS_CONTROL) {
-            items.add(new FloatingDebugController.DebugItem(LocaleController.getString(R.string.DebugAltNavigation)));
-            items.add(new FloatingDebugController.DebugItem(LocaleController.getString(R.string.DebugAltNavigationToggleControls), () -> getStiffnessControl().setVisibility(getStiffnessControl().getVisibility() == VISIBLE ? GONE : VISIBLE)));
-        }
-        return items;
-    }
-
-    private void observeDebugItemsFromView(List<FloatingDebugController.DebugItem> items, View v) {
-        if (v instanceof FloatingDebugProvider) {
-            items.addAll(((FloatingDebugProvider) v).onGetDebugItems());
-        }
-        if (v instanceof ViewGroup) {
-            ViewGroup vg = (ViewGroup) v;
-            for (int i = 0; i < vg.getChildCount(); i++) {
-                observeDebugItemsFromView(items, vg.getChildAt(i));
-            }
-        }
-    }
-
-
     private FragmentHolderView getForegroundView() {
         if (getChildCount() >= 2) {
             return (FragmentHolderView) getChildAt(getChildCount() >= 3 ? 1 : 0);
@@ -1028,7 +830,7 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
         resetViewProperties(holderView);
         resetViewProperties(fragment.getFragmentView());
         if (fragment.getActionBar() != null) {
-            fragment.getActionBar().setTitleOverlayText(titleOverlayTitle, titleOverlayTitleId, titleOverlayAction);
+            fragment.getActionBar().setTitleOverlayText(titleOverlayText, titleOverlayTextId, overlayAction);
         }
         return holderView;
     }
@@ -1216,19 +1018,7 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
     }
 
     @Override
-    public void setDelegate(INavigationLayoutDelegate delegate) {
-        this.delegate = delegate;
-    }
-
-    @Override
-    public boolean isActionBarInCrossfade() {
-        boolean crossfadeNoFragments = USE_ACTIONBAR_CROSSFADE && !isInPreviewMode() && (isSwipeInProgress() || isTransitionAnimationInProgress()) && customAnimation == null;
-        return crossfadeNoFragments && getLastFragment() != null && getLastFragment().isActionBarCrossfadeEnabled() && getBackgroundFragment() != null && getBackgroundFragment().isActionBarCrossfadeEnabled();
-    }
-
-    @Override
     public void draw(Canvas canvas) {
-        boolean crossfade = isActionBarInCrossfade();
         if (useAlphaAnimations) {
             canvas.save();
             path.rewind();
@@ -1240,9 +1030,6 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
 
         if (!isInPreviewMode() && !(useAlphaAnimations && fragmentStack.size() <= 1) && (isSwipeInProgress() || isTransitionAnimationInProgress()) && swipeProgress != 0) {
             int top = getPaddingTop();
-            if (crossfade) {
-                top += AndroidUtilities.lerp(getBackgroundFragment().getActionBar().getHeight(), getLastFragment().getActionBar().getHeight(), 1f - swipeProgress);
-            }
             int widthNoPaddings = getWidth() - getPaddingLeft() - getPaddingRight();
             dimmPaint.setAlpha((int) (0x7a * (1f - swipeProgress)));
             canvas.drawRect(getPaddingLeft(), top, widthNoPaddings * swipeProgress + getPaddingLeft(), getHeight() - getPaddingBottom(), dimmPaint);
@@ -1265,63 +1052,6 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
             canvas.restore();
         }
 
-        if (crossfade) {
-            BaseFragment foregroundFragment = getLastFragment();
-            BaseFragment backgroundFragment = getBackgroundFragment();
-
-            ActionBar fgActionBar = foregroundFragment.getActionBar();
-            ActionBar bgActionBar = backgroundFragment.getActionBar();
-
-            boolean useBackDrawable = false;
-            boolean backDrawableReverse = false;
-            Float backDrawableForcedProgress = null;
-
-            if (backgroundFragment.getBackButtonState() == BackButtonState.MENU && foregroundFragment.getBackButtonState() == BackButtonState.BACK) {
-                useBackDrawable = true;
-                backDrawableReverse = false;
-            } else if (backgroundFragment.getBackButtonState() == BackButtonState.BACK && foregroundFragment.getBackButtonState() == BackButtonState.MENU) {
-                useBackDrawable = true;
-                backDrawableReverse = true;
-            } else if (backgroundFragment.getBackButtonState() == BackButtonState.BACK && foregroundFragment.getBackButtonState() == BackButtonState.BACK) {
-                useBackDrawable = true;
-                backDrawableForcedProgress = 0f;
-            } else if (backgroundFragment.getBackButtonState() == BackButtonState.MENU && foregroundFragment.getBackButtonState() == BackButtonState.MENU) {
-                useBackDrawable = true;
-                backDrawableForcedProgress = 1f;
-            }
-
-            AndroidUtilities.rectTmp.set(0, 0, getWidth(), bgActionBar.getY() + bgActionBar.getHeight());
-            canvas.saveLayerAlpha(AndroidUtilities.rectTmp, (int) (swipeProgress * 0xFF), Canvas.ALL_SAVE_FLAG);
-            bgActionBar.onDrawCrossfadeBackground(canvas);
-            canvas.restore();
-
-            canvas.saveLayerAlpha(AndroidUtilities.rectTmp, (int) ((1 - swipeProgress) * 0xFF), Canvas.ALL_SAVE_FLAG);
-            fgActionBar.onDrawCrossfadeBackground(canvas);
-            canvas.restore();
-
-            if (useBackDrawable) {
-                AndroidUtilities.rectTmp.set(0, 0, getWidth(), bgActionBar.getY() + bgActionBar.getHeight());
-                float progress = backDrawableForcedProgress != null ? backDrawableForcedProgress : swipeProgress;
-                float bgAlpha = 1f - (bgActionBar.getY() / -(bgActionBar.getHeight() - AndroidUtilities.statusBarHeight));
-                float fgAlpha = 1f - (fgActionBar.getY() / -(fgActionBar.getHeight() - AndroidUtilities.statusBarHeight));
-                canvas.saveLayerAlpha(AndroidUtilities.rectTmp, (int) (AndroidUtilities.lerp(bgAlpha, fgAlpha, 1f - swipeProgress) * 0xFF), Canvas.ALL_SAVE_FLAG);
-                canvas.translate(AndroidUtilities.dp(16) - AndroidUtilities.dp(1) * (1f - progress), AndroidUtilities.dp(16) + (fgActionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0));
-                menuDrawable.setRotation(backDrawableReverse ? progress : 1f - progress, false);
-                menuDrawable.draw(canvas);
-                canvas.restore();
-            }
-
-            AndroidUtilities.rectTmp.set(0, AndroidUtilities.statusBarHeight, getWidth(), bgActionBar.getY() + bgActionBar.getHeight());
-            canvas.saveLayerAlpha(AndroidUtilities.rectTmp, (int) (swipeProgress * 0xFF), Canvas.ALL_SAVE_FLAG);
-            canvas.translate(0, bgActionBar.getY());
-            bgActionBar.onDrawCrossfadeContent(canvas, false, useBackDrawable, swipeProgress);
-            canvas.restore();
-
-            canvas.saveLayerAlpha(AndroidUtilities.rectTmp, (int) ((1 - swipeProgress) * 0xFF), Canvas.ALL_SAVE_FLAG);
-            canvas.translate(0, fgActionBar.getY());
-            fgActionBar.onDrawCrossfadeContent(canvas, true, useBackDrawable, swipeProgress);
-            canvas.restore();
-        }
     }
 
     @Override
@@ -1330,16 +1060,6 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
             AndroidUtilities.cancelRunOnUIThread(delayedPresentAnimation);
             delayedPresentAnimation.run();
         }
-    }
-
-    @Override
-    public void setUseAlphaAnimations(boolean useAlphaAnimations) {
-        this.useAlphaAnimations = useAlphaAnimations;
-    }
-
-    @Override
-    public void setBackgroundView(View backgroundView) {
-        this.backgroundView = backgroundView;
     }
 
     @Override
@@ -1469,287 +1189,84 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
     }
 
     @Override
-    public DrawerLayoutContainer getDrawerLayoutContainer() {
-        return drawerLayoutContainer;
-    }
-
-    @Override
-    public void setDrawerLayoutContainer(DrawerLayoutContainer drawerLayoutContainer) {
-        this.drawerLayoutContainer = drawerLayoutContainer;
-    }
-
-    @Override
-    public void setRemoveActionBarExtraHeight(boolean removeExtraHeight) {
-        this.removeActionBarExtraHeight = removeExtraHeight;
-    }
-
-    private ActionBar getCurrentActionBar() {
+    protected ActionBar getCurrentActionBar() {
         return getLastFragment() != null ? getLastFragment().getActionBar() : null;
     }
 
     @Override
-    public void setTitleOverlayText(String title, int titleId, Runnable action) {
-        titleOverlayTitle = title;
-        titleOverlayTitleId = titleId;
-        titleOverlayAction = action;
-        for (BaseFragment fragment : fragmentStack) {
-            if (fragment.getActionBar() != null) {
-                fragment.getActionBar().setTitleOverlayText(title, titleId, action);
-            }
-        }
-    }
-
-    private void addStartDescriptions(ArrayList<ThemeDescription> descriptions) {
-        if (descriptions == null) {
-            return;
-        }
-        themeAnimatorDescriptions.add(descriptions);
-        int[] startColors = new int[descriptions.size()];
-        animateStartColors.add(startColors);
-        for (int a = 0, N = descriptions.size(); a < N; a++) {
-            ThemeDescription description = descriptions.get(a);
-            startColors[a] = description.getSetColor();
-            ThemeDescription.ThemeDescriptionDelegate delegate = description.setDelegateDisabled();
-            if (delegate != null && !themeAnimatorDelegate.contains(delegate)) {
-                themeAnimatorDelegate.add(delegate);
-            }
-        }
-    }
-
-    private void addEndDescriptions(ArrayList<ThemeDescription> descriptions) {
-        if (descriptions == null) {
-            return;
-        }
-        int[] endColors = new int[descriptions.size()];
-        animateEndColors.add(endColors);
-        for (int a = 0, N = descriptions.size(); a < N; a++) {
-            endColors[a] = descriptions.get(a).getSetColor();
-        }
-    }
-
-    @Override
-    public void animateThemedValues(ThemeAnimationSettings settings, Runnable onDone) {
+    protected void cancelPendingThemeAnimation() {
         if (themeAnimator != null) {
             themeAnimator.cancel();
             themeAnimator = null;
         }
-        int fragmentCount = settings.onlyTopFragment ? 1 : fragmentStack.size();
-        Runnable next = () -> {
-            boolean startAnimation = false;
-            for (int i = 0; i < fragmentCount; i++) {
-                BaseFragment fragment;
-                if (i == 0) {
-                    fragment = getLastFragment();
+    }
+
+    @Override
+    protected boolean isThemePreviewActive() {
+        return isInPreviewMode() || isPreviewOpenAnimationInProgress();
+    }
+
+    @Override
+    protected boolean shouldClearAnimationProgressListenerOnEnd() {
+        return false;
+    }
+
+    @Override
+    protected void prepareFragmentsForThemeAnimation(int count) {
+        boolean needRebuild = false;
+        for (int i = 0; i < count; i++) {
+            BaseFragment fragment = fragmentStack.get(i);
+            fragment.clearViews();
+            fragment.setParentLayout(this);
+
+            if (i == fragmentStack.size() - 1) {
+                if (getForegroundView() != null) {
+                    getForegroundView().setFragment(fragment);
                 } else {
-                    if (!isInPreviewMode() && !isPreviewOpenAnimationInProgress() || fragmentStack.size() <= 1) {
-                        continue;
-                    }
-                    fragment = fragmentStack.get(fragmentStack.size() - 2);
+                    needRebuild = true;
                 }
-                if (fragment != null) {
-                    startAnimation = true;
-                    if (settings.resourcesProvider != null) {
-                        if (messageDrawableOutStart == null) {
-                            messageDrawableOutStart = new Theme.MessageDrawable(Theme.MessageDrawable.TYPE_TEXT, true, false, startColorsProvider);
-                            messageDrawableOutStart.isCrossfadeBackground = true;
-                            messageDrawableOutMediaStart = new Theme.MessageDrawable(Theme.MessageDrawable.TYPE_MEDIA, true, false, startColorsProvider);
-                            messageDrawableOutMediaStart.isCrossfadeBackground = true;
-                        }
-                        startColorsProvider.saveColors(settings.resourcesProvider);
-                    }
-                    ArrayList<ThemeDescription> descriptions = fragment.getThemeDescriptions();
-                    addStartDescriptions(descriptions);
-                    if (fragment.getVisibleDialog() instanceof BottomSheet) {
-                        BottomSheet sheet = (BottomSheet) fragment.getVisibleDialog();
-                        addStartDescriptions(sheet.getThemeDescriptions());
-                    } else if (fragment.getVisibleDialog() instanceof AlertDialog) {
-                        AlertDialog dialog = (AlertDialog) fragment.getVisibleDialog();
-                        addStartDescriptions(dialog.getThemeDescriptions());
-                    }
-                    if (i == 0) {
-                        if (settings.afterStartDescriptionsAddedRunnable != null) {
-                            settings.afterStartDescriptionsAddedRunnable.run();
-                        }
-                    }
-                    addEndDescriptions(descriptions);
-                    if (fragment.getVisibleDialog() instanceof BottomSheet) {
-                        addEndDescriptions(((BottomSheet) fragment.getVisibleDialog()).getThemeDescriptions());
-                    } else if (fragment.getVisibleDialog() instanceof AlertDialog) {
-                        addEndDescriptions(((AlertDialog) fragment.getVisibleDialog()).getThemeDescriptions());
-                    }
+            } else if (i == fragmentStack.size() - 2) {
+                if (getBackgroundView() != null) {
+                    getBackgroundView().setFragment(fragment);
+                } else {
+                    needRebuild = true;
                 }
-            }
-            if (startAnimation) {
-                if (!settings.onlyTopFragment) {
-                    int count = fragmentStack.size() - (isInPreviewMode() || isPreviewOpenAnimationInProgress() ? 2 : 1);
-                    boolean needRebuild = false;
-                    for (int i = 0; i < count; i++) {
-                        BaseFragment fragment = fragmentStack.get(i);
-                        fragment.clearViews();
-                        fragment.setParentLayout(this);
-
-                        if (i == fragmentStack.size() - 1) {
-                            if (getForegroundView() != null) {
-                                getForegroundView().setFragment(fragment);
-                            } else {
-                                needRebuild = true;
-                            }
-                        } else if (i == fragmentStack.size() - 2) {
-                            if (getBackgroundView() != null) {
-                                getBackgroundView().setFragment(fragment);
-                            } else {
-                                needRebuild = true;
-                            }
-                        }
-                    }
-                    if (needRebuild) {
-                        rebuildFragments(REBUILD_FLAG_REBUILD_LAST);
-                    }
-                }
-                if (settings.instant) {
-                    setThemeAnimationValue(1.0f);
-                    themeAnimatorDescriptions.clear();
-                    animateStartColors.clear();
-                    animateEndColors.clear();
-                    themeAnimatorDelegate.clear();
-                    presentingFragmentDescriptions = null;
-                    if (settings.afterAnimationRunnable != null) {
-                        settings.afterAnimationRunnable.run();
-                    }
-                    if (onDone != null) {
-                        onDone.run();
-                    }
-                    return;
-                }
-                Theme.setAnimatingColor(true);
-                setThemeAnimationValue(0f);
-                if (settings.beforeAnimationRunnable != null) {
-                    settings.beforeAnimationRunnable.run();
-                }
-                animationProgressListener = settings.animationProgress;
-                if (animationProgressListener != null) {
-                    animationProgressListener.setProgress(0);
-                }
-                int currentAccount = UserConfig.selectedAccount;
-                animationIndex = NotificationCenter.getInstance(currentAccount).setAnimationInProgress(animationIndex, null);
-
-                fromBackgroundColor = getBackground() instanceof ColorDrawable ? ((ColorDrawable) getBackground()).getColor() : 0;
-                themeAnimator = ValueAnimator.ofFloat(0, 1).setDuration(settings.duration);
-                themeAnimator.addUpdateListener(animation -> setThemeAnimationValue((float) animation.getAnimatedValue()));
-                themeAnimator.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        NotificationCenter.getInstance(currentAccount).onAnimationFinish(animationIndex);
-                        if (animation.equals(themeAnimator)) {
-                            themeAnimatorDescriptions.clear();
-                            animateStartColors.clear();
-                            animateEndColors.clear();
-                            themeAnimatorDelegate.clear();
-                            Theme.setAnimatingColor(false);
-                            presentingFragmentDescriptions = null;
-                            themeAnimator = null;
-                            if (settings.afterAnimationRunnable != null) {
-                                settings.afterAnimationRunnable.run();
-                            }
-                        }
-                    }
-
-                    @Override
-                    public void onAnimationCancel(Animator animation) {
-                        if (animation.equals(themeAnimator)) {
-                            themeAnimatorDescriptions.clear();
-                            animateStartColors.clear();
-                            animateEndColors.clear();
-                            themeAnimatorDelegate.clear();
-                            Theme.setAnimatingColor(false);
-                            presentingFragmentDescriptions = null;
-                            themeAnimator = null;
-                            if (settings.afterAnimationRunnable != null) {
-                                settings.afterAnimationRunnable.run();
-                            }
-                        }
-                    }
-                });
-                themeAnimator.start();
-            }
-            if (onDone != null) {
-                onDone.run();
-            }
-        };
-        if (fragmentCount >= 1 && settings.applyTheme) {
-            if (settings.accentId != -1 && settings.theme != null) {
-                settings.theme.setCurrentAccentId(settings.accentId);
-                Theme.saveThemeAccents(settings.theme, true, false, true, false);
-            }
-            if (onDone == null) {
-                Theme.applyTheme(settings.theme, settings.nightTheme);
-                next.run();
-            } else {
-                Theme.applyThemeInBackground(settings.theme, settings.nightTheme, () -> AndroidUtilities.runOnUIThread(next));
-            }
-        } else {
-            next.run();
-        }
-    }
-
-    private void setThemeAnimationValue(float value) {
-        themeAnimationValue = value;
-        for (int j = 0, N = themeAnimatorDescriptions.size(); j < N; j++) {
-            ArrayList<ThemeDescription> descriptions = themeAnimatorDescriptions.get(j);
-            int[] startColors = animateStartColors.get(j);
-            int[] endColors = animateEndColors.get(j);
-            int rE, gE, bE, aE, rS, gS, bS, aS, a, r, g, b;
-            for (int i = 0, N2 = descriptions.size(); i < N2; i++) {
-                rE = Color.red(endColors[i]);
-                gE = Color.green(endColors[i]);
-                bE = Color.blue(endColors[i]);
-                aE = Color.alpha(endColors[i]);
-
-                rS = Color.red(startColors[i]);
-                gS = Color.green(startColors[i]);
-                bS = Color.blue(startColors[i]);
-                aS = Color.alpha(startColors[i]);
-
-                a = Math.min(255, (int) (aS + (aE - aS) * value));
-                r = Math.min(255, (int) (rS + (rE - rS) * value));
-                g = Math.min(255, (int) (gS + (gE - gS) * value));
-                b = Math.min(255, (int) (bS + (bE - bS) * value));
-                int color = Color.argb(a, r, g, b);
-                ThemeDescription description = descriptions.get(i);
-                description.setAnimatedColor(color);
-                description.setColor(color, false, false);
             }
         }
-        for (int j = 0, N = themeAnimatorDelegate.size(); j < N; j++) {
-            ThemeDescription.ThemeDescriptionDelegate delegate = themeAnimatorDelegate.get(j);
-            if (delegate != null) {
-                delegate.didSetColor();
-                delegate.onAnimationProgress(value);
-            }
-        }
-        if (presentingFragmentDescriptions != null) {
-            for (int i = 0, N = presentingFragmentDescriptions.size(); i < N; i++) {
-                ThemeDescription description = presentingFragmentDescriptions.get(i);
-                int key = description.getCurrentKey();
-                description.setColor(Theme.getColor(key), false, false);
-            }
-        }
-        if (animationProgressListener != null) {
-            animationProgressListener.setProgress(value);
-        }
-        if (delegate != null) {
-            delegate.onThemeProgress(value);
+        if (needRebuild) {
+            rebuildFragments(REBUILD_FLAG_REBUILD_LAST);
         }
     }
 
     @Override
-    public float getThemeAnimationValue() {
-        return themeAnimationValue;
-    }
+    protected void startThemeAnimationAnimator(ThemeAnimationSettings settings) {
+        int currentAccount = UserConfig.selectedAccount;
+        animationIndex = NotificationCenter.getInstance(currentAccount).setAnimationInProgress(animationIndex, null);
+        themeAnimator = ValueAnimator.ofFloat(0, 1).setDuration(settings.duration);
+        themeAnimator.addUpdateListener(animation -> applyThemeAnimationValue((float) animation.getAnimatedValue()));
+        themeAnimator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                NotificationCenter.getInstance(currentAccount).onAnimationFinish(animationIndex);
+                if (animation.equals(themeAnimator)) {
+                    clearThemeAnimationState(false);
+                    Theme.setAnimatingColor(false);
+                    themeAnimator = null;
+                    runAfterThemeAnimation(settings);
+                }
+            }
 
-    @Override
-    public void setFragmentStackChangedListener(Runnable onFragmentStackChanged) {
-        this.onFragmentStackChangedListener = onFragmentStackChanged;
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                if (animation.equals(themeAnimator)) {
+                    clearThemeAnimationState(false);
+                    Theme.setAnimatingColor(false);
+                    themeAnimator = null;
+                    runAfterThemeAnimation(settings);
+                }
+            }
+        });
+        themeAnimator.start();
     }
 
     @Override
@@ -1763,16 +1280,6 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
     }
 
     @Override
-    public void setInBubbleMode(boolean bubbleMode) {
-        this.isInBubbleMode = bubbleMode;
-    }
-
-    @Override
-    public boolean isInBubbleMode() {
-        return isInBubbleMode;
-    }
-
-    @Override
     public boolean isInPreviewMode() {
         return getLastFragment() != null && getLastFragment().isInPreviewMode() || blurredBackFragmentForPreview != null;
     }
@@ -1783,22 +1290,13 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
     }
 
     @Override
-    public void movePreviewFragment(float dy) {
-        if (!isInPreviewMode() || previewMenu != null || isTransitionAnimationInProgress() || getForegroundView() == null) {
-            return;
-        }
-        float currentTranslation = getForegroundView().getTranslationY();
-        float nextTranslation = -dy;
-        if (nextTranslation > 0) {
-            nextTranslation = 0;
-        } else if (nextTranslation < -AndroidUtilities.dp(60)) {
-            nextTranslation = 0;
-            expandPreviewFragment();
-        }
-        if (currentTranslation != nextTranslation) {
-            getForegroundView().setTranslationY(nextTranslation);
-            invalidate();
-        }
+    protected boolean canMovePreviewFragment() {
+        return isInPreviewMode() && previewMenu == null && !isTransitionAnimationInProgress() && getForegroundView() != null;
+    }
+
+    @Override
+    protected View getPreviewTranslationView() {
+        return getForegroundView();
     }
 
     @Override
@@ -1913,11 +1411,6 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
     }
 
     @Override
-    public void setHighlightActionButtons(boolean highlightActionButtons) {
-        this.highlightActionButtons = highlightActionButtons;
-    }
-
-    @Override
     public float getCurrentPreviewFragmentAlpha() {
         return isInPreviewMode() ? getForegroundView().getAlpha() : 0f;
     }
@@ -1964,33 +1457,14 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
         if (isInPreviewMode()) {
             FragmentHolderView v = getForegroundView();
             drawPreviewDrawables(canvas, v);
-            if (v.getAlpha() < 1f) {
-                canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (v.getAlpha() * 255), Canvas.ALL_SAVE_FLAG);
-            } else {
-                canvas.save();
-            }
-            canvas.concat(v.getMatrix());
-            MarginLayoutParams params = (MarginLayoutParams) v.getLayoutParams();
-            canvas.translate(params.leftMargin, params.topMargin);
-            path.rewind();
-            AndroidUtilities.rectTmp.set(0, previewExpandProgress != 0 ? 0 : AndroidUtilities.statusBarHeight, v.getWidth(), v.getHeight());
-            path.addRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(8), AndroidUtilities.dp(8), Path.Direction.CW);
-            canvas.clipPath(path);
-            v.draw(canvas);
-            if (foregroundDrawable != null) {
-                View child = v.getChildAt(0);
-                if (child != null) {
-                    MarginLayoutParams lp = (MarginLayoutParams) child.getLayoutParams();
-                    Rect rect = new Rect();
-                    child.getLocalVisibleRect(rect);
-                    rect.offset(lp.leftMargin, lp.topMargin);
-                    rect.top += AndroidUtilities.statusBarHeight - 1;
-                    foregroundDrawable.setAlpha((int) (v.getAlpha() * 255));
-                    foregroundDrawable.setBounds(rect);
-                    foregroundDrawable.draw(canvas);
-                }
-            }
-            canvas.restore();
+            drawPreviewFragmentView(canvas, v, foregroundDrawable, () -> {
+                MarginLayoutParams params = (MarginLayoutParams) v.getLayoutParams();
+                canvas.translate(params.leftMargin, params.topMargin);
+                path.rewind();
+                AndroidUtilities.rectTmp.set(0, previewExpandProgress != 0 ? 0 : AndroidUtilities.statusBarHeight, v.getWidth(), v.getHeight());
+                path.addRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(8), AndroidUtilities.dp(8), Path.Direction.CW);
+                canvas.clipPath(path);
+            });
         }
     }
 
@@ -2005,24 +1479,9 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
             }
             canvas.drawColor(Color.argb((int)(0x2e * alpha), 0, 0, 0));
             if (previewMenu == null) {
-                int width = AndroidUtilities.dp(32), height = width / 2;
-                int x = (getMeasuredWidth() - width) / 2;
-                int y = (int) (params.topMargin + containerView.getTranslationY() - AndroidUtilities.dp(12));
-                Theme.moveUpDrawable.setAlpha((int) (alpha * 0xFF));
-                Theme.moveUpDrawable.setBounds(x, y, x + width, y + height);
-                Theme.moveUpDrawable.draw(canvas);
+                drawMoveUpDrawable(canvas, containerView, params.topMargin, (int) (alpha * 0xFF));
             }
         }
-    }
-
-    @Override
-    public void drawHeaderShadow(Canvas canvas, int alpha, int y) {
-        int a = Theme.dividerPaint.getAlpha();
-        if (alpha > a) alpha = a;
-        Theme.dividerPaint.setAlpha(alpha);
-        if (!ExteraConfig.disableDividers)
-            canvas.drawLine(0, y, getMeasuredWidth(), y, Theme.dividerPaint);
-        Theme.dividerPaint.setAlpha(a);
     }
 
     @Override
@@ -2047,113 +1506,12 @@ public class LNavigation extends FrameLayout implements INavigationLayout, Float
     }
 
     @Override
-    public void onUserLeaveHint() {
-        BaseFragment fragment = getLastFragment();
-        if (fragment != null) {
-            fragment.onUserLeaveHint();
-        }
-    }
-
-    @Override
-    public void onLowMemory() {
-        for (BaseFragment fragment : fragmentStack) {
-            fragment.onLowMemory();
-        }
-    }
-
-    @Override
-    public void onBackPressed() {
-        if (isSwipeInProgress() || checkTransitionAnimation() || fragmentStack.isEmpty()) {
-            return;
-        }
-        if (GroupCallPip.onBackPressed()) {
-            return;
-        }
-        if (getCurrentActionBar() != null && !getCurrentActionBar().isActionModeShowed() && getCurrentActionBar().isSearchFieldVisible()) {
-            getCurrentActionBar().closeSearchField();
-            return;
-        }
-        BaseFragment lastFragment = getLastFragment();
-        if (lastFragment.onBackPressed()) {
-            closeLastFragment(true);
-        }
-    }
-
-    @Override
-    public boolean extendActionMode(Menu menu) {
-        BaseFragment lastFragment = getLastFragment();
-        return lastFragment != null && lastFragment.extendActionMode(menu);
-    }
-
-    @Override
-    public void onActionModeStarted(Object mode) {
-        if (getCurrentActionBar() != null) {
-            getCurrentActionBar().setVisibility(GONE);
-        }
-        isInActionMode = true;
-    }
-
-    @Override
-    public void onActionModeFinished(Object mode) {
-        if (getCurrentActionBar() != null) {
-            getCurrentActionBar().setVisibility(VISIBLE);
-        }
-        isInActionMode = false;
-    }
-
-    @Override
-    public void startActivityForResult(Intent intent, int requestCode) {
-        Activity parentActivity = getParentActivity();
-        if (parentActivity == null) {
-            return;
-        }
-        // Maybe reset current animation?
-
-        if (intent != null) {
-            parentActivity.startActivityForResult(intent, requestCode);
-        }
-    }
-
-    @Override
-    public Theme.MessageDrawable getMessageDrawableOutStart() {
-        return messageDrawableOutStart;
-    }
-
-    @Override
-    public Theme.MessageDrawable getMessageDrawableOutMediaStart() {
-        return messageDrawableOutMediaStart;
-    }
-
-    @Override
-    public List<BackButtonMenu.PulledDialog> getPulledDialogs() {
-        return pulledDialogs;
-    }
-
-    @Override
-    public void setPulledDialogs(List<BackButtonMenu.PulledDialog> pulledDialogs) {
-        this.pulledDialogs = pulledDialogs;
-    }
-
-    @Override
-    public boolean onKeyUp(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_MENU && !checkTransitionAnimation() && !isSwipeInProgress() && getCurrentActionBar() != null) {
-            getCurrentActionBar().onMenuButtonPressed();
-        }
-        return super.onKeyUp(keyCode, event);
-    }
-
-    @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
 
         int width = MeasureSpec.getSize(widthMeasureSpec);
         int height = MeasureSpec.getSize(heightMeasureSpec);
-
-        boolean isPortrait = height > width;
-        if (wasPortrait != isPortrait && isInPreviewMode()) {
-            finishPreviewFragment();
-        }
-        wasPortrait = isPortrait;
+        checkPreviewOrientation(width, height);
     }
 
     private final class FragmentHolderView extends FrameLayout {

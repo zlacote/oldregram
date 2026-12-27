@@ -315,3 +315,14 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SharedLinkCellDelegateHelper.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/GroupVoipInviteAlert.java
 /TMessagesProj/src/main/java/org/telegram/ui/FilteredSearchView.java
+/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
+/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/BaseNavigationLayout.java
+/TMessagesProj/src/main/java/org/telegram/ui/LNavigation/LNavigation.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/AlertsCreator.java
+/TMessagesProj/src/main/java/org/telegram/ui/EditWidgetActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/FiltersSetupActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/StickersActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/ReorderTouchHelperCallback.java
+/TMessagesProj/src/main/java/org/telegram/ui/PhotoAlbumPickerActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/PhotoPickerActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/PhotoPickerBaseActivity.java

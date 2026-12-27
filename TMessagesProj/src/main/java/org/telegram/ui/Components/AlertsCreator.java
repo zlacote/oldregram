@@ -136,6 +136,237 @@ public class AlertsCreator {
     public final static int PERMISSIONS_REQUEST_TOP_ICON_SIZE = 72;
     public final static int NEW_DENY_DIALOG_TOP_ICON_SIZE = 52;
 
+    private static TextView createEmojiMessageTextView(Context context) {
+        TextView messageTextView = new TextView(context) {
+            @Override
+            public void setText(CharSequence text, BufferType type) {
+                text = Emoji.replaceEmoji(text, getPaint().getFontMetricsInt(), false);
+                super.setText(text, type);
+            }
+        };
+        NotificationCenter.listenEmojiLoading(messageTextView);
+        messageTextView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        messageTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        messageTextView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
+        return messageTextView;
+    }
+
+    private static TextView createDialogTitleTextView(Context context) {
+        TextView textView = new TextView(context);
+        textView.setTextColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem));
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+        textView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
+        textView.setLines(1);
+        textView.setMaxLines(1);
+        textView.setSingleLine(true);
+        textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        textView.setEllipsize(TextUtils.TruncateAt.END);
+        return textView;
+    }
+
+    private static void setDialogAvatar(BackupImageView imageView, AvatarDrawable avatarDrawable, TLRPC.User user, TLRPC.Chat chat, long selfUserId, boolean checkSelf) {
+        if (user != null) {
+            if (UserObject.isReplyUser(user)) {
+                avatarDrawable.setScaleSize(.8f);
+                avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_REPLIES);
+                imageView.setImage(null, null, avatarDrawable, user);
+            } else if (checkSelf && user.id == selfUserId) {
+                avatarDrawable.setScaleSize(.8f);
+                avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
+                imageView.setImage(null, null, avatarDrawable, user);
+            } else {
+                avatarDrawable.setScaleSize(1f);
+                avatarDrawable.setInfo(user);
+                imageView.setForUserOrChat(user, avatarDrawable);
+            }
+        } else if (checkSelf || chat != null) {
+            avatarDrawable.setInfo(chat);
+            imageView.setForUserOrChat(chat, avatarDrawable);
+        }
+    }
+
+    private static FrameLayout createDialogCheckBoxFrameLayout(Context context, final CheckBoxCell[] cell, final int extraDp) {
+        return new FrameLayout(context) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                if (cell[0] != null) {
+                    setMeasuredDimension(getMeasuredWidth(), getMeasuredHeight() + cell[0].getMeasuredHeight() + AndroidUtilities.dp(extraDp));
+                }
+            }
+        };
+    }
+
+    private static CheckBoxCell createDialogCheckBoxCell(Context context, Theme.ResourcesProvider resourcesProvider) {
+        CheckBoxCell cell = new CheckBoxCell(context, 1, resourcesProvider);
+        cell.setBackgroundDrawable(Theme.getSelectorDrawable(false));
+        cell.setPadding(LocaleController.isRTL ? AndroidUtilities.dp(16) : AndroidUtilities.dp(8), 0, LocaleController.isRTL ? AndroidUtilities.dp(8) : AndroidUtilities.dp(16), 0);
+        return cell;
+    }
+
+    private static AlertDialog showDialogWithRedPositiveButton(BaseFragment fragment, AlertDialog.Builder builder) {
+        AlertDialog dialog = builder.create();
+        fragment.showDialog(dialog);
+        TextView button = (TextView) dialog.getButton(DialogInterface.BUTTON_POSITIVE);
+        if (button != null) {
+            button.setTextColor(Theme.getColor(Theme.key_text_RedBold));
+        }
+        return dialog;
+    }
+
+    private static void showTooManyCommunitiesAlert(BaseFragment fragment, int currentAccount, int actionType) {
+        if (fragment.getParentActivity() != null) {
+            fragment.showDialog(new LimitReachedBottomSheet(fragment, fragment.getParentActivity(), LimitReachedBottomSheet.TYPE_TO0_MANY_COMMUNITIES, currentAccount));
+        } else {
+            fragment.presentFragment(new TooManyCommunitiesActivity(actionType));
+        }
+    }
+
+    private static void configureLinkTextView(TextView message, Theme.ResourcesProvider resourcesProvider) {
+        message.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        message.setLinkTextColor(Theme.getColor(Theme.key_dialogTextLink, resourcesProvider));
+        message.setHighlightColor(Theme.getColor(Theme.key_dialogLinkSelection, resourcesProvider));
+        message.setPadding(AndroidUtilities.dp(23), 0, AndroidUtilities.dp(23), 0);
+        message.setMovementMethod(new AndroidUtilities.LinkMovementMethodMy());
+        message.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider));
+    }
+
+    private static RadioColorCell createRadioColorCell(Context context, Theme.ResourcesProvider resourcesProvider, int color1, int color2, int tag, String text, boolean checked) {
+        RadioColorCell cell = new RadioColorCell(context, resourcesProvider);
+        cell.setPadding(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(4), 0);
+        cell.setTag(tag);
+        cell.setCheckColor(color1, color2);
+        cell.setTextAndValue(text, checked);
+        return cell;
+    }
+
+    private static BottomSheet.Builder createPickerSheetBuilder(Context context, Theme.ResourcesProvider resourcesProvider) {
+        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, resourcesProvider);
+        builder.setApplyBottomPadding(false);
+        return builder;
+    }
+
+    private static LinearLayout createPickerContainer(Context context, final NumberPicker... pickers) {
+        LinearLayout container = new LinearLayout(context) {
+            boolean ignoreLayout = false;
+
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                ignoreLayout = true;
+                int count;
+                if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
+                    count = 3;
+                } else {
+                    count = 5;
+                }
+                for (NumberPicker picker : pickers) {
+                    picker.setItemCount(count);
+                    picker.getLayoutParams().height = AndroidUtilities.dp(NumberPicker.DEFAULT_SIZE_PER_COUNT) * count;
+                }
+                ignoreLayout = false;
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            }
+
+            @Override
+            public void requestLayout() {
+                if (ignoreLayout) {
+                    return;
+                }
+                super.requestLayout();
+            }
+        };
+        container.setOrientation(LinearLayout.VERTICAL);
+        return container;
+    }
+
+    private static FrameLayout addPickerTitle(Context context, LinearLayout container, String title, int textColor) {
+        FrameLayout titleLayout = new FrameLayout(context);
+        container.addView(titleLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 22, 0, 0, 4));
+
+        TextView titleView = new TextView(context);
+        titleView.setText(title);
+        titleView.setTextColor(textColor);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+        titleView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
+        titleLayout.addView(titleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 12, 0, 0));
+        titleView.setOnTouchListener((v, event) -> true);
+        return titleLayout;
+    }
+
+    private static LinearLayout createPickerRow(Context context, LinearLayout container) {
+        LinearLayout linearLayout = new LinearLayout(context);
+        linearLayout.setOrientation(LinearLayout.HORIZONTAL);
+        linearLayout.setWeightSum(1.0f);
+        container.addView(linearLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 12, 0, 12));
+        return linearLayout;
+    }
+
+    private static TextView createPickerButtonTextView(Context context) {
+        return new TextView(context) {
+            @Override
+            public CharSequence getAccessibilityClassName() {
+                return Button.class.getName();
+            }
+        };
+    }
+
+    private static void stylePickerButton(TextView buttonTextView, int textColor, int backgroundColor, int backgroundColorPressed, int radiusDp) {
+        buttonTextView.setPadding(AndroidUtilities.dp(34), 0, AndroidUtilities.dp(34), 0);
+        buttonTextView.setGravity(Gravity.CENTER);
+        buttonTextView.setTextColor(textColor);
+        buttonTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        buttonTextView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
+        buttonTextView.setBackgroundDrawable(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(radiusDp), backgroundColor, backgroundColorPressed));
+    }
+
+    private static void stylePickerButton(TextView buttonTextView, ScheduleDatePickerColors colors, int radiusDp) {
+        stylePickerButton(buttonTextView, colors.buttonTextColor, colors.buttonBackgroundColor, colors.buttonBackgroundPressedColor, radiusDp);
+    }
+
+    private static BottomSheet.Builder showPickerSheet(BottomSheet.Builder builder, LinearLayout container, ScheduleDatePickerColors colors) {
+        builder.setCustomView(container);
+        BottomSheet bottomSheet = builder.show();
+        bottomSheet.setBackgroundColor(colors.backgroundColor);
+        bottomSheet.fixNavigationBar(colors.backgroundColor);
+        return builder;
+    }
+
+    private static NumberPicker createHourPicker(Context context, Theme.ResourcesProvider resourcesProvider) {
+        return new NumberPicker(context, resourcesProvider) {
+            @Override
+            protected CharSequence getContentDescription(int value) {
+                return LocaleController.formatPluralString("Hours", value);
+            }
+        };
+    }
+
+    private static NumberPicker createMinutePicker(Context context, Theme.ResourcesProvider resourcesProvider) {
+        return new NumberPicker(context, resourcesProvider) {
+            @Override
+            protected CharSequence getContentDescription(int value) {
+                return LocaleController.formatPluralString("Minutes", value);
+            }
+        };
+    }
+
+    private static String formatMuteDuration(int[] values, int index) {
+        if (values[index] == 0) {
+            return LocaleController.getString("MuteNever", R.string.MuteNever);
+        } else if (values[index] < 60) {
+            return LocaleController.formatPluralString("Minutes", values[index]);
+        } else if (values[index] < 60 * 24) {
+            return LocaleController.formatPluralString("Hours", values[index] / 60);
+        } else if (values[index] < 7 * 60 * 24) {
+            return LocaleController.formatPluralString("Days", values[index] / (60 * 24));
+        } else if (values[index] < 31 * 60 * 24) {
+            return LocaleController.formatPluralString("Weeks", values[index] / (7 * 60 * 24));
+        } else if (values[index] < 365 * 60 * 24) {
+            return LocaleController.formatPluralString("Months", values[index] / (31 * 60 * 24));
+        } else {
+            return LocaleController.formatPluralString("Years", values[index] / (365 * 60 * 24));
+        }
+    }
+
     public static Dialog createForgotPasscodeDialog(Context ctx) {
         return new AlertDialog.Builder(ctx)
                 .setTitle(LocaleController.getString(R.string.ForgotPasscode))
@@ -299,15 +530,7 @@ public class AlertsCreator {
                 request instanceof TLRPC.TL_messages_migrateChat ||
                 request instanceof TLRPC.TL_phone_inviteToGroupCall) {
             if (fragment != null && error.text.equals("CHANNELS_TOO_MUCH")) {
-                if (fragment.getParentActivity() != null) {
-                    fragment.showDialog(new LimitReachedBottomSheet(fragment, fragment.getParentActivity(), LimitReachedBottomSheet.TYPE_TO0_MANY_COMMUNITIES, currentAccount));
-                } else {
-                    if (request instanceof TLRPC.TL_channels_joinChannel || request instanceof TLRPC.TL_channels_inviteToChannel) {
-                        fragment.presentFragment(new TooManyCommunitiesActivity(TooManyCommunitiesActivity.TYPE_JOIN));
-                    } else {
-                        fragment.presentFragment(new TooManyCommunitiesActivity(TooManyCommunitiesActivity.TYPE_EDIT));
-                    }
-                }
+                showTooManyCommunitiesAlert(fragment, currentAccount, request instanceof TLRPC.TL_channels_joinChannel || request instanceof TLRPC.TL_channels_inviteToChannel ? TooManyCommunitiesActivity.TYPE_JOIN : TooManyCommunitiesActivity.TYPE_EDIT);
                 return null;
             } else if (fragment != null) {
                 showAddUserAlert(error.text, fragment, args != null && args.length > 0 ? (Boolean) args[0] : false, request);
@@ -316,26 +539,9 @@ public class AlertsCreator {
                     NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.needShowAlert, 1);
                 }
             }
-        } else if (request instanceof TLRPC.TL_messages_createChat) {
+        } else if (request instanceof TLRPC.TL_messages_createChat || request instanceof TLRPC.TL_channels_createChannel) {
             if (error.text.equals("CHANNELS_TOO_MUCH")) {
-                if (fragment.getParentActivity() != null) {
-                    fragment.showDialog(new LimitReachedBottomSheet(fragment, fragment.getParentActivity(), LimitReachedBottomSheet.TYPE_TO0_MANY_COMMUNITIES, currentAccount));
-                } else {
-                    fragment.presentFragment(new TooManyCommunitiesActivity(TooManyCommunitiesActivity.TYPE_CREATE));
-                }
-                return null;
-            } else if (error.text.startsWith("FLOOD_WAIT")) {
-                showFloodWaitAlert(error.text, fragment);
-            } else {
-                showAddUserAlert(error.text, fragment, false, request);
-            }
-        } else if (request instanceof TLRPC.TL_channels_createChannel) {
-            if (error.text.equals("CHANNELS_TOO_MUCH")) {
-                if (fragment.getParentActivity() != null) {
-                    fragment.showDialog(new LimitReachedBottomSheet(fragment, fragment.getParentActivity(), LimitReachedBottomSheet.TYPE_TO0_MANY_COMMUNITIES, currentAccount));
-                } else {
-                    fragment.presentFragment(new TooManyCommunitiesActivity(TooManyCommunitiesActivity.TYPE_CREATE));
-                }
+                showTooManyCommunitiesAlert(fragment, currentAccount, TooManyCommunitiesActivity.TYPE_CREATE);
                 return null;
             } else if (error.text.startsWith("FLOOD_WAIT")) {
                 showFloodWaitAlert(error.text, fragment);
@@ -426,11 +632,7 @@ public class AlertsCreator {
             } else if (error.text.equals("USERS_TOO_MUCH")) {
                 showSimpleAlert(fragment, LocaleController.getString("JoinToGroupErrorFull", R.string.JoinToGroupErrorFull));
             } else if (error.text.equals("CHANNELS_TOO_MUCH")) {
-                if (fragment.getParentActivity() != null) {
-                    fragment.showDialog(new LimitReachedBottomSheet(fragment, fragment.getParentActivity(), LimitReachedBottomSheet.TYPE_TO0_MANY_COMMUNITIES, currentAccount));
-                } else {
-                    fragment.presentFragment(new TooManyCommunitiesActivity(TooManyCommunitiesActivity.TYPE_JOIN));
-                }
+                showTooManyCommunitiesAlert(fragment, currentAccount, TooManyCommunitiesActivity.TYPE_JOIN);
             } else if (error.text.equals("INVITE_HASH_EXPIRED")) {
                 showSimpleAlert(fragment, LocaleController.getString("ExpiredLink", R.string.ExpiredLink), LocaleController.getString("InviteExpired", R.string.InviteExpired));
             } else {
@@ -571,10 +773,10 @@ public class AlertsCreator {
         if (context == null || text == null) {
             return null;
         }
-        AlertDialog.Builder builder = new AlertDialog.Builder(context);
-        builder.setTitle(LocaleController.getString("AppName", R.string.AppName));
-        builder.setMessage(text);
-        builder.setPositiveButton(LocaleController.getString("OK", R.string.OK), null);
+        AlertDialog.Builder builder = createSimpleAlert(context, null, text);
+        if (builder == null) {
+            return null;
+        }
         if (updateApp) {
             builder.setNegativeButton(LocaleController.getString("UpdateApp", R.string.UpdateApp), (dialog, which) -> Browser.openUrl(context, BuildVars.PLAYSTORE_APP_URL));
         }
@@ -668,12 +870,7 @@ public class AlertsCreator {
 
         final TextView message = new TextView(activity);
         message.setText(spanned);
-        message.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        message.setLinkTextColor(Theme.getColor(Theme.key_dialogTextLink));
-        message.setHighlightColor(Theme.getColor(Theme.key_dialogLinkSelection));
-        message.setPadding(AndroidUtilities.dp(23), 0, AndroidUtilities.dp(23), 0);
-        message.setMovementMethod(new AndroidUtilities.LinkMovementMethodMy());
-        message.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        configureLinkTextView(message, null);
         builder.setView(message);
 
         return builder;
@@ -795,12 +992,9 @@ public class AlertsCreator {
         LinearLayout linearLayout = new LinearLayout(fragment.getParentActivity());
         linearLayout.setOrientation(LinearLayout.VERTICAL);
 
-        cells[0] = new CheckBoxCell(fragment.getParentActivity(), 1, resourcesProvider);
-        cells[0].setBackgroundDrawable(Theme.getSelectorDrawable(false));
+        cells[0] = createDialogCheckBoxCell(fragment.getParentActivity(), resourcesProvider);
         cells[0].setTag(0);
         cells[0].setText(LocaleController.getString("DeleteReportSpam", R.string.DeleteReportSpam), "", true, false);
-
-        cells[0].setPadding(LocaleController.isRTL ? AndroidUtilities.dp(16) : AndroidUtilities.dp(8), 0, LocaleController.isRTL ? AndroidUtilities.dp(8) : AndroidUtilities.dp(16), 0);
         linearLayout.addView(cells[0], LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         cells[0].setOnClickListener(v -> {
             Integer num = (Integer) v.getTag();
@@ -841,12 +1035,7 @@ public class AlertsCreator {
             });
         });
         builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
-        AlertDialog dialog = builder.create();
-        fragment.showDialog(dialog);
-        TextView button = (TextView) dialog.getButton(DialogInterface.BUTTON_POSITIVE);
-        if (button != null) {
-            button.setTextColor(Theme.getColor(Theme.key_text_RedBold));
-        }
+        showDialogWithRedPositiveButton(fragment, builder);
     }
 
     public static void showBlockReportSpamAlert(BaseFragment fragment, long dialog_id, TLRPC.User currentUser, TLRPC.Chat currentChat, TLRPC.EncryptedChat encryptedChat, boolean isLocation, TLRPC.ChatFull chatInfo, MessagesStorage.IntCallback callback, Theme.ResourcesProvider resourcesProvider) {
@@ -871,15 +1060,13 @@ public class AlertsCreator {
                 if (a == 0 && !showReport) {
                     continue;
                 }
-                cells[a] = new CheckBoxCell(fragment.getParentActivity(), 1, resourcesProvider);
-                cells[a].setBackgroundDrawable(Theme.getSelectorDrawable(false));
+                cells[a] = createDialogCheckBoxCell(fragment.getParentActivity(), resourcesProvider);
                 cells[a].setTag(a);
                 if (a == 0) {
                     cells[a].setText(LocaleController.getString("DeleteReportSpam", R.string.DeleteReportSpam), "", true, false);
                 } else {
                     cells[a].setText(LocaleController.formatString("DeleteThisChat", R.string.DeleteThisChat), "", true, false);
                 }
-                cells[a].setPadding(LocaleController.isRTL ? AndroidUtilities.dp(16) : AndroidUtilities.dp(8), 0, LocaleController.isRTL ? AndroidUtilities.dp(8) : AndroidUtilities.dp(16), 0);
                 linearLayout.addView(cells[a], LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
                 cells[a].setOnClickListener(v -> {
                     Integer num = (Integer) v.getTag();
@@ -930,12 +1117,7 @@ public class AlertsCreator {
             }
         });
         builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
-        AlertDialog dialog = builder.create();
-        fragment.showDialog(dialog);
-        TextView button = (TextView) dialog.getButton(DialogInterface.BUTTON_POSITIVE);
-        if (button != null) {
-            button.setTextColor(Theme.getColor(Theme.key_text_RedBold));
-        }
+        showDialogWithRedPositiveButton(fragment, builder);
     }
 
     public static void showCustomNotificationsDialog(BaseFragment parentFragment, long did, int topicId, int globalType, ArrayList<NotificationsSettingsActivity.NotificationException> exceptions, int currentAccount, MessagesStorage.IntCallback callback) {
@@ -1104,11 +1286,10 @@ public class AlertsCreator {
         builder.setView(linearLayout);
 
         for (int a = 0; a < arrayList.size(); a++) {
-            RadioColorCell cell = new RadioColorCell(context, resourcesProvider);
-            cell.setPadding(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(4), 0);
-            cell.setTag(a);
-            cell.setCheckColor(Theme.getColor(Theme.key_radioBackground), Theme.getColor(Theme.key_dialogRadioBackgroundChecked));
-            cell.setTextAndValue(arrayList.get(a), SharedConfig.mapPreviewType == types.get(a));
+            RadioColorCell cell = createRadioColorCell(context, resourcesProvider,
+                    Theme.getColor(Theme.key_radioBackground),
+                    Theme.getColor(Theme.key_dialogRadioBackgroundChecked),
+                    a, arrayList.get(a), SharedConfig.mapPreviewType == types.get(a));
             cell.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL));
             linearLayout.addView(cell);
             cell.setOnClickListener(v -> {
@@ -1247,12 +1428,7 @@ public class AlertsCreator {
             spanned.setSpan(span, start, end, 0);
         }
         message.setText(spanned);
-        message.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        message.setLinkTextColor(Theme.getColor(Theme.key_dialogTextLink, resourcesProvider));
-        message.setHighlightColor(Theme.getColor(Theme.key_dialogLinkSelection, resourcesProvider));
-        message.setPadding(AndroidUtilities.dp(23), 0, AndroidUtilities.dp(23), 0);
-        message.setMovementMethod(new AndroidUtilities.LinkMovementMethodMy());
-        message.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider));
+        configureLinkTextView(message, resourcesProvider);
 
         AlertDialog.Builder builder1 = new AlertDialog.Builder(fragment.getParentActivity(), resourcesProvider);
         builder1.setView(message);
@@ -1361,38 +1537,13 @@ public class AlertsCreator {
         imageView.setRoundRadius(ExteraConfig.getAvatarCorners(40));
         frameLayout.addView(imageView, LayoutHelper.createFrame(40, 40, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 22, 5, 22, 0));
 
-        TextView textView = new TextView(context);
-        textView.setTextColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem));
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-        textView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
-        textView.setLines(1);
-        textView.setMaxLines(1);
-        textView.setSingleLine(true);
-        textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
-        textView.setEllipsize(TextUtils.TruncateAt.END);
+        TextView textView = createDialogTitleTextView(context);
         textView.setText(LocaleController.getString("ImportMessages", R.string.ImportMessages));
 
         frameLayout.addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, (LocaleController.isRTL ? 21 : 76), 11, (LocaleController.isRTL ? 76 : 21), 0));
         frameLayout.addView(messageTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 24, 57, 24, 9));
 
-        if (user != null) {
-            if (UserObject.isReplyUser(user)) {
-                avatarDrawable.setScaleSize(.8f);
-                avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_REPLIES);
-                imageView.setImage(null, null, avatarDrawable, user);
-            } else if (user.id == selfUserId) {
-                avatarDrawable.setScaleSize(.8f);
-                avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
-                imageView.setImage(null, null, avatarDrawable, user);
-            } else {
-                avatarDrawable.setScaleSize(1f);
-                avatarDrawable.setInfo(user);
-                imageView.setForUserOrChat(user, avatarDrawable);
-            }
-        } else {
-            avatarDrawable.setInfo(chat);
-            imageView.setForUserOrChat(chat, avatarDrawable);
-        }
+        setDialogAvatar(imageView, avatarDrawable, user, chat, selfUserId, true);
 
         messageTextView.setText(AndroidUtilities.replaceTags(message));
         /*if (chat != null) {
@@ -1423,17 +1574,7 @@ public class AlertsCreator {
         Context context = fragment.getContext();
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
 
-        TextView messageTextView = new TextView(context) {
-            @Override
-            public void setText(CharSequence text, BufferType type) {
-                text = Emoji.replaceEmoji(text, getPaint().getFontMetricsInt(), false);
-                super.setText(text, type);
-            }
-        };
-        NotificationCenter.listenEmojiLoading(messageTextView);
-        messageTextView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        messageTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        messageTextView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
+        TextView messageTextView = createEmojiMessageTextView(context);
         messageTextView.setText(LocaleController.getString(R.string.BotWebViewStartPermission));
 
         FrameLayout frameLayout = new FrameLayout(context);
@@ -1447,30 +1588,12 @@ public class AlertsCreator {
         imageView.setRoundRadius(AndroidUtilities.dp(20));
         frameLayout.addView(imageView, LayoutHelper.createFrame(40, 40, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 22, 5, 22, 0));
 
-        TextView textView = new TextView(context);
-        textView.setTextColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem));
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-        textView.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
-        textView.setLines(1);
-        textView.setMaxLines(1);
-        textView.setSingleLine(true);
-        textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
-        textView.setEllipsize(TextUtils.TruncateAt.END);
+        TextView textView = createDialogTitleTextView(context);
         textView.setText(user.first_name);
         frameLayout.addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, (LocaleController.isRTL ? 21 : 76), 11, (LocaleController.isRTL ? 76 : 21), 0));
         frameLayout.addView(messageTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 24, 57, 24, 1));
 
-        if (user != null) {
-            if (UserObject.isReplyUser(user)) {
-                avatarDrawable.setScaleSize(.8f);
-                avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_REPLIES);
-                imageView.setImage(null, null, avatarDrawable, user);
-            } else {
-                avatarDrawable.setScaleSize(1f);
-                avatarDrawable.setInfo(user);
-                imageView.setForUserOrChat(user, avatarDrawable);
-            }
-        }
+        setDialogAvatar(imageView, avatarDrawable, user, null, 0, false);
 
         builder.setPositiveButton(LocaleController.getString(R.string.Start), (dialogInterface, i) -> {
             if (onConfirm != null) {
@@ -1490,28 +1613,10 @@ public class AlertsCreator {
         CheckBoxCell[] cell = new CheckBoxCell[1];
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
 
-        TextView messageTextView = new TextView(context) {
-            @Override
-            public void setText(CharSequence text, BufferType type) {
-                text = Emoji.replaceEmoji(text, getPaint().getFontMetricsInt(), false);
-                super.setText(text, type);
-            }
-        };
-        NotificationCenter.listenEmojiLoading(messageTextView);
-        messageTextView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        messageTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        messageTextView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
+        TextView messageTextView = createEmojiMessageTextView(context);
         messageTextView.setText(LocaleController.getString(R.string.BotWebViewStartPermission));
 
-        FrameLayout frameLayout = new FrameLayout(context) {
-            @Override
-            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-                if (cell[0] != null) {
-                    setMeasuredDimension(getMeasuredWidth(), getMeasuredHeight() + cell[0].getMeasuredHeight() + AndroidUtilities.dp(7));
-                }
-            }
-        };
+        FrameLayout frameLayout = createDialogCheckBoxFrameLayout(context, cell, 7);
         builder.setCustomViewOffset(6);
         builder.setView(frameLayout);
 
@@ -1522,15 +1627,7 @@ public class AlertsCreator {
         imageView.setRoundRadius(AndroidUtilities.dp(20));
         frameLayout.addView(imageView, LayoutHelper.createFrame(40, 40, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 22, 5, 22, 0));
 
-        TextView titleView = new TextView(context);
-        titleView.setTextColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem));
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-        titleView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
-        titleView.setLines(1);
-        titleView.setMaxLines(1);
-        titleView.setSingleLine(true);
-        titleView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
-        titleView.setEllipsize(TextUtils.TruncateAt.END);
+        TextView titleView = createDialogTitleTextView(context);
         titleView.setText(user.first_name);
 
         TextView subtitleView = new TextView(context);
@@ -1564,10 +1661,8 @@ public class AlertsCreator {
         if (botApp.request_write_access) {
             allowWrite.set(true);
 
-            cell[0] = new CheckBoxCell(context, 1, fragment.getResourceProvider());
-            cell[0].setBackgroundDrawable(Theme.getSelectorDrawable(false));
+            cell[0] = createDialogCheckBoxCell(context, fragment.getResourceProvider());
             cell[0].setText(AndroidUtilities.replaceTags(LocaleController.formatString("OpenUrlOption2", R.string.OpenUrlOption2, UserObject.getUserName(user))), "", true, false);
-            cell[0].setPadding(LocaleController.isRTL ? AndroidUtilities.dp(16) : AndroidUtilities.dp(8), 0, LocaleController.isRTL ? AndroidUtilities.dp(8) : AndroidUtilities.dp(16), 0);
             cell[0].setChecked(true, false);
             frameLayout.addView(cell[0], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM | Gravity.LEFT, 0, 0, 0, 0));
             cell[0].setOnClickListener(v -> {
@@ -1577,17 +1672,7 @@ public class AlertsCreator {
             });
         }
 
-        if (user != null) {
-            if (UserObject.isReplyUser(user)) {
-                avatarDrawable.setScaleSize(.8f);
-                avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_REPLIES);
-                imageView.setImage(null, null, avatarDrawable, user);
-            } else {
-                avatarDrawable.setScaleSize(1f);
-                avatarDrawable.setInfo(user);
-                imageView.setForUserOrChat(user, avatarDrawable);
-            }
-        }
+        setDialogAvatar(imageView, avatarDrawable, user, null, 0, false);
 
         builder.setPositiveButton(LocaleController.getString(R.string.Start), (dialogInterface, i) -> loadBotSheet.run());
         builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
@@ -1618,29 +1703,11 @@ public class AlertsCreator {
 
         CheckBoxCell[] cell = new CheckBoxCell[1];
 
-        TextView messageTextView = new TextView(context) {
-            @Override
-            public void setText(CharSequence text, BufferType type) {
-                text = Emoji.replaceEmoji(text, getPaint().getFontMetricsInt(), false);
-                super.setText(text, type);
-            }
-        };
-        NotificationCenter.listenEmojiLoading(messageTextView);
-        messageTextView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        messageTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        messageTextView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
+        TextView messageTextView = createEmojiMessageTextView(context);
 
         boolean clearingCache = !canDeleteHistory && ChatObject.isChannel(chat) && ChatObject.isPublic(chat);
 
-        FrameLayout frameLayout = new FrameLayout(context) {
-            @Override
-            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-                if (cell[0] != null) {
-                    setMeasuredDimension(getMeasuredWidth(), getMeasuredHeight() + cell[0].getMeasuredHeight() + AndroidUtilities.dp(7));
-                }
-            }
-        };
+        FrameLayout frameLayout = createDialogCheckBoxFrameLayout(context, cell, 7);
         builder.setCustomViewOffset(6);
         builder.setView(frameLayout);
 
@@ -1651,15 +1718,7 @@ public class AlertsCreator {
         imageView.setRoundRadius(ExteraConfig.getAvatarCorners(40));
         frameLayout.addView(imageView, LayoutHelper.createFrame(40, 40, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 22, 5, 22, 0));
 
-        TextView textView = new TextView(context);
-        textView.setTextColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem));
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-        textView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
-        textView.setLines(1);
-        textView.setMaxLines(1);
-        textView.setSingleLine(true);
-        textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
-        textView.setEllipsize(TextUtils.TruncateAt.END);
+        TextView textView = createDialogTitleTextView(context);
         if (clear) {
             if (clearingCache) {
                 textView.setText(LocaleController.getString("ClearHistoryCache", R.string.ClearHistoryCache));
@@ -1714,10 +1773,8 @@ public class AlertsCreator {
         }
 
         if (user != null && user.bot) {
-            cell[0] = new CheckBoxCell(context, 1, resourcesProvider);
-            cell[0].setBackgroundDrawable(Theme.getSelectorDrawable(false));
+            cell[0] = createDialogCheckBoxCell(context, resourcesProvider);
             cell[0].setText(LocaleController.getString(R.string.BlockBot), "", false, false);
-            cell[0].setPadding(LocaleController.isRTL ? AndroidUtilities.dp(16) : AndroidUtilities.dp(8), 0, LocaleController.isRTL ? AndroidUtilities.dp(8) : AndroidUtilities.dp(16), 0);
             cell[0].setChecked(deleteForAll[0] = true, false);
             frameLayout.addView(cell[0], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM | Gravity.LEFT, 0, 0, 0, 0));
             cell[0].setOnClickListener(v -> {
@@ -1726,8 +1783,7 @@ public class AlertsCreator {
                 cell1.setChecked(deleteForAll[0], true);
             });
         } else if (!second && (secret && !clear || canDeleteInbox) && !UserObject.isDeleted(user) && !lastMessageIsJoined || (deleteChatForAll = checkDeleteForAll && !clear && chat != null && chat.creator)) {
-            cell[0] = new CheckBoxCell(context, 1, resourcesProvider);
-            cell[0].setBackgroundDrawable(Theme.getSelectorDrawable(false));
+            cell[0] = createDialogCheckBoxCell(context, resourcesProvider);
             if (deleteChatForAll) {
                 if (ChatObject.isChannel(chat) && !chat.megagroup) {
                     cell[0].setText(LocaleController.getString("DeleteChannelForAll", R.string.DeleteChannelForAll), "", false, false);
@@ -1739,7 +1795,6 @@ public class AlertsCreator {
             } else {
                 cell[0].setText(LocaleController.formatString("DeleteMessagesOptionAlso", R.string.DeleteMessagesOptionAlso, UserObject.getFirstName(user)), "", false, false);
             }
-            cell[0].setPadding(LocaleController.isRTL ? AndroidUtilities.dp(16) : AndroidUtilities.dp(8), 0, LocaleController.isRTL ? AndroidUtilities.dp(8) : AndroidUtilities.dp(16), 0);
             frameLayout.addView(cell[0], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM | Gravity.LEFT, 0, 0, 0, 0));
             cell[0].setOnClickListener(v -> {
                 CheckBoxCell cell1 = (CheckBoxCell) v;
@@ -1748,24 +1803,7 @@ public class AlertsCreator {
             });
         }
 
-        if (user != null) {
-            if (UserObject.isReplyUser(user)) {
-                avatarDrawable.setScaleSize(.8f);
-                avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_REPLIES);
-                imageView.setImage(null, null, avatarDrawable, user);
-            } else if (user.id == selfUserId) {
-                avatarDrawable.setScaleSize(.8f);
-                avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
-                imageView.setImage(null, null, avatarDrawable, user);
-            } else {
-                avatarDrawable.setScaleSize(1f);
-                avatarDrawable.setInfo(user);
-                imageView.setForUserOrChat(user, avatarDrawable);
-            }
-        } else {
-            avatarDrawable.setInfo(chat);
-            imageView.setForUserOrChat(chat, avatarDrawable);
-        }
+        setDialogAvatar(imageView, avatarDrawable, user, chat, selfUserId, true);
 
         if (second) {
             if (UserObject.isUserSelf(user)) {
@@ -1894,12 +1932,7 @@ public class AlertsCreator {
             }
         });
         builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
-        AlertDialog alertDialog = builder.create();
-        fragment.showDialog(alertDialog);
-        TextView button = (TextView) alertDialog.getButton(DialogInterface.BUTTON_POSITIVE);
-        if (button != null) {
-            button.setTextColor(Theme.getColor(Theme.key_text_RedBold));
-        }
+        showDialogWithRedPositiveButton(fragment, builder);
     }
 
     public static void createClearDaysDialogAlert(BaseFragment fragment, int days, TLRPC.User user, TLRPC.Chat chat, boolean canDeleteHistory, MessagesStorage.BooleanCallback onProcessRunnable, Theme.ResourcesProvider resourcesProvider) {
@@ -1914,38 +1947,12 @@ public class AlertsCreator {
 
         CheckBoxCell[] cell = new CheckBoxCell[1];
 
-        TextView messageTextView = new TextView(context) {
-            @Override
-            public void setText(CharSequence text, BufferType type) {
-                text = Emoji.replaceEmoji(text, getPaint().getFontMetricsInt(), false);
-                super.setText(text, type);
-            }
-        };
-        NotificationCenter.listenEmojiLoading(messageTextView);
-        messageTextView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        messageTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        messageTextView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
+        TextView messageTextView = createEmojiMessageTextView(context);
 
-        FrameLayout frameLayout = new FrameLayout(context) {
-            @Override
-            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-                if (cell[0] != null) {
-                    setMeasuredDimension(getMeasuredWidth(), getMeasuredHeight() + cell[0].getMeasuredHeight());
-                }
-            }
-        };
+        FrameLayout frameLayout = createDialogCheckBoxFrameLayout(context, cell, 0);
         builder.setView(frameLayout);
 
-        TextView textView = new TextView(context);
-        textView.setTextColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem));
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-        textView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
-        textView.setLines(1);
-        textView.setMaxLines(1);
-        textView.setSingleLine(true);
-        textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
-        textView.setEllipsize(TextUtils.TruncateAt.END);
+        TextView textView = createDialogTitleTextView(context);
 
         frameLayout.addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 24, 11, 24, 0));
         frameLayout.addView(messageTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 24, 48, 24, 18));
@@ -1978,15 +1985,12 @@ public class AlertsCreator {
             deleteForAll[0] = true;
         }
         if ((user != null && user.id != selfUserId) || (chat != null && canDeleteHistory && !ChatObject.isPublic(chat) && !ChatObject.isChannelAndNotMegaGroup(chat))) {
-            cell[0] = new CheckBoxCell(context, 1, resourcesProvider);
-            cell[0].setBackgroundDrawable(Theme.getSelectorDrawable(false));
+            cell[0] = createDialogCheckBoxCell(context, resourcesProvider);
             if (chat != null) {
                 cell[0].setText(LocaleController.getString("DeleteMessagesOptionAlsoChat", R.string.DeleteMessagesOptionAlsoChat), "", false, false);
             } else {
                 cell[0].setText(LocaleController.formatString("DeleteMessagesOptionAlso", R.string.DeleteMessagesOptionAlso, UserObject.getFirstName(user)), "", false, false);
             }
-
-            cell[0].setPadding(LocaleController.isRTL ? AndroidUtilities.dp(16) : AndroidUtilities.dp(8), 0, LocaleController.isRTL ? AndroidUtilities.dp(8) : AndroidUtilities.dp(16), 0);
             frameLayout.addView(cell[0], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM | Gravity.LEFT, 0, 0, 0, 0));
 
             cell[0].setChecked(false, false);
@@ -2005,12 +2009,7 @@ public class AlertsCreator {
             onProcessRunnable.run(deleteForAll[0]);
         });
         builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
-        AlertDialog alertDialog = builder.create();
-        fragment.showDialog(alertDialog);
-        TextView button = (TextView) alertDialog.getButton(DialogInterface.BUTTON_POSITIVE);
-        if (button != null) {
-            button.setTextColor(Theme.getColor(Theme.key_text_RedBold));
-        }
+        showDialogWithRedPositiveButton(fragment, builder);
     }
 
     public static void createCallDialogAlert(BaseFragment fragment, TLRPC.User user, boolean videoCall) {
@@ -2830,83 +2829,30 @@ public class AlertsCreator {
 
         long selfUserId = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
 
-        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, resourcesProvider);
-        builder.setApplyBottomPadding(false);
+        BottomSheet.Builder builder = createPickerSheetBuilder(context, resourcesProvider);
 
         final NumberPicker dayPicker = new NumberPicker(context, resourcesProvider);
         dayPicker.setTextColor(datePickerColors.textColor);
         dayPicker.setTextOffset(AndroidUtilities.dp(10));
         dayPicker.setItemCount(5);
-        final NumberPicker hourPicker = new NumberPicker(context, resourcesProvider) {
-            @Override
-            protected CharSequence getContentDescription(int value) {
-                return LocaleController.formatPluralString("Hours", value);
-            }
-        };
+        final NumberPicker hourPicker = createHourPicker(context, resourcesProvider);
         hourPicker.setWrapSelectorWheel(true);
         hourPicker.setAllItemsCount(24);
         hourPicker.setItemCount(5);
         hourPicker.setTextColor(datePickerColors.textColor);
         hourPicker.setTextOffset(-AndroidUtilities.dp(10));
-        final NumberPicker minutePicker = new NumberPicker(context, resourcesProvider) {
-            @Override
-            protected CharSequence getContentDescription(int value) {
-                return LocaleController.formatPluralString("Minutes", value);
-            }
-        };
+        final NumberPicker minutePicker = createMinutePicker(context, resourcesProvider);
         minutePicker.setWrapSelectorWheel(true);
         minutePicker.setAllItemsCount(60);
         minutePicker.setItemCount(5);
         minutePicker.setTextColor(datePickerColors.textColor);
         minutePicker.setTextOffset(-AndroidUtilities.dp(34));
 
-        LinearLayout container = new LinearLayout(context) {
+        LinearLayout container = createPickerContainer(context, dayPicker, hourPicker, minutePicker);
 
-            boolean ignoreLayout = false;
-
-            @Override
-            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                ignoreLayout = true;
-                int count;
-                if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
-                    count = 3;
-                } else {
-                    count = 5;
-                }
-                dayPicker.setItemCount(count);
-                hourPicker.setItemCount(count);
-                minutePicker.setItemCount(count);
-                dayPicker.getLayoutParams().height = AndroidUtilities.dp(NumberPicker.DEFAULT_SIZE_PER_COUNT) * count;
-                hourPicker.getLayoutParams().height = AndroidUtilities.dp(NumberPicker.DEFAULT_SIZE_PER_COUNT) * count;
-                minutePicker.getLayoutParams().height = AndroidUtilities.dp(NumberPicker.DEFAULT_SIZE_PER_COUNT) * count;
-                ignoreLayout = false;
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-            }
-
-            @Override
-            public void requestLayout() {
-                if (ignoreLayout) {
-                    return;
-                }
-                super.requestLayout();
-            }
-        };
-        container.setOrientation(LinearLayout.VERTICAL);
-
-        FrameLayout titleLayout = new FrameLayout(context);
-        container.addView(titleLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 22, 0, 0, 4));
-
-        TextView titleView = new TextView(context);
-        if (dialogId == selfUserId) {
-            titleView.setText(LocaleController.getString("SetReminder", R.string.SetReminder));
-        } else {
-            titleView.setText(LocaleController.getString("ScheduleMessage", R.string.ScheduleMessage));
-        }
-        titleView.setTextColor(datePickerColors.textColor);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-        titleView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
-        titleLayout.addView(titleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 12, 0, 0));
-        titleView.setOnTouchListener((v, event) -> true);
+        FrameLayout titleLayout = addPickerTitle(context, container,
+                dialogId == selfUserId ? LocaleController.getString("SetReminder", R.string.SetReminder) : LocaleController.getString("ScheduleMessage", R.string.ScheduleMessage),
+                datePickerColors.textColor);
 
         if (DialogObject.isUserDialog(dialogId) && dialogId != selfUserId) {
             TLRPC.User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(dialogId);
@@ -2939,22 +2885,14 @@ public class AlertsCreator {
             }
         }
 
-        LinearLayout linearLayout = new LinearLayout(context);
-        linearLayout.setOrientation(LinearLayout.HORIZONTAL);
-        linearLayout.setWeightSum(1.0f);
-        container.addView(linearLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 12, 0, 12));
+        LinearLayout linearLayout = createPickerRow(context, container);
 
         long currentTime = System.currentTimeMillis();
         Calendar calendar = Calendar.getInstance();
         calendar.setTimeInMillis(currentTime);
         int currentYear = calendar.get(Calendar.YEAR);
 
-        TextView buttonTextView = new TextView(context) {
-            @Override
-            public CharSequence getAccessibilityClassName() {
-                return Button.class.getName();
-            }
-        };
+        TextView buttonTextView = createPickerButtonTextView(context);
 
         linearLayout.addView(dayPicker, LayoutHelper.createLinear(0, 54 * 5, 0.5f));
         dayPicker.setMinValue(0);
@@ -3079,81 +3017,26 @@ public class AlertsCreator {
         }
 
         ScheduleDatePickerColors datePickerColors = new ScheduleDatePickerColors();
-        BottomSheet.Builder builder = new BottomSheet.Builder(context, false);
-        builder.setApplyBottomPadding(false);
+        BottomSheet.Builder builder = createPickerSheetBuilder(context, null);
 
         final NumberPicker dayPicker = new NumberPicker(context);
         dayPicker.setTextColor(datePickerColors.textColor);
         dayPicker.setTextOffset(AndroidUtilities.dp(10));
         dayPicker.setItemCount(5);
-        final NumberPicker hourPicker = new NumberPicker(context) {
-            @Override
-            protected CharSequence getContentDescription(int value) {
-                return LocaleController.formatPluralString("Hours", value);
-            }
-        };
+        final NumberPicker hourPicker = createHourPicker(context, null);
         hourPicker.setItemCount(5);
         hourPicker.setTextColor(datePickerColors.textColor);
         hourPicker.setTextOffset(-AndroidUtilities.dp(10));
-        final NumberPicker minutePicker = new NumberPicker(context) {
-            @Override
-            protected CharSequence getContentDescription(int value) {
-                return LocaleController.formatPluralString("Minutes", value);
-            }
-        };
+        final NumberPicker minutePicker = createMinutePicker(context, null);
         minutePicker.setItemCount(5);
         minutePicker.setTextColor(datePickerColors.textColor);
         minutePicker.setTextOffset(-AndroidUtilities.dp(34));
 
-        LinearLayout container = new LinearLayout(context) {
+        LinearLayout container = createPickerContainer(context, dayPicker, hourPicker, minutePicker);
 
-            boolean ignoreLayout = false;
+        addPickerTitle(context, container, title, datePickerColors.textColor);
 
-            @Override
-            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                ignoreLayout = true;
-                int count;
-                if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
-                    count = 3;
-                } else {
-                    count = 5;
-                }
-                dayPicker.setItemCount(count);
-                hourPicker.setItemCount(count);
-                minutePicker.setItemCount(count);
-                dayPicker.getLayoutParams().height = AndroidUtilities.dp(NumberPicker.DEFAULT_SIZE_PER_COUNT) * count;
-                hourPicker.getLayoutParams().height = AndroidUtilities.dp(NumberPicker.DEFAULT_SIZE_PER_COUNT) * count;
-                minutePicker.getLayoutParams().height = AndroidUtilities.dp(NumberPicker.DEFAULT_SIZE_PER_COUNT) * count;
-                ignoreLayout = false;
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-            }
-
-            @Override
-            public void requestLayout() {
-                if (ignoreLayout) {
-                    return;
-                }
-                super.requestLayout();
-            }
-        };
-        container.setOrientation(LinearLayout.VERTICAL);
-
-        FrameLayout titleLayout = new FrameLayout(context);
-        container.addView(titleLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 22, 0, 0, 4));
-
-        TextView titleView = new TextView(context);
-        titleView.setText(title);
-
-        titleView.setTextColor(datePickerColors.textColor);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-        titleView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
-        titleLayout.addView(titleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 12, 0, 0));
-        titleView.setOnTouchListener((v, event) -> true);
-
-        LinearLayout linearLayout = new LinearLayout(context);
-        linearLayout.setOrientation(LinearLayout.HORIZONTAL);
-        linearLayout.setWeightSum(1.0f);
-        container.addView(linearLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 12, 0, 12));
+        LinearLayout linearLayout = createPickerRow(context, container);
 
         long currentTime = System.currentTimeMillis();
         Calendar calendar = Calendar.getInstance();
@@ -3161,12 +3044,7 @@ public class AlertsCreator {
         int currentYear = calendar.get(Calendar.YEAR);
         int currentDayYear = calendar.get(Calendar.DAY_OF_YEAR);
 
-        TextView buttonTextView = new TextView(context) {
-            @Override
-            public CharSequence getAccessibilityClassName() {
-                return Button.class.getName();
-            }
-        };
+        TextView buttonTextView = createPickerButtonTextView(context);
 
         linearLayout.addView(dayPicker, LayoutHelper.createLinear(0, 54 * 5, 0.5f));
         dayPicker.setMinValue(0);
@@ -3231,12 +3109,7 @@ public class AlertsCreator {
 
         checkScheduleDate(null, null, 0, dayPicker, hourPicker, minutePicker);
 
-        buttonTextView.setPadding(AndroidUtilities.dp(34), 0, AndroidUtilities.dp(34), 0);
-        buttonTextView.setGravity(Gravity.CENTER);
-        buttonTextView.setTextColor(datePickerColors.buttonTextColor);
-        buttonTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        buttonTextView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
-        buttonTextView.setBackgroundDrawable(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(4), datePickerColors.buttonBackgroundColor, datePickerColors.buttonBackgroundPressedColor));
+        stylePickerButton(buttonTextView, datePickerColors, 4);
         buttonTextView.setText(buttonText);
         container.addView(buttonTextView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.LEFT | Gravity.BOTTOM, 16, 15, 16, 16));
         buttonTextView.setOnClickListener(v -> {
@@ -3251,10 +3124,7 @@ public class AlertsCreator {
             builder.getDismissRunnable().run();
         });
 
-        builder.setCustomView(container);
-        BottomSheet bottomSheet = builder.show();
-        bottomSheet.setBackgroundColor(datePickerColors.backgroundColor);
-        bottomSheet.fixNavigationBar(datePickerColors.backgroundColor);
+        showPickerSheet(builder, container, datePickerColors);
         return builder;
     }
 
@@ -3271,8 +3141,7 @@ public class AlertsCreator {
         }
 
         ScheduleDatePickerColors datePickerColors = new ScheduleDatePickerColors(resourcesProvider);
-        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, resourcesProvider);
-        builder.setApplyBottomPadding(false);
+        BottomSheet.Builder builder = createPickerSheetBuilder(context, resourcesProvider);
 
         int[] values = new int[]{
                 0,
@@ -3328,51 +3197,11 @@ public class AlertsCreator {
             }
         });
 
-        LinearLayout container = new LinearLayout(context) {
+        LinearLayout container = createPickerContainer(context, numberPicker);
 
-            boolean ignoreLayout = false;
+        addPickerTitle(context, container, LocaleController.getString("AutoDeleteAfteTitle", R.string.AutoDeleteAfteTitle), datePickerColors.textColor);
 
-            @Override
-            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                ignoreLayout = true;
-                int count;
-                if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
-                    count = 3;
-                } else {
-                    count = 5;
-                }
-                numberPicker.setItemCount(count);
-                numberPicker.getLayoutParams().height = AndroidUtilities.dp(NumberPicker.DEFAULT_SIZE_PER_COUNT) * count;
-                ignoreLayout = false;
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-            }
-
-            @Override
-            public void requestLayout() {
-                if (ignoreLayout) {
-                    return;
-                }
-                super.requestLayout();
-            }
-        };
-        container.setOrientation(LinearLayout.VERTICAL);
-
-        FrameLayout titleLayout = new FrameLayout(context);
-        container.addView(titleLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 22, 0, 0, 4));
-
-        TextView titleView = new TextView(context);
-        titleView.setText(LocaleController.getString("AutoDeleteAfteTitle", R.string.AutoDeleteAfteTitle));
-
-        titleView.setTextColor(datePickerColors.textColor);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-        titleView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
-        titleLayout.addView(titleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 12, 0, 0));
-        titleView.setOnTouchListener((v, event) -> true);
-
-        LinearLayout linearLayout = new LinearLayout(context);
-        linearLayout.setOrientation(LinearLayout.HORIZONTAL);
-        linearLayout.setWeightSum(1.0f);
-        container.addView(linearLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 12, 0, 12));
+        LinearLayout linearLayout = createPickerRow(context, container);
 
         AnimatedTextView buttonTextView = new AnimatedTextView(context, true, true, false) {
             @Override
@@ -3412,10 +3241,7 @@ public class AlertsCreator {
             builder.getDismissRunnable().run();
         });
 
-        builder.setCustomView(container);
-        BottomSheet bottomSheet = builder.show();
-        bottomSheet.setBackgroundColor(datePickerColors.backgroundColor);
-        bottomSheet.fixNavigationBar(datePickerColors.backgroundColor);
+        showPickerSheet(builder, container, datePickerColors);
         return builder;
     }
 
@@ -3429,8 +3255,7 @@ public class AlertsCreator {
         }
 
         ScheduleDatePickerColors datePickerColors = new ScheduleDatePickerColors(resourcesProvider);
-        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, resourcesProvider);
-        builder.setApplyBottomPadding(false);
+        BottomSheet.Builder builder = createPickerSheetBuilder(context, resourcesProvider);
 
         final NumberPicker times = new NumberPicker(context, resourcesProvider) {
             @Override
@@ -3466,73 +3291,19 @@ public class AlertsCreator {
         divider.setWrapSelectorWheel(false);
         divider.setFormatter(index -> LocaleController.getString("NotificationsFrequencyDivider", R.string.NotificationsFrequencyDivider));
 
-        LinearLayout container = new LinearLayout(context) {
+        LinearLayout container = createPickerContainer(context, times, minutes, divider);
 
-            boolean ignoreLayout = false;
+        addPickerTitle(context, container, LocaleController.getString("NotfificationsFrequencyTitle", R.string.NotfificationsFrequencyTitle), datePickerColors.textColor);
 
-            @Override
-            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                ignoreLayout = true;
-                int count;
-                if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
-                    count = 3;
-                } else {
-                    count = 5;
-                }
-                times.setItemCount(count);
-                times.getLayoutParams().height = AndroidUtilities.dp(NumberPicker.DEFAULT_SIZE_PER_COUNT) * count;
-                minutes.setItemCount(count);
-                minutes.getLayoutParams().height = AndroidUtilities.dp(NumberPicker.DEFAULT_SIZE_PER_COUNT) * count;
-                divider.setItemCount(count);
-                divider.getLayoutParams().height = AndroidUtilities.dp(NumberPicker.DEFAULT_SIZE_PER_COUNT) * count;
-                ignoreLayout = false;
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-            }
+        LinearLayout linearLayout = createPickerRow(context, container);
 
-            @Override
-            public void requestLayout() {
-                if (ignoreLayout) {
-                    return;
-                }
-                super.requestLayout();
-            }
-        };
-        container.setOrientation(LinearLayout.VERTICAL);
-
-        FrameLayout titleLayout = new FrameLayout(context);
-        container.addView(titleLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 22, 0, 0, 4));
-
-        TextView titleView = new TextView(context);
-        titleView.setText(LocaleController.getString("NotfificationsFrequencyTitle", R.string.NotfificationsFrequencyTitle));
-
-        titleView.setTextColor(datePickerColors.textColor);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-        titleView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
-        titleLayout.addView(titleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 12, 0, 0));
-        titleView.setOnTouchListener((v, event) -> true);
-
-        LinearLayout linearLayout = new LinearLayout(context);
-        linearLayout.setOrientation(LinearLayout.HORIZONTAL);
-        linearLayout.setWeightSum(1.0f);
-        container.addView(linearLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 12, 0, 12));
-
-        TextView buttonTextView = new TextView(context) {
-            @Override
-            public CharSequence getAccessibilityClassName() {
-                return Button.class.getName();
-            }
-        };
+        TextView buttonTextView = createPickerButtonTextView(context);
 
         linearLayout.addView(times, LayoutHelper.createLinear(0, 54 * 5, 0.4f));
         linearLayout.addView(divider, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 0.2f, Gravity.CENTER_VERTICAL));
         linearLayout.addView(minutes, LayoutHelper.createLinear(0, 54 * 5, 0.4f));
 
-        buttonTextView.setPadding(AndroidUtilities.dp(34), 0, AndroidUtilities.dp(34), 0);
-        buttonTextView.setGravity(Gravity.CENTER);
-        buttonTextView.setTextColor(datePickerColors.buttonTextColor);
-        buttonTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        buttonTextView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
-        buttonTextView.setBackgroundDrawable(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(4), datePickerColors.buttonBackgroundColor, datePickerColors.buttonBackgroundPressedColor));
+        stylePickerButton(buttonTextView, datePickerColors, 4);
         buttonTextView.setText(LocaleController.getString("AutoDeleteConfirm", R.string.AutoDeleteConfirm));
         container.addView(buttonTextView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.LEFT | Gravity.BOTTOM, 16, 15, 16, 16));
 
@@ -3553,10 +3324,7 @@ public class AlertsCreator {
             builder.getDismissRunnable().run();
         });
 
-        builder.setCustomView(container);
-        BottomSheet bottomSheet = builder.show();
-        bottomSheet.setBackgroundColor(datePickerColors.backgroundColor);
-        bottomSheet.fixNavigationBar(datePickerColors.backgroundColor);
+        showPickerSheet(builder, container, datePickerColors);
         return builder;
     }
 
@@ -3566,8 +3334,7 @@ public class AlertsCreator {
         }
 
         ScheduleDatePickerColors datePickerColors = new ScheduleDatePickerColors(resourcesProvider);
-        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, resourcesProvider);
-        builder.setApplyBottomPadding(false);
+        BottomSheet.Builder builder = createPickerSheetBuilder(context, resourcesProvider);
 
         int[] values = new int[]{
                 30,
@@ -3596,96 +3363,22 @@ public class AlertsCreator {
         final NumberPicker numberPicker = new NumberPicker(context, resourcesProvider) {
             @Override
             protected CharSequence getContentDescription(int index) {
-                if (values[index] == 0) {
-                    return LocaleController.getString("MuteNever", R.string.MuteNever);
-                } else if (values[index] < 60) {
-                    return LocaleController.formatPluralString("Minutes", values[index]);
-                } else if (values[index] < 60 * 24) {
-                    return LocaleController.formatPluralString("Hours", values[index] / 60);
-                } else if (values[index] < 7 * 60 * 24) {
-                    return LocaleController.formatPluralString("Days", values[index] / (60 * 24));
-                } else if (values[index] < 31 * 60 * 24) {
-                    return LocaleController.formatPluralString("Weeks", values[index] / (7 * 60 * 24));
-                } else if (values[index] < 365 * 60 * 24) {
-                    return LocaleController.formatPluralString("Months", values[index] / (31 * 60 * 24));
-                } else {
-                    return LocaleController.formatPluralString("Years", values[index] / (365 * 60 * 24));
-                }
+                return formatMuteDuration(values, index);
             }
         };
         numberPicker.setMinValue(0);
         numberPicker.setMaxValue(values.length - 1);
         numberPicker.setTextColor(datePickerColors.textColor);
         numberPicker.setValue(0);
-        numberPicker.setFormatter(index -> {
-            if (values[index] == 0) {
-                return LocaleController.getString("MuteNever", R.string.MuteNever);
-            } else if (values[index] < 60) {
-                return LocaleController.formatPluralString("Minutes", values[index]);
-            } else if (values[index] < 60 * 24) {
-                return LocaleController.formatPluralString("Hours", values[index] / 60);
-            } else if (values[index] < 7 * 60 * 24) {
-                return LocaleController.formatPluralString("Days", values[index] / (60 * 24));
-            } else if (values[index] < 31 * 60 * 24) {
-                return LocaleController.formatPluralString("Weeks", values[index] / (7 * 60 * 24));
-            } else if (values[index] < 365 * 60 * 24) {
-                return LocaleController.formatPluralString("Months", values[index] / (31 * 60 * 24));
-            } else {
-                return LocaleController.formatPluralString("Years", values[index] / (365 * 60 * 24));
-            }
-        });
+        numberPicker.setFormatter(index -> formatMuteDuration(values, index));
 
-        LinearLayout container = new LinearLayout(context) {
+        LinearLayout container = createPickerContainer(context, numberPicker);
 
-            boolean ignoreLayout = false;
+        addPickerTitle(context, container, LocaleController.getString("MuteForAlert", R.string.MuteForAlert), datePickerColors.textColor);
 
-            @Override
-            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                ignoreLayout = true;
-                int count;
-                if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
-                    count = 3;
-                } else {
-                    count = 5;
-                }
-                numberPicker.setItemCount(count);
-                numberPicker.getLayoutParams().height = AndroidUtilities.dp(NumberPicker.DEFAULT_SIZE_PER_COUNT) * count;
-                ignoreLayout = false;
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-            }
+        LinearLayout linearLayout = createPickerRow(context, container);
 
-            @Override
-            public void requestLayout() {
-                if (ignoreLayout) {
-                    return;
-                }
-                super.requestLayout();
-            }
-        };
-        container.setOrientation(LinearLayout.VERTICAL);
-
-        FrameLayout titleLayout = new FrameLayout(context);
-        container.addView(titleLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 22, 0, 0, 4));
-
-        TextView titleView = new TextView(context);
-        titleView.setText(LocaleController.getString("MuteForAlert", R.string.MuteForAlert));
-        titleView.setTextColor(datePickerColors.textColor);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-        titleView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
-        titleLayout.addView(titleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 12, 0, 0));
-        titleView.setOnTouchListener((v, event) -> true);
-
-        LinearLayout linearLayout = new LinearLayout(context);
-        linearLayout.setOrientation(LinearLayout.HORIZONTAL);
-        linearLayout.setWeightSum(1.0f);
-        container.addView(linearLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 12, 0, 12));
-
-        TextView buttonTextView = new TextView(context) {
-            @Override
-            public CharSequence getAccessibilityClassName() {
-                return Button.class.getName();
-            }
-        };
+        TextView buttonTextView = createPickerButtonTextView(context);
 
         linearLayout.addView(numberPicker, LayoutHelper.createLinear(0, 54 * 5, 1f));
         final NumberPicker.OnValueChangeListener onValueChangeListener = (picker, oldVal, newVal) -> {
@@ -3697,12 +3390,7 @@ public class AlertsCreator {
         };
         numberPicker.setOnValueChangedListener(onValueChangeListener);
 
-        buttonTextView.setPadding(AndroidUtilities.dp(34), 0, AndroidUtilities.dp(34), 0);
-        buttonTextView.setGravity(Gravity.CENTER);
-        buttonTextView.setTextColor(datePickerColors.buttonTextColor);
-        buttonTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        buttonTextView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
-        buttonTextView.setBackgroundDrawable(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), datePickerColors.buttonBackgroundColor, datePickerColors.buttonBackgroundPressedColor));
+        stylePickerButton(buttonTextView, datePickerColors, 8);
         buttonTextView.setText(LocaleController.getString("AutoDeleteConfirm", R.string.AutoDeleteConfirm));
         container.addView(buttonTextView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.LEFT | Gravity.BOTTOM, 16, 15, 16, 16));
         buttonTextView.setOnClickListener(v -> {
@@ -3711,11 +3399,7 @@ public class AlertsCreator {
             builder.getDismissRunnable().run();
         });
 
-        builder.setCustomView(container);
-        BottomSheet bottomSheet = builder.show();
-        bottomSheet.setBackgroundColor(datePickerColors.backgroundColor);
-        bottomSheet.fixNavigationBar(datePickerColors.backgroundColor);
-
+        showPickerSheet(builder, container, datePickerColors);
         return builder;
     }
 
@@ -3787,8 +3471,7 @@ public class AlertsCreator {
             return null;
         }
 
-        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, resourcesProvider);
-        builder.setApplyBottomPadding(false);
+        BottomSheet.Builder builder = createPickerSheetBuilder(context, resourcesProvider);
 
         final NumberPicker dayPicker = new NumberPicker(context, resourcesProvider);
         dayPicker.setTextOffset(AndroidUtilities.dp(10));
@@ -3800,63 +3483,15 @@ public class AlertsCreator {
         yearPicker.setItemCount(5);
         yearPicker.setTextOffset(-AndroidUtilities.dp(24));
 
-        LinearLayout container = new LinearLayout(context) {
+        LinearLayout container = createPickerContainer(context, dayPicker, monthPicker, yearPicker);
 
-            boolean ignoreLayout = false;
+        addPickerTitle(context, container, LocaleController.getString("ChooseDate", R.string.ChooseDate), Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider));
 
-            @Override
-            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                ignoreLayout = true;
-                int count;
-                if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
-                    count = 3;
-                } else {
-                    count = 5;
-                }
-                dayPicker.setItemCount(count);
-                monthPicker.setItemCount(count);
-                yearPicker.setItemCount(count);
-                dayPicker.getLayoutParams().height = AndroidUtilities.dp(NumberPicker.DEFAULT_SIZE_PER_COUNT) * count;
-                monthPicker.getLayoutParams().height = AndroidUtilities.dp(NumberPicker.DEFAULT_SIZE_PER_COUNT) * count;
-                yearPicker.getLayoutParams().height = AndroidUtilities.dp(NumberPicker.DEFAULT_SIZE_PER_COUNT) * count;
-                ignoreLayout = false;
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-            }
-
-            @Override
-            public void requestLayout() {
-                if (ignoreLayout) {
-                    return;
-                }
-                super.requestLayout();
-            }
-        };
-        container.setOrientation(LinearLayout.VERTICAL);
-
-        FrameLayout titleLayout = new FrameLayout(context);
-        container.addView(titleLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 22, 0, 0, 4));
-
-        TextView titleView = new TextView(context);
-        titleView.setText(LocaleController.getString("ChooseDate", R.string.ChooseDate));
-        titleView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider));
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-        titleView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
-        titleLayout.addView(titleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 12, 0, 0));
-        titleView.setOnTouchListener((v, event) -> true);
-
-        LinearLayout linearLayout = new LinearLayout(context);
-        linearLayout.setOrientation(LinearLayout.HORIZONTAL);
-        linearLayout.setWeightSum(1.0f);
-        container.addView(linearLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 12, 0, 12));
+        LinearLayout linearLayout = createPickerRow(context, container);
 
         long currentTime = System.currentTimeMillis();
 
-        TextView buttonTextView = new TextView(context) {
-            @Override
-            public CharSequence getAccessibilityClassName() {
-                return Button.class.getName();
-            }
-        };
+        TextView buttonTextView = createPickerButtonTextView(context);
 
         linearLayout.addView(dayPicker, LayoutHelper.createLinear(0, 54 * 5, 0.25f));
         dayPicker.setMinValue(1);

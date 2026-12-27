@@ -28,7 +28,6 @@ import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.view.Gravity;
@@ -78,16 +77,17 @@ import org.telegram.ui.Components.InviteMembersBottomSheet;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.MotionBackgroundDrawable;
 import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.ReorderTouchHelperCallback;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 
 public class EditWidgetActivity extends BaseFragment {
 
     private ListAdapter listAdapter;
     private RecyclerListView listView;
     private ItemTouchHelper itemTouchHelper;
-    private FrameLayout widgetPreview;
 
     private ImageView previewImageView;
 
@@ -116,66 +116,39 @@ public class EditWidgetActivity extends BaseFragment {
         void didSelectDialogs(ArrayList<Long> dialogs);
     }
 
-    public class TouchHelperCallback extends ItemTouchHelper.Callback {
+    public class TouchHelperCallback extends ReorderTouchHelperCallback {
 
         private boolean moved;
 
-        @Override
-        public boolean isLongPressDragEnabled() {
-            return false;
+        public TouchHelperCallback() {
+            super(listView);
         }
 
         @Override
-        public int getMovementFlags(RecyclerView recyclerView, RecyclerView.ViewHolder viewHolder) {
-            if (viewHolder.getItemViewType() != 3) {
-                return makeMovementFlags(0, 0);
-            }
-            return makeMovementFlags(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0);
+        protected int getDragViewType() {
+            return 3;
         }
 
         @Override
-        public boolean onMove(RecyclerView recyclerView, RecyclerView.ViewHolder source, RecyclerView.ViewHolder target) {
-            if (source.getItemViewType() != target.getItemViewType()) {
-                return false;
-            }
-            int p1 = source.getAdapterPosition();
-            int p2 = target.getAdapterPosition();
-            if (listAdapter.swapElements(p1, p2)) {
-                ((GroupCreateUserCell) source.itemView).setDrawDivider(p2 != chatsEndRow - 1);
-                ((GroupCreateUserCell) target.itemView).setDrawDivider(p1 != chatsEndRow - 1);
-                moved = true;
-            }
-            return true;
+        protected boolean swapElements(int fromPosition, int toPosition) {
+            return listAdapter.swapElements(fromPosition, toPosition);
         }
 
         @Override
-        public void onChildDraw(Canvas c, RecyclerView recyclerView, RecyclerView.ViewHolder viewHolder, float dX, float dY, int actionState, boolean isCurrentlyActive) {
-            super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive);
+        protected void onItemsSwapped(RecyclerView.ViewHolder source, RecyclerView.ViewHolder target, int fromPosition, int toPosition) {
+            ((GroupCreateUserCell) source.itemView).setDrawDivider(toPosition != chatsEndRow - 1);
+            ((GroupCreateUserCell) target.itemView).setDrawDivider(fromPosition != chatsEndRow - 1);
+            moved = true;
         }
 
         @Override
-        public void onSelectedChanged(RecyclerView.ViewHolder viewHolder, int actionState) {
-            if (actionState != ItemTouchHelper.ACTION_STATE_IDLE) {
-                listView.cancelClickRunnables(false);
-                viewHolder.itemView.setPressed(true);
-            } else if (moved) {
+        protected void onDragFinished() {
+            if (moved) {
                 if (widgetPreviewCell != null) {
                     widgetPreviewCell.updateDialogs();
                 }
                 moved = false;
             }
-            super.onSelectedChanged(viewHolder, actionState);
-        }
-
-        @Override
-        public void onSwiped(RecyclerView.ViewHolder viewHolder, int direction) {
-
-        }
-
-        @Override
-        public void clearView(RecyclerView recyclerView, RecyclerView.ViewHolder viewHolder) {
-            super.clearView(recyclerView, viewHolder);
-            viewHolder.itemView.setPressed(false);
         }
     }
 
@@ -232,7 +205,46 @@ public class EditWidgetActivity extends BaseFragment {
 
             shadowDrawable = Theme.getThemedDrawableByKey(context, R.drawable.greydivider_bottom, Theme.key_windowBackgroundGrayShadow);
         }
-        
+
+        private Bitmap createAvatarBitmap(TLRPC.User user, TLRPC.Chat chat, TLRPC.FileLocation photoPath) {
+            Bitmap bitmap = null;
+            if (photoPath != null) {
+                File path = getFileLoader().getPathToAttach(photoPath, true);
+                bitmap = BitmapFactory.decodeFile(path.toString());
+            }
+
+            int size = AndroidUtilities.dp(48);
+            Bitmap result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            result.eraseColor(Color.TRANSPARENT);
+            Canvas canvas = new Canvas(result);
+            if (bitmap == null) {
+                AvatarDrawable avatarDrawable;
+                if (user != null) {
+                    avatarDrawable = new AvatarDrawable(user);
+                    if (UserObject.isReplyUser(user)) {
+                        avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_REPLIES);
+                    } else if (UserObject.isUserSelf(user)) {
+                        avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
+                    }
+                } else {
+                    avatarDrawable = new AvatarDrawable(chat);
+                }
+                avatarDrawable.setBounds(0, 0, size, size);
+                avatarDrawable.draw(canvas);
+            } else {
+                BitmapShader shader = new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+                float scale = size / (float) bitmap.getWidth();
+                canvas.save();
+                canvas.scale(scale, scale);
+                roundPaint.setShader(shader);
+                bitmapRect.set(0, 0, bitmap.getWidth(), bitmap.getHeight());
+                canvas.drawRoundRect(bitmapRect, bitmap.getWidth(), bitmap.getHeight(), roundPaint);
+                canvas.restore();
+            }
+            canvas.setBitmap(null);
+            return result;
+        }
+
         public void updateDialogs() {
             if (widgetType == TYPE_CHATS) {
                 for (int a = 0; a < 2; a++) {
@@ -288,45 +300,7 @@ public class EditWidgetActivity extends BaseFragment {
                     ((TextView) cells[a].findViewById(R.id.shortcut_widget_item_text)).setText(name);
 
                     try {
-                        Bitmap bitmap = null;
-                        if (photoPath != null) {
-                            File path = getFileLoader().getPathToAttach(photoPath, true);
-                            bitmap = BitmapFactory.decodeFile(path.toString());
-                        }
-
-                        int size = AndroidUtilities.dp(48);
-                        Bitmap result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-                        result.eraseColor(Color.TRANSPARENT);
-                        Canvas canvas = new Canvas(result);
-                        if (bitmap == null) {
-                            AvatarDrawable avatarDrawable;
-                            if (user != null) {
-                                avatarDrawable = new AvatarDrawable(user);
-                                if (UserObject.isReplyUser(user)) {
-                                    avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_REPLIES);
-                                } else if (UserObject.isUserSelf(user)) {
-                                    avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
-                                }
-                            } else {
-                                avatarDrawable = new AvatarDrawable(chat);
-                            }
-                            avatarDrawable.setBounds(0, 0, size, size);
-                            avatarDrawable.draw(canvas);
-                        } else {
-                            BitmapShader shader = new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                            if (roundPaint == null) {
-                                roundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                                bitmapRect = new RectF();
-                            }
-                            float scale = size / (float) bitmap.getWidth();
-                            canvas.save();
-                            canvas.scale(scale, scale);
-                            roundPaint.setShader(shader);
-                            bitmapRect.set(0, 0, bitmap.getWidth(), bitmap.getHeight());
-                            canvas.drawRoundRect(bitmapRect, bitmap.getWidth(), bitmap.getHeight(), roundPaint);
-                            canvas.restore();
-                        }
-                        canvas.setBitmap(null);
+                        Bitmap result = createAvatarBitmap(user, chat, photoPath);
                         ((ImageView) cells[a].findViewById(R.id.shortcut_widget_item_avatar)).setImageBitmap(result);
                     } catch (Throwable e) {
                         FileLog.e(e);
@@ -550,41 +524,7 @@ public class EditWidgetActivity extends BaseFragment {
                         }
                         ((TextView) cells[position].findViewById(a == 0 ? R.id.contacts_widget_item_text1 : R.id.contacts_widget_item_text2)).setText(name);
                         try {
-                            Bitmap bitmap = null;
-                            if (photoPath != null) {
-                                File path = getFileLoader().getPathToAttach(photoPath, true);
-                                bitmap = BitmapFactory.decodeFile(path.toString());
-                            }
-
-                            int size = AndroidUtilities.dp(48);
-                            Bitmap result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-                            result.eraseColor(Color.TRANSPARENT);
-                            Canvas canvas = new Canvas(result);
-                            if (bitmap == null) {
-                                AvatarDrawable avatarDrawable;
-                                if (user != null) {
-                                    avatarDrawable = new AvatarDrawable(user);
-                                    if (UserObject.isReplyUser(user)) {
-                                        avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_REPLIES);
-                                    } else if (UserObject.isUserSelf(user)) {
-                                        avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
-                                    }
-                                } else {
-                                    avatarDrawable = new AvatarDrawable(chat);
-                                }
-                                avatarDrawable.setBounds(0, 0, size, size);
-                                avatarDrawable.draw(canvas);
-                            } else {
-                                BitmapShader shader = new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                                float scale = size / (float) bitmap.getWidth();
-                                canvas.save();
-                                canvas.scale(scale, scale);
-                                roundPaint.setShader(shader);
-                                bitmapRect.set(0, 0, bitmap.getWidth(), bitmap.getHeight());
-                                canvas.drawRoundRect(bitmapRect, bitmap.getWidth(), bitmap.getHeight(), roundPaint);
-                                canvas.restore();
-                            }
-                            canvas.setBitmap(null);
+                            Bitmap result = createAvatarBitmap(user, chat, photoPath);
                             ((ImageView) cells[position].findViewById(a == 0 ? R.id.contacts_widget_item_avatar1 : R.id.contacts_widget_item_avatar2)).setImageBitmap(result);
                         } catch (Throwable e) {
                             FileLog.e(e);
@@ -940,12 +880,7 @@ public class EditWidgetActivity extends BaseFragment {
                     sortImageView.setScaleType(ImageView.ScaleType.CENTER);
                     cell.setTag(R.id.object_tag, sortImageView);
                     cell.addView(sortImageView, LayoutHelper.createFrame(40, LayoutHelper.MATCH_PARENT, Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT), 10, 0, 10, 0));
-                    sortImageView.setOnTouchListener((v, event) -> {
-                        if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                            itemTouchHelper.startDrag(listView.getChildViewHolder(cell));
-                        }
-                        return false;
-                    });
+                    sortImageView.setOnTouchListener(ReorderTouchHelperCallback.createDragTouchListener(listView, itemTouchHelper, cell));
                     sortImageView.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_chats_pinnedIcon), PorterDuff.Mode.MULTIPLY));
                     view = cell;
                     break;
@@ -1025,10 +960,7 @@ public class EditWidgetActivity extends BaseFragment {
             if (idx1 < 0 || idx2 < 0 || idx1 >= count || idx2 >= count) {
                 return false;
             }
-            Long did1 = selectedDialogs.get(idx1);
-            Long did2 = selectedDialogs.get(idx2);
-            selectedDialogs.set(idx1, did2);
-            selectedDialogs.set(idx2, did1);
+            Collections.swap(selectedDialogs, idx1, idx2);
             notifyItemMoved(fromIndex, toIndex);
             return true;
         }
