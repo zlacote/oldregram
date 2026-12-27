@@ -22,7 +22,6 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BaseController;
 import org.telegram.messenger.BuildVars;
-import org.telegram.messenger.EmuDetector;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.KeepAliveJob;
 import org.telegram.messenger.LocaleController;
@@ -704,15 +703,7 @@ public class ConnectionsManager extends BaseController {
     }
 
     public static int getInitFlags() {
-        int flags = 0;
-        EmuDetector detector = EmuDetector.with(ApplicationLoader.applicationContext);
-        if (detector.detect()) {
-            if (BuildVars.LOGS_ENABLED) {
-                FileLog.d("detected emu");
-            }
-            flags |= 1024;
-        }
-        return flags;
+        return 0;
     }
 
     public static void onBytesSent(int amount, int networkType, final int currentAccount) {
@@ -1218,6 +1209,44 @@ public class ConnectionsManager extends BaseController {
         protected void configureConnection(URLConnection connection) {
         }
 
+        protected DnsLoadTask createNextTask() {
+            return null;
+        }
+
+        protected String getFailureLogMessage() {
+            return null;
+        }
+
+        protected String getNextTaskLogMessage() {
+            return null;
+        }
+
+        @Override
+        protected void onPostExecute(final NativeByteBuffer result) {
+            Utilities.stageQueue.postRunnable(() -> {
+                currentTask = null;
+                if (result != null) {
+                    native_applyDnsConfig(currentAccount, result.address, AccountInstance.getInstance(currentAccount).getUserConfig().getClientPhone(), responseDate);
+                } else {
+                    if (BuildVars.LOGS_ENABLED) {
+                        String message = getFailureLogMessage();
+                        if (message != null) {
+                            FileLog.d(message);
+                        }
+                        message = getNextTaskLogMessage();
+                        if (message != null) {
+                            FileLog.d(message);
+                        }
+                    }
+                    DnsLoadTask task = createNextTask();
+                    if (task != null) {
+                        task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
+                        currentTask = task;
+                    }
+                }
+            });
+        }
+
         protected NativeByteBuffer doInBackground(Void... voids) {
             ByteArrayOutputStream outbuf = null;
             InputStream httpConnectionStream = null;
@@ -1322,21 +1351,18 @@ public class ConnectionsManager extends BaseController {
         }
 
         @Override
-        protected void onPostExecute(final NativeByteBuffer result) {
-            Utilities.stageQueue.postRunnable(() -> {
-                currentTask = null;
-                if (result != null) {
-                    native_applyDnsConfig(currentAccount, result.address, AccountInstance.getInstance(currentAccount).getUserConfig().getClientPhone(), responseDate);
-                } else {
-                    if (BuildVars.LOGS_ENABLED) {
-                        FileLog.d("failed to get google result");
-                        FileLog.d("start mozilla task");
-                    }
-                    MozillaDnsLoadTask task = new MozillaDnsLoadTask(currentAccount);
-                    task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
-                    currentTask = task;
-                }
-            });
+        protected DnsLoadTask createNextTask() {
+            return new MozillaDnsLoadTask(currentAccount);
+        }
+
+        @Override
+        protected String getFailureLogMessage() {
+            return "failed to get google result";
+        }
+
+        @Override
+        protected String getNextTaskLogMessage() {
+            return "start mozilla task";
         }
     }
 
@@ -1358,17 +1384,8 @@ public class ConnectionsManager extends BaseController {
         }
 
         @Override
-        protected void onPostExecute(final NativeByteBuffer result) {
-            Utilities.stageQueue.postRunnable(() -> {
-                currentTask = null;
-                if (result != null) {
-                    native_applyDnsConfig(currentAccount, result.address, AccountInstance.getInstance(currentAccount).getUserConfig().getClientPhone(), responseDate);
-                } else {
-                    if (BuildVars.LOGS_ENABLED) {
-                        FileLog.d("failed to get mozilla txt result");
-                    }
-                }
-            });
+        protected String getFailureLogMessage() {
+            return "failed to get mozilla txt result";
         }
     }
 

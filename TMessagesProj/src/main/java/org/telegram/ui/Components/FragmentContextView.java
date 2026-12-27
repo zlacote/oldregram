@@ -1968,23 +1968,6 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
         }
     }
 
-    private ImageLocation getArtworkThumbImageLocation(MessageObject messageObject) {
-        final TLRPC.Document document = messageObject.getDocument();
-        TLRPC.PhotoSize thumb = document != null ? FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 360) : null;
-        if (!(thumb instanceof TLRPC.TL_photoSize) && !(thumb instanceof TLRPC.TL_photoSizeProgressive)) {
-            thumb = null;
-        }
-        if (thumb != null) {
-            return ImageLocation.getForDocument(thumb, document);
-        } else {
-            final String smallArtworkUrl = messageObject.getArtworkUrl(true);
-            if (smallArtworkUrl != null) {
-                return ImageLocation.getForPath(smallArtworkUrl);
-            }
-        }
-        return null;
-    }
-
     public void checkImport(boolean create) {
         if (chatActivity == null || visible && (currentStyle == STYLE_CONNECTING_GROUP_CALL || currentStyle == STYLE_ACTIVE_GROUP_CALL)) {
             return;
@@ -2557,7 +2540,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             TLRPC.Document document = messageObject.getDocument();
             currentFile = FileLoader.getAttachFileName(document);
             String artworkUrl = messageObject.getArtworkUrl(false);
-            final ImageLocation thumbImageLocation = getArtworkThumbImageLocation(messageObject);
+            final ImageLocation thumbImageLocation = MediaController.getArtworkThumbImageLocation(messageObject);
             if (!TextUtils.isEmpty(artworkUrl)) {
                 imageView.setImage(ImageLocation.getForPath(artworkUrl), null, thumbImageLocation, null, null, 0, 1, messageObject);
             } else if (thumbImageLocation != null) {

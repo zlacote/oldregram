@@ -487,6 +487,25 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
         }
     }
 
+    public static ClickableSpan hit(Layout textLayout, int x, int y, int paddingLeft, int paddingTop) {
+        if (textLayout == null) {
+            return null;
+        }
+        x -= paddingLeft;
+        y -= paddingTop;
+        final int line = textLayout.getLineForVertical(y);
+        final int off = textLayout.getOffsetForHorizontal(line, x);
+        final float left = textLayout.getLineLeft(line);
+        if (left <= x && left + textLayout.getLineWidth(line) >= x && y >= 0 && y <= textLayout.getHeight()) {
+            Spannable buffer = new SpannableString(textLayout.getText());
+            ClickableSpan[] spans = buffer.getSpans(off, off, ClickableSpan.class);
+            if (spans.length != 0 && !AndroidUtilities.isAccessibilityScreenReaderEnabled()) {
+                return spans[0];
+            }
+        }
+        return null;
+    }
+
     public static class LinksTextView extends TextView {
         public interface OnLinkPress {
             public void run(ClickableSpan span);
@@ -544,23 +563,7 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
         }
 
         public ClickableSpan hit(int x, int y) {
-            Layout textLayout = getLayout();
-            if (textLayout == null) {
-                return null;
-            }
-            x -= getPaddingLeft();
-            y -= getPaddingTop();
-            final int line = textLayout.getLineForVertical(y);
-            final int off = textLayout.getOffsetForHorizontal(line, x);
-            final float left = getLayout().getLineLeft(line);
-            if (left <= x && left + textLayout.getLineWidth(line) >= x && y >= 0 && y <= textLayout.getHeight()) {
-                Spannable buffer = new SpannableString(textLayout.getText());
-                ClickableSpan[] spans = buffer.getSpans(off, off, ClickableSpan.class);
-                if (spans.length != 0 && !AndroidUtilities.isAccessibilityScreenReaderEnabled()) {
-                    return spans[0];
-                }
-            }
-            return null;
+            return LinkSpanDrawable.hit(getLayout(), x, y, getPaddingLeft(), getPaddingTop());
         }
 
         @Override

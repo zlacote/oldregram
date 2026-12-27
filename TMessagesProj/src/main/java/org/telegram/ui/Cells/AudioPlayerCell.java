@@ -225,7 +225,7 @@ public class AudioPlayerCell extends View implements DownloadController.FileDown
             miniButtonState = 1;
             radialProgress.setProgress(0, false);
             FileLoader.getInstance(currentAccount).loadFile(currentMessageObject.getDocument(), currentMessageObject, FileLoader.PRIORITY_HIGH, 0);
-            radialProgress.setMiniIcon(getMiniIconForCurrentState(), false, true);
+            radialProgress.setMiniIcon(MediaActionDrawable.getMiniIconForCurrentState(miniButtonState), false, true);
             invalidate();
         } else if (miniButtonState == 1) {
             if (MediaController.getInstance().isPlayingMessage(currentMessageObject)) {
@@ -233,7 +233,7 @@ public class AudioPlayerCell extends View implements DownloadController.FileDown
             }
             miniButtonState = 0;
             FileLoader.getInstance(currentAccount).cancelLoadFile(currentMessageObject.getDocument());
-            radialProgress.setMiniIcon(getMiniIconForCurrentState(), false, true);
+            radialProgress.setMiniIcon(MediaActionDrawable.getMiniIconForCurrentState(miniButtonState), false, true);
             invalidate();
         }
     }
@@ -247,29 +247,29 @@ public class AudioPlayerCell extends View implements DownloadController.FileDown
                 if (hasMiniProgress == 2 && miniButtonState != 1) {
                     miniButtonState = 1;
                     radialProgress.setProgress(0, false);
-                    radialProgress.setMiniIcon(getMiniIconForCurrentState(), false, true);
+                    radialProgress.setMiniIcon(MediaActionDrawable.getMiniIconForCurrentState(miniButtonState), false, true);
                 }
                 buttonState = 1;
-                radialProgress.setIcon(getIconForCurrentState(), false, true);
+                radialProgress.setIcon(MediaActionDrawable.getIconForCurrentState(buttonState), false, true);
                 invalidate();
             }
         } else if (buttonState == 1) {
             boolean result = MediaController.getInstance().pauseMessage(currentMessageObject);
             if (result) {
                 buttonState = 0;
-                radialProgress.setIcon(getIconForCurrentState(), false, true);
+                radialProgress.setIcon(MediaActionDrawable.getIconForCurrentState(buttonState), false, true);
                 invalidate();
             }
         } else if (buttonState == 2) {
             radialProgress.setProgress(0, false);
             FileLoader.getInstance(currentAccount).loadFile(currentMessageObject.getDocument(), currentMessageObject, FileLoader.PRIORITY_NORMAL, 0);
             buttonState = 4;
-            radialProgress.setIcon(getIconForCurrentState(), false, true);
+            radialProgress.setIcon(MediaActionDrawable.getIconForCurrentState(buttonState), false, true);
             invalidate();
         } else if (buttonState == 4) {
             FileLoader.getInstance(currentAccount).cancelLoadFile(currentMessageObject.getDocument());
             buttonState = 2;
-            radialProgress.setIcon(getIconForCurrentState(), false, true);
+            radialProgress.setIcon(MediaActionDrawable.getIconForCurrentState(buttonState), false, true);
             invalidate();
         }
     }
@@ -295,28 +295,6 @@ public class AudioPlayerCell extends View implements DownloadController.FileDown
 
         radialProgress.setProgressColor(getThemedColor(buttonPressed ? Theme.key_chat_inAudioSelectedProgress : Theme.key_chat_inAudioProgress));
         radialProgress.draw(canvas);
-    }
-
-    private int getMiniIconForCurrentState() {
-        if (miniButtonState < 0) {
-            return MediaActionDrawable.ICON_NONE;
-        }
-        if (miniButtonState == 0) {
-            return MediaActionDrawable.ICON_DOWNLOAD;
-        } else {
-            return MediaActionDrawable.ICON_CANCEL;
-        }
-    }
-
-    private int getIconForCurrentState() {
-        if (buttonState == 1) {
-            return MediaActionDrawable.ICON_PAUSE;
-        } else if (buttonState == 2) {
-            return MediaActionDrawable.ICON_DOWNLOAD;
-        } else if (buttonState == 4) {
-            return MediaActionDrawable.ICON_CANCEL;
-        }
-        return MediaActionDrawable.ICON_PLAY;
     }
 
     public void updateButtonState(boolean ifSame, boolean animated) {
@@ -353,19 +331,19 @@ public class AudioPlayerCell extends View implements DownloadController.FileDown
             } else {
                 buttonState = 1;
             }
-            radialProgress.setIcon(getIconForCurrentState(), ifSame, animated);
+            radialProgress.setIcon(MediaActionDrawable.getIconForCurrentState(buttonState), ifSame, animated);
             if (hasMiniProgress == 1) {
                 DownloadController.getInstance(currentAccount).removeLoadingFileObserver(this);
                 miniButtonState = -1;
-                radialProgress.setMiniIcon(getMiniIconForCurrentState(), ifSame, animated);
+                radialProgress.setMiniIcon(MediaActionDrawable.getMiniIconForCurrentState(miniButtonState), ifSame, animated);
             } else {
                 DownloadController.getInstance(currentAccount).addLoadingFileObserver(fileName, currentMessageObject, this);
                 if (!(FileLoader.getInstance(currentAccount).isLoadingFile(fileName))) {
                     miniButtonState = 0;
-                    radialProgress.setMiniIcon(getMiniIconForCurrentState(), ifSame, animated);
+                    radialProgress.setMiniIcon(MediaActionDrawable.getMiniIconForCurrentState(miniButtonState), ifSame, animated);
                 } else {
                     miniButtonState = 1;
-                    radialProgress.setMiniIcon(getMiniIconForCurrentState(), ifSame, animated);
+                    radialProgress.setMiniIcon(MediaActionDrawable.getMiniIconForCurrentState(miniButtonState), ifSame, animated);
                     Float progress = ImageLoader.getInstance().getFileProgress(fileName);
                     if (progress != null) {
                         radialProgress.setProgress(progress, animated);
@@ -383,14 +361,14 @@ public class AudioPlayerCell extends View implements DownloadController.FileDown
                 buttonState = 1;
             }
             radialProgress.setProgress(1, animated);
-            radialProgress.setIcon(getIconForCurrentState(), ifSame, animated);
+            radialProgress.setIcon(MediaActionDrawable.getIconForCurrentState(buttonState), ifSame, animated);
             invalidate();
         } else {
             DownloadController.getInstance(currentAccount).addLoadingFileObserver(fileName, this);
             boolean isLoading = FileLoader.getInstance(currentAccount).isLoadingFile(fileName);
             if (!isLoading) {
                 buttonState = 2;
-                radialProgress.setIcon(getIconForCurrentState(), ifSame, animated);
+                radialProgress.setIcon(MediaActionDrawable.getIconForCurrentState(buttonState), ifSame, animated);
             } else {
                 buttonState = 4;
                 Float progress = ImageLoader.getInstance().getFileProgress(fileName);
@@ -399,7 +377,7 @@ public class AudioPlayerCell extends View implements DownloadController.FileDown
                 } else {
                     radialProgress.setProgress(0, animated);
                 }
-                radialProgress.setIcon(getIconForCurrentState(), ifSame, animated);
+                radialProgress.setIcon(MediaActionDrawable.getIconForCurrentState(buttonState), ifSame, animated);
             }
             invalidate();
         }

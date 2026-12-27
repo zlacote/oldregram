@@ -225,7 +225,7 @@ public class FileLog {
         getInstance().init();
     }
 
-    public static String getNetworkLogPath() {
+    private static String getLogPath(boolean network) {
         if (!BuildVars.LOGS_ENABLED) {
             return "";
         }
@@ -234,29 +234,25 @@ public class FileLog {
             if (dir == null) {
                 return "";
             }
-            getInstance().networkFile = new File(dir, getInstance().dateFormat.format(System.currentTimeMillis()) + "_net.txt");
-            return getInstance().networkFile.getAbsolutePath();
+            File file = new File(dir, getInstance().dateFormat.format(System.currentTimeMillis()) + (network ? "_net.txt" : "_tonlib.txt"));
+            if (network) {
+                getInstance().networkFile = file;
+            } else {
+                getInstance().tonlibFile = file;
+            }
+            return file.getAbsolutePath();
         } catch (Throwable e) {
             e.printStackTrace();
         }
         return "";
     }
 
+    public static String getNetworkLogPath() {
+        return getLogPath(true);
+    }
+
     public static String getTonlibLogPath() {
-        if (!BuildVars.LOGS_ENABLED) {
-            return "";
-        }
-        try {
-            File dir = AndroidUtilities.getLogsDir();
-            if (dir == null) {
-                return "";
-            }
-            getInstance().tonlibFile = new File(dir, getInstance().dateFormat.format(System.currentTimeMillis()) + "_tonlib.txt");
-            return getInstance().tonlibFile.getAbsolutePath();
-        } catch (Throwable e) {
-            e.printStackTrace();
-        }
-        return "";
+        return getLogPath(false);
     }
 
     public static void e(final String message, final Throwable exception) {

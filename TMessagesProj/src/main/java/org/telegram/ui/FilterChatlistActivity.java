@@ -80,6 +80,7 @@ import org.telegram.ui.Components.CrossfadeDrawable;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.FolderBottomSheet;
+import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.Premium.LimitReachedBottomSheet;
 import org.telegram.ui.Components.QRCodeBottomSheet;
@@ -1198,7 +1199,7 @@ public class FilterChatlistActivity extends BaseFragment {
             if (container != null) {
                 float x = 0;
                 float y;
-                getPointOnScreen(linkBox, container, point);
+                ItemOptions.getPointOnScreen(linkBox, container, point);
                 y = point[1];
 
                 final FrameLayout finalContainer = container;
@@ -1207,7 +1208,7 @@ public class FilterChatlistActivity extends BaseFragment {
                     @Override
                     protected void onDraw(Canvas canvas) {
                         canvas.drawColor(0x33000000);
-                        getPointOnScreen(linkBox, finalContainer, point);
+                        ItemOptions.getPointOnScreen(linkBox, finalContainer, point);
                         canvas.save();
                         float clipTop = ((View) linkBox.getParent()).getY() + linkBox.getY();
                         if (clipTop < 1) {
@@ -1310,30 +1311,6 @@ public class FilterChatlistActivity extends BaseFragment {
             QRCodeBottomSheet qrCodeBottomSheet = new QRCodeBottomSheet(getContext(), LocaleController.getString("InviteByQRCode", R.string.InviteByQRCode), lastUrl, LocaleController.getString("QRCodeLinkHelpFolder", R.string.QRCodeLinkHelpFolder), false);
             qrCodeBottomSheet.setCenterAnimation(R.raw.qr_code_logo);
             qrCodeBottomSheet.show();
-        }
-
-        private void getPointOnScreen(FrameLayout frameLayout, FrameLayout finalContainer, float[] point) {
-            float x = 0;
-            float y = 0;
-            View v = frameLayout;
-            while (v != finalContainer) {
-                y += v.getY();
-                x += v.getX();
-                if (v instanceof ScrollView) {
-                    y -= v.getScrollY();
-                }
-                if (!(v.getParent() instanceof View)) {
-                    break;
-                }
-                v = (View) v.getParent();
-                if (!(v instanceof ViewGroup)) {
-                    return;
-                }
-            }
-            x -= finalContainer.getPaddingLeft();
-            y -= finalContainer.getPaddingTop();
-            point[0] = x;
-            point[1] = y;
         }
     }
 

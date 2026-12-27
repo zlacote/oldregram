@@ -252,7 +252,7 @@ public class LinkActionView extends LinearLayout {
             if (container != null) {
                 float x = 0;
                 float y;
-                getPointOnScreen(frameLayout, container, point);
+                ItemOptions.getPointOnScreen(frameLayout, container, point);
                 y = point[1];
 
                 final FrameLayout finalContainer = container;
@@ -261,7 +261,7 @@ public class LinkActionView extends LinearLayout {
                     @Override
                     protected void onDraw(Canvas canvas) {
                         canvas.drawColor(0x33000000);
-                        getPointOnScreen(frameLayout, finalContainer, point);
+                        ItemOptions.getPointOnScreen(frameLayout, finalContainer, point);
                         canvas.save();
                         float clipTop = ((View) frameLayout.getParent()).getY() + frameLayout.getY();
                         if (clipTop < 1) {
@@ -334,30 +334,6 @@ public class LinkActionView extends LinearLayout {
             }
         });
         updateColors();
-    }
-
-    private void getPointOnScreen(FrameLayout frameLayout, FrameLayout finalContainer, float[] point) {
-        float x = 0;
-        float y = 0;
-        View v = frameLayout;
-        while (v != finalContainer) {
-            y += v.getY();
-            x += v.getX();
-            if (v instanceof ScrollView) {
-                y -= v.getScrollY();
-            }
-            if (!(v.getParent() instanceof View)) {
-                break;
-            }
-            v = (View) v.getParent();
-            if (!(v instanceof ViewGroup)) {
-                return;
-            }
-        }
-        x -= finalContainer.getPaddingLeft();
-        y -= finalContainer.getPaddingTop();
-        point[0] = x;
-        point[1] = y;
     }
 
     private String qrText;

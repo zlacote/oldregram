@@ -8900,11 +8900,22 @@ public class MessagesStorage extends BaseController {
         if (chat == null) {
             return;
         }
+        updateEncryptedChatField(chat, "ttl", chat.ttl);
+    }
+
+    public void updateEncryptedChatLayer(TLRPC.EncryptedChat chat) {
+        if (chat == null) {
+            return;
+        }
+        updateEncryptedChatField(chat, "layer", chat.layer);
+    }
+
+    private void updateEncryptedChatField(TLRPC.EncryptedChat chat, String column, int value) {
         storageQueue.postRunnable(() -> {
             SQLitePreparedStatement state = null;
             try {
-                state = database.executeFast("UPDATE enc_chats SET ttl = ? WHERE uid = ?");
-                state.bindInteger(1, chat.ttl);
+                state = database.executeFast("UPDATE enc_chats SET " + column + " = ? WHERE uid = ?");
+                state.bindInteger(1, value);
                 state.bindInteger(2, chat.id);
                 state.step();
             } catch (Exception e) {
@@ -8917,25 +8928,35 @@ public class MessagesStorage extends BaseController {
         });
     }
 
-    public void updateEncryptedChatLayer(TLRPC.EncryptedChat chat) {
-        if (chat == null) {
-            return;
+    private static NativeByteBuffer[] serializeEncryptedChat(TLRPC.EncryptedChat chat) {
+        if ((chat.key_hash == null || chat.key_hash.length < 16) && chat.auth_key != null) {
+            chat.key_hash = AndroidUtilities.calcAuthKeyHash(chat.auth_key);
         }
-        storageQueue.postRunnable(() -> {
-            SQLitePreparedStatement state = null;
-            try {
-                state = database.executeFast("UPDATE enc_chats SET layer = ? WHERE uid = ?");
-                state.bindInteger(1, chat.layer);
-                state.bindInteger(2, chat.id);
-                state.step();
-            } catch (Exception e) {
-                checkSQLException(e);
-            } finally {
-                if (state != null) {
-                    state.dispose();
-                }
-            }
-        });
+        NativeByteBuffer data = new NativeByteBuffer(chat.getObjectSize());
+        NativeByteBuffer data2 = new NativeByteBuffer(chat.a_or_b != null ? chat.a_or_b.length : 1);
+        NativeByteBuffer data3 = new NativeByteBuffer(chat.auth_key != null ? chat.auth_key.length : 1);
+        NativeByteBuffer data4 = new NativeByteBuffer(chat.future_auth_key != null ? chat.future_auth_key.length : 1);
+        NativeByteBuffer data5 = new NativeByteBuffer(chat.key_hash != null ? chat.key_hash.length : 1);
+        chat.serializeToStream(data);
+        if (chat.a_or_b != null) {
+            data2.writeBytes(chat.a_or_b);
+        }
+        if (chat.auth_key != null) {
+            data3.writeBytes(chat.auth_key);
+        }
+        if (chat.future_auth_key != null) {
+            data4.writeBytes(chat.future_auth_key);
+        }
+        if (chat.key_hash != null) {
+            data5.writeBytes(chat.key_hash);
+        }
+        return new NativeByteBuffer[]{data, data2, data3, data4, data5};
+    }
+
+    private static void reuseEncryptedChatBuffers(NativeByteBuffer[] buffers) {
+        for (NativeByteBuffer buffer : buffers) {
+            buffer.reuse();
+        }
     }
 
     public void updateEncryptedChat(TLRPC.EncryptedChat chat) {
@@ -8945,32 +8966,11 @@ public class MessagesStorage extends BaseController {
         storageQueue.postRunnable(() -> {
             SQLitePreparedStatement state = null;
             try {
-                if ((chat.key_hash == null || chat.key_hash.length < 16) && chat.auth_key != null) {
-                    chat.key_hash = AndroidUtilities.calcAuthKeyHash(chat.auth_key);
-                }
-
                 state = database.executeFast("UPDATE enc_chats SET data = ?, g = ?, authkey = ?, ttl = ?, layer = ?, seq_in = ?, seq_out = ?, use_count = ?, exchange_id = ?, key_date = ?, fprint = ?, fauthkey = ?, khash = ?, in_seq_no = ?, admin_id = ?, mtproto_seq = ? WHERE uid = ?");
-                NativeByteBuffer data = new NativeByteBuffer(chat.getObjectSize());
-                NativeByteBuffer data2 = new NativeByteBuffer(chat.a_or_b != null ? chat.a_or_b.length : 1);
-                NativeByteBuffer data3 = new NativeByteBuffer(chat.auth_key != null ? chat.auth_key.length : 1);
-                NativeByteBuffer data4 = new NativeByteBuffer(chat.future_auth_key != null ? chat.future_auth_key.length : 1);
-                NativeByteBuffer data5 = new NativeByteBuffer(chat.key_hash != null ? chat.key_hash.length : 1);
-                chat.serializeToStream(data);
-                state.bindByteBuffer(1, data);
-                if (chat.a_or_b != null) {
-                    data2.writeBytes(chat.a_or_b);
-                }
-                if (chat.auth_key != null) {
-                    data3.writeBytes(chat.auth_key);
-                }
-                if (chat.future_auth_key != null) {
-                    data4.writeBytes(chat.future_auth_key);
-                }
-                if (chat.key_hash != null) {
-                    data5.writeBytes(chat.key_hash);
-                }
-                state.bindByteBuffer(2, data2);
-                state.bindByteBuffer(3, data3);
+                NativeByteBuffer[] buffers = serializeEncryptedChat(chat);
+                state.bindByteBuffer(1, buffers[0]);
+                state.bindByteBuffer(2, buffers[1]);
+                state.bindByteBuffer(3, buffers[2]);
                 state.bindInteger(4, chat.ttl);
                 state.bindInteger(5, chat.layer);
                 state.bindInteger(6, chat.seq_in);
@@ -8979,19 +8979,15 @@ public class MessagesStorage extends BaseController {
                 state.bindLong(9, chat.exchange_id);
                 state.bindInteger(10, chat.key_create_date);
                 state.bindLong(11, chat.future_key_fingerprint);
-                state.bindByteBuffer(12, data4);
-                state.bindByteBuffer(13, data5);
+                state.bindByteBuffer(12, buffers[3]);
+                state.bindByteBuffer(13, buffers[4]);
                 state.bindInteger(14, chat.in_seq_no);
                 state.bindLong(15, chat.admin_id);
                 state.bindInteger(16, chat.mtproto_seq);
                 state.bindInteger(17, chat.id);
 
                 state.step();
-                data.reuse();
-                data2.reuse();
-                data3.reuse();
-                data4.reuse();
-                data5.reuse();
+                reuseEncryptedChatBuffers(buffers);
             } catch (Exception e) {
                 checkSQLException(e);
             } finally {
@@ -9082,35 +9078,14 @@ public class MessagesStorage extends BaseController {
         storageQueue.postRunnable(() -> {
             SQLitePreparedStatement state = null;
             try {
-                if ((chat.key_hash == null || chat.key_hash.length < 16) && chat.auth_key != null) {
-                    chat.key_hash = AndroidUtilities.calcAuthKeyHash(chat.auth_key);
-                }
                 state = database.executeFast("REPLACE INTO enc_chats VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                NativeByteBuffer data = new NativeByteBuffer(chat.getObjectSize());
-                NativeByteBuffer data2 = new NativeByteBuffer(chat.a_or_b != null ? chat.a_or_b.length : 1);
-                NativeByteBuffer data3 = new NativeByteBuffer(chat.auth_key != null ? chat.auth_key.length : 1);
-                NativeByteBuffer data4 = new NativeByteBuffer(chat.future_auth_key != null ? chat.future_auth_key.length : 1);
-                NativeByteBuffer data5 = new NativeByteBuffer(chat.key_hash != null ? chat.key_hash.length : 1);
-
-                chat.serializeToStream(data);
+                NativeByteBuffer[] buffers = serializeEncryptedChat(chat);
                 state.bindInteger(1, chat.id);
                 state.bindLong(2, user.id);
                 state.bindString(3, formatUserSearchName(user));
-                state.bindByteBuffer(4, data);
-                if (chat.a_or_b != null) {
-                    data2.writeBytes(chat.a_or_b);
-                }
-                if (chat.auth_key != null) {
-                    data3.writeBytes(chat.auth_key);
-                }
-                if (chat.future_auth_key != null) {
-                    data4.writeBytes(chat.future_auth_key);
-                }
-                if (chat.key_hash != null) {
-                    data5.writeBytes(chat.key_hash);
-                }
-                state.bindByteBuffer(5, data2);
-                state.bindByteBuffer(6, data3);
+                state.bindByteBuffer(4, buffers[0]);
+                state.bindByteBuffer(5, buffers[1]);
+                state.bindByteBuffer(6, buffers[2]);
                 state.bindInteger(7, chat.ttl);
                 state.bindInteger(8, chat.layer);
                 state.bindInteger(9, chat.seq_in);
@@ -9119,8 +9094,8 @@ public class MessagesStorage extends BaseController {
                 state.bindLong(12, chat.exchange_id);
                 state.bindInteger(13, chat.key_create_date);
                 state.bindLong(14, chat.future_key_fingerprint);
-                state.bindByteBuffer(15, data4);
-                state.bindByteBuffer(16, data5);
+                state.bindByteBuffer(15, buffers[3]);
+                state.bindByteBuffer(16, buffers[4]);
                 state.bindInteger(17, chat.in_seq_no);
                 state.bindLong(18, chat.admin_id);
                 state.bindInteger(19, chat.mtproto_seq);
@@ -9128,11 +9103,7 @@ public class MessagesStorage extends BaseController {
                 state.step();
                 state.dispose();
                 state = null;
-                data.reuse();
-                data2.reuse();
-                data3.reuse();
-                data4.reuse();
-                data5.reuse();
+                reuseEncryptedChatBuffers(buffers);
                 if (dialog != null) {
                     state = database.executeFast("REPLACE INTO dialogs VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                     state.bindLong(1, dialog.id);

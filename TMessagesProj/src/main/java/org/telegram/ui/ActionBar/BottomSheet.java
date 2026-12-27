@@ -1792,30 +1792,27 @@ public class BottomSheet extends Dialog {
         }
     }
 
-    public int getLeftInset() {
+    private int getInset(boolean left) {
         if (lastInsets != null) {
             float inset;
             if (AVOID_SYSTEM_CUTOUT_FULLSCREEN && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && lastInsets.getDisplayCutout() != null) {
-                inset = lastInsets.getDisplayCutout().getSafeInsetLeft() + (lastInsets.getSystemWindowInsetLeft() - lastInsets.getDisplayCutout().getSafeInsetLeft()) * (1f - hideSystemVerticalInsetsProgress);
+                int safeInset = left ? lastInsets.getDisplayCutout().getSafeInsetLeft() : lastInsets.getDisplayCutout().getSafeInsetRight();
+                int systemInset = left ? lastInsets.getSystemWindowInsetLeft() : lastInsets.getSystemWindowInsetRight();
+                inset = safeInset + (systemInset - safeInset) * (1f - hideSystemVerticalInsetsProgress);
             } else {
-                inset = lastInsets.getSystemWindowInsetLeft() * (1f - hideSystemVerticalInsetsProgress);
+                inset = (left ? lastInsets.getSystemWindowInsetLeft() : lastInsets.getSystemWindowInsetRight()) * (1f - hideSystemVerticalInsetsProgress);
             }
             return (int) inset;
         }
         return 0;
     }
 
+    public int getLeftInset() {
+        return getInset(true);
+    }
+
     public int getRightInset() {
-        if (lastInsets != null) {
-            float inset;
-            if (AVOID_SYSTEM_CUTOUT_FULLSCREEN && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && lastInsets.getDisplayCutout() != null) {
-                inset = lastInsets.getDisplayCutout().getSafeInsetRight() + (lastInsets.getSystemWindowInsetRight() - lastInsets.getDisplayCutout().getSafeInsetRight()) * (1f - hideSystemVerticalInsetsProgress);
-            } else {
-                inset = lastInsets.getSystemWindowInsetRight() * (1f - hideSystemVerticalInsetsProgress);
-            }
-            return (int) inset;
-        }
-        return 0;
+        return getInset(false);
     }
 
     public int getStatusBarHeight() {

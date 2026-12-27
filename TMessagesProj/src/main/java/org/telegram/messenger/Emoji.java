@@ -754,9 +754,13 @@ public class Emoji {
     }
 
     public static void saveRecentEmoji() {
+        saveEmojiMap(emojiUseHistory, "emojis2");
+    }
+
+    private static <T> void saveEmojiMap(HashMap<String, T> map, String key) {
         SharedPreferences preferences = MessagesController.getGlobalEmojiSettings();
         StringBuilder stringBuilder = new StringBuilder();
-        for (HashMap.Entry<String, Integer> entry : emojiUseHistory.entrySet()) {
+        for (HashMap.Entry<String, T> entry : map.entrySet()) {
             if (stringBuilder.length() != 0) {
                 stringBuilder.append(",");
             }
@@ -764,7 +768,7 @@ public class Emoji {
             stringBuilder.append("=");
             stringBuilder.append(entry.getValue());
         }
-        preferences.edit().putString("emojis2", stringBuilder.toString()).apply();
+        preferences.edit().putString(key, stringBuilder.toString()).apply();
     }
 
     public static void clearRecentEmoji() {
@@ -847,16 +851,6 @@ public class Emoji {
     }
 
     public static void saveEmojiColors() {
-        SharedPreferences preferences = MessagesController.getGlobalEmojiSettings();
-        StringBuilder stringBuilder = new StringBuilder();
-        for (HashMap.Entry<String, String> entry : emojiColor.entrySet()) {
-            if (stringBuilder.length() != 0) {
-                stringBuilder.append(",");
-            }
-            stringBuilder.append(entry.getKey());
-            stringBuilder.append("=");
-            stringBuilder.append(entry.getValue());
-        }
-        preferences.edit().putString("color", stringBuilder.toString()).apply();
+        saveEmojiMap(emojiColor, "color");
     }
 }

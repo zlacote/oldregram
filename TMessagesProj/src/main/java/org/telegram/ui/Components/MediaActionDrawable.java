@@ -37,6 +37,28 @@ public class MediaActionDrawable extends Drawable {
     public static final int ICON_CANCEL_FILL = 14;
     public static final int ICON_UPDATE = 15;
 
+    public static int getIconForCurrentState(int buttonState) {
+        if (buttonState == 1) {
+            return ICON_PAUSE;
+        } else if (buttonState == 2) {
+            return ICON_DOWNLOAD;
+        } else if (buttonState == 4) {
+            return ICON_CANCEL;
+        }
+        return ICON_PLAY;
+    }
+
+    public static int getMiniIconForCurrentState(int miniButtonState) {
+        if (miniButtonState < 0) {
+            return ICON_NONE;
+        }
+        if (miniButtonState == 0) {
+            return ICON_DOWNLOAD;
+        } else {
+            return ICON_CANCEL;
+        }
+    }
+
     private TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Paint backPaint = new Paint(Paint.ANTI_ALIAS_FLAG);

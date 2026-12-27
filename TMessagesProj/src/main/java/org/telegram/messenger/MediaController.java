@@ -900,6 +900,23 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
     private static volatile MediaController Instance;
 
+    public static ImageLocation getArtworkThumbImageLocation(MessageObject messageObject) {
+        final TLRPC.Document document = messageObject.getDocument();
+        TLRPC.PhotoSize thumb = document != null ? FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 360) : null;
+        if (!(thumb instanceof TLRPC.TL_photoSize) && !(thumb instanceof TLRPC.TL_photoSizeProgressive)) {
+            thumb = null;
+        }
+        if (thumb != null) {
+            return ImageLocation.getForDocument(thumb, document);
+        } else {
+            final String smallArtworkUrl = messageObject.getArtworkUrl(true);
+            if (smallArtworkUrl != null) {
+                return ImageLocation.getForPath(smallArtworkUrl);
+            }
+        }
+        return null;
+    }
+
     public static MediaController getInstance() {
         MediaController localInstance = Instance;
         if (localInstance == null) {

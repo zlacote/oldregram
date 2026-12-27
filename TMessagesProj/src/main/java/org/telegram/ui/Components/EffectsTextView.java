@@ -78,23 +78,7 @@ public class EffectsTextView extends SpoilersTextView {
     }
 
     public ClickableSpan hit(int x, int y) {
-        Layout textLayout = getLayout();
-        if (textLayout == null) {
-            return null;
-        }
-        x -= getPaddingLeft();
-        y -= getPaddingTop();
-        final int line = textLayout.getLineForVertical(y);
-        final int off = textLayout.getOffsetForHorizontal(line, x);
-        final float left = getLayout().getLineLeft(line);
-        if (left <= x && left + textLayout.getLineWidth(line) >= x && y >= 0 && y <= textLayout.getHeight()) {
-            Spannable buffer = new SpannableString(textLayout.getText());
-            ClickableSpan[] spans = buffer.getSpans(off, off, ClickableSpan.class);
-            if (spans.length != 0 && !AndroidUtilities.isAccessibilityScreenReaderEnabled()) {
-                return spans[0];
-            }
-        }
-        return null;
+        return LinkSpanDrawable.hit(getLayout(), x, y, getPaddingLeft(), getPaddingTop());
     }
 
     @Override

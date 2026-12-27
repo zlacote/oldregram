@@ -1578,19 +1578,6 @@ public class ViewPagerFixed extends FrameLayout {
             }
         }
 
-        private int getChildWidth(TextView child) {
-            Layout layout = child.getLayout();
-            if (layout != null) {
-                int w = (int) Math.ceil(layout.getLineWidth(0)) + AndroidUtilities.dp(2);
-                if (child.getCompoundDrawables()[2] != null) {
-                    w += child.getCompoundDrawables()[2].getIntrinsicWidth() + AndroidUtilities.dp(6);
-                }
-                return w;
-            } else {
-                return child.getMeasuredWidth();
-            }
-        }
-
         public void onPageScrolled(int position, int first) {
             if (currentPosition == position) {
                 return;
