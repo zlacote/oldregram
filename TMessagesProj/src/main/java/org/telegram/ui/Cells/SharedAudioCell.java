@@ -44,54 +44,32 @@ import org.telegram.ui.FilteredSearchView;
 
 import com.exteragram.messenger.ExteraConfig;
 
-public class SharedAudioCell extends FrameLayout implements DownloadController.FileDownloadProgressListener, NotificationCenter.NotificationCenterDelegate {
+public class SharedAudioCell extends BaseAudioCell {
 
     private SpannableStringBuilder dotSpan;
     private CheckBox2 checkBox;
 
     private boolean needDivider;
 
-    private boolean buttonPressed;
-    private boolean miniButtonPressed;
-    private int hasMiniProgress;
-    private int buttonX;
-    private int buttonY;
 
-    private int titleY = AndroidUtilities.dp(9);
-    private StaticLayout titleLayout;
     private float titleLayoutLeft, titleLayoutWidth;
-    AnimatedEmojiSpan.EmojiGroupedSpans titleLayoutEmojis;
 
-    private int descriptionY = AndroidUtilities.dp(29);
-    AnimatedEmojiSpan.EmojiGroupedSpans descriptionLayoutEmojis;
     private float descriptionLayoutLeft, descriptionLayoutWidth;
-    private StaticLayout descriptionLayout;
 
     private int captionY = AndroidUtilities.dp(29);
     AnimatedEmojiSpan.EmojiGroupedSpans captionLayoutEmojis;
     private float captionLayoutLeft, captionLayoutWidth;
     private StaticLayout captionLayout;
 
-    private MessageObject currentMessageObject;
 
-    private boolean checkForButtonPress;
 
-    private int currentAccount = UserConfig.selectedAccount;
-    private int TAG;
-    private int buttonState;
-    private int miniButtonState;
-    private RadialProgress2 radialProgress;
 
-    private int viewType;
 
-    public final static int VIEW_TYPE_DEFAULT = 0;
-    public final static int VIEW_TYPE_GLOBAL_SEARCH = 1;
     private StaticLayout dateLayout;
     private int dateLayoutX;
 
     private TextPaint description2TextPaint;
     private TextPaint captionTextPaint;
-    private final Theme.ResourcesProvider resourcesProvider;
 
     boolean showReorderIcon;
     float showReorderIconProgress;
@@ -107,17 +85,8 @@ public class SharedAudioCell extends FrameLayout implements DownloadController.F
     }
 
     public SharedAudioCell(Context context, int viewType, Theme.ResourcesProvider resourcesProvider) {
-        super(context);
-        this.resourcesProvider = resourcesProvider;
-        this.viewType = viewType;
-        setFocusable(true);
+        super(context, viewType, resourcesProvider);
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-
-        radialProgress = new RadialProgress2(this, resourcesProvider);
-        radialProgress.setColorKeys(Theme.key_chat_inLoader, Theme.key_chat_inLoaderSelected, Theme.key_chat_inMediaIcon, Theme.key_chat_inMediaIconSelected);
-
-        TAG = DownloadController.getInstance(currentAccount).generateObserverTag();
-        setWillNotDraw(false);
 
         checkBox = new CheckBox2(context, 22, resourcesProvider);
         checkBox.setVisibility(INVISIBLE);
@@ -258,35 +227,48 @@ public class SharedAudioCell extends FrameLayout implements DownloadController.F
         checkBox.setChecked(checked, animated);
     }
 
-    public void setCheckForButtonPress(boolean value) {
-        checkForButtonPress = value;
+    @Override
+    protected boolean resolveFileExists() {
+        return currentMessageObject.attachPathExists || currentMessageObject.mediaExists;
+    }
+
+    @Override
+    protected boolean isStreamingEnabled() {
+        return SharedConfig.streamMedia && currentMessageObject.isMusic() && (int) currentMessageObject.getDialogId() != 0;
+    }
+
+    @Override
+    protected void onStreamingDisabled() {
+        hasMiniProgress = 0;
+        miniButtonState = -1;
+    }
+
+    @Override
+    protected boolean shouldResetProgressWhenNotLoading() {
+        return true;
+    }
+
+    @Override
+    protected boolean shouldMarkDownloaded() {
+        return true;
     }
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        radialProgress.onAttachedToWindow();
         updateButtonState(false, false);
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.messagePlayingDidReset);
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.messagePlayingDidStart);
-
-        titleLayoutEmojis = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, titleLayoutEmojis, titleLayout);
-        descriptionLayoutEmojis = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, descriptionLayoutEmojis, descriptionLayout);
         captionLayoutEmojis = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, captionLayoutEmojis, captionLayout);
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
-        DownloadController.getInstance(currentAccount).removeLoadingFileObserver(this);
-        radialProgress.onDetachedFromWindow();
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingDidReset);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingDidStart);
-
-        AnimatedEmojiSpan.release(this, titleLayoutEmojis);
-        AnimatedEmojiSpan.release(this, descriptionLayoutEmojis);
         AnimatedEmojiSpan.release(this, captionLayoutEmojis);
     }
 
@@ -294,262 +276,15 @@ public class SharedAudioCell extends FrameLayout implements DownloadController.F
         return currentMessageObject;
     }
 
-    public void initStreamingIcons() {
-        radialProgress.initMiniIcons();
-    }
-
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
         return onTouchEvent(ev);
-    }
-
-    private boolean checkAudioMotionEvent(MotionEvent event) {
-        int x = (int) event.getX();
-        int y = (int) event.getY();
-        boolean result = false;
-        int side = AndroidUtilities.dp(36);
-        boolean area = false;
-        if (miniButtonState >= 0) {
-            int offset = AndroidUtilities.dp(27);
-            area = x >= buttonX + offset && x <= buttonX + offset + side && y >= buttonY + offset && y <= buttonY + offset + side;
-        }
-        if (event.getAction() == MotionEvent.ACTION_DOWN) {
-            if (area) {
-                miniButtonPressed = true;
-                radialProgress.setPressed(miniButtonPressed, true);
-                invalidate();
-                result = true;
-            } else if (checkForButtonPress && radialProgress.getProgressRect().contains(x, y)) {
-                requestDisallowInterceptTouchEvent(true);
-                buttonPressed = true;
-                radialProgress.setPressed(buttonPressed, false);
-                invalidate();
-                result = true;
-            }
-        } else if (event.getAction() == MotionEvent.ACTION_UP) {
-            if (miniButtonPressed) {
-                miniButtonPressed = false;
-                playSoundEffect(SoundEffectConstants.CLICK);
-                didPressedMiniButton(true);
-                invalidate();
-            } else if (buttonPressed) {
-                buttonPressed = false;
-                playSoundEffect(SoundEffectConstants.CLICK);
-                didPressedButton();
-                invalidate();
-            }
-            requestDisallowInterceptTouchEvent(false);
-        } else if (event.getAction() == MotionEvent.ACTION_CANCEL) {
-            requestDisallowInterceptTouchEvent(false);
-            miniButtonPressed = false;
-            buttonPressed = false;
-            invalidate();
-        } else if (event.getAction() == MotionEvent.ACTION_MOVE) {
-            if (!area && miniButtonPressed) {
-                miniButtonPressed = false;
-                invalidate();
-            }
-        }
-        radialProgress.setPressed(miniButtonPressed, true);
-        return result || buttonPressed;
-    }
-
-    @Override
-    public boolean onTouchEvent(MotionEvent event) {
-        if (currentMessageObject == null) {
-            return super.onTouchEvent(event);
-        }
-        boolean result = checkAudioMotionEvent(event);
-        if (event.getAction() == MotionEvent.ACTION_CANCEL) {
-            miniButtonPressed = false;
-            buttonPressed = false;
-            result = false;
-            radialProgress.setPressed(buttonPressed, false);
-            radialProgress.setPressed(miniButtonPressed, true);
-        }
-
-        return result;
-    }
-
-    private void didPressedMiniButton(boolean animated) {
-        if (miniButtonState == 0) {
-            miniButtonState = 1;
-            radialProgress.setProgress(0, false);
-            FileLoader.getInstance(currentAccount).loadFile(currentMessageObject.getDocument(), currentMessageObject, FileLoader.PRIORITY_NORMAL, 0);
-            radialProgress.setMiniIcon(MediaActionDrawable.getMiniIconForCurrentState(miniButtonState), false, true);
-            invalidate();
-        } else if (miniButtonState == 1) {
-            if (MediaController.getInstance().isPlayingMessage(currentMessageObject)) {
-                MediaController.getInstance().cleanupPlayer(true, true);
-            }
-            miniButtonState = 0;
-            FileLoader.getInstance(currentAccount).cancelLoadFile(currentMessageObject.getDocument());
-            radialProgress.setMiniIcon(MediaActionDrawable.getMiniIconForCurrentState(miniButtonState), false, true);
-            invalidate();
-        }
-    }
-
-    public void didPressedButton() {
-        if (buttonState == 0) {
-            if (miniButtonState == 0) {
-                currentMessageObject.putInDownloadsStore = true;
-                FileLoader.getInstance(currentAccount).loadFile(currentMessageObject.getDocument(), currentMessageObject, FileLoader.PRIORITY_NORMAL, 0);
-            }
-            if (needPlayMessage(currentMessageObject)) {
-                if (hasMiniProgress == 2 && miniButtonState != 1) {
-                    miniButtonState = 1;
-                    radialProgress.setProgress(0, false);
-                    radialProgress.setMiniIcon(MediaActionDrawable.getMiniIconForCurrentState(miniButtonState), false, true);
-                }
-                buttonState = 1;
-                radialProgress.setIcon(MediaActionDrawable.getIconForCurrentState(buttonState), false, true);
-                invalidate();
-            }
-        } else if (buttonState == 1) {
-            boolean result = MediaController.getInstance().pauseMessage(currentMessageObject);
-            if (result) {
-                buttonState = 0;
-                radialProgress.setIcon(MediaActionDrawable.getIconForCurrentState(buttonState), false, true);
-                invalidate();
-            }
-        } else if (buttonState == 2) {
-            radialProgress.setProgress(0, false);
-            currentMessageObject.putInDownloadsStore = true;
-            FileLoader.getInstance(currentAccount).loadFile(currentMessageObject.getDocument(), currentMessageObject, FileLoader.PRIORITY_NORMAL, 0);
-            buttonState = 4;
-            radialProgress.setIcon(MediaActionDrawable.getIconForCurrentState(buttonState), false, true);
-            invalidate();
-        } else if (buttonState == 4) {
-            FileLoader.getInstance(currentAccount).cancelLoadFile(currentMessageObject.getDocument());
-            buttonState = 2;
-            radialProgress.setIcon(MediaActionDrawable.getIconForCurrentState(buttonState), false, true);
-            invalidate();
-        }
-    }
-
-
-    public void updateButtonState(boolean ifSame, boolean animated) {
-        String fileName = currentMessageObject.getFileName();
-        if (TextUtils.isEmpty(fileName)) {
-            return;
-        }
-        boolean fileExists = currentMessageObject.attachPathExists || currentMessageObject.mediaExists;
-        if (SharedConfig.streamMedia && currentMessageObject.isMusic() && (int) currentMessageObject.getDialogId() != 0) {
-            hasMiniProgress = fileExists ? 1 : 2;
-            fileExists = true;
-        } else {
-            hasMiniProgress = 0;
-            miniButtonState = -1;
-        }
-        if (hasMiniProgress != 0) {
-            radialProgress.setMiniProgressBackgroundColor(getThemedColor(currentMessageObject.isOutOwner() ? Theme.key_chat_outLoader : Theme.key_chat_inLoader));
-            boolean playing = MediaController.getInstance().isPlayingMessage(currentMessageObject);
-            if (!playing || playing && MediaController.getInstance().isMessagePaused()) {
-                buttonState = 0;
-            } else {
-                buttonState = 1;
-            }
-            radialProgress.setIcon(MediaActionDrawable.getIconForCurrentState(buttonState), ifSame, animated);
-            if (hasMiniProgress == 1) {
-                DownloadController.getInstance(currentAccount).removeLoadingFileObserver(this);
-                miniButtonState = -1;
-                radialProgress.setMiniIcon(MediaActionDrawable.getMiniIconForCurrentState(miniButtonState), ifSame, animated);
-            } else {
-                DownloadController.getInstance(currentAccount).addLoadingFileObserver(fileName, currentMessageObject, this);
-                if (!FileLoader.getInstance(currentAccount).isLoadingFile(fileName)) {
-                    miniButtonState = 0;
-                    radialProgress.setMiniIcon(MediaActionDrawable.getMiniIconForCurrentState(miniButtonState), ifSame, animated);
-                } else {
-                    miniButtonState = 1;
-                    radialProgress.setMiniIcon(MediaActionDrawable.getMiniIconForCurrentState(miniButtonState), ifSame, animated);
-                    Float progress = ImageLoader.getInstance().getFileProgress(fileName);
-                    if (progress != null) {
-                        radialProgress.setProgress(progress, animated);
-                    } else {
-                        radialProgress.setProgress(0, animated);
-                    }
-                }
-            }
-        } else if (fileExists) {
-            DownloadController.getInstance(currentAccount).removeLoadingFileObserver(this);
-            boolean playing = MediaController.getInstance().isPlayingMessage(currentMessageObject);
-            if (!playing || playing && MediaController.getInstance().isMessagePaused()) {
-                buttonState = 0;
-            } else {
-                buttonState = 1;
-            }
-            radialProgress.setProgress(1, animated);
-            radialProgress.setIcon(MediaActionDrawable.getIconForCurrentState(buttonState), ifSame, animated);
-            invalidate();
-        } else {
-            DownloadController.getInstance(currentAccount).addLoadingFileObserver(fileName, currentMessageObject, this);
-            boolean isLoading = FileLoader.getInstance(currentAccount).isLoadingFile(fileName);
-            if (!isLoading) {
-                buttonState = 2;
-                radialProgress.setProgress(0, animated);
-            } else {
-                buttonState = 4;
-                Float progress = ImageLoader.getInstance().getFileProgress(fileName);
-                if (progress != null) {
-                    radialProgress.setProgress(progress, animated);
-                } else {
-                    radialProgress.setProgress(0, animated);
-                }
-            }
-            radialProgress.setIcon(MediaActionDrawable.getIconForCurrentState(buttonState), ifSame, animated);
-            invalidate();
-        }
-    }
-
-    @Override
-    public void onFailedDownload(String fileName, boolean canceled) {
-        updateButtonState(true, canceled);
-    }
-
-    @Override
-    public void onSuccessDownload(String fileName) {
-        radialProgress.setProgress(1, true);
-        updateButtonState(false, true);
-    }
-
-    @Override
-    public void onProgressDownload(String fileName, long downloadSize, long totalSize) {
-        float progress = Math.min(1f, downloadSize / (float) totalSize);
-        radialProgress.setProgress(progress, true);
-        if (hasMiniProgress != 0) {
-            if (miniButtonState != 1) {
-                updateButtonState(false, true);
-            }
-        } else {
-            if (buttonState != 4) {
-                updateButtonState(false, true);
-            }
-        }
-    }
-
-    @Override
-    public void onProgressUpload(String fileName, long uploadedSize, long totalSize, boolean isEncrypted) {
-
-    }
-
-    @Override
-    public int getObserverTag() {
-        return TAG;
-    }
-
-    protected boolean needPlayMessage(MessageObject messageObject) {
-        return false;
     }
 
     @Override
     public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info);
         info.setEnabled(true);
-        if (currentMessageObject.isMusic()) {
-            info.setText(LocaleController.formatString("AccDescrMusicInfo", R.string.AccDescrMusicInfo, currentMessageObject.getMusicAuthor(), currentMessageObject.getMusicTitle()));
-        } else if (titleLayout != null && descriptionLayout != null) {
-            info.setText(titleLayout.getText() + ", " + descriptionLayout.getText());
-        }
         if (checkBox.isChecked()) {
             info.setCheckable(true);
             info.setChecked(true);
@@ -559,10 +294,6 @@ public class SharedAudioCell extends FrameLayout implements DownloadController.F
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         updateButtonState(false, true);
-    }
-
-    private int getThemedColor(int key) {
-        return Theme.getColor(key, resourcesProvider);
     }
 
     float enterAlpha = 1f;
