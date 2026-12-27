@@ -6,6 +6,7 @@ import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
+import android.app.Activity;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
@@ -36,8 +37,11 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.AdjustPanLayoutHelper;
+import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.ChatActivity;
+import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.Cells.GraySectionCell;
 import org.telegram.ui.Cells.GroupCallTextCell;
 import org.telegram.ui.Cells.GroupCallUserCell;
@@ -322,8 +326,35 @@ public class UsersAlertBase extends BottomSheet {
         }
     }
 
+    protected boolean enterEventSent;
+
     protected void onSearchViewTouched(MotionEvent ev, EditTextBoldCursor searchEditText) {
 
+    }
+
+    protected void enterSearchText(EditTextBoldCursor searchEditText) {
+        if (enterEventSent) {
+            return;
+        }
+        Activity activity = AndroidUtilities.findActivity(getContext());
+        BaseFragment fragment = null;
+        if (activity instanceof LaunchActivity) {
+            fragment = ((LaunchActivity) activity).getActionBarLayout().getFragmentStack().get(((LaunchActivity) activity).getActionBarLayout().getFragmentStack().size() - 1);
+        }
+        if (fragment instanceof ChatActivity) {
+            boolean keyboardVisible = ((ChatActivity) fragment).needEnterText();
+            enterEventSent = true;
+            AndroidUtilities.runOnUIThread(() -> {
+                setFocusable(true);
+                searchEditText.requestFocus();
+                AndroidUtilities.runOnUIThread(() -> AndroidUtilities.showKeyboard(searchEditText));
+            }, keyboardVisible ? 200 : 0);
+        } else {
+            enterEventSent = true;
+            setFocusable(true);
+            searchEditText.requestFocus();
+            AndroidUtilities.runOnUIThread(() -> AndroidUtilities.showKeyboard(searchEditText));
+        }
     }
 
     protected void search(String text) {

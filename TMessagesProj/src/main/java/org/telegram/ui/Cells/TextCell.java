@@ -11,7 +11,6 @@ package org.telegram.ui.Cells;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.Drawable;
@@ -52,11 +51,7 @@ public class TextCell extends FrameLayout {
     private boolean prioritizeTitleOverValue;
     private Theme.ResourcesProvider resourcesProvider;
     private boolean attached;
-    private int loadingSize;
-    private boolean drawLoading;
-    private boolean measureDelay;
-    private float loadingProgress;
-    private float drawLoadingProgress;
+    private final TextCellLoading loading = new TextCellLoading();
 
     private int lastWidth;
 
@@ -603,73 +598,14 @@ public class TextCell extends FrameLayout {
     }
 
     public void setDrawLoading(boolean drawLoading, int size, boolean animated) {
-        this.drawLoading = drawLoading;
-        this.loadingSize = size;
-
-        if (!animated) {
-            drawLoadingProgress = drawLoading ? 1f : 0f;
-        } else {
-            measureDelay = true;
-        }
+        loading.setDrawLoading(drawLoading, size, animated);
         invalidate();
     }
 
-    Paint paint;
-    private boolean incrementLoadingProgress;
-    private int changeProgressStartDelay;
-
     @Override
     protected void dispatchDraw(Canvas canvas) {
-        if (drawLoading || drawLoadingProgress != 0) {
-            if (paint == null) {
-                paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                paint.setColor(Theme.getColor(Theme.key_dialogSearchBackground, resourcesProvider));
-            }
-            //LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT;
-            if (incrementLoadingProgress) {
-                loadingProgress += 16 / 1000f;
-                if (loadingProgress > 1f) {
-                    loadingProgress = 1f;
-                    incrementLoadingProgress = false;
-                }
-            } else {
-                loadingProgress -= 16 / 1000f;
-                if (loadingProgress < 0) {
-                    loadingProgress = 0;
-                    incrementLoadingProgress = true;
-                }
-            }
-
-            if (changeProgressStartDelay > 0) {
-                changeProgressStartDelay -= 15;
-            } else if (drawLoading && drawLoadingProgress != 1f) {
-                drawLoadingProgress += 16 / 150f;
-                if (drawLoadingProgress > 1f) {
-                    drawLoadingProgress = 1f;
-                }
-            } else if (!drawLoading && drawLoadingProgress != 0) {
-                drawLoadingProgress -= 16 / 150f;
-                if (drawLoadingProgress < 0) {
-                    drawLoadingProgress = 0;
-                }
-            }
-
-            float alpha = (0.6f + 0.4f * loadingProgress) * drawLoadingProgress;
-            paint.setAlpha((int) (255 * alpha));
-            int cy = getMeasuredHeight() >> 1;
-            AndroidUtilities.rectTmp.set(
-                getMeasuredWidth() - AndroidUtilities.dp(21) - AndroidUtilities.dp(loadingSize),
-                cy - AndroidUtilities.dp(3),
-                getMeasuredWidth() - AndroidUtilities.dp(21),
-                cy + AndroidUtilities.dp(3)
-            );
-            if (LocaleController.isRTL) {
-                AndroidUtilities.rectTmp.left = getMeasuredWidth() - AndroidUtilities.rectTmp.left;
-                AndroidUtilities.rectTmp.right = getMeasuredWidth() - AndroidUtilities.rectTmp.right;
-            }
-            canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(3), AndroidUtilities.dp(3), paint);
-            invalidate();
-        }
+        loading.draw(canvas, this, 21, resourcesProvider);
+        float drawLoadingProgress = loading.getDrawLoadingProgress();
         valueTextView.setAlpha(1f - drawLoadingProgress);
         valueSpoilersTextView.setAlpha(1f - drawLoadingProgress);
         super.dispatchDraw(canvas);

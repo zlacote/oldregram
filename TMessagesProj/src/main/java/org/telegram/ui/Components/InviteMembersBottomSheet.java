@@ -994,7 +994,6 @@ public class InviteMembersBottomSheet extends UsersAlertBase implements Notifica
         }
     }
 
-    boolean enterEventSent;
     float y;
 
     @Override
@@ -1002,27 +1001,7 @@ public class InviteMembersBottomSheet extends UsersAlertBase implements Notifica
         if (ev.getAction() == MotionEvent.ACTION_DOWN) {
             y = scrollOffsetY;
         } else if (ev.getAction() == MotionEvent.ACTION_UP && Math.abs(scrollOffsetY - y) < touchSlop) {
-            if (!enterEventSent) {
-                Activity activity = AndroidUtilities.findActivity(getContext());
-                BaseFragment fragment = null;
-                if (activity instanceof LaunchActivity) {
-                    fragment = ((LaunchActivity) activity).getActionBarLayout().getFragmentStack().get(((LaunchActivity) activity).getActionBarLayout().getFragmentStack().size() - 1);
-                }
-                if (fragment instanceof ChatActivity) {
-                    boolean keyboardVisible = ((ChatActivity) fragment).needEnterText();
-                    enterEventSent = true;
-                    AndroidUtilities.runOnUIThread(() -> {
-                        setFocusable(true);
-                        searchEditText.requestFocus();
-                        AndroidUtilities.runOnUIThread(() -> AndroidUtilities.showKeyboard(searchEditText));
-                    }, keyboardVisible ? 200 : 0);
-                } else {
-                    enterEventSent = true;
-                    setFocusable(true);
-                    searchEditText.requestFocus();
-                    AndroidUtilities.runOnUIThread(() -> AndroidUtilities.showKeyboard(searchEditText));
-                }
-            }
+            enterSearchText(searchEditText);
         }
     }
 

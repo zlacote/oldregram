@@ -390,6 +390,29 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
         private TLRPC.TL_pageBlockEmbedPost parent;
     }
 
+    private static void setTextLayoutAccessibility(AccessibilityNodeInfo info, DrawingText textLayout) {
+        if (textLayout == null) {
+            return;
+        }
+        info.setText(textLayout.getText());
+    }
+
+    private static void setTextLayoutAccessibility(AccessibilityNodeInfo info, DrawingText textLayout, String suffix) {
+        if (textLayout == null) {
+            return;
+        }
+        info.setText(textLayout.getText() + ", " + suffix);
+    }
+
+    private static void setCaptionAccessibility(AccessibilityNodeInfo info, String title, DrawingText captionLayout) {
+        StringBuilder sb = new StringBuilder(title);
+        if (captionLayout != null) {
+            sb.append(", ");
+            sb.append(captionLayout.getText());
+        }
+        info.setText(sb.toString());
+    }
+
     public class DrawingText implements TextSelectionHelper.TextLayoutBlock {
         private View latestParentView;
 
@@ -6336,12 +6359,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
             info.setEnabled(true);
-            StringBuilder sb = new StringBuilder(LocaleController.getString("AttachVideo", R.string.AttachVideo));
-            if (captionLayout != null) {
-                sb.append(", ");
-                sb.append(captionLayout.getText());
-            }
-            info.setText(sb.toString());
+            setCaptionAccessibility(info, LocaleController.getString("AttachVideo", R.string.AttachVideo), captionLayout);
         }
 
         @Override
@@ -7005,9 +7023,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
             info.setEnabled(true);
-            if (textLayout == null)
-                return;
-            info.setText(textLayout.getText());
+            setTextLayoutAccessibility(info, textLayout);
         }
 
         @Override
@@ -8823,9 +8839,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
             info.setEnabled(true);
-            if (textLayout == null)
-                return;
-            info.setText(textLayout.getText());
+            setTextLayoutAccessibility(info, textLayout);
         }
 
         @Override
@@ -9059,9 +9073,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
             info.setEnabled(true);
-            if (textLayout == null)
-                return;
-            info.setText(textLayout.getText());
+            setTextLayoutAccessibility(info, textLayout);
         }
 
         @Override
@@ -9481,9 +9493,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
             info.setEnabled(true);
-            if (textLayout == null)
-                return;
-            info.setText(textLayout.getText() + ", " + LocaleController.getString("AccDescrIVHeading", R.string.AccDescrIVHeading));
+            setTextLayoutAccessibility(info, textLayout, LocaleController.getString("AccDescrIVHeading", R.string.AccDescrIVHeading));
         }
 
         @Override
@@ -9578,10 +9588,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
             info.setEnabled(true);
-            if (textLayout == null) {
-                return;
-            }
-            info.setText(textLayout.getText() + ", " + LocaleController.getString("AccDescrIVHeading", R.string.AccDescrIVHeading));
+            setTextLayoutAccessibility(info, textLayout, LocaleController.getString("AccDescrIVHeading", R.string.AccDescrIVHeading));
         }
 
         @Override
@@ -10185,12 +10192,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
             info.setEnabled(true);
-            StringBuilder sb = new StringBuilder(LocaleController.getString("AttachPhoto", R.string.AttachPhoto));
-            if (captionLayout != null) {
-                sb.append(", ");
-                sb.append(captionLayout.getText());
-            }
-            info.setText(sb.toString());
+            setCaptionAccessibility(info, LocaleController.getString("AttachPhoto", R.string.AttachPhoto), captionLayout);
         }
 
         @Override
@@ -10384,12 +10386,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
             info.setEnabled(true);
-            StringBuilder sb = new StringBuilder(LocaleController.getString("Map", R.string.Map));
-            if (captionLayout != null) {
-                sb.append(", ");
-                sb.append(captionLayout.getText());
-            }
-            info.setText(sb.toString());
+            setCaptionAccessibility(info, LocaleController.getString("Map", R.string.Map), captionLayout);
         }
 
         @Override
@@ -10688,9 +10685,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
 		public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
 			super.onInitializeAccessibilityNodeInfo(info);
 			info.setEnabled(true);
-            if (textLayout == null)
-                return;
-			info.setText(textLayout.getText());
+            setTextLayoutAccessibility(info, textLayout);
 		}
 
         @Override
@@ -10770,9 +10765,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
             info.setEnabled(true);
-            if (textLayout == null)
-                return;
-            info.setText(textLayout.getText() + ", " + LocaleController.getString("AccDescrIVTitle", R.string.AccDescrIVTitle));
+            setTextLayoutAccessibility(info, textLayout, LocaleController.getString("AccDescrIVTitle", R.string.AccDescrIVTitle));
         }
 
         @Override
@@ -11124,10 +11117,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
             info.setEnabled(true);
-            if (textLayout == null) {
-                return;
-            }
-            info.setText(textLayout.getText() + ", " + LocaleController.getString("AccDescrIVHeading", R.string.AccDescrIVHeading));
+            setTextLayoutAccessibility(info, textLayout, LocaleController.getString("AccDescrIVHeading", R.string.AccDescrIVHeading));
         }
 
         @Override

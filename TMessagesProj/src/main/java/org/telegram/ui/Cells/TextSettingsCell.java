@@ -13,7 +13,6 @@ import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.text.TextUtils;
@@ -50,17 +49,9 @@ public class TextSettingsCell extends FrameLayout {
     private ImageView valueImageView;
     private boolean needDivider;
     private boolean canDisable;
-    private boolean drawLoading;
     private int padding;
 
-    private boolean incrementLoadingProgress;
-    private float loadingProgress;
-    private float drawLoadingProgress;
-    private int loadingSize;
-    private boolean measureDelay;
-    private int changeProgressStartDelay;
-
-    Paint paint;
+    private final TextCellLoading loading = new TextCellLoading();
 
     public TextSettingsCell(Context context) {
         this(context, 21);
@@ -157,9 +148,7 @@ public class TextSettingsCell extends FrameLayout {
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
-        if (measureDelay && getParent() != null) {
-            changeProgressStartDelay = (int) ((getTop() / (float) ((View) getParent()).getMeasuredHeight()) * 150f);
-        }
+        loading.onLayout(this);
     }
 
     public TextView getTextView() {
@@ -302,52 +291,8 @@ public class TextSettingsCell extends FrameLayout {
 
     @Override
     protected void dispatchDraw(Canvas canvas) {
-        if (drawLoading || drawLoadingProgress != 0) {
-            if (paint == null) {
-                paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                paint.setColor(Theme.getColor(Theme.key_dialogSearchBackground, resourcesProvider));
-            }
-            //LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT;
-            if (incrementLoadingProgress) {
-                loadingProgress += 16 / 1000f;
-                if (loadingProgress > 1f) {
-                    loadingProgress = 1f;
-                    incrementLoadingProgress = false;
-                }
-            } else {
-                loadingProgress -= 16 / 1000f;
-                if (loadingProgress < 0) {
-                    loadingProgress = 0;
-                    incrementLoadingProgress = true;
-                }
-            }
-
-            if (changeProgressStartDelay > 0) {
-                changeProgressStartDelay -= 15;
-            } else if (drawLoading && drawLoadingProgress != 1f) {
-                drawLoadingProgress += 16 / 150f;
-                if (drawLoadingProgress > 1f) {
-                    drawLoadingProgress = 1f;
-                }
-            } else if (!drawLoading && drawLoadingProgress != 0) {
-                drawLoadingProgress -= 16 / 150f;
-                if (drawLoadingProgress < 0) {
-                    drawLoadingProgress = 0;
-                }
-            }
-
-            float alpha = (0.6f + 0.4f * loadingProgress) * drawLoadingProgress;
-            paint.setAlpha((int) (255 * alpha));
-            int cy = getMeasuredHeight() >> 1;
-            AndroidUtilities.rectTmp.set(getMeasuredWidth() - AndroidUtilities.dp(padding) - AndroidUtilities.dp(loadingSize), cy - AndroidUtilities.dp(3), getMeasuredWidth() - AndroidUtilities.dp(padding), cy + AndroidUtilities.dp(3));
-            if (LocaleController.isRTL) {
-                AndroidUtilities.rectTmp.left = getMeasuredWidth() - AndroidUtilities.rectTmp.left;
-                AndroidUtilities.rectTmp.right = getMeasuredWidth() - AndroidUtilities.rectTmp.right;
-            }
-            canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(3), AndroidUtilities.dp(3), paint);
-            invalidate();
-        }
-        valueTextView.setAlpha(1f - drawLoadingProgress);
+        loading.draw(canvas, this, padding, resourcesProvider);
+        valueTextView.setAlpha(1f - loading.getDrawLoadingProgress());
         super.dispatchDraw(canvas);
 
         if (needDivider && !ExteraConfig.disableDividers) {
@@ -365,14 +310,7 @@ public class TextSettingsCell extends FrameLayout {
     }
 
     public void setDrawLoading(boolean drawLoading, int size, boolean animated) {
-        this.drawLoading = drawLoading;
-        this.loadingSize = size;
-
-        if (!animated) {
-            drawLoadingProgress = drawLoading ? 1f : 0f;
-        } else {
-            measureDelay = true;
-        }
+        loading.setDrawLoading(drawLoading, size, animated);
         invalidate();
     }
 

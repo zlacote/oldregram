@@ -2,7 +2,6 @@ package org.telegram.ui.Components;
 
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 
-import android.app.Activity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -12,9 +11,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.BaseFragment;
-import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Delegates.MemberRequestsDelegate;
-import org.telegram.ui.LaunchActivity;
 
 public class MemberRequestsBottomSheet extends UsersAlertBase {
 
@@ -25,7 +22,6 @@ public class MemberRequestsBottomSheet extends UsersAlertBase {
     private final StickerEmptyView membersSearchEmptyView;
 
     private float yOffset;
-    private boolean enterEventSent;
 
     public MemberRequestsBottomSheet(BaseFragment fragment, long chatId) {
         super(fragment.getParentActivity(), false, fragment.getCurrentAccount(), fragment.getResourceProvider());
@@ -123,27 +119,7 @@ public class MemberRequestsBottomSheet extends UsersAlertBase {
             yOffset = scrollOffsetY;
             delegate.setAdapterItemsEnabled(false);
         } else if (ev.getAction() == MotionEvent.ACTION_UP && Math.abs(scrollOffsetY - yOffset) < touchSlop) {
-            if (!enterEventSent) {
-                Activity activity = AndroidUtilities.findActivity(getContext());
-                BaseFragment fragment = null;
-                if (activity instanceof LaunchActivity) {
-                    fragment = ((LaunchActivity) activity).getActionBarLayout().getFragmentStack().get(((LaunchActivity) activity).getActionBarLayout().getFragmentStack().size() - 1);
-                }
-                if (fragment instanceof ChatActivity) {
-                    boolean keyboardVisible = ((ChatActivity) fragment).needEnterText();
-                    enterEventSent = true;
-                    AndroidUtilities.runOnUIThread(() -> {
-                        setFocusable(true);
-                        searchEditText.requestFocus();
-                        AndroidUtilities.runOnUIThread(() -> AndroidUtilities.showKeyboard(searchEditText));
-                    }, keyboardVisible ? 200 : 0);
-                } else {
-                    enterEventSent = true;
-                    setFocusable(true);
-                    searchEditText.requestFocus();
-                    AndroidUtilities.runOnUIThread(() -> AndroidUtilities.showKeyboard(searchEditText));
-                }
-            }
+            enterSearchText(searchEditText);
         }
         if (ev.getAction() == MotionEvent.ACTION_UP || ev.getAction() == MotionEvent.ACTION_CANCEL) {
             delegate.setAdapterItemsEnabled(true);

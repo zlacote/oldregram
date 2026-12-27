@@ -172,7 +172,7 @@ public class EmojiView extends FrameLayout implements NotificationCenter.Notific
     private EmojiSearchAdapter emojiSearchAdapter;
     private TrendingAdapter trendingEmojiAdapter;
     private SearchField emojiSearchField;
-    private AnimatorSet emojiTabShadowAnimator;
+    private ShadowAnimator emojiTabShadowAnimator;
     private RecyclerAnimationScrollHelper stickersScrollHelper;
     private RecyclerAnimationScrollHelper emojiScrollHelper;
     private boolean firstEmojiAttach = true;
@@ -655,7 +655,7 @@ public class EmojiView extends FrameLayout implements NotificationCenter.Notific
         private View backgroundView;
         private ImageView clear;
         private FrameLayout box;
-        private AnimatorSet shadowAnimator;
+        private ShadowAnimator shadowAnimator;
         private StickerCategoriesListView categoriesListView;
         private FrameLayout inputBox;
         private View inputBoxGradient;
@@ -673,6 +673,7 @@ public class EmojiView extends FrameLayout implements NotificationCenter.Notific
             shadowView.setTag(1);
             shadowView.setBackgroundColor(getThemedColor(Theme.key_chat_emojiPanelShadowLine));
             addView(shadowView, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.getShadowHeight(), Gravity.BOTTOM | Gravity.LEFT));
+            shadowAnimator = new ShadowAnimator(shadowView);
 
             backgroundView = new View(context);
             backgroundView.setBackgroundColor(getThemedColor(Theme.key_chat_emojiPanelBackground));
@@ -952,26 +953,39 @@ public class EmojiView extends FrameLayout implements NotificationCenter.Notific
         }
 
         private void showShadow(boolean show, boolean animated) {
+            shadowAnimator.show(show, animated);
+        }
+    }
+
+    private static class ShadowAnimator {
+        private final View shadowView;
+        private AnimatorSet animator;
+
+        private ShadowAnimator(View shadowView) {
+            this.shadowView = shadowView;
+        }
+
+        private void show(boolean show, boolean animated) {
             if (show && shadowView.getTag() == null || !show && shadowView.getTag() != null) {
                 return;
             }
-            if (shadowAnimator != null) {
-                shadowAnimator.cancel();
-                shadowAnimator = null;
+            if (animator != null) {
+                animator.cancel();
+                animator = null;
             }
             shadowView.setTag(show ? null : 1);
             if (animated) {
-                shadowAnimator = new AnimatorSet();
-                shadowAnimator.playTogether(ObjectAnimator.ofFloat(shadowView, View.ALPHA, show ? 1.0f : 0.0f));
-                shadowAnimator.setDuration(200);
-                shadowAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT);
-                shadowAnimator.addListener(new AnimatorListenerAdapter() {
+                animator = new AnimatorSet();
+                animator.playTogether(ObjectAnimator.ofFloat(shadowView, View.ALPHA, show ? 1.0f : 0.0f));
+                animator.setDuration(200);
+                animator.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+                animator.addListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationEnd(Animator animation) {
-                        shadowAnimator = null;
+                        animator = null;
                     }
                 });
-                shadowAnimator.start();
+                animator.start();
             } else {
                 shadowView.setAlpha(show ? 1.0f : 0.0f);
             }
@@ -1738,6 +1752,7 @@ public class EmojiView extends FrameLayout implements NotificationCenter.Notific
         FrameLayout.LayoutParams layoutParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.getShadowHeight(), Gravity.TOP | Gravity.LEFT);
         layoutParams.topMargin = AndroidUtilities.dp(36);
         emojiContainer.addView(emojiTabsShadow, layoutParams);
+        emojiTabShadowAnimator = new ShadowAnimator(emojiTabsShadow);
 
         if (needStickers) {
             if (needGif) {
@@ -4073,29 +4088,7 @@ public class EmojiView extends FrameLayout implements NotificationCenter.Notific
     }
 
     private void showEmojiShadow(boolean show, boolean animated) {
-        if (show && emojiTabsShadow.getTag() == null || !show && emojiTabsShadow.getTag() != null) {
-            return;
-        }
-        if (emojiTabShadowAnimator != null) {
-            emojiTabShadowAnimator.cancel();
-            emojiTabShadowAnimator = null;
-        }
-        emojiTabsShadow.setTag(show ? null : 1);
-        if (animated) {
-            emojiTabShadowAnimator = new AnimatorSet();
-            emojiTabShadowAnimator.playTogether(ObjectAnimator.ofFloat(emojiTabsShadow, View.ALPHA, show ? 1.0f : 0.0f));
-            emojiTabShadowAnimator.setDuration(200);
-            emojiTabShadowAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT);
-            emojiTabShadowAnimator.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    emojiTabShadowAnimator = null;
-                }
-            });
-            emojiTabShadowAnimator.start();
-        } else {
-            emojiTabsShadow.setAlpha(show ? 1.0f : 0.0f);
-        }
+        emojiTabShadowAnimator.show(show, animated);
     }
 
     public void closeSearch(boolean animated) {

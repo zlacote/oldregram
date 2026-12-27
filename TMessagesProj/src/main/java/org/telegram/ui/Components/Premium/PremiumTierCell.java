@@ -4,12 +4,8 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.LinearGradient;
-import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Rect;
-import android.graphics.Shader;
-import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -45,19 +41,7 @@ public class PremiumTierCell extends ViewGroup {
     protected PremiumPreviewFragment.SubscriptionTier tier;
     protected TextView discountView;
 
-    private int colorKey1 = Theme.key_windowBackgroundWhite;
-    private int colorKey2 = Theme.key_windowBackgroundGray;
-    private int gradientWidth;
-    private LinearGradient gradient;
-    private Paint paint = new Paint();
-    private PremiumTierCell globalGradientView;
-    private int color0;
-    private int color1;
-    private Matrix matrix = new Matrix();
-    private long lastUpdateTime;
-    private int totalTranslation;
-    private float parentXOffset;
-    private int parentWidth, parentHeight;
+    private final PremiumTierGradient gradientHelper = new PremiumTierGradient(this);
 
     private boolean isDrawingGradient;
 
@@ -132,11 +116,11 @@ public class PremiumTierCell extends ViewGroup {
     }
 
     public void setParentXOffset(float parentXOffset) {
-        this.parentXOffset = parentXOffset;
+        gradientHelper.setParentXOffset(parentXOffset);
     }
 
     public void setGlobalGradientView(PremiumTierCell globalGradientView) {
-        this.globalGradientView = globalGradientView;
+        gradientHelper.setGlobalGradientView(globalGradientView == null ? null : globalGradientView.gradientHelper);
     }
 
     public void setProgressDelegate(CheckBoxBase.ProgressDelegate delegate) {
@@ -177,10 +161,7 @@ public class PremiumTierCell extends ViewGroup {
     @Override
     protected void dispatchDraw(Canvas canvas) {
         if (isDrawingGradient) {
-            Paint paint = this.paint;
-            if (globalGradientView != null) {
-                paint = globalGradientView.paint;
-            }
+            Paint paint = gradientHelper.getPaint();
 
             drawChild(canvas, checkBox, getDrawingTime());
 
@@ -299,51 +280,14 @@ public class PremiumTierCell extends ViewGroup {
     }
 
     public void updateGradient() {
-        if (globalGradientView != null) {
-            globalGradientView.updateGradient();
-            return;
-        }
-        long newUpdateTime = SystemClock.elapsedRealtime();
-        long dt = Math.abs(lastUpdateTime - newUpdateTime);
-        if (dt > 17) {
-            dt = 16;
-        }
-        if (dt < 4) {
-            dt = 0;
-        }
-        int width = parentWidth;
-        if (width == 0) {
-            width = getMeasuredWidth();
-        }
-        lastUpdateTime = newUpdateTime;
-        totalTranslation += dt * width / 400.0f;
-        if (totalTranslation >= width * 4) {
-            totalTranslation = -gradientWidth * 2;
-        }
-        matrix.setTranslate(totalTranslation + parentXOffset, 0);
-        if (gradient != null) {
-            gradient.setLocalMatrix(matrix);
-        }
+        gradientHelper.updateGradient();
     }
 
     public void setParentSize(int parentWidth, int parentHeight, float parentXOffset) {
-        this.parentWidth = parentWidth;
-        this.parentHeight = parentHeight;
-        this.parentXOffset = parentXOffset;
+        gradientHelper.setParentSize(parentWidth, parentHeight, parentXOffset);
     }
 
     public void updateColors() {
-        if (globalGradientView != null) {
-            globalGradientView.updateColors();
-            return;
-        }
-        int color0 = Theme.getColor(colorKey1);
-        int color1 = Theme.getColor(colorKey2);
-        if (this.color1 != color1 || this.color0 != color0) {
-            this.color0 = color0;
-            this.color1 = color1;
-            gradient = new LinearGradient(0, 0, gradientWidth = AndroidUtilities.dp(200), 0, new int[]{color1, color0, color0, color1}, new float[]{0.0f, 0.4f, 0.6f, 1f}, Shader.TileMode.CLAMP);
-            paint.setShader(gradient);
-        }
+        gradientHelper.updateColors();
     }
 }

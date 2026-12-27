@@ -265,6 +265,30 @@ public class VideoTimelineView extends View {
         delegate = videoTimelineViewDelegate;
     }
 
+    static Bitmap loadFrameBitmap(MediaMetadataRetriever retriever, long frameTimeOffset, int frameNum, int frameWidth, int frameHeight) {
+        Bitmap bitmap = null;
+        try {
+            bitmap = retriever.getFrameAtTime(frameTimeOffset * frameNum * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            if (bitmap != null) {
+                Bitmap result = Bitmap.createBitmap(frameWidth, frameHeight, bitmap.getConfig());
+                Canvas canvas = new Canvas(result);
+                float scaleX = (float) frameWidth / (float) bitmap.getWidth();
+                float scaleY = (float) frameHeight / (float) bitmap.getHeight();
+                float scale = Math.max(scaleX, scaleY);
+                int w = (int) (bitmap.getWidth() * scale);
+                int h = (int) (bitmap.getHeight() * scale);
+                Rect srcRect = new Rect(0, 0, bitmap.getWidth(), bitmap.getHeight());
+                Rect destRect = new Rect((frameWidth - w) / 2, (frameHeight - h) / 2, w, h);
+                canvas.drawBitmap(bitmap, srcRect, destRect, null);
+                bitmap.recycle();
+                bitmap = result;
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return bitmap;
+    }
+
     private void reloadFrames(int frameNum) {
         if (mediaMetadataRetriever == null) {
             return;
@@ -298,31 +322,12 @@ public class VideoTimelineView extends View {
             @Override
             protected Bitmap doInBackground(Integer... objects) {
                 frameNum = objects[0];
-                Bitmap bitmap = null;
                 if (isCancelled()) {
                     return null;
                 }
-                try {
-                    bitmap = mediaMetadataRetriever.getFrameAtTime(frameTimeOffset * frameNum * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
-                    if (isCancelled()) {
-                        return null;
-                    }
-                    if (bitmap != null) {
-                        Bitmap result = Bitmap.createBitmap(frameWidth, frameHeight, bitmap.getConfig());
-                        Canvas canvas = new Canvas(result);
-                        float scaleX = (float) frameWidth / (float) bitmap.getWidth();
-                        float scaleY = (float) frameHeight / (float) bitmap.getHeight();
-                        float scale = Math.max(scaleX, scaleY);
-                        int w = (int) (bitmap.getWidth() * scale);
-                        int h = (int) (bitmap.getHeight() * scale);
-                        Rect srcRect = new Rect(0, 0, bitmap.getWidth(), bitmap.getHeight());
-                        Rect destRect = new Rect((frameWidth - w) / 2, (frameHeight - h) / 2, w, h);
-                        canvas.drawBitmap(bitmap, srcRect, destRect, null);
-                        bitmap.recycle();
-                        bitmap = result;
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e);
+                Bitmap bitmap = loadFrameBitmap(mediaMetadataRetriever, frameTimeOffset, frameNum, frameWidth, frameHeight);
+                if (isCancelled()) {
+                    return null;
                 }
                 return bitmap;
             }

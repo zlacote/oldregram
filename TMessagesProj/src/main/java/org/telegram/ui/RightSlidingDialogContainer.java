@@ -1,7 +1,5 @@
 package org.telegram.ui;
 
-import static org.telegram.ui.ActionBar.ActionBarLayout.findScrollingChild;
-
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -356,7 +354,7 @@ public abstract class RightSlidingDialogContainer extends FrameLayout {
                 velocityTracker.addMovement(ev);
                 if (maybeStartTracking && !startedTracking && dx >= AndroidUtilities.getPixelsInCM(0.4f, true) && Math.abs(dx) / 3 > dy) {
 //                    BaseFragment currentFragment = fragmentsStack.get(fragmentsStack.size() - 1);
-                    if (findScrollingChild(this, ev.getX(), ev.getY()) == null) {
+                    if (AndroidUtilities.findScrollingChild(this, ev.getX(), ev.getY()) == null) {
                         prepareForMoving(ev);
                     } else {
                         maybeStartTracking = false;

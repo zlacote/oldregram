@@ -800,7 +800,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     velocityTracker.addMovement(ev);
                     if (!transitionAnimationInProgress && !inPreviewMode && maybeStartTracking && !startedTracking && dx >= AndroidUtilities.getPixelsInCM(0.4f, true) && Math.abs(dx) / 3 > dy) {
                         BaseFragment currentFragment = fragmentsStack.get(fragmentsStack.size() - 1);
-                        if (currentFragment.canBeginSlide() && findScrollingChild(this, ev.getX(), ev.getY()) == null) {
+                        if (currentFragment.canBeginSlide() && AndroidUtilities.findScrollingChild(this, ev.getX(), ev.getY()) == null) {
                             prepareForMoving(ev);
                         } else {
                             maybeStartTracking = false;
@@ -2402,29 +2402,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             }
         }
     }
-
-    public static View findScrollingChild(ViewGroup parent, float x, float y) {
-        int n = parent.getChildCount();
-        for (int i = 0; i < n; i++) {
-            View child = parent.getChildAt(i);
-            if (child.getVisibility() != View.VISIBLE) {
-                continue;
-            }
-            child.getHitRect(AndroidUtilities.rectTmp2);
-            if (AndroidUtilities.rectTmp2.contains((int) x, (int) y)) {
-                if (child.canScrollHorizontally(-1)) {
-                    return child;
-                } else if (child instanceof ViewGroup) {
-                    View v = findScrollingChild((ViewGroup) child, x - AndroidUtilities.rectTmp2.left, y - AndroidUtilities.rectTmp2.top);
-                    if (v != null) {
-                        return v;
-                    }
-                }
-            }
-        }
-        return null;
-    }
-
 
     ArrayList<String> lastActions = new ArrayList<>();
     Runnable debugBlackScreenRunnable = () -> {
