@@ -253,6 +253,32 @@ public class FileLoader extends BaseController {
             largeFilesQueue[i] = new FileLoaderPriorityQueue(instance, "largeFilesQueue dc" + (i + 1), FileLoaderPriorityQueue.TYPE_LARGE, fileLoaderQueue);
         }
         dumpFilesQueue();
+        if (instance == 0) {
+            fileLoaderQueue.postRunnable(FileLoader::cleanStalePartialFiles, 30000);
+        }
+    }
+
+    // Partial files left behind by abandoned or failed downloads show up as "Miscellaneous" in storage settings.
+    private static void cleanStalePartialFiles() {
+        long limit = System.currentTimeMillis() - 3L * 24 * 60 * 60 * 1000;
+        int[] types = {MEDIA_DIR_IMAGE, MEDIA_DIR_AUDIO, MEDIA_DIR_VIDEO, MEDIA_DIR_DOCUMENT, MEDIA_DIR_CACHE, MEDIA_DIR_FILES};
+        for (int type : types) {
+            try {
+                File dir = getDirectory(type);
+                File[] files = dir == null ? null : dir.listFiles();
+                if (files == null) continue;
+                for (File f : files) {
+                    if (!f.isFile()) continue;
+                    String n = f.getName().toLowerCase();
+                    boolean partial = n.endsWith(".temp") || n.endsWith(".tmp") || n.endsWith(".preload") || n.endsWith(".iv") || n.endsWith(".pt") || n.endsWith(".part");
+                    if (partial && f.lastModified() < limit) {
+                        f.delete();
+                    }
+                }
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+        }
     }
 
     public static void setMediaDirs(SparseArray<File> dirs) {
