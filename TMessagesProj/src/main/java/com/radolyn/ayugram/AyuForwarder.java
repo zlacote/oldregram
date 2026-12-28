@@ -12,7 +12,7 @@ package com.radolyn.ayugram;
 import android.text.TextUtils;
 import android.util.LongSparseArray;
 import com.exteragram.messenger.utils.ChatUtils;
-import com.google.android.exoplayer2.util.Log;
+import androidx.media3.common.util.Log;
 import com.radolyn.ayugram.easy.AyuEasyUtils;
 import org.telegram.messenger.*;
 import org.telegram.tgnet.TLRPC;

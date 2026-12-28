@@ -39,8 +39,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Components.DoubleTapReactionCell;
-import org.telegram.ui.Components.DoubleTapReactionDialog;
+import org.telegram.ui.ActionBar.MessageDrawable;
 import org.telegram.ui.Components.Easings;
 import org.telegram.ui.Components.LayoutHelper;
 
@@ -51,9 +50,9 @@ public class DoubleTapCell extends LinearLayout {
     private final Paint outlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint[] circleOutlinePaint = new Paint[2];
 
-    private final Theme.MessageDrawable[] messages = new Theme.MessageDrawable[]{
-            new Theme.MessageDrawable(Theme.MessageDrawable.TYPE_TEXT, false, false),
-            new Theme.MessageDrawable(Theme.MessageDrawable.TYPE_TEXT, true, false)
+    private final MessageDrawable[] messages = new MessageDrawable[]{
+            new MessageDrawable(MessageDrawable.TYPE_TEXT, false, false),
+            new MessageDrawable(MessageDrawable.TYPE_TEXT, true, false)
     };
 
     private static final int[] doubleTapIcons = new int[]{
@@ -236,16 +235,13 @@ public class DoubleTapCell extends LinearLayout {
         super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(170), MeasureSpec.EXACTLY));
     }
 
-    public static class SetReactionCell extends DoubleTapReactionCell {
-
-        private static final DoubleTapReactionDialog dialog = new DoubleTapReactionDialog();
+    public static class SetReactionCell extends android.widget.FrameLayout {
 
         public SetReactionCell(Context context) {
-            super(context, UserConfig.selectedAccount, null);
+            super(context);
         }
 
         public static void showSelectStatusDialog(SetReactionCell cell, BaseFragment fragment) {
-            dialog.show(fragment, UserConfig.selectedAccount, cell);
         }
     }
 }

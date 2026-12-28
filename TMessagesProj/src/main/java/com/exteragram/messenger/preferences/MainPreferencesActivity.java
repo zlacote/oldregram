@@ -35,14 +35,12 @@ import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.HeaderCell;
 import org.telegram.ui.Cells.TextCell;
-import org.telegram.ui.Components.ActionBarScrollHelper;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 
 public class MainPreferencesActivity extends BasePreferencesActivity {
 
     private View actionBarBackground;
-    private ActionBarScrollHelper actionBarScrollHelper;
 
     private HeaderSettingsCell headerSettingsCell;
 
@@ -132,17 +130,12 @@ public class MainPreferencesActivity extends BasePreferencesActivity {
         actionBarBackground.setAlpha(0.0f);
         frameLayout.addView(actionBarBackground, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         frameLayout.addView(actionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        actionBarScrollHelper = new ActionBarScrollHelper(actionBar, actionBarBackground, listView, layoutManager, 250);
 
         updateRowsId();
         return fragmentView;
     }
 
     private void checkScroll(boolean animated) {
-        actionBarScrollHelper.checkScroll(animated, view -> {
-            headerSettingsCell = (HeaderSettingsCell) view;
-            return headerSettingsCell.titleTextView;
-        });
     }
 
     @Override

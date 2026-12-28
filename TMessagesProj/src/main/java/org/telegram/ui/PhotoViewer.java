@@ -22007,7 +22007,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
     }
 
-    private void drawSideBlur(Canvas canvas, BlurringShader.StoryBlurDrawer drawer, ImageReceiver sideImage, BlurReceiver blurReceiver, int containerWidth, int containerHeight, float offsetX, float scaleDiff, float currentScaleForCrop, int alphaInt, boolean isVideo, CropTransform cropTransform, MediaController.CropState cropState, boolean clip) {
+    private void drawSideBlur(Canvas canvas, BlurringShader.StoryBlurDrawer drawer, ImageReceiver sideImage, BlurringShader.ThumbBlurer blurReceiver, int containerWidth, int containerHeight, float offsetX, float scaleDiff, float currentScaleForCrop, int alphaInt, boolean isVideo, CropTransform cropTransform, MediaController.CropState cropState, boolean clip) {
         if (sideImage == null || !sideImage.hasBitmapImage()) {
             return;
         }

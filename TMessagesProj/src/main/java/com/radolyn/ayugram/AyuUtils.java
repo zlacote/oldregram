@@ -20,7 +20,7 @@ import android.text.SpannableString;
 import android.text.TextUtils;
 import androidx.core.util.Pair;
 import com.exteragram.messenger.utils.LocaleUtils;
-import com.google.android.exoplayer2.util.Log;
+import androidx.media3.common.util.Log;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.MessageObject;
 import org.telegram.tgnet.TLRPC;
