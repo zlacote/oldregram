@@ -43,6 +43,8 @@ import org.telegram.ui.Components.RecyclerListView;
 import java.util.List;
 import java.util.HashSet;
 
+import com.exteragram.messenger.ExteraConfig;
+
 public class FeaturedStickerSetInfoCell extends FrameLayout implements Theme.Colorable {
 
     private boolean canAddRemove;
@@ -325,7 +327,7 @@ public class FeaturedStickerSetInfoCell extends FrameLayout implements Theme.Col
             paint.setColor(getThemedColor(Theme.key_featuredStickers_unread));
             canvas.drawCircle(nameTextView.getRight() + AndroidUtilities.dp(12), AndroidUtilities.dp(20), AndroidUtilities.dp(4) * unreadProgress, paint);
         }
-        if (needDivider) {
+        if (needDivider && !ExteraConfig.disableDividers) {
             canvas.drawLine(0, 0, getWidth(), 0, Theme.getThemePaint(Theme.key_paint_divider, resourcesProvider));
         }
     }

@@ -22,6 +22,8 @@ import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 
+import com.exteragram.messenger.ExteraConfig;
+
 public class ManageChatTextCell extends FrameLayout {
 
     private SimpleTextView textView;
@@ -141,7 +143,7 @@ public class ManageChatTextCell extends FrameLayout {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (divider) {
+        if (divider && !ExteraConfig.disableDividers) {
             if (dividerColor != 0) {
                 Theme.dividerExtraPaint.setColor(Theme.getColor(dividerColor, resourcesProvider));
             }

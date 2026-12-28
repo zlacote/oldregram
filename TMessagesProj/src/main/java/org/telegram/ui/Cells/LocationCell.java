@@ -37,6 +37,8 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.FlickerLoadingView;
 import org.telegram.ui.Components.LayoutHelper;
 
+import com.exteragram.messenger.ExteraConfig;
+
 public class LocationCell extends FrameLayout {
 
     private AnimatedTextView nameTextView;
@@ -247,7 +249,7 @@ public class LocationCell extends FrameLayout {
         canvas.restore();
         super.onDraw(canvas);
 
-        if (needDivider) {
+        if (needDivider && !ExteraConfig.disableDividers) {
             Paint dividerPaint = resourcesProvider == null ? null : resourcesProvider.getPaint(Theme.key_paint_divider);
             if (dividerPaint == null) {
                 dividerPaint = Theme.dividerPaint;
