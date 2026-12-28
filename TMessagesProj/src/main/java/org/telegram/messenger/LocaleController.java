@@ -1298,71 +1298,13 @@ public class LocaleController {
 
     public String formatCurrencyString(long amount, boolean fixAnything, boolean withExp, boolean editText, String type) {
         type = type.toUpperCase();
-        String customFormat;
-        double doubleAmount;
         boolean discount = amount < 0;
         amount = Math.abs(amount);
         Currency currency = Currency.getInstance(type);
-        switch (type) {
-            case "CLF":
-                customFormat = " %.4f";
-                doubleAmount = amount / 10000.0;
-                break;
-
-            case "IRR":
-                doubleAmount = amount / 100.0f;
-                if (fixAnything && amount % 100 == 0) {
-                    customFormat = " %.0f";
-                } else {
-                    customFormat = " %.2f";
-                }
-                break;
-
-            case "BHD":
-            case "IQD":
-            case "JOD":
-            case "KWD":
-            case "LYD":
-            case "OMR":
-            case "TND":
-                customFormat = " %.3f";
-                doubleAmount = amount / 1000.0;
-                break;
-
-            case "BIF":
-            case "BYR":
-            case "CLP":
-            case "CVE":
-            case "DJF":
-            case "GNF":
-            case "ISK":
-            case "JPY":
-            case "KMF":
-            case "KRW":
-            case "MGA":
-            case "PYG":
-            case "RWF":
-            case "UGX":
-            case "UYI":
-            case "VND":
-            case "VUV":
-            case "XAF":
-            case "XOF":
-            case "XPF":
-                customFormat = " %.0f";
-                doubleAmount = amount;
-                break;
-
-            case "MRO":
-                customFormat = " %.1f";
-                doubleAmount = amount / 10.0;
-                break;
-
-            default:
-                customFormat = " %.2f";
-                doubleAmount = amount / 100.0;
-                break;
-        }
+        double doubleAmount = amount / (double) getCurrencyExpDivider(type);
+        String customFormat = type.equals("IRR")
+                ? (fixAnything && amount % 100 == 0 ? " %.0f" : " %.2f")
+                : getCurrencyCustomFormat(type);
         if (!withExp) {
             customFormat = " %.0f";
         }
@@ -1386,6 +1328,20 @@ public class LocaleController {
             return result;
         }
         return (discount ? "-" : "") + String.format(Locale.US, type + customFormat, doubleAmount);
+    }
+
+    private static String getCurrencyCustomFormat(String type) {
+        int divider = getCurrencyExpDivider(type);
+        if (divider == 10000) {
+            return " %.4f";
+        } else if (divider == 1000) {
+            return " %.3f";
+        } else if (divider == 10) {
+            return " %.1f";
+        } else if (divider == 1) {
+            return " %.0f";
+        }
+        return " %.2f";
     }
 
     public static int getCurrencyExpDivider(String type) {
@@ -1430,69 +1386,9 @@ public class LocaleController {
 
     public String formatCurrencyDecimalString(long amount, String type, boolean inludeType) {
         type = type.toUpperCase();
-        String customFormat;
-        double doubleAmount;
         amount = Math.abs(amount);
-        switch (type) {
-            case "CLF":
-                customFormat = " %.4f";
-                doubleAmount = amount / 10000.0;
-                break;
-
-            case "IRR":
-                doubleAmount = amount / 100.0f;
-                if (amount % 100 == 0) {
-                    customFormat = " %.0f";
-                } else {
-                    customFormat = " %.2f";
-                }
-                break;
-
-            case "BHD":
-            case "IQD":
-            case "JOD":
-            case "KWD":
-            case "LYD":
-            case "OMR":
-            case "TND":
-                customFormat = " %.3f";
-                doubleAmount = amount / 1000.0;
-                break;
-
-            case "BIF":
-            case "BYR":
-            case "CLP":
-            case "CVE":
-            case "DJF":
-            case "GNF":
-            case "ISK":
-            case "JPY":
-            case "KMF":
-            case "KRW":
-            case "MGA":
-            case "PYG":
-            case "RWF":
-            case "UGX":
-            case "UYI":
-            case "VND":
-            case "VUV":
-            case "XAF":
-            case "XOF":
-            case "XPF":
-                customFormat = " %.0f";
-                doubleAmount = amount;
-                break;
-
-            case "MRO":
-                customFormat = " %.1f";
-                doubleAmount = amount / 10.0;
-                break;
-
-            default:
-                customFormat = " %.2f";
-                doubleAmount = amount / 100.0;
-                break;
-        }
+        double doubleAmount = amount / (double) getCurrencyExpDivider(type);
+        String customFormat = type.equals("IRR") && amount % 100 == 0 ? " %.0f" : getCurrencyCustomFormat(type);
         return String.format(Locale.US, inludeType ? type : "" + customFormat, doubleAmount).trim();
     }
 
