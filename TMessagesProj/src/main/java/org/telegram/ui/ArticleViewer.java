@@ -1297,46 +1297,9 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                             @Override
                             public void onAnimationEnd(Animator animator) {
                                 if (movingPage) {
-                                    Object removed = null;
-                                    pages[0].setBackgroundDrawable(null);
-                                    if (!backAnimation) {
-                                        PageLayout pageToUpdate = pages[1];
-                                        pages[1] = pages[0];
-                                        pages[0] = pageToUpdate;
-                                        actionBar.swap();
-                                        page0Background.set(pages[0].getBackgroundColor(), true);
-                                        page1Background.set(pages[1].getBackgroundColor(), true);
-                                        if (sheet != null) {
-                                            sheet.updateLastVisible();
-                                        }
-
-                                        removed = pagesStack.remove(pagesStack.size() - 1);
-
-                                        textSelectionHelper.setParentView(pages[0].listView);
-                                        textSelectionHelper.layoutManager = pages[0].layoutManager;
-                                        textSelectionHelper.clear(true);
-
-                                        updateTitle(false);
-                                        updatePages();
-                                    }
-                                    pages[1].cleanup();
-                                    pages[1].setVisibility(GONE);
-                                    if (removed instanceof CachedWeb) {
-                                        ((CachedWeb) removed).destroy();
-                                    }
-                                    if (removed instanceof TLRPC.WebPage) {
-                                        WebInstantView.recycle((TLRPC.WebPage) removed);
-                                    }
-                                } else {
-                                    if (!backAnimation) {
-                                        if (sheet != null) {
-                                            sheet.release();
-                                            destroy();
-                                        } else {
-                                            saveCurrentPagePosition();
-                                            onClosed();
-                                        }
-                                    }
+                                    finishPageBackTransition(!backAnimation, -1);
+                                } else if (!backAnimation) {
+                                    finishClosingAnimation(true);
                                 }
                                 movingPage = false;
                                 startedTracking = false;
@@ -1916,15 +1879,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             return;
         }
         if (!previous && order != 0) {
-            PageLayout pageToUpdate = pages[1];
-            pages[1] = pages[0];
-            pages[0] = pageToUpdate;
-            actionBar.swap();
-            page0Background.set(pages[0].getBackgroundColor(), true);
-            page1Background.set(pages[1].getBackgroundColor(), true);
-            if (sheet != null) {
-                sheet.updateLastVisible();
-            }
+            swapPages();
 
             int index1 = containerView.indexOfChild(pages[0]);
             int index2 = containerView.indexOfChild(pages[1]);
@@ -2078,106 +2033,120 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         return false;
     }
 
-    private void goBack() {
-        if (pagesStack.size() <= 1) {
-            windowView.movingPage = false;
-            windowView.startedTracking = false;
-            View movingView = containerView;
-            float x = sheet != null ? sheet.getBackProgress() * sheet.windowView.getWidth() : movingView.getX();
-            final boolean backAnimation = false;
-            float distToMove;
-            AnimatorSet animatorSet = new AnimatorSet();
-            distToMove = movingView.getMeasuredWidth() - x;
-            if (sheet != null) {
-                animatorSet.playTogether(sheet.animateBackProgressTo(1f));
+    private void swapPages() {
+        PageLayout pageToUpdate = pages[1];
+        pages[1] = pages[0];
+        pages[0] = pageToUpdate;
+        actionBar.swap();
+        page0Background.set(pages[0].getBackgroundColor(), true);
+        page1Background.set(pages[1].getBackgroundColor(), true);
+        if (sheet != null) {
+            sheet.updateLastVisible();
+        }
+    }
+
+    private void recycleRemovedPage(Object removed) {
+        if (removed instanceof CachedWeb) {
+            ((CachedWeb) removed).destroy();
+        }
+        if (removed instanceof TLRPC.WebPage) {
+            WebInstantView.recycle((TLRPC.WebPage) removed);
+        }
+    }
+
+    private void finishPageBackTransition(boolean commit, int popToIndex) {
+        ArrayList<Object> removed = null;
+        pages[0].setBackgroundDrawable(null);
+        if (commit) {
+            swapPages();
+            if (popToIndex >= 0) {
+                removed = new ArrayList<>();
+                for (int i = pagesStack.size() - 1; i > popToIndex; --i) {
+                    removed.add(pagesStack.remove(i));
+                }
             } else {
-                animatorSet.playTogether(
-                    ObjectAnimator.ofFloat(containerView, View.TRANSLATION_X, movingView.getMeasuredWidth()),
-                    ObjectAnimator.ofFloat(windowView, ARTICLE_VIEWER_INNER_TRANSLATION_X, (float) movingView.getMeasuredWidth())
-                );
+                removed = new ArrayList<>(1);
+                removed.add(pagesStack.remove(pagesStack.size() - 1));
             }
 
-            animatorSet.setDuration(Math.max((int) (420.0f / movingView.getMeasuredWidth() * distToMove), 250));
-            animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-            animatorSet.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animator) {
-                    if (windowView.movingPage) {
-                        Object removed = null;
-                        pages[0].setBackgroundDrawable(null);
-                        if (!backAnimation) {
-                            PageLayout pageToUpdate = pages[1];
-                            pages[1] = pages[0];
-                            pages[0] = pageToUpdate;
-                            actionBar.swap();
-                            page0Background.set(pages[0].getBackgroundColor(), true);
-                            page1Background.set(pages[1].getBackgroundColor(), true);
-                            if (sheet != null) {
-                                sheet.updateLastVisible();
-                            }
+            textSelectionHelper.setParentView(pages[0].listView);
+            textSelectionHelper.layoutManager = pages[0].layoutManager;
+            textSelectionHelper.clear(true);
 
-                            removed = pagesStack.remove(pagesStack.size() - 1);
-
-                            textSelectionHelper.setParentView(pages[0].listView);
-                            textSelectionHelper.layoutManager = pages[0].layoutManager;
-                            textSelectionHelper.clear(true);
-
-                            updateTitle(false);
-                            updatePages();
-                        }
-                        pages[1].cleanup();
-                        pages[1].setVisibility(View.GONE);
-                        if (removed instanceof CachedWeb) {
-                            ((CachedWeb) removed).destroy();
-                        }
-                        if (removed instanceof TLRPC.WebPage) {
-                            WebInstantView.recycle((TLRPC.WebPage) removed);
-                        }
-                    } else {
-                        if (!backAnimation) {
-                            if (sheet != null) {
-                                sheet.release();
-                                destroy();
-                            } else {
-                                saveCurrentPagePosition();
-                                onClosed();
-                            }
-                        }
-                    }
-                    windowView.movingPage = false;
-                    windowView.startedTracking = false;
-                    closeAnimationInProgress = false;
-                }
-            });
-            animatorSet.start();
-            closeAnimationInProgress = true;
-            return;
+            updateTitle(false);
+            updatePages();
         }
+        pages[1].cleanup();
+        pages[1].setVisibility(View.GONE);
+        if (removed != null) {
+            for (int i = 0; i < removed.size(); i++) {
+                recycleRemovedPage(removed.get(i));
+            }
+        }
+    }
+
+    private void finishClosingAnimation(boolean canReleaseSheet) {
+        if (canReleaseSheet && sheet != null) {
+            sheet.release();
+            destroy();
+        } else {
+            saveCurrentPagePosition();
+            onClosed();
+        }
+    }
+
+    private void closeSinglePageWithAnimation() {
+        windowView.movingPage = false;
+        windowView.startedTracking = false;
+        View movingView = containerView;
+        float x = sheet != null ? sheet.getBackProgress() * sheet.windowView.getWidth() : movingView.getX();
+        AnimatorSet animatorSet = new AnimatorSet();
+        float distToMove = movingView.getMeasuredWidth() - x;
+        if (sheet != null) {
+            animatorSet.playTogether(sheet.animateBackProgressTo(1f));
+        } else {
+            animatorSet.playTogether(
+                ObjectAnimator.ofFloat(containerView, View.TRANSLATION_X, movingView.getMeasuredWidth()),
+                ObjectAnimator.ofFloat(windowView, ARTICLE_VIEWER_INNER_TRANSLATION_X, (float) movingView.getMeasuredWidth())
+            );
+        }
+
+        animatorSet.setDuration(Math.max((int) (420.0f / movingView.getMeasuredWidth() * distToMove), 250));
+        animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        animatorSet.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animator) {
+                if (windowView.movingPage) {
+                    finishPageBackTransition(true, -1);
+                } else {
+                    finishClosingAnimation(true);
+                }
+                windowView.movingPage = false;
+                windowView.startedTracking = false;
+                closeAnimationInProgress = false;
+            }
+        });
+        animatorSet.start();
+        closeAnimationInProgress = true;
+    }
+
+    private void performGoBack(int targetIndex, boolean singleStep) {
         windowView.openingPage = true;
-        windowView.movingPage = true;
-        windowView.startMovingHeaderHeight = currentHeaderHeight;
+        if (singleStep) {
+            windowView.movingPage = true;
+            windowView.startMovingHeaderHeight = currentHeaderHeight;
+        }
         pages[1].setVisibility(View.VISIBLE);
         pages[1].setAlpha(1.0f);
         pages[1].setTranslationX(0.0f);
         pages[0].setBackgroundColor(sheet == null ? 0 : backgroundPaint.getColor());
-        updateInterfaceForCurrentPage(pagesStack.get(pagesStack.size() - 2), true, -1);
+        updateInterfaceForCurrentPage(pagesStack.get(targetIndex), true, -1);
 
         View movingView = pages[0];
-        float x = movingView.getX();
-        final boolean backAnimation = false;
-        float distToMove;
         AnimatorSet animatorSet = new AnimatorSet();
-        if (!backAnimation) {
-            distToMove = movingView.getMeasuredWidth() - x;
-            animatorSet.playTogether(
-                    ObjectAnimator.ofFloat(pages[0], View.TRANSLATION_X, movingView.getMeasuredWidth())
-            );
-        } else {
-            distToMove = x;
-            animatorSet.playTogether(
-                    ObjectAnimator.ofFloat(pages[0], View.TRANSLATION_X, 0)
-            );
-        }
+        animatorSet.playTogether(
+                ObjectAnimator.ofFloat(pages[0], View.TRANSLATION_X, movingView.getMeasuredWidth())
+        );
 
         animatorSet.setDuration(420);
         animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -2185,41 +2154,9 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             @Override
             public void onAnimationEnd(Animator animator) {
                 if (windowView.openingPage) {
-                    Object removed = null;
-                    pages[0].setBackgroundDrawable(null);
-                    if (!backAnimation) {
-                        PageLayout pageToUpdate = pages[1];
-                        pages[1] = pages[0];
-                        pages[0] = pageToUpdate;
-                        actionBar.swap();
-                        page0Background.set(pages[0].getBackgroundColor(), true);
-                        page1Background.set(pages[1].getBackgroundColor(), true);
-                        if (sheet != null) {
-                            sheet.updateLastVisible();
-                        }
-
-                        removed = pagesStack.remove(pagesStack.size() - 1);
-
-                        textSelectionHelper.setParentView(pages[0].listView);
-                        textSelectionHelper.layoutManager = pages[0].layoutManager;
-                        textSelectionHelper.clear(true);
-
-                        updateTitle(false);
-                        updatePages();
-                    }
-                    pages[1].cleanup();
-                    pages[1].setVisibility(View.GONE);
-                    if (removed instanceof CachedWeb) {
-                        ((CachedWeb) removed).destroy();
-                    }
-                    if (removed instanceof TLRPC.WebPage) {
-                        WebInstantView.recycle((TLRPC.WebPage) removed);
-                    }
+                    finishPageBackTransition(true, singleStep ? -1 : targetIndex);
                 } else {
-                    if (!backAnimation) {
-                        saveCurrentPagePosition();
-                        onClosed();
-                    }
+                    finishClosingAnimation(false);
                 }
                 windowView.openingPage = false;
                 windowView.startedTracking = false;
@@ -2234,165 +2171,20 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         closeAnimationInProgress = true;
     }
 
-    private void goBack(int intoIndex) {
+    private void goBack() {
         if (pagesStack.size() <= 1) {
-            windowView.movingPage = false;
-            windowView.startedTracking = false;
-            View movingView = containerView;
-            float x = sheet != null ? sheet.getBackProgress() * sheet.windowView.getWidth() : movingView.getX();
-            final boolean backAnimation = false;
-            float distToMove;
-            AnimatorSet animatorSet = new AnimatorSet();
-            distToMove = movingView.getMeasuredWidth() - x;
-            if (sheet != null) {
-                animatorSet.playTogether(
-                    sheet.animateBackProgressTo(1f)
-                );
-            } else {
-                animatorSet.playTogether(
-                    ObjectAnimator.ofFloat(containerView, View.TRANSLATION_X, movingView.getMeasuredWidth()),
-                    ObjectAnimator.ofFloat(windowView, ARTICLE_VIEWER_INNER_TRANSLATION_X, (float) movingView.getMeasuredWidth())
-                );
-            }
-
-            animatorSet.setDuration(Math.max((int) (420.0f / movingView.getMeasuredWidth() * distToMove), 250));
-            animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-            animatorSet.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animator) {
-                    if (windowView.movingPage) {
-                        Object removed = null;
-                        pages[0].setBackgroundDrawable(null);
-                        if (!backAnimation) {
-                            PageLayout pageToUpdate = pages[1];
-                            pages[1] = pages[0];
-                            pages[0] = pageToUpdate;
-                            actionBar.swap();
-                            page0Background.set(pages[0].getBackgroundColor(), true);
-                            page1Background.set(pages[1].getBackgroundColor(), true);
-                            if (sheet != null) {
-                                sheet.updateLastVisible();
-                            }
-
-                            removed = pagesStack.remove(pagesStack.size() - 1);
-
-                            textSelectionHelper.setParentView(pages[0].listView);
-                            textSelectionHelper.layoutManager = pages[0].layoutManager;
-                            textSelectionHelper.clear(true);
-
-                            updateTitle(false);
-                            updatePages();
-                        }
-                        pages[1].cleanup();
-                        pages[1].setVisibility(View.GONE);
-                        if (removed instanceof CachedWeb) {
-                            ((CachedWeb) removed).destroy();
-                        }
-                        if (removed instanceof TLRPC.WebPage) {
-                            WebInstantView.recycle((TLRPC.WebPage) removed);
-                        }
-                    } else {
-                        if (!backAnimation) {
-                            if (sheet != null) {
-                                sheet.release();
-                                destroy();
-                            } else {
-                                saveCurrentPagePosition();
-                                onClosed();
-                            }
-                        }
-                    }
-                    windowView.movingPage = false;
-                    windowView.startedTracking = false;
-                    closeAnimationInProgress = false;
-                }
-            });
-            animatorSet.start();
-            closeAnimationInProgress = true;
+            closeSinglePageWithAnimation();
             return;
         }
+        performGoBack(pagesStack.size() - 2, true);
+    }
 
-        windowView.openingPage = true;
-        pages[1].setVisibility(View.VISIBLE);
-        pages[1].setAlpha(1.0f);
-        pages[1].setTranslationX(0.0f);
-        pages[0].setBackgroundColor(sheet == null ? 0 : backgroundPaint.getColor());
-        updateInterfaceForCurrentPage(pagesStack.get(intoIndex), true, -1);
-
-        View movingView = pages[0];
-        float x = movingView.getX();
-        final boolean backAnimation = false;
-        float distToMove;
-        AnimatorSet animatorSet = new AnimatorSet();
-        if (!backAnimation) {
-            distToMove = movingView.getMeasuredWidth() - x;
-            animatorSet.playTogether(
-                    ObjectAnimator.ofFloat(pages[0], View.TRANSLATION_X, movingView.getMeasuredWidth())
-            );
-        } else {
-            distToMove = x;
-            animatorSet.playTogether(
-                    ObjectAnimator.ofFloat(pages[0], View.TRANSLATION_X, 0)
-            );
+    private void goBack(int intoIndex) {
+        if (pagesStack.size() <= 1) {
+            closeSinglePageWithAnimation();
+            return;
         }
-
-        animatorSet.setDuration(420);
-        animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-        animatorSet.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animator) {
-                if (windowView.openingPage) {
-                    ArrayList<Object> removed = new ArrayList<>();
-                    pages[0].setBackgroundDrawable(null);
-                    if (!backAnimation) {
-                        PageLayout pageToUpdate = pages[1];
-                        pages[1] = pages[0];
-                        pages[0] = pageToUpdate;
-                        actionBar.swap();
-                        page0Background.set(pages[0].getBackgroundColor(), true);
-                        page1Background.set(pages[1].getBackgroundColor(), true);
-                        if (sheet != null) {
-                            sheet.updateLastVisible();
-                        }
-
-                        for (int i = pagesStack.size() - 1; i > intoIndex; --i) {
-                            removed.add(pagesStack.remove(i));
-                        }
-
-                        textSelectionHelper.setParentView(pages[0].listView);
-                        textSelectionHelper.layoutManager = pages[0].layoutManager;
-                        textSelectionHelper.clear(true);
-
-                        updateTitle(false);
-                        updatePages();
-                    }
-                    pages[1].cleanup();
-                    pages[1].setVisibility(View.GONE);
-                    for (Object obj : removed) {
-                        if (obj instanceof CachedWeb) {
-                            ((CachedWeb) obj).destroy();
-                        }
-                        if (obj instanceof TLRPC.WebPage) {
-                            WebInstantView.recycle((TLRPC.WebPage) obj);
-                        }
-                    }
-                } else {
-                    if (!backAnimation) {
-                        saveCurrentPagePosition();
-                        onClosed();
-                    }
-                }
-                windowView.openingPage = false;
-                windowView.startedTracking = false;
-                closeAnimationInProgress = false;
-            }
-        });
-        animatorSet.start();
-        actionBar.setMenuColors(pages[0] != null && SharedConfig.adaptableColorInBrowser ? pages[0].getBackgroundColor() : getThemedColor(Theme.key_iv_background));
-        actionBar.setColors(pages[0] != null && SharedConfig.adaptableColorInBrowser ? pages[0].getActionBarColor() : getThemedColor(Theme.key_iv_background), true);
-        actionBar.setIsTonsite(pages[0] != null && pages[0].isTonsite());
-        actionBar.setIsLocal(pages[0] != null && pages[0].isLocal());
-        closeAnimationInProgress = true;
+        performGoBack(intoIndex, false);
     }
 
     @Override
@@ -3025,35 +2817,9 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             final TLRPC.Document document = WebPageUtils.getDocumentWithId(page, textImage.document_id);
             final TLRPC.Photo photo = WebPageUtils.getPhotoWithId(page, textImage.photo_id);
             if (document != null) {
-                SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder("*");
-                int w = dp(textImage.w);
-                int h = dp(textImage.h);
-                maxWidth = Math.abs(maxWidth);
-                if (w > maxWidth) {
-                    float scale = maxWidth / (float) w;
-                    w = maxWidth;
-                    h *= scale;
-                }
-                if (parentView != null) {
-                    final boolean invert = AndroidUtilities.computePerceivedBrightness(parent.getThemedColor(Theme.key_windowBackgroundWhite)) <= 0.705f;
-                    spannableStringBuilder.setSpan(new TextPaintImageReceiverSpan(parentView, document, page, w, h, false, invert), 0, spannableStringBuilder.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                }
-                return spannableStringBuilder;
+                return createInlineTextImageSpan(parent, parentView, textImage, document, page, maxWidth);
             } else if (photo instanceof WebInstantView.WebPhoto) {
-                WebInstantView.WebPhoto webPhoto = (WebInstantView.WebPhoto) photo;
-                SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder("*");
-                int w = dp(textImage.w);
-                int h = dp(textImage.h);
-                maxWidth = Math.abs(maxWidth);
-                if (w > maxWidth) {
-                    float scale = maxWidth / (float) w;
-                    w = maxWidth;
-                    h *= scale;
-                }
-                if (parentView != null) {
-                    spannableStringBuilder.setSpan(new TextPaintImageReceiverSpan(parentView, webPhoto, page, w, h, false, false), 0, spannableStringBuilder.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                }
-                return spannableStringBuilder;
+                return createInlineTextImageSpan(parent, parentView, textImage, photo, page, maxWidth);
             } else {
                 return "";
             }
@@ -3080,6 +2846,27 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             return spannableStringBuilder;
         }
         return "not supported " + richText;
+    }
+
+    private static CharSequence createInlineTextImageSpan(IArticleViewer parent, View parentView, TL_iv.textImage textImage, TLObject media, TLRPC.WebPage page, int maxWidth) {
+        SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder("*");
+        int w = dp(textImage.w);
+        int h = dp(textImage.h);
+        maxWidth = Math.abs(maxWidth);
+        if (w > maxWidth) {
+            float scale = maxWidth / (float) w;
+            w = maxWidth;
+            h *= scale;
+        }
+        if (parentView != null) {
+            if (media instanceof TLRPC.Document) {
+                final boolean invert = AndroidUtilities.computePerceivedBrightness(parent.getThemedColor(Theme.key_windowBackgroundWhite)) <= 0.705f;
+                spannableStringBuilder.setSpan(new TextPaintImageReceiverSpan(parentView, (TLRPC.Document) media, page, w, h, false, invert), 0, spannableStringBuilder.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else {
+                spannableStringBuilder.setSpan(new TextPaintImageReceiverSpan(parentView, (WebInstantView.WebPhoto) media, page, w, h, false, false), 0, spannableStringBuilder.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        }
+        return spannableStringBuilder;
     }
 
     public static CharSequence getPlainText(TL_iv.RichText richText) {
@@ -4006,76 +3793,71 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
     }
 
+    private interface PageChildVisitor {
+        boolean visit(View view);
+    }
+
+    private void forEachPageChild(PageChildVisitor visitor) {
+        if (pages == null) {
+            return;
+        }
+        for (int i = 0; i < pages.length; i++) {
+            int count = pages[i].listView.getChildCount();
+            for (int a = 0; a < count; a++) {
+                if (!visitor.visit(pages[i].listView.getChildAt(a))) {
+                    break;
+                }
+            }
+        }
+    }
+
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.messagePlayingDidStart) {
-            MessageObject messageObject = (MessageObject) args[0];
-            if (pages != null) {
-                for (int i = 0; i < pages.length; i++) {
-                    int count = pages[i].listView.getChildCount();
-                    for (int a = 0; a < count; a++) {
-                        View view = pages[i].listView.getChildAt(a);
-                        if (view instanceof BlockAudioCell) {
-                            BlockAudioCell cell = (BlockAudioCell) view;
-                            cell.updateButtonState(true);
-                        }
-                    }
+            forEachPageChild(view -> {
+                if (view instanceof BlockAudioCell) {
+                    ((BlockAudioCell) view).updateButtonState(true);
                 }
-            }
+                return true;
+            });
         } else if (id == NotificationCenter.messagePlayingDidReset || id == NotificationCenter.messagePlayingPlayStateChanged) {
-            if (pages != null) {
-                for (int i = 0; i < pages.length; i++) {
-                    int count = pages[i].listView.getChildCount();
-                    for (int a = 0; a < count; a++) {
-                        View view = pages[i].listView.getChildAt(a);
-                        if (view instanceof BlockAudioCell) {
-                            BlockAudioCell cell = (BlockAudioCell) view;
-                            MessageObject messageObject = cell.getMessageObject();
-                            if (messageObject != null) {
-                                cell.updateButtonState(true);
-                            }
-                        }
+            forEachPageChild(view -> {
+                if (view instanceof BlockAudioCell) {
+                    BlockAudioCell cell = (BlockAudioCell) view;
+                    if (cell.getMessageObject() != null) {
+                        cell.updateButtonState(true);
                     }
                 }
-            }
+                return true;
+            });
         } else if (id == NotificationCenter.messagePlayingProgressDidChanged) {
             Integer mid = (Integer) args[0];
-            if (pages != null) {
-                for (int i = 0; i < pages.length; i++) {
-                    int count = pages[i].listView.getChildCount();
-                    for (int a = 0; a < count; a++) {
-                        View view = pages[i].listView.getChildAt(a);
-                        if (view instanceof BlockAudioCell) {
-                            BlockAudioCell cell = (BlockAudioCell) view;
-                            MessageObject playing = cell.getMessageObject();
-                            if (playing != null && playing.getId() == mid) {
-                                MessageObject player = MediaController.getInstance().getPlayingMessageObject();
-                                if (player != null) {
-                                    playing.audioProgress = player.audioProgress;
-                                    playing.audioProgressSec = player.audioProgressSec;
-                                    playing.audioPlayerDuration = player.audioPlayerDuration;
-                                    cell.updatePlayingMessageProgress();
-                                }
-                                break;
-                            }
+            forEachPageChild(view -> {
+                if (view instanceof BlockAudioCell) {
+                    BlockAudioCell cell = (BlockAudioCell) view;
+                    MessageObject playing = cell.getMessageObject();
+                    if (playing != null && playing.getId() == mid) {
+                        MessageObject player = MediaController.getInstance().getPlayingMessageObject();
+                        if (player != null) {
+                            playing.audioProgress = player.audioProgress;
+                            playing.audioProgressSec = player.audioProgressSec;
+                            playing.audioPlayerDuration = player.audioPlayerDuration;
+                            cell.updatePlayingMessageProgress();
                         }
+                        return false;
                     }
                 }
-            }
+                return true;
+            });
         } else if (id == NotificationCenter.emojiLoaded) {
-            if (pages != null) {
-                for (int i = 0; i < pages.length; i++) {
-                    int count = pages[i].listView.getChildCount();
-                    for (int a = 0; a < count; a++) {
-                        View view = pages[i].listView.getChildAt(a);
-                        if (view instanceof BlockTableCell) {
-                            ((BlockTableCell) view).tableLayout.invalidate();
-                        } else {
-                            view.invalidate();
-                        }
-                    }
+            forEachPageChild(view -> {
+                if (view instanceof BlockTableCell) {
+                    ((BlockTableCell) view).tableLayout.invalidate();
+                } else {
+                    view.invalidate();
                 }
-            }
+                return true;
+            });
         }
     }
 
@@ -4587,45 +4369,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                             if (bitmap == null) {
                                 bitmap = item.getFavicon();
                             }
-                            final Bitmap finalBitmap = bitmap;
-                            final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-                            menuItem.setTextAndIcon(item.getTitle(), 0, new Drawable() {
-                                @Override
-                                public void draw(@NonNull Canvas canvas) {
-                                    if (finalBitmap != null) {
-                                        canvas.save();
-                                        canvas.translate(getBounds().left, getBounds().top);
-                                        canvas.scale(getBounds().width() / (float) finalBitmap.getWidth(), getBounds().height() / (float) finalBitmap.getHeight());
-                                        canvas.drawBitmap(finalBitmap, 0, 0, paint);
-                                        canvas.restore();
-                                    }
-                                }
-
-                                @Override
-                                public void setColorFilter(@Nullable ColorFilter colorFilter) {
-
-                                }
-
-                                @Override
-                                public void setAlpha(int alpha) {
-
-                                }
-
-                                @Override
-                                public int getIntrinsicHeight() {
-                                    return dp(24);
-                                }
-
-                                @Override
-                                public int getIntrinsicWidth() {
-                                    return dp(24);
-                                }
-
-                                @Override
-                                public int getOpacity() {
-                                    return PixelFormat.TRANSPARENT;
-                                }
-                            });
+                            menuItem.setTextAndIcon(item.getTitle(), 0, createFaviconDrawable(bitmap));
                             menuItem.setTextColor(textColor);
                             menuItem.setSubtextColor(subtextColor);
                         }
@@ -4647,45 +4391,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                         if (bitmap == null) {
                             bitmap = web.favicon;
                         }
-                        final Bitmap finalBitmap = bitmap;
-                        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-                        item.setTextAndIcon(web.getTitle(), 0, new Drawable() {
-                            @Override
-                            public void draw(@NonNull Canvas canvas) {
-                                if (finalBitmap != null) {
-                                    canvas.save();
-                                    canvas.translate(getBounds().left, getBounds().top);
-                                    canvas.scale(getBounds().width() / (float) finalBitmap.getWidth(), getBounds().height() / (float) finalBitmap.getHeight());
-                                    canvas.drawBitmap(finalBitmap, 0, 0, paint);
-                                    canvas.restore();
-                                }
-                            }
-
-                            @Override
-                            public void setColorFilter(@Nullable ColorFilter colorFilter) {
-
-                            }
-
-                            @Override
-                            public void setAlpha(int alpha) {
-
-                            }
-
-                            @Override
-                            public int getIntrinsicHeight() {
-                                return dp(24);
-                            }
-
-                            @Override
-                            public int getIntrinsicWidth() {
-                                return dp(24);
-                            }
-
-                            @Override
-                            public int getOpacity() {
-                                return PixelFormat.TRANSPARENT;
-                            }
-                        });
+                        item.setTextAndIcon(web.getTitle(), 0, createFaviconDrawable(bitmap));
                         item.setTextColor(textColor);
                         item.setSubtextColor(subtextColor);
                         item.setColors(textColor, textColor);
@@ -5147,6 +4853,45 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             .show(true);
     }
 
+    private static Drawable createFaviconDrawable(Bitmap bitmap) {
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        return new Drawable() {
+            @Override
+            public void draw(@NonNull Canvas canvas) {
+                if (bitmap != null) {
+                    canvas.save();
+                    canvas.translate(getBounds().left, getBounds().top);
+                    canvas.scale(getBounds().width() / (float) bitmap.getWidth(), getBounds().height() / (float) bitmap.getHeight());
+                    canvas.drawBitmap(bitmap, 0, 0, paint);
+                    canvas.restore();
+                }
+            }
+
+            @Override
+            public void setColorFilter(@Nullable ColorFilter colorFilter) {
+            }
+
+            @Override
+            public void setAlpha(int alpha) {
+            }
+
+            @Override
+            public int getIntrinsicHeight() {
+                return dp(24);
+            }
+
+            @Override
+            public int getIntrinsicWidth() {
+                return dp(24);
+            }
+
+            @Override
+            public int getOpacity() {
+                return PixelFormat.TRANSPARENT;
+            }
+        };
+    }
+
     public void openBookmark(String link) {
         if (parentActivity == null) return;
         if (link == null) return;
@@ -5222,20 +4967,6 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             currentPlayer = bestView;
         }
 
-    }
-
-    private void updateWindowLayoutParamsForSearch() {
-        /*try {
-            WindowManager wm = (WindowManager) parentActivity.getSystemService(Context.WINDOW_SERVICE);
-            if (searchContainer.getTag() != null) {
-                windowLayoutParams.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
-            } else {
-                windowLayoutParams.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN;
-            }
-            wm.updateViewLayout(windowView, windowLayoutParams);
-        } catch (Exception e) {
-            FileLog.e(e);
-        }*/
     }
 
     private void updateSearchButtons() {
@@ -6275,24 +6006,34 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             return null;
         }
 
-        public static TLRPC.Photo getPhotoWithId(TL_iv.RichMessage page, long id) {
-            if (page == null) return null;
-            for (int a = 0; a < page.photos.size(); a++) {
-                TLRPC.Photo photo = page.photos.get(a);
-                if (photo.id == id)
+        private static TLRPC.Photo findPhotoById(ArrayList<TLRPC.Photo> photos, long id) {
+            if (photos == null) return null;
+            for (int a = 0; a < photos.size(); a++) {
+                TLRPC.Photo photo = photos.get(a);
+                if (photo.id == id) {
                     return photo;
+                }
             }
             return null;
         }
 
-        public static TLRPC.Photo getPhotoWithId(TL_iv.Page page, long id) {
-            if (page == null) return null;
-            for (int a = 0; a < page.photos.size(); a++) {
-                TLRPC.Photo photo = page.photos.get(a);
-                if (photo.id == id)
-                    return photo;
+        private static TLRPC.Document findDocumentById(ArrayList<TLRPC.Document> documents, long id) {
+            if (documents == null) return null;
+            for (int a = 0; a < documents.size(); a++) {
+                TLRPC.Document document = documents.get(a);
+                if (document.id == id) {
+                    return document;
+                }
             }
             return null;
+        }
+
+        public static TLRPC.Photo getPhotoWithId(TL_iv.RichMessage page, long id) {
+            return page == null ? null : findPhotoById(page.photos, id);
+        }
+
+        public static TLRPC.Photo getPhotoWithId(TL_iv.Page page, long id) {
+            return page == null ? null : findPhotoById(page.photos, id);
         }
 
         public static TLRPC.Photo getPhotoWithId(TLRPC.WebPage page, long id) {
@@ -6300,12 +6041,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                 return null;
             if (page.photo != null && page.photo.id == id)
                 return page.photo;
-            for (int a = 0; a < page.cached_page.photos.size(); a++) {
-                TLRPC.Photo photo = page.cached_page.photos.get(a);
-                if (photo.id == id)
-                    return photo;
-            }
-            return null;
+            return findPhotoById(page.cached_page.photos, id);
         }
 
         public static TLRPC.Document getDocumentWithId(TLObject page, long id) {
@@ -6315,14 +6051,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         }
 
         public static TLRPC.Document getDocumentWithId(TL_iv.RichMessage richMessage, long id) {
-            if (richMessage == null) return null;
-            for (int a = 0; a < richMessage.documents.size(); a++) {
-                TLRPC.Document document = richMessage.documents.get(a);
-                if (document.id == id) {
-                    return document;
-                }
-            }
-            return null;
+            return richMessage == null ? null : findDocumentById(richMessage.documents, id);
         }
 
         public static TLRPC.Document getDocumentWithId(TLRPC.WebPage page, long id) {
@@ -6332,13 +6061,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (page.document != null && page.document.id == id) {
                 return page.document;
             }
-            for (int a = 0; a < page.cached_page.documents.size(); a++) {
-                TLRPC.Document document = page.cached_page.documents.get(a);
-                if (document.id == id) {
-                    return document;
-                }
-            }
-            return null;
+            return findDocumentById(page.cached_page.documents, id);
         }
 
         public static boolean isVideo(TLObject page, long id) {
@@ -6347,17 +6070,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             return false;
         }
 
-        public static boolean isVideo(TL_iv.RichMessage richMessage, TL_iv.PageBlock block) {
-            if (block instanceof TL_iv.pageBlockVideo) {
-                TLRPC.Document document = getDocumentWithId(richMessage, ((TL_iv.pageBlockVideo) block).video_id);
-                if (document != null) {
-                    return MessageObject.isVideoDocument(document);
-                }
-            }
-            return false;
-        }
-
-        public static boolean isVideo(TLRPC.WebPage page, TL_iv.PageBlock block) {
+        private static boolean isVideoBlock(TLObject page, TL_iv.PageBlock block) {
             if (block instanceof TL_iv.pageBlockVideo) {
                 TLRPC.Document document = getDocumentWithId(page, ((TL_iv.pageBlockVideo) block).video_id);
                 if (document != null) {
@@ -6367,39 +6080,38 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             return false;
         }
 
+        public static boolean isVideo(TL_iv.RichMessage richMessage, TL_iv.PageBlock block) {
+            return isVideoBlock(richMessage, block);
+        }
+
+        public static boolean isVideo(TLRPC.WebPage page, TL_iv.PageBlock block) {
+            return isVideoBlock(page, block);
+        }
+
         public static TLObject getMedia(TLObject page, TL_iv.PageBlock block) {
-            if (page instanceof TL_iv.RichMessage) return getMedia((TL_iv.RichMessage) page, block);
-            if (page instanceof TLRPC.WebPage) return getMedia((TLRPC.WebPage) page, block);
+            if (!(page instanceof TL_iv.RichMessage || page instanceof TLRPC.WebPage)) {
+                return null;
+            }
+            if (block instanceof TL_iv.pageBlockPhoto) {
+                return getPhotoWithId(page, ((TL_iv.pageBlockPhoto) block).photo_id);
+            } else if (block instanceof TL_iv.pageBlockVideo) {
+                return getDocumentWithId(page, ((TL_iv.pageBlockVideo) block).video_id);
+            }
             return null;
         }
 
         public static TLObject getMedia(TL_iv.RichMessage page, TL_iv.PageBlock block) {
-            if (block instanceof TL_iv.pageBlockPhoto) {
-                return getPhotoWithId(page, ((TL_iv.pageBlockPhoto) block).photo_id);
-            } else if (block instanceof TL_iv.pageBlockVideo) {
-                return getDocumentWithId(page, ((TL_iv.pageBlockVideo) block).video_id);
-            } else {
-                return null;
-            }
+            return getMedia((TLObject) page, block);
         }
 
         public static TLObject getMedia(TLRPC.WebPage page, TL_iv.PageBlock block) {
-            if (block instanceof TL_iv.pageBlockPhoto) {
-                return getPhotoWithId(page, ((TL_iv.pageBlockPhoto) block).photo_id);
-            } else if (block instanceof TL_iv.pageBlockVideo) {
-                return getDocumentWithId(page, ((TL_iv.pageBlockVideo) block).video_id);
-            } else {
-                return null;
-            }
+            return getMedia((TLObject) page, block);
         }
 
         public static File getMediaFile(TLObject page, TL_iv.PageBlock block) {
-            if (page instanceof TL_iv.RichMessage) return getMediaFile((TL_iv.RichMessage) page, block);
-            if (page instanceof TLRPC.WebPage) return getMediaFile((TLRPC.WebPage) page, block);
-            return null;
-        }
-
-        public static File getMediaFile(TLRPC.WebPage page, TL_iv.PageBlock block) {
+            if (!(page instanceof TL_iv.RichMessage || page instanceof TLRPC.WebPage)) {
+                return null;
+            }
             if (block instanceof TL_iv.pageBlockPhoto) {
                 TLRPC.Photo photo = getPhotoWithId(page, ((TL_iv.pageBlockPhoto) block).photo_id);
                 if (photo != null) {
@@ -6415,6 +6127,10 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                 }
             }
             return null;
+        }
+
+        public static File getMediaFile(TLRPC.WebPage page, TL_iv.PageBlock block) {
+            return getMediaFile((TLObject) page, block);
         }
 
         private static File getExistingPathToAttach(TLObject attach) {
@@ -6431,21 +6147,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         }
 
         public static File getMediaFile(TL_iv.RichMessage page, TL_iv.PageBlock block) {
-            if (block instanceof TL_iv.pageBlockPhoto) {
-                TLRPC.Photo photo = getPhotoWithId(page, ((TL_iv.pageBlockPhoto) block).photo_id);
-                if (photo != null) {
-                    TLRPC.PhotoSize sizeFull = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, AndroidUtilities.getPhotoSize());
-                    if (sizeFull != null) {
-                        return getExistingPathToAttach(sizeFull);
-                    }
-                }
-            } else if (block instanceof TL_iv.pageBlockVideo) {
-                TLRPC.Document document = getDocumentWithId(page, ((TL_iv.pageBlockVideo) block).video_id);
-                if (document != null) {
-                    return getExistingPathToAttach(document);
-                }
-            }
-            return null;
+            return getMediaFile((TLObject) page, block);
         }
     }
 
@@ -6880,21 +6582,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                             item = text;
                         }
                     }
-                    if (originalBlock instanceof TL_pageBlockDetailsChild) {
-                        TL_pageBlockDetailsChild pageBlockDetailsChild = (TL_pageBlockDetailsChild) originalBlock;
-                        TL_pageBlockDetailsChild child = new TL_pageBlockDetailsChild();
-                        child.parent = pageBlockDetailsChild.parent;
-                        child.block = pageBlockListItem;
-                        addBlock(adapter, child, level, listLevel + 1, position);
-                    } else {
-                        TL_iv.PageBlock finalBlock;
-                        if (b == 0) {
-                            finalBlock = fixListBlock(originalBlock, pageBlockListItem);
-                        } else {
-                            finalBlock = pageBlockListItem;
-                        }
-                        addBlock(adapter, finalBlock, level, listLevel + 1, position);
-                    }
+                    addListEntryBlock(adapter, originalBlock, pageBlockListItem, level, listLevel, position, b == 0);
 
                     if (item instanceof TL_iv.TL_pageListItemBlocks) {
                         TL_iv.TL_pageListItemBlocks pageListItemBlocks = (TL_iv.TL_pageListItemBlocks) item;
@@ -6903,15 +6591,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                             pageBlockListItem.blockItem = pageListItemBlocks.blocks.get(c);
                             pageBlockListItem.parent = pageBlockListParent;
 
-                            if (originalBlock instanceof TL_pageBlockDetailsChild) {
-                                TL_pageBlockDetailsChild pageBlockDetailsChild = (TL_pageBlockDetailsChild) originalBlock;
-                                TL_pageBlockDetailsChild child = new TL_pageBlockDetailsChild();
-                                child.parent = pageBlockDetailsChild.parent;
-                                child.block = pageBlockListItem;
-                                addBlock(adapter, child, level, listLevel + 1, position);
-                            } else {
-                                addBlock(adapter, pageBlockListItem, level, listLevel + 1, position);
-                            }
+                            addListEntryBlock(adapter, originalBlock, pageBlockListItem, level, listLevel, position, false);
                             pageBlockListParent.items.add(pageBlockListItem);
                         }
                     }
@@ -6936,20 +6616,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                         pageBlockOrderedListItem.textItem = pageListOrderedItemText.text;
                         pageBlockOrderedListItem.isCheckbox = pageListOrderedItemText.checkbox;
                         pageBlockOrderedListItem.checked = pageListOrderedItemText.checked;
-
-                        if (TextUtils.isEmpty(pageListOrderedItemText.num)) {
-                            if (isRtl) {
-                                pageBlockOrderedListItem.num = String.format(".%d", b + 1);
-                            } else {
-                                pageBlockOrderedListItem.num = String.format("%d.", b + 1);
-                            }
-                        } else {
-                            if (isRtl) {
-                                pageBlockOrderedListItem.num = "." + pageListOrderedItemText.num;
-                            } else {
-                                pageBlockOrderedListItem.num = pageListOrderedItemText.num + ".";
-                            }
-                        }
+                        pageBlockOrderedListItem.num = formatOrderedListNumber(b, pageListOrderedItemText.num);
                     } else if (item instanceof TL_iv.TL_pageListOrderedItemBlocks) {
                         TL_iv.TL_pageListOrderedItemBlocks pageListOrderedItemBlocks = (TL_iv.TL_pageListOrderedItemBlocks) item;
                         pageBlockOrderedListItem.isCheckbox = pageListOrderedItemBlocks.checkbox;
@@ -6963,36 +6630,9 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                             text.text = textPlain;
                             item = text;
                         }
-
-                        if (TextUtils.isEmpty(pageListOrderedItemBlocks.num)) {
-                            if (isRtl) {
-                                pageBlockOrderedListItem.num = String.format(".%d", b + 1);
-                            } else {
-                                pageBlockOrderedListItem.num = String.format("%d.", b + 1);
-                            }
-                        } else {
-                            if (isRtl) {
-                                pageBlockOrderedListItem.num = "." + pageListOrderedItemBlocks.num;
-                            } else {
-                                pageBlockOrderedListItem.num = pageListOrderedItemBlocks.num + ".";
-                            }
-                        }
+                        pageBlockOrderedListItem.num = formatOrderedListNumber(b, pageListOrderedItemBlocks.num);
                     }
-                    if (originalBlock instanceof TL_pageBlockDetailsChild) {
-                        TL_pageBlockDetailsChild pageBlockDetailsChild = (TL_pageBlockDetailsChild) originalBlock;
-                        TL_pageBlockDetailsChild child = new TL_pageBlockDetailsChild();
-                        child.parent = pageBlockDetailsChild.parent;
-                        child.block = pageBlockOrderedListItem;
-                        addBlock(adapter, child, level, listLevel + 1, position);
-                    } else {
-                        TL_iv.PageBlock finalBlock;
-                        if (b == 0) {
-                            finalBlock = fixListBlock(originalBlock, pageBlockOrderedListItem);
-                        } else {
-                            finalBlock = pageBlockOrderedListItem;
-                        }
-                        addBlock(adapter, finalBlock, level, listLevel + 1, position);
-                    }
+                    addListEntryBlock(adapter, originalBlock, pageBlockOrderedListItem, level, listLevel, position, b == 0);
 
                     if (item instanceof TL_iv.TL_pageListOrderedItemBlocks) {
                         TL_iv.TL_pageListOrderedItemBlocks pageListOrderedItemBlocks = (TL_iv.TL_pageListOrderedItemBlocks) item;
@@ -7001,20 +6641,31 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                             pageBlockOrderedListItem.blockItem = pageListOrderedItemBlocks.blocks.get(c);
                             pageBlockOrderedListItem.parent = pageBlockOrderedListParent;
 
-                            if (originalBlock instanceof TL_pageBlockDetailsChild) {
-                                TL_pageBlockDetailsChild pageBlockDetailsChild = (TL_pageBlockDetailsChild) originalBlock;
-                                TL_pageBlockDetailsChild child = new TL_pageBlockDetailsChild();
-                                child.parent = pageBlockDetailsChild.parent;
-                                child.block = pageBlockOrderedListItem;
-                                addBlock(adapter, child, level, listLevel + 1, position);
-                            } else {
-                                addBlock(adapter, pageBlockOrderedListItem, level, listLevel + 1, position);
-                            }
+                            addListEntryBlock(adapter, originalBlock, pageBlockOrderedListItem, level, listLevel, position, false);
                             pageBlockOrderedListParent.items.add(pageBlockOrderedListItem);
                         }
                     }
                 }
             }
+        }
+
+        private void addListEntryBlock(WebpageAdapter adapter, TL_iv.PageBlock originalBlock, TL_iv.PageBlock listBlock, int level, int listLevel, int position, boolean fixFirst) {
+            if (originalBlock instanceof TL_pageBlockDetailsChild) {
+                TL_pageBlockDetailsChild pageBlockDetailsChild = (TL_pageBlockDetailsChild) originalBlock;
+                TL_pageBlockDetailsChild child = new TL_pageBlockDetailsChild();
+                child.parent = pageBlockDetailsChild.parent;
+                child.block = listBlock;
+                addBlock(adapter, child, level, listLevel + 1, position);
+            } else {
+                addBlock(adapter, fixFirst ? fixListBlock(originalBlock, listBlock) : listBlock, level, listLevel + 1, position);
+            }
+        }
+
+        private String formatOrderedListNumber(int index, String customNum) {
+            if (TextUtils.isEmpty(customNum)) {
+                return String.format(isRtl ? ".%d" : "%d.", index + 1);
+            }
+            return isRtl ? ("." + customNum) : (customNum + ".");
         }
 
         private void addAllMediaFromBlock(WebpageAdapter adapter, TL_iv.PageBlock block) {
@@ -7798,9 +7449,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             imageView.setNeedsQualityThumb(true);
             imageView.setShouldGenerateQualityThumb(true);
             currentType = type;
-            radialProgress = new RadialProgress2(this);
-            radialProgress.setProgressColor(0xffffffff);
-            radialProgress.setColors(0x66000000, 0x7f000000, 0xffffffff, 0xffd9d9d9);
+            radialProgress = createMediaRadialProgress(this);
             TAG = DownloadController.getInstance(parent.getCurrentAccount()).generateObserverTag();
             channelCell = new BlockChannelCell(context, parent, adapter, 1);
 
@@ -8070,21 +7719,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 //            if (!pinchToZoomHelper.isInOverlayModeFor(this)) {
                 imageView.draw(canvas);
 //            }
-            int count = 0;
-            if (captionLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(parent, canvas, this, count++);
-                captionLayout.draw(canvas, this);
-                canvas.restore();
-            }
-            if (creditLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY + creditOffset);
-                drawTextSelection(parent, canvas, this, count);
-                creditLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawCaptionAndCredit(parent, this, captionLayout, creditLayout, textX, textY, creditOffset, canvas);
             drawQuoteLines(canvas, parent, currentBlock, getMeasuredHeight());
             super.onDraw(canvas);
 
@@ -8333,13 +7968,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setEnabled(true);
-            StringBuilder sb = new StringBuilder(LocaleController.getString(R.string.AttachVideo));
-            if (captionLayout != null) {
-                sb.append(", ");
-                sb.append(captionLayout.getText());
-            }
-            info.setText(sb.toString());
+            initMediaCaptionA11yInfo(info, R.string.AttachVideo, captionLayout);
         }
 
         @Override
@@ -8897,36 +8526,13 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                 if (avatarVisible) {
                     avatarImageView.draw(canvas);
                 }
-                if (nameLayout != null) {
-                    canvas.save();
-                    canvas.translate(dp(18 + 14 + (avatarVisible ? 40 + 14 : 0)), dp(dateLayout != null ? 10 : 19));
-                    drawTextSelection(parent, canvas, this, count++);
-                    nameLayout.draw(canvas, this);
-                    canvas.restore();
-                }
-                if (dateLayout != null) {
-                    canvas.save();
-                    canvas.translate(dp(18 + 14 + (avatarVisible ? 40 + 14 : 0)), dp(29));
-                    drawTextSelection(parent, canvas, this, count++);
-                    dateLayout.draw(canvas, this);
-                    canvas.restore();
-                }
+                int headerX = dp(18 + 14 + (avatarVisible ? 40 + 14 : 0));
+                count = drawTextLayoutIndexed(parent, this, nameLayout, headerX, dp(dateLayout != null ? 10 : 19), count, canvas);
+                count = drawTextLayoutIndexed(parent, this, dateLayout, headerX, dp(29), count, canvas);
                 canvas.drawRect(dp(18), dp(6), dp(20), lineHeight - (currentBlock.level != 0 ? 0 : dp(6)), quoteLinePaint);
             }
-            if (captionLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(parent, canvas, this, count++);
-                captionLayout.draw(canvas, this);
-                canvas.restore();
-            }
-            if (creditLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY + creditOffset);
-                drawTextSelection(parent, canvas, this, count);
-                creditLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            count = drawTextLayoutIndexed(parent, this, captionLayout, textX, textY, count, canvas);
+            drawTextLayoutIndexed(parent, this, creditLayout, textX, textY + creditOffset, count, canvas);
         }
 
         @Override
@@ -8995,20 +8601,17 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
         @Override
         public int getBoundLeft() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getBoundLeft() - dp(parent.padx());
+            return getTextBoundLeft(parent, textLayout);
         }
 
         @Override
         public int getBoundRight() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getBoundRight() + dp(parent.padx());
+            return getTextBoundRight(parent, textLayout);
         }
 
         @Override
         public int getLastLineBoundRight() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getLastLineBoundRight() + dp(parent.padx());
+            return getTextLastLineBoundRight(parent, textLayout);
         }
 
         public void setBlock(TL_iv.pageBlockParagraph block) {
@@ -9065,24 +8668,14 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (currentBlock == null) {
                 return;
             }
-            if (textLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(parent, canvas, this);
-                textLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawTextLayout(parent, this, textLayout, textX, textY, canvas);
             drawQuoteLines(canvas, parent, currentBlock, getMeasuredHeight());
         }
 
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setClassName("android.widget.TextView");
-            info.setEnabled(true);
-            if (textLayout == null)
-                return;
-            info.setText(buildAccessibilityText(parent, adapter, textLayout));
+            initTextA11yInfo(parent, adapter, info, textLayout, true, false, 0);
         }
 
         @Override
@@ -9558,21 +9151,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (currentBlock == null) {
                 return;
             }
-            int count = 0;
-            if (captionLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(canvas, this, count++);
-                captionLayout.draw(canvas, this);
-                canvas.restore();
-            }
-            if (creditLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY + creditOffset);
-                drawTextSelection(canvas, this, count);
-                creditLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawCaptionAndCredit(ArticleViewer.this, this, captionLayout, creditLayout, textX, textY, creditOffset, canvas);
         }
 
         @Override
@@ -9589,11 +9168,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setEnabled(true);
-            StringBuilder sb = new StringBuilder(getString(R.string.AccDescrIVEmbed));
-            if (captionLayout != null) sb.append(", ").append(captionLayout.getText());
-            if (creditLayout != null) sb.append(", ").append(creditLayout.getText());
-            info.setText(sb);
+            initLabeledCaptionA11yInfo(info, R.string.AccDescrIVEmbed, captionLayout, creditLayout);
         }
     }
 
@@ -10545,21 +10120,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (currentBlock == null) {
                 return;
             }
-            int count = 0;
-            if (captionLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(canvas, this, count++);
-                captionLayout.draw(canvas, this);
-                canvas.restore();
-            }
-            if (creditLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY + creditOffset);
-                drawTextSelection(canvas, this, count);
-                creditLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawCaptionAndCredit(ArticleViewer.this, this, captionLayout, creditLayout, textX, textY, creditOffset, canvas);
         }
 
 
@@ -10576,11 +10137,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setEnabled(true);
-            StringBuilder sb = new StringBuilder(getString(R.string.AccDescrCollage));
-            if (captionLayout != null) sb.append(", ").append(captionLayout.getText());
-            if (creditLayout != null) sb.append(", ").append(creditLayout.getText());
-            info.setText(sb);
+            initLabeledCaptionA11yInfo(info, R.string.AccDescrCollage, captionLayout, creditLayout);
         }
 
         @Override
@@ -10859,21 +10416,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (currentBlock == null) {
                 return;
             }
-            int count = 0;
-            if (captionLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(canvas, this, count++);
-                captionLayout.draw(canvas, this);
-                canvas.restore();
-            }
-            if (creditLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY + creditOffset);
-                drawTextSelection(canvas, this, count);
-                creditLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawCaptionAndCredit(ArticleViewer.this, this, captionLayout, creditLayout, textX, textY, creditOffset, canvas);
         }
 
         @Override
@@ -10889,11 +10432,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setEnabled(true);
-            StringBuilder sb = new StringBuilder(getString(R.string.AccDescrIVSlideshow));
-            if (captionLayout != null) sb.append(", ").append(captionLayout.getText());
-            if (creditLayout != null) sb.append(", ").append(creditLayout.getText());
-            info.setText(sb);
+            initLabeledCaptionA11yInfo(info, R.string.AccDescrIVSlideshow, captionLayout, creditLayout);
         }
 
         @Override
@@ -10948,45 +10487,17 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
         @Override
         public int getBoundLeft() {
-            final int padx = dp(parent.padx());
-            int left = Integer.MAX_VALUE;
-            if (checkbox != null) {
-                left = Math.min(left, textX - dp(26) - padx);
-            }
-            if (currentBlock != null && currentBlock.numLayout != null) {
-                left = Math.min(left, numLayoutX() + currentBlock.numLayout.getBoundLeft() - padx);
-            }
-            if (textLayout != null) left = Math.min(left, textLayout.x + textLayout.getBoundLeft() - padx);
-            if (blockLayout != null && blockLayout.itemView instanceof IBlock) {
-                final int l = ((IBlock) blockLayout.itemView).getBoundLeft();
-                if (l != -1) left = Math.min(left, blockX + l);
-            }
-            return left == Integer.MAX_VALUE ? -1 : left;
+            return getListItemBoundLeft(parent, currentBlock != null ? currentBlock.numLayout : null, numLayoutX(), textLayout, blockLayout, blockX, checkbox != null, textX);
         }
 
         @Override
         public int getBoundRight() {
-            final int padx = dp(parent.padx());
-            int right = Integer.MIN_VALUE;
-            if (currentBlock != null && currentBlock.numLayout != null) {
-                right = Math.max(right, numLayoutX() + currentBlock.numLayout.getBoundRight() + padx);
-            }
-            if (textLayout != null) right = Math.max(right, textLayout.x + textLayout.getBoundRight() + padx);
-            if (blockLayout != null && blockLayout.itemView instanceof IBlock) {
-                final int r = ((IBlock) blockLayout.itemView).getBoundRight();
-                if (r != -1) right = Math.max(right, blockX + r);
-            }
-            return right == Integer.MIN_VALUE ? -1 : right;
+            return getListItemBoundRight(parent, currentBlock != null ? currentBlock.numLayout : null, numLayoutX(), textLayout, blockLayout, blockX);
         }
 
         @Override
         public int getLastLineBoundRight() {
-            if (textLayout != null) return textLayout.x + textLayout.getLastLineBoundRight() + dp(parent.padx());
-            if (blockLayout != null && blockLayout.itemView instanceof IBlock) {
-                final int r = ((IBlock) blockLayout.itemView).getLastLineBoundRight();
-                if (r != -1) return blockX + r;
-            }
-            return -1;
+            return getListItemLastLineBoundRight(parent, textLayout, blockLayout, blockX);
         }
 
         public void setBlock(TL_pageBlockListItem block) {
@@ -11047,18 +10558,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                     }
                 }
                 drawDot = !currentBlock.parent.pageBlockList.ordered;
-                if (currentBlock.isCheckbox) {
-                    if (checkbox == null) {
-                        checkbox = new CheckBoxBase(this, 20, parent.getResourcesProvider());
-                        checkbox.setColor(Theme.key_telegram_color, Theme.key_dialogCheckboxSquareDisabled, Theme.key_checkboxCheck);
-                        checkbox.setBackgroundType(10);
-                        checkbox.setDrawUnchecked(true);
-                        checkbox.setCustomRadius(dp(5));
-                    }
-                    checkbox.setChecked(currentBlock.checked, false);
-                } else {
-                    checkbox = null;
-                }
+                checkbox = updateListCheckbox(this, parent, checkbox, currentBlock.isCheckbox, currentBlock.checked);
 
                 if (adapter != null && adapter.isRtl) {
                     textX = dp(parent.padx() + (checkbox != null ? 26 : 0));
@@ -11148,19 +10648,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                     textLayout.x = textX;
                     textLayout.y = textY;
                 }
-                if (blockLayout != null && blockLayout.itemView instanceof TextSelectionHelper.ArticleSelectableView) {
-                    final TextSelectionHelper.ArticleTextSelectionHelper textSelectionHelper = parent.getTextSelectionHelper(null);
-                    if (textSelectionHelper != null) {
-                        textSelectionHelper.arrayList.clear();
-                        ((TextSelectionHelper.ArticleSelectableView) blockLayout.itemView).fillTextLayoutBlocks(textSelectionHelper.arrayList);
-                        for (TextSelectionHelper.TextLayoutBlock block : textSelectionHelper.arrayList) {
-                            if (block instanceof DrawingText) {
-                                ((DrawingText) block).x += blockX;
-                                ((DrawingText) block).y += blockY;
-                            }
-                        }
-                    }
-                }
+                offsetChildSelectableBlocks(parent, blockLayout, blockX, blockY);
             } else {
                 height = 1;
             }
@@ -11180,28 +10668,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (currentBlock == null) {
                 return;
             }
-            int width = getMeasuredWidth();
-            if (currentBlock.numLayout != null) {
-                canvas.save();
-                if (adapter != null && adapter.isRtl) {
-                    canvas.translate(width - dp(parent.padx() - 3) - currentBlock.parent.maxNumWidth - currentBlock.parent.level * dp(12), textY + numOffsetY - (drawDot ? dp(1) : 0));
-                } else {
-                    canvas.translate(dp(parent.padx() - 3) + currentBlock.parent.maxNumWidth - (int) Math.ceil(currentBlock.numLayout.getLineWidth(0)) + currentBlock.parent.level * dp(12), textY + numOffsetY - (drawDot ? dp(1) : 0));
-                }
-                currentBlock.numLayout.draw(canvas, this);
-                canvas.restore();
-            }
-            if (checkbox != null) {
-                checkbox.setBounds(textX - dp(26), textY, dp(20), dp(20));
-                checkbox.draw(canvas);
-            }
-            if (textLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(parent, canvas, this);
-                textLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawListItemBlock(this, parent, currentBlock.numLayout, numLayoutX(), textY + numOffsetY - (drawDot ? dp(1) : 0), checkbox, textLayout, textX, textY, canvas);
         }
 
         @Override
@@ -11215,21 +10682,12 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setClassName("android.widget.TextView");
-            info.setEnabled(true);
-            if (textLayout == null)
-                return;
-            info.setText(buildAccessibilityText(parent, adapter, textLayout));
+            initTextA11yInfo(parent, adapter, info, textLayout, true, false, 0);
         }
 
         @Override
         public void fillTextLayoutBlocks(ArrayList<TextSelectionHelper.TextLayoutBlock> blocks) {
-            if (blockLayout != null && blockLayout.itemView instanceof TextSelectionHelper.ArticleSelectableView) {
-                ((TextSelectionHelper.ArticleSelectableView) blockLayout.itemView).fillTextLayoutBlocks(blocks);
-            }
-            if (textLayout != null) {
-                blocks.add(textLayout);
-            }
+            fillListItemTextLayoutBlocks(blockLayout, textLayout, blocks);
         }
 
         @Override
@@ -11282,42 +10740,17 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
         @Override
         public int getBoundLeft() {
-            final int padx = dp(parent.padx());
-            int left = Integer.MAX_VALUE;
-            if (currentBlock != null && currentBlock.numLayout != null) {
-                left = Math.min(left, numLayoutX() + currentBlock.numLayout.getBoundLeft() - padx);
-            }
-            if (textLayout != null) left = Math.min(left, textLayout.x + textLayout.getBoundLeft() - padx);
-            if (blockLayout != null && blockLayout.itemView instanceof IBlock) {
-                final int l = ((IBlock) blockLayout.itemView).getBoundLeft();
-                if (l != -1) left = Math.min(left, blockX + l);
-            }
-            return left == Integer.MAX_VALUE ? -1 : left;
+            return getListItemBoundLeft(parent, currentBlock != null ? currentBlock.numLayout : null, numLayoutX(), textLayout, blockLayout, blockX, false, textX);
         }
 
         @Override
         public int getBoundRight() {
-            final int padx = dp(parent.padx());
-            int right = Integer.MIN_VALUE;
-            if (currentBlock != null && currentBlock.numLayout != null) {
-                right = Math.max(right, numLayoutX() + currentBlock.numLayout.getBoundRight() + padx);
-            }
-            if (textLayout != null) right = Math.max(right, textLayout.x + textLayout.getBoundRight() + padx);
-            if (blockLayout != null && blockLayout.itemView instanceof IBlock) {
-                final int r = ((IBlock) blockLayout.itemView).getBoundRight();
-                if (r != -1) right = Math.max(right, blockX + r);
-            }
-            return right == Integer.MIN_VALUE ? -1 : right;
+            return getListItemBoundRight(parent, currentBlock != null ? currentBlock.numLayout : null, numLayoutX(), textLayout, blockLayout, blockX);
         }
 
         @Override
         public int getLastLineBoundRight() {
-            if (textLayout != null) return textLayout.x + textLayout.getLastLineBoundRight() + dp(parent.padx());
-            if (blockLayout != null && blockLayout.itemView instanceof IBlock) {
-                final int r = ((IBlock) blockLayout.itemView).getLastLineBoundRight();
-                if (r != -1) return blockX + r;
-            }
-            return -1;
+            return getListItemLastLineBoundRight(parent, textLayout, blockLayout, blockX);
         }
 
         public void setBlock(TL_pageBlockOrderedListItem block) {
@@ -11371,18 +10804,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                     }
                     currentBlock.parent.maxNumWidth = Math.max(currentBlock.parent.maxNumWidth, (int) Math.ceil(listTextNumPaint.measureText("00.")));
                 }
-                if (currentBlock.isCheckbox) {
-                    if (checkbox == null) {
-                        checkbox = new CheckBoxBase(this, 20, parent.getResourcesProvider());
-                        checkbox.setColor(Theme.key_telegram_color, Theme.key_dialogCheckboxSquareDisabled, Theme.key_checkboxCheck);
-                        checkbox.setBackgroundType(10);
-                        checkbox.setDrawUnchecked(true);
-                        checkbox.setCustomRadius(dp(5));
-                    }
-                    checkbox.setChecked(currentBlock.checked, false);
-                } else {
-                    checkbox = null;
-                }
+                checkbox = updateListCheckbox(this, parent, checkbox, currentBlock.isCheckbox, currentBlock.checked);
                 if (adapter != null && adapter.isRtl) {
                     textX = dp(parent.padx() + (checkbox != null ? 26 : 0));
                 } else {
@@ -11468,19 +10890,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                         textLayout.prefix = currentBlock.numLayout.textLayout.getText();
                     }
                 }
-                if (blockLayout != null && blockLayout.itemView instanceof TextSelectionHelper.ArticleSelectableView) {
-                    final TextSelectionHelper.ArticleTextSelectionHelper textSelectionHelper = parent.getTextSelectionHelper(null);
-                    if (textSelectionHelper != null) {
-                        textSelectionHelper.arrayList.clear();
-                        ((TextSelectionHelper.ArticleSelectableView) blockLayout.itemView).fillTextLayoutBlocks(textSelectionHelper.arrayList);
-                        for (TextSelectionHelper.TextLayoutBlock block : textSelectionHelper.arrayList) {
-                            if (block instanceof DrawingText) {
-                                ((DrawingText) block).x += blockX;
-                                ((DrawingText) block).y += blockY;
-                            }
-                        }
-                    }
-                }
+                offsetChildSelectableBlocks(parent, blockLayout, blockX, blockY);
             } else {
                 height = 1;
             }
@@ -11500,28 +10910,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (currentBlock == null) {
                 return;
             }
-            int width = getMeasuredWidth();
-            if (currentBlock.numLayout != null) {
-                canvas.save();
-                if (adapter != null && adapter.isRtl) {
-                    canvas.translate(width - dp(parent.padx()) - currentBlock.parent.maxNumWidth - currentBlock.parent.level * dp(20), textY + numOffsetY);
-                } else {
-                    canvas.translate(dp(parent.padx()) + currentBlock.parent.maxNumWidth - (int) Math.ceil(currentBlock.numLayout.getLineWidth(0)) + currentBlock.parent.level * dp(20), textY + numOffsetY);
-                }
-                currentBlock.numLayout.draw(canvas, this);
-                canvas.restore();
-            }
-            if (checkbox != null) {
-                checkbox.setBounds(textX - dp(26), textY, dp(20), dp(20));
-                checkbox.draw(canvas);
-            }
-            if (textLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(parent, canvas, this);
-                textLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawListItemBlock(this, parent, currentBlock.numLayout, numLayoutX(), textY + numOffsetY, checkbox, textLayout, textX, textY, canvas);
         }
 
         @Override
@@ -11535,21 +10924,12 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setClassName("android.widget.TextView");
-            info.setEnabled(true);
-            if (textLayout == null)
-                return;
-            info.setText(buildAccessibilityText(parent, adapter, textLayout));
+            initTextA11yInfo(parent, adapter, info, textLayout, true, false, 0);
         }
 
         @Override
         public void fillTextLayoutBlocks(ArrayList<TextSelectionHelper.TextLayoutBlock> blocks) {
-            if (blockLayout != null && blockLayout.itemView instanceof TextSelectionHelper.ArticleSelectableView) {
-                ((TextSelectionHelper.ArticleSelectableView) blockLayout.itemView).fillTextLayoutBlocks(blocks);
-            }
-            if (textLayout != null) {
-                blocks.add(textLayout);
-            }
+            fillListItemTextLayoutBlocks(blockLayout, textLayout, blocks);
         }
 
         @Override
@@ -11642,13 +11022,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             arrow.draw(canvas);
             canvas.restore();
 
-            if (textLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(parent, canvas, this);
-                textLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawTextLayout(parent, this, textLayout, textX, textY, canvas);
 
             int y = getMeasuredHeight() - 1;
             canvas.drawLine(0, y, getMeasuredWidth(), y, dividerPaint);
@@ -11768,20 +11142,17 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
         @Override
         public int getBoundLeft() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getBoundLeft() - dp(parent.padx());
+            return getTextBoundLeft(parent, textLayout);
         }
 
         @Override
         public int getBoundRight() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getBoundRight() + dp(parent.padx());
+            return getTextBoundRight(parent, textLayout);
         }
 
         @Override
         public int getLastLineBoundRight() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getLastLineBoundRight() + dp(parent.padx());
+            return getTextLastLineBoundRight(parent, textLayout);
         }
 
         public void setBlock(TL_iv.pageBlockRelatedArticles block) {
@@ -11817,13 +11188,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (currentBlock == null) {
                 return;
             }
-            if (textLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(parent, canvas, this);
-                textLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawTextLayout(parent, this, textLayout, textX, textY, canvas);
         }
 
         @Override
@@ -11836,12 +11201,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setClassName("android.widget.TextView");
-            info.setEnabled(true);
-            info.setClickable(false);
-            info.setLongClickable(false);
-            if (textLayout == null) return;
-            info.setText(appendA11yLabel(buildAccessibilityText(parent, adapter, textLayout), R.string.AccDescrIVRelatedArticles));
+            initTextA11yInfo(parent, adapter, info, textLayout, true, true, R.string.AccDescrIVRelatedArticles);
         }
 
         @Override
@@ -12115,22 +11475,13 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (currentBlock == null) {
                 return;
             }
-            if (textLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(parent, canvas, this);
-                textLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawTextLayout(parent, this, textLayout, textX, textY, canvas);
         }
 
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setEnabled(true);
-            if (textLayout == null)
-                return;
-            info.setText(appendA11yLabel(buildAccessibilityText(parent, adapter, textLayout), R.string.AccDescrIVHeading));
+            initTextA11yInfo(parent, adapter, info, textLayout, false, false, R.string.AccDescrIVHeading);
         }
 
         @Override
@@ -12193,20 +11544,17 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
         @Override
         public int getBoundLeft() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getBoundLeft() - dp(parent.padx());
+            return getTextBoundLeft(parent, textLayout);
         }
 
         @Override
         public int getBoundRight() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getBoundRight() + dp(parent.padx());
+            return getTextBoundRight(parent, textLayout);
         }
 
         @Override
         public int getLastLineBoundRight() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getLastLineBoundRight() + dp(parent.padx());
+            return getTextLastLineBoundRight(parent, textLayout);
         }
 
         public void setBlock(TL_iv.pageBlockSubtitle block) {
@@ -12247,23 +11595,13 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (currentBlock == null) {
                 return;
             }
-            if (textLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(parent, canvas, this);
-                textLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawTextLayout(parent, this, textLayout, textX, textY, canvas);
         }
 
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setEnabled(true);
-            if (textLayout == null) {
-                return;
-            }
-            info.setText(appendA11yLabel(buildAccessibilityText(parent, adapter, textLayout), R.string.AccDescrIVHeading));
+            initTextA11yInfo(parent, adapter, info, textLayout, false, false, R.string.AccDescrIVHeading);
         }
 
         @Override
@@ -12376,21 +11714,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (currentBlock == null) {
                 return;
             }
-            int count = 0;
-            if (textLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(parent, canvas, this, count++);
-                textLayout.draw(canvas, this);
-                canvas.restore();
-            }
-            if (textLayout2 != null) {
-                canvas.save();
-                canvas.translate(textX, textY2);
-                drawTextSelection(parent, canvas, this, count);
-                textLayout2.draw(canvas, this);
-                canvas.restore();
-            }
+            drawCaptionAndCredit(parent, this, textLayout, textLayout2, textX, textY, textY2 - textY, canvas);
         }
 
         @Override
@@ -12406,25 +11730,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setClassName("android.widget.TextView");
-            info.setEnabled(true);
-            info.setClickable(false);
-            info.setLongClickable(false);
-            SpannableStringBuilder sb = new SpannableStringBuilder();
-            if (textLayout != null) {
-                CharSequence t = buildAccessibilityText(parent, adapter, textLayout);
-                if (t != null) sb.append(t);
-            }
-            if (textLayout2 != null) {
-                CharSequence t = buildAccessibilityText(parent, adapter, textLayout2);
-                if (t != null) {
-                    if (sb.length() > 0) sb.append(", ");
-                    sb.append(t);
-                }
-            }
-            if (sb.length() == 0) return;
-            sb.append(", ").append(getString(R.string.AccDescrIVPullquote));
-            info.setText(sb);
+            initTwoTextA11yInfo(parent, adapter, info, textLayout, textLayout2, R.string.AccDescrIVPullquote);
         }
 
         @Override
@@ -12556,21 +11862,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (currentBlock == null) {
                 return;
             }
-            int counter = 0;
-            if (textLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(parent, canvas, this, counter++);
-                textLayout.draw(canvas, this);
-                canvas.restore();
-            }
-            if (textLayout2 != null) {
-                canvas.save();
-                canvas.translate(textX, textY2);
-                drawTextSelection(parent, canvas, this, counter);
-                textLayout2.draw(canvas, this);
-                canvas.restore();
-            }
+            drawCaptionAndCredit(parent, this, textLayout, textLayout2, textX, textY, textY2 - textY, canvas);
             if (adapter != null && adapter.isRtl) {
                 int x = getMeasuredWidth() - dp(20);
                 canvas.drawRect(x, dp(6), x + dp(2), getMeasuredHeight() - dp(6), quoteLinePaint);
@@ -12593,25 +11885,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setClassName("android.widget.TextView");
-            info.setEnabled(true);
-            info.setClickable(false);
-            info.setLongClickable(false);
-            SpannableStringBuilder sb = new SpannableStringBuilder();
-            if (textLayout != null) {
-                CharSequence t = buildAccessibilityText(parent, adapter, textLayout);
-                if (t != null) sb.append(t);
-            }
-            if (textLayout2 != null) {
-                CharSequence t = buildAccessibilityText(parent, adapter, textLayout2);
-                if (t != null) {
-                    if (sb.length() > 0) sb.append(", ");
-                    sb.append(t);
-                }
-            }
-            if (sb.length() == 0) return;
-            sb.append(", ").append(getString(R.string.AccDescrIVBlockquote));
-            info.setText(sb);
+            initTwoTextA11yInfo(parent, adapter, info, textLayout, textLayout2, R.string.AccDescrIVBlockquote);
         }
 
         @Override
@@ -12678,9 +11952,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             setWillNotDraw(false);
             imageView = new ImageReceiver(this);
             channelCell = new BlockChannelCell(context, parent, adapter, 1);
-            radialProgress = new RadialProgress2(this);
-            radialProgress.setProgressColor(0xffffffff);
-            radialProgress.setColors(0x66000000, 0x7f000000, 0xffffffff, 0xffd9d9d9);
+            radialProgress = createMediaRadialProgress(this);
             TAG = DownloadController.getInstance(parent.getCurrentAccount()).generateObserverTag();
             addView(channelCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
             currentType = type;
@@ -12936,21 +12208,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                 linkDrawable.setBounds(x, y, x + dp(24), y + dp(24));
                 linkDrawable.draw(canvas);
             }
-            int count = 0;
-            if (captionLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(parent, canvas, this, count++);
-                captionLayout.draw(canvas, this);
-                canvas.restore();
-            }
-            if (creditLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY + creditOffset);
-                drawTextSelection(parent, canvas, this, count);
-                creditLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawCaptionAndCredit(parent, this, captionLayout, creditLayout, textX, textY, creditOffset, canvas);
             drawQuoteLines(canvas, parent, currentBlock, getMeasuredHeight());
         }
 
@@ -13061,13 +12319,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setEnabled(true);
-            StringBuilder sb = new StringBuilder(LocaleController.getString(R.string.AttachPhoto));
-            if (captionLayout != null) {
-                sb.append(", ");
-                sb.append(captionLayout.getText());
-            }
-            info.setText(sb.toString());
+            initMediaCaptionA11yInfo(info, R.string.AttachPhoto, captionLayout);
         }
 
         @Override
@@ -13245,34 +12497,14 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                 chat_redLocationIcon.setBounds(x, y, x + w, y + h);
                 chat_redLocationIcon.draw(canvas);
             }
-            int count = 0;
-            if (captionLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(parent, canvas, this, count++);
-                captionLayout.draw(canvas, this);
-                canvas.restore();
-            }
-            if (creditLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY + creditOffset);
-                drawTextSelection(parent, canvas, this, count);
-                creditLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawCaptionAndCredit(parent, this, captionLayout, creditLayout, textX, textY, creditOffset, canvas);
             drawQuoteLines(canvas, parent, currentBlock, getMeasuredHeight());
         }
 
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setEnabled(true);
-            StringBuilder sb = new StringBuilder(LocaleController.getString(R.string.Map));
-            if (captionLayout != null) {
-                sb.append(", ");
-                sb.append(captionLayout.getText());
-            }
-            info.setText(sb.toString());
+            initMediaCaptionA11yInfo(info, R.string.Map, captionLayout);
         }
 
         @Override
@@ -13557,20 +12789,17 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
         @Override
         public int getBoundLeft() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getBoundLeft() - dp(parent.padx());
+            return getTextBoundLeft(parent, textLayout);
         }
 
         @Override
         public int getBoundRight() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getBoundRight() + dp(parent.padx());
+            return getTextBoundRight(parent, textLayout);
         }
 
         @Override
         public int getLastLineBoundRight() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getLastLineBoundRight() + dp(parent.padx());
+            return getTextLastLineBoundRight(parent, textLayout);
         }
 
         public void setBlock(TL_iv.pageBlockAuthorDate block) {
@@ -13644,23 +12873,13 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (currentBlock == null) {
                 return;
             }
-            if (textLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(parent, canvas, this);
-                textLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawTextLayout(parent, this, textLayout, textX, textY, canvas);
         }
 
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setClassName("android.widget.TextView");
-            info.setEnabled(true);
-            if (textLayout == null)
-                return;
-            info.setText(buildAccessibilityText(parent, adapter, textLayout));
+            initTextA11yInfo(parent, adapter, info, textLayout, true, false, 0);
         }
 
         @Override
@@ -13701,20 +12920,17 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
         @Override
         public int getBoundLeft() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getBoundLeft() - dp(parent.padx());
+            return getTextBoundLeft(parent, textLayout);
         }
 
         @Override
         public int getBoundRight() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getBoundRight() + dp(parent.padx());
+            return getTextBoundRight(parent, textLayout);
         }
 
         @Override
         public int getLastLineBoundRight() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getLastLineBoundRight() + dp(parent.padx());
+            return getTextLastLineBoundRight(parent, textLayout);
         }
 
         public void setBlock(TL_iv.pageBlockTitle block) {
@@ -13759,25 +12975,13 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (currentBlock == null) {
                 return;
             }
-            if (textLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(parent, canvas, this);
-                textLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawTextLayout(parent, this, textLayout, textX, textY, canvas);
         }
 
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setClassName("android.widget.TextView");
-            info.setEnabled(true);
-            info.setClickable(false);
-            info.setLongClickable(false);
-            if (textLayout == null)
-                return;
-            info.setText(appendA11yLabel(buildAccessibilityText(parent, adapter, textLayout), R.string.AccDescrIVTitle));
+            initTextA11yInfo(parent, adapter, info, textLayout, true, true, R.string.AccDescrIVTitle);
         }
 
         @Override
@@ -13818,20 +13022,17 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
         @Override
         public int getBoundLeft() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getBoundLeft() - dp(parent.padx());
+            return getTextBoundLeft(parent, textLayout);
         }
 
         @Override
         public int getBoundRight() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getBoundRight() + dp(parent.padx());
+            return getTextBoundRight(parent, textLayout);
         }
 
         @Override
         public int getLastLineBoundRight() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getLastLineBoundRight() + dp(parent.padx());
+            return getTextLastLineBoundRight(parent, textLayout);
         }
 
         public void setBlock(TL_iv.pageBlockKicker block) {
@@ -13877,13 +13078,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (currentBlock == null) {
                 return;
             }
-            if (textLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(parent, canvas, this);
-                textLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawTextLayout(parent, this, textLayout, textX, textY, canvas);
         }
 
         @Override
@@ -13896,12 +13091,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setClassName("android.widget.TextView");
-            info.setEnabled(true);
-            info.setClickable(false);
-            info.setLongClickable(false);
-            if (textLayout == null) return;
-            info.setText(appendA11yLabel(buildAccessibilityText(parent, adapter, textLayout), R.string.AccDescrIVKicker));
+            initTextA11yInfo(parent, adapter, info, textLayout, true, true, R.string.AccDescrIVKicker);
         }
 
         @Override
@@ -13935,20 +13125,17 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
         @Override
         public int getBoundLeft() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getBoundLeft() - dp(parent.padx());
+            return getTextBoundLeft(parent, textLayout);
         }
 
         @Override
         public int getBoundRight() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getBoundRight() + dp(parent.padx());
+            return getTextBoundRight(parent, textLayout);
         }
 
         @Override
         public int getLastLineBoundRight() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getLastLineBoundRight() + dp(parent.padx());
+            return getTextLastLineBoundRight(parent, textLayout);
         }
 
         public void setBlock(TL_iv.pageBlockFooter block) {
@@ -13998,13 +13185,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (currentBlock == null) {
                 return;
             }
-            if (textLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(parent, canvas, this);
-                textLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawTextLayout(parent, this, textLayout, textX, textY, canvas);
             drawQuoteLines(canvas, parent, currentBlock, getMeasuredHeight());
         }
 
@@ -14018,12 +13199,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setClassName("android.widget.TextView");
-            info.setEnabled(true);
-            info.setClickable(false);
-            info.setLongClickable(false);
-            if (textLayout == null) return;
-            info.setText(appendA11yLabel(buildAccessibilityText(parent, adapter, textLayout), R.string.AccDescrIVFooter));
+            initTextA11yInfo(parent, adapter, info, textLayout, true, true, R.string.AccDescrIVFooter);
         }
 
         @Override
@@ -14291,12 +13467,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setClassName("android.widget.TextView");
-            info.setEnabled(true);
-            info.setClickable(false);
-            info.setLongClickable(false);
-            if (textLayout == null) return;
-            info.setText(appendA11yLabel(buildAccessibilityText(parent, adapter, textLayout), R.string.AccDescrIVCode));
+            initTextA11yInfo(parent, adapter, info, textLayout, true, true, R.string.AccDescrIVCode);
         }
 
         @Override
@@ -14336,20 +13507,17 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
         @Override
         public int getBoundLeft() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getBoundLeft() - dp(parent.padx());
+            return getTextBoundLeft(parent, textLayout);
         }
 
         @Override
         public int getBoundRight() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getBoundRight() + dp(parent.padx());
+            return getTextBoundRight(parent, textLayout);
         }
 
         @Override
         public int getLastLineBoundRight() {
-            if (textLayout == null) return -1;
-            return textLayout.x + textLayout.getLastLineBoundRight() + dp(parent.padx());
+            return getTextLastLineBoundRight(parent, textLayout);
         }
 
         public void setBlock(TL_iv.pageBlockSubheader block) {
@@ -14390,23 +13558,13 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (currentBlock == null) {
                 return;
             }
-            if (textLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(parent, canvas, this);
-                textLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawTextLayout(parent, this, textLayout, textX, textY, canvas);
         }
 
         @Override
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
-            info.setEnabled(true);
-            if (textLayout == null) {
-                return;
-            }
-            info.setText(appendA11yLabel(buildAccessibilityText(parent, adapter, textLayout), R.string.AccDescrIVHeading));
+            initTextA11yInfo(parent, adapter, info, textLayout, false, false, R.string.AccDescrIVHeading);
         }
 
         @Override
@@ -14590,6 +13748,204 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         final TextSelectionHelper.ArticleTextSelectionHelper textSelectionHelper = parent.getTextSelectionHelper((View) view);
         if (textSelectionHelper != null) {
             textSelectionHelper.draw(canvas, view, i);
+        }
+    }
+
+    private static <T extends View & TextSelectionHelper.ArticleSelectableView> void drawTextLayout(IArticleViewer parent, T view, DrawingText textLayout, int textX, int textY, Canvas canvas) {
+        if (textLayout != null) {
+            canvas.save();
+            canvas.translate(textX, textY);
+            drawTextSelection(parent, canvas, view);
+            textLayout.draw(canvas, view);
+            canvas.restore();
+        }
+    }
+
+    private static <T extends View & TextSelectionHelper.ArticleSelectableView> int drawTextLayoutIndexed(IArticleViewer parent, T view, DrawingText layout, int x, int y, int selectionIndex, Canvas canvas) {
+        if (layout != null) {
+            canvas.save();
+            canvas.translate(x, y);
+            drawTextSelection(parent, canvas, view, selectionIndex++);
+            layout.draw(canvas, view);
+            canvas.restore();
+        }
+        return selectionIndex;
+    }
+
+    private static <T extends View & TextSelectionHelper.ArticleSelectableView> void drawCaptionAndCredit(IArticleViewer parent, T view, DrawingText captionLayout, DrawingText creditLayout, int textX, int textY, int creditOffset, Canvas canvas) {
+        int count = drawTextLayoutIndexed(parent, view, captionLayout, textX, textY, 0, canvas);
+        drawTextLayoutIndexed(parent, view, creditLayout, textX, textY + creditOffset, count, canvas);
+    }
+
+    private static int getTextBoundLeft(IArticleViewer parent, DrawingText textLayout) {
+        if (textLayout == null) return -1;
+        return textLayout.x + textLayout.getBoundLeft() - dp(parent.padx());
+    }
+
+    private static int getTextBoundRight(IArticleViewer parent, DrawingText textLayout) {
+        if (textLayout == null) return -1;
+        return textLayout.x + textLayout.getBoundRight() + dp(parent.padx());
+    }
+
+    private static int getTextLastLineBoundRight(IArticleViewer parent, DrawingText textLayout) {
+        if (textLayout == null) return -1;
+        return textLayout.x + textLayout.getLastLineBoundRight() + dp(parent.padx());
+    }
+
+    private static void initTextA11yInfo(IArticleViewer parent, WebpageAdapter adapter, AccessibilityNodeInfo info, DrawingText textLayout, boolean setTextViewClass, boolean clearClickability, int labelResId) {
+        if (setTextViewClass) {
+            info.setClassName("android.widget.TextView");
+        }
+        info.setEnabled(true);
+        if (clearClickability) {
+            info.setClickable(false);
+            info.setLongClickable(false);
+        }
+        if (textLayout == null) {
+            return;
+        }
+        CharSequence content = buildAccessibilityText(parent, adapter, textLayout);
+        info.setText(labelResId != 0 ? appendA11yLabel(content, labelResId) : content);
+    }
+
+    private static void initTwoTextA11yInfo(IArticleViewer parent, WebpageAdapter adapter, AccessibilityNodeInfo info, DrawingText textLayout, DrawingText textLayout2, int labelResId) {
+        info.setClassName("android.widget.TextView");
+        info.setEnabled(true);
+        info.setClickable(false);
+        info.setLongClickable(false);
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        if (textLayout != null) {
+            CharSequence t = buildAccessibilityText(parent, adapter, textLayout);
+            if (t != null) sb.append(t);
+        }
+        if (textLayout2 != null) {
+            CharSequence t = buildAccessibilityText(parent, adapter, textLayout2);
+            if (t != null) {
+                if (sb.length() > 0) sb.append(", ");
+                sb.append(t);
+            }
+        }
+        if (sb.length() == 0) return;
+        sb.append(", ").append(getString(labelResId));
+        info.setText(sb);
+    }
+
+    private static void initLabeledCaptionA11yInfo(AccessibilityNodeInfo info, int labelResId, DrawingText captionLayout, DrawingText creditLayout) {
+        info.setEnabled(true);
+        StringBuilder sb = new StringBuilder(getString(labelResId));
+        if (captionLayout != null) sb.append(", ").append(captionLayout.getText());
+        if (creditLayout != null) sb.append(", ").append(creditLayout.getText());
+        info.setText(sb);
+    }
+
+    private static void initMediaCaptionA11yInfo(AccessibilityNodeInfo info, int labelResId, DrawingText captionLayout) {
+        info.setEnabled(true);
+        StringBuilder sb = new StringBuilder(LocaleController.getString(labelResId));
+        if (captionLayout != null) {
+            sb.append(", ");
+            sb.append(captionLayout.getText());
+        }
+        info.setText(sb.toString());
+    }
+
+    private static RadialProgress2 createMediaRadialProgress(View view) {
+        RadialProgress2 radialProgress = new RadialProgress2(view);
+        radialProgress.setProgressColor(0xffffffff);
+        radialProgress.setColors(0x66000000, 0x7f000000, 0xffffffff, 0xffd9d9d9);
+        return radialProgress;
+    }
+
+    private static CheckBoxBase updateListCheckbox(View view, IArticleViewer parent, CheckBoxBase checkbox, boolean isCheckbox, boolean checked) {
+        if (isCheckbox) {
+            if (checkbox == null) {
+                checkbox = new CheckBoxBase(view, 20, parent.getResourcesProvider());
+                checkbox.setColor(Theme.key_telegram_color, Theme.key_dialogCheckboxSquareDisabled, Theme.key_checkboxCheck);
+                checkbox.setBackgroundType(10);
+                checkbox.setDrawUnchecked(true);
+                checkbox.setCustomRadius(dp(5));
+            }
+            checkbox.setChecked(checked, false);
+            return checkbox;
+        }
+        return null;
+    }
+
+    private static void offsetChildSelectableBlocks(IArticleViewer parent, RecyclerView.ViewHolder blockLayout, int blockX, int blockY) {
+        if (blockLayout != null && blockLayout.itemView instanceof TextSelectionHelper.ArticleSelectableView) {
+            final TextSelectionHelper.ArticleTextSelectionHelper textSelectionHelper = parent.getTextSelectionHelper(null);
+            if (textSelectionHelper != null) {
+                textSelectionHelper.arrayList.clear();
+                ((TextSelectionHelper.ArticleSelectableView) blockLayout.itemView).fillTextLayoutBlocks(textSelectionHelper.arrayList);
+                for (TextSelectionHelper.TextLayoutBlock block : textSelectionHelper.arrayList) {
+                    if (block instanceof DrawingText) {
+                        ((DrawingText) block).x += blockX;
+                        ((DrawingText) block).y += blockY;
+                    }
+                }
+            }
+        }
+    }
+
+    private static int getListItemBoundLeft(IArticleViewer parent, DrawingText numLayout, int numLayoutX, DrawingText textLayout, RecyclerView.ViewHolder blockLayout, int blockX, boolean hasCheckbox, int textX) {
+        final int padx = dp(parent.padx());
+        int left = Integer.MAX_VALUE;
+        if (hasCheckbox) {
+            left = Math.min(left, textX - dp(26) - padx);
+        }
+        if (numLayout != null) {
+            left = Math.min(left, numLayoutX + numLayout.getBoundLeft() - padx);
+        }
+        if (textLayout != null) left = Math.min(left, textLayout.x + textLayout.getBoundLeft() - padx);
+        if (blockLayout != null && blockLayout.itemView instanceof IBlock) {
+            final int l = ((IBlock) blockLayout.itemView).getBoundLeft();
+            if (l != -1) left = Math.min(left, blockX + l);
+        }
+        return left == Integer.MAX_VALUE ? -1 : left;
+    }
+
+    private static int getListItemBoundRight(IArticleViewer parent, DrawingText numLayout, int numLayoutX, DrawingText textLayout, RecyclerView.ViewHolder blockLayout, int blockX) {
+        final int padx = dp(parent.padx());
+        int right = Integer.MIN_VALUE;
+        if (numLayout != null) {
+            right = Math.max(right, numLayoutX + numLayout.getBoundRight() + padx);
+        }
+        if (textLayout != null) right = Math.max(right, textLayout.x + textLayout.getBoundRight() + padx);
+        if (blockLayout != null && blockLayout.itemView instanceof IBlock) {
+            final int r = ((IBlock) blockLayout.itemView).getBoundRight();
+            if (r != -1) right = Math.max(right, blockX + r);
+        }
+        return right == Integer.MIN_VALUE ? -1 : right;
+    }
+
+    private static int getListItemLastLineBoundRight(IArticleViewer parent, DrawingText textLayout, RecyclerView.ViewHolder blockLayout, int blockX) {
+        if (textLayout != null) return textLayout.x + textLayout.getLastLineBoundRight() + dp(parent.padx());
+        if (blockLayout != null && blockLayout.itemView instanceof IBlock) {
+            final int r = ((IBlock) blockLayout.itemView).getLastLineBoundRight();
+            if (r != -1) return blockX + r;
+        }
+        return -1;
+    }
+
+    private static <T extends View & TextSelectionHelper.ArticleSelectableView> void drawListItemBlock(T view, IArticleViewer parent, DrawingText numLayout, float numX, float numY, CheckBoxBase checkbox, DrawingText textLayout, int textX, int textY, Canvas canvas) {
+        if (numLayout != null) {
+            canvas.save();
+            canvas.translate(numX, numY);
+            numLayout.draw(canvas, view);
+            canvas.restore();
+        }
+        if (checkbox != null) {
+            checkbox.setBounds(textX - dp(26), textY, dp(20), dp(20));
+            checkbox.draw(canvas);
+        }
+        drawTextLayout(parent, view, textLayout, textX, textY, canvas);
+    }
+
+    private static void fillListItemTextLayoutBlocks(RecyclerView.ViewHolder blockLayout, DrawingText textLayout, ArrayList<TextSelectionHelper.TextLayoutBlock> blocks) {
+        if (blockLayout != null && blockLayout.itemView instanceof TextSelectionHelper.ArticleSelectableView) {
+            ((TextSelectionHelper.ArticleSelectableView) blockLayout.itemView).fillTextLayoutBlocks(blocks);
+        }
+        if (textLayout != null) {
+            blocks.add(textLayout);
         }
     }
 
@@ -15983,26 +15339,6 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             activeSheets.add(ArticleViewer.this);
         }
 
-        private void dumpTree(StringBuilder sb, View v, int depth, int maxDepth) {
-            for (int i = 0; i < depth; i++) sb.append("  ");
-            sb.append(v.getClass().getName())
-              .append(" important=").append(v.getImportantForAccessibility())
-              .append(" vis=").append(v.getVisibility())
-              .append(" size=").append(v.getWidth()).append("x").append(v.getHeight())
-              .append(" focusable=").append(v.isFocusable())
-              .append(" clickable=").append(v.isClickable())
-              .append(" enabled=").append(v.isEnabled())
-              .append(" cd=").append(v.getContentDescription())
-              .append('\n');
-            if (depth >= maxDepth) return;
-            if (v instanceof android.view.ViewGroup) {
-                android.view.ViewGroup vg = (android.view.ViewGroup) v;
-                for (int i = 0; i < vg.getChildCount(); i++) {
-                    dumpTree(sb, vg.getChildAt(i), depth + 1, maxDepth);
-                }
-            }
-        }
-
         public void show() {
             if (dismissing) return;
             attachInternal(fragment);
@@ -16307,10 +15643,6 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             }
             final float page0Alpha = pages[0].getVisibility() != View.VISIBLE ? 0 : 1f - pages[0].getTranslationX() / pages[0].getWidth();
             return ColorUtils.blendARGB(pages[0].getActionBarColor(), pages[1].getActionBarColor(), 1f - page0Alpha);
-        }
-
-        private boolean imageAtTop() {
-            return false;
         }
 
         private int getListPaddingTop() {
