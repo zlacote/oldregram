@@ -53,6 +53,8 @@ import java.util.regex.Pattern;
 
 public class ContactsController extends BaseController {
 
+    private static final Pattern PHONE_PATTERN = Pattern.compile(".*(\\+[0-9 \\-]+).*");
+
     private Account systemAccount;
     private boolean loadingContacts;
     private final Object loadContactsSync = new Object();
@@ -853,7 +855,7 @@ public class ContactsController extends BaseController {
 
             if (!phonebookContactsId.isEmpty()) {
                 String[] metadata = new String[4];
-                Pattern phonePattern = Pattern.compile(".*(\\+[0-9 \\-]+).*");
+                Pattern phonePattern = PHONE_PATTERN;
                 pCur = cr.query(
                         ContactsContract.Data.CONTENT_URI,
                         new String[]{
