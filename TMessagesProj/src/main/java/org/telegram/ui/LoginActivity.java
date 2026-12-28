@@ -1673,10 +1673,406 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
-    private void fakeSuccess() {
-        TLRPC.TL_auth_authorization res = new TLRPC.TL_auth_authorization();
-        res.user = UserConfig.getInstance(0).getCurrentUser();
-        onAuthSuccess(res);
+    private void openPaymentRequiredPage(Bundle params, TLRPC.TL_auth_sentCodePaymentRequired auth) {
+        params.putString("product", auth.store_product);
+        params.putString("phoneHash", auth.phone_code_hash);
+        params.putString("support_email_address", auth.support_email_address);
+        params.putString("support_email_subject", auth.support_email_subject);
+        params.putString("currency", auth.currency);
+        params.putInt("premium_days", auth.premium_days);
+        params.putLong("amount", auth.amount);
+        setPage(VIEW_PAY, true, params, true);
+    }
+
+    private void sendFirebaseSmsRequest(TLRPC.TL_auth_requestFirebaseSms req, Bundle params, TLRPC.auth_SentCode res, boolean animate, String falseReason) {
+        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
+            if (response instanceof TLRPC.TL_boolTrue) {
+                needHideProgress(false);
+                isRequestingFirebaseSms = false;
+                res.type.verifiedFirebase = true;
+                AndroidUtilities.runOnUIThread(() -> fillNextCodeParams(params, res, animate));
+            } else {
+                FileLog.d("{" + falseReason + "} Resend firebase sms because auth.requestFirebaseSms = false");
+                resendCodeFromSafetyNet(params, res, falseReason);
+            }
+        }, ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
+    }
+
+    private void requestTwoStepPassword(String phoneFormatted, String phoneHash, String code, Runnable onBeforeNavigate, Utilities.Callback<Runnable> openTransition) {
+        TL_account.getPassword req2 = new TL_account.getPassword();
+        ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (response1, error1) -> AndroidUtilities.runOnUIThread(() -> {
+            onBeforeNavigate.run();
+            showDoneButton(false, true);
+            if (error1 == null) {
+                TL_account.Password password = (TL_account.Password) response1;
+                if (!TwoStepVerificationActivity.canHandleCurrentPassword(password, true)) {
+                    AlertsCreator.showUpdateAppAlert(getParentActivity(), getString("UpdateAppAlert", R.string.UpdateAppAlert), true);
+                    return;
+                }
+                Bundle bundle = new Bundle();
+                SerializedData data = new SerializedData(password.getObjectSize());
+                password.serializeToStream(data);
+                bundle.putString("password", Utilities.bytesToHex(data.toByteArray()));
+                if (phoneFormatted != null) {
+                    bundle.putString("phoneFormated", phoneFormatted);
+                }
+                if (phoneHash != null) {
+                    bundle.putString("phoneHash", phoneHash);
+                }
+                if (code != null) {
+                    bundle.putString("code", code);
+                }
+                Runnable navigate = () -> setPage(VIEW_PASSWORD, true, bundle, false);
+                if (openTransition != null) {
+                    openTransition.run(navigate);
+                } else {
+                    navigate.run();
+                }
+            } else {
+                needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), error1.text);
+            }
+        }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
+    }
+
+    private String formatFloodWaitError(String errorText) {
+        int time = Utilities.parseInt(errorText);
+        String timeString;
+        if (time < 60) {
+            timeString = LocaleController.formatPluralString("Seconds", time);
+        } else {
+            timeString = LocaleController.formatPluralString("Minutes", time / 60);
+        }
+        return LocaleController.formatString("FloodWaitTime", R.string.FloodWaitTime, timeString);
+    }
+
+    private void handlePhoneCodeResendError(TLRPC.TL_error error, SlideView view) {
+        if (error.text.contains("PHONE_NUMBER_INVALID")) {
+            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.InvalidPhoneNumber));
+        } else if (error.text.contains("PHONE_CODE_EMPTY") || error.text.contains("PHONE_CODE_INVALID")) {
+            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.InvalidCode));
+        } else if (error.text.contains("PHONE_CODE_EXPIRED")) {
+            view.onBackPressed(true);
+            setPage(VIEW_PHONE_INPUT, true, null, true);
+            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.CodeExpired));
+        } else if (error.text.startsWith("FLOOD_WAIT")) {
+            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.FloodWait));
+        } else if (error.code != -1000) {
+            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.ErrorOccurred) + "\n" + error.text);
+        }
+    }
+
+    private TextView createPrevTypeTextView(Context context, SlideView view) {
+        TextView textView = new LoadingTextView(context);
+        ThemeBind.linkTextColor(textView, Theme.key_windowBackgroundWhiteValueText);
+        ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteValueText, getResourceProvider());
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        textView.setLineSpacing(AndroidUtilities.dp(2), 1.0f);
+        textView.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(8), AndroidUtilities.dp(14), AndroidUtilities.dp(16));
+        textView.setOnClickListener(v -> view.onBackPressed(true));
+        view.addView(textView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 18, 0, 0));
+        textView.setVisibility(View.GONE);
+        return textView;
+    }
+
+    private RLottieImageView createInboxIconView(LinearLayout parent, Context context, int animResId) {
+        FrameLayout inboxFrameLayout = new FrameLayout(context);
+        RLottieImageView imageView = new RLottieImageView(context);
+        imageView.setAnimation(animResId, 120, 120);
+        imageView.setAutoRepeat(false);
+        inboxFrameLayout.addView(imageView, LayoutHelper.createFrame(120, 120, Gravity.CENTER_HORIZONTAL));
+        inboxFrameLayout.setVisibility(AndroidUtilities.isSmallScreen() || (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y && !AndroidUtilities.isTablet()) ? View.GONE : View.VISIBLE);
+        parent.addView(inboxFrameLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
+        return imageView;
+    }
+
+    private TextView createSignInWithGoogleView(Context context, int gravity) {
+        TextView view = new TextView(context);
+        view.setGravity(gravity);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        view.setLineSpacing(AndroidUtilities.dp(2), 1.0f);
+        view.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
+        view.setMaxLines(2);
+
+        SpannableStringBuilder str = new SpannableStringBuilder("d ");
+        Drawable dr = ContextCompat.getDrawable(context, com.google.android.gms.base.R.drawable.googleg_standard_color_18);
+        dr.setBounds(0, AndroidUtilities.dp(9), AndroidUtilities.dp(18), AndroidUtilities.dp(18 + 9));
+        str.setSpan(new ImageSpan(dr, ImageSpan.ALIGN_BOTTOM), 0, 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        str.setSpan(new ReplacementSpan() {
+            @Override
+            public int getSize(@NonNull Paint paint, CharSequence text, int start, int end, @Nullable Paint.FontMetricsInt fm) {
+                return AndroidUtilities.dp(12);
+            }
+
+            @Override
+            public void draw(@NonNull Canvas canvas, CharSequence text, int start, int end, float x, int top, int y, int bottom, @NonNull Paint paint) {}
+        }, 1, 2, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        str.append(getString(R.string.SignInWithGoogle));
+        view.setText(str);
+        return view;
+    }
+
+    private void startGoogleSignIn(Context context, boolean checkFinishing, Utilities.Callback<GoogleSignInAccount> onSuccess) {
+        NotificationCenter.getGlobalInstance().addObserver(new NotificationCenter.NotificationCenterDelegate() {
+            @Override
+            public void didReceivedNotification(int id, int account, Object... args) {
+                int request = (int) args[0];
+                int result = (int) args[1];
+                Intent data = (Intent) args[2];
+                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.onActivityResultReceived);
+
+                if (request == BasePermissionsActivity.REQUEST_CODE_SIGN_IN_WITH_GOOGLE) {
+                    try {
+                        onSuccess.run(GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class));
+                    } catch (ApiException e) {
+                        FileLog.e(e);
+                    }
+                }
+            }
+        }, NotificationCenter.onActivityResultReceived);
+
+        GoogleSignInClient googleClient = GoogleSignIn.getClient(context, new GoogleSignInOptions.Builder()
+                .requestIdToken(BuildVars.GOOGLE_AUTH_CLIENT_ID)
+                .requestEmail()
+                .build());
+        googleClient.signOut().addOnCompleteListener(command -> {
+            if (getParentActivity() == null || (checkFinishing && getParentActivity().isFinishing())) {
+                return;
+            }
+            getParentActivity().startActivityForResult(googleClient.getSignInIntent(), BasePermissionsActivity.REQUEST_CODE_SIGN_IN_WITH_GOOGLE);
+        });
+    }
+
+    private void setupCodeFields(CodeFieldContainer container, Runnable onBeforeTextChanged) {
+        for (CodeNumberField f : container.codeField) {
+            f.setShowSoftInputOnFocusCompat(!(hasCustomKeyboard() && !isCustomKeyboardForceDisabled()));
+            f.addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                    onBeforeTextChanged.run();
+                }
+
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+                @Override
+                public void afterTextChanged(Editable s) {}
+            });
+            f.setOnFocusChangeListener((v, hasFocus) -> {
+                if (hasFocus) {
+                    keyboardView.setEditText((EditText) v);
+                    keyboardView.setDispatchBackWhenEmpty(true);
+                }
+            });
+        }
+    }
+
+    private void clearCodeFields(CodeFieldContainer container) {
+        if (container.codeField != null) {
+            for (int a = 0; a < container.codeField.length; a++) {
+                container.codeField[a].setText("");
+            }
+            container.codeField[0].requestFocus();
+        }
+        container.isFocusSuppressed = false;
+    }
+
+    private void unfocusCodeFields(CodeFieldContainer container) {
+        container.isFocusSuppressed = true;
+        if (container.codeField != null) {
+            for (CodeNumberField f : container.codeField) {
+                f.animateFocusedProgress(0);
+            }
+        }
+    }
+
+    private void animateCodeFieldSuccess(CodeFieldContainer container, Runnable callback) {
+        for (int i = 0; i < container.codeField.length; i++) {
+            int finalI = i;
+            container.postDelayed(() -> container.codeField[finalI].animateSuccessProgress(1f), i * 75L);
+        }
+        container.postDelayed(() -> {
+            for (int i = 0; i < container.codeField.length; i++) {
+                container.codeField[i].animateSuccessProgress(0f);
+            }
+            callback.run();
+            container.isFocusSuppressed = false;
+        }, container.codeField.length * 75L + 400L);
+    }
+
+    private void onCodeFieldPasscodeError(View view, CodeFieldContainer container, Runnable errorColorTimeout, Runnable markPosted, boolean clear) {
+        if (getParentActivity() == null) {
+            return;
+        }
+        try {
+            container.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        } catch (Exception ignore) {}
+        if (clear) {
+            for (CodeNumberField f : container.codeField) {
+                f.setText("");
+            }
+        }
+        for (CodeNumberField f : container.codeField) {
+            f.animateErrorProgress(1f);
+        }
+        container.codeField[0].requestFocus();
+        AndroidUtilities.shakeViewSpring(container, () -> {
+            view.postDelayed(() -> {
+                container.isFocusSuppressed = false;
+                container.codeField[0].requestFocus();
+
+                for (int a = 0; a < container.codeField.length; a++) {
+                    container.codeField[a].animateErrorProgress(0f);
+                }
+            }, 150);
+
+            view.removeCallbacks(errorColorTimeout);
+            view.postDelayed(errorColorTimeout, 3000);
+            markPosted.run();
+        });
+    }
+
+    private void shakeCodeFieldWrong(View view, CodeFieldContainer container, float shakeOffset, Runnable onBeforeShake) {
+        try {
+            container.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        } catch (Exception ignore) {}
+
+        for (int a = 0; a < container.codeField.length; a++) {
+            container.codeField[a].setText("");
+            container.codeField[a].animateErrorProgress(1f);
+        }
+        onBeforeShake.run();
+        container.codeField[0].requestFocus();
+        AndroidUtilities.shakeViewSpring(container, shakeOffset, () -> view.postDelayed(() -> {
+            container.isFocusSuppressed = false;
+            container.codeField[0].requestFocus();
+
+            for (int a = 0; a < container.codeField.length; a++) {
+                container.codeField[a].animateErrorProgress(0f);
+            }
+        }, 150));
+    }
+
+    private List<SubscriptionInfo> getActiveSubscriptionInfos(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP_MR1) {
+            return null;
+        }
+        final SubscriptionManager subscriptionManager = SubscriptionManager.from(context);
+        List<SubscriptionInfo> infos = null;
+        if (Build.VERSION.SDK_INT >= 30) {
+            infos = subscriptionManager.getCompleteActiveSubscriptionInfoList();
+        }
+        if ((infos == null || infos.isEmpty()) && Build.VERSION.SDK_INT >= 28) {
+            infos = subscriptionManager.getAccessibleSubscriptionInfoList();
+        }
+        if (infos == null || infos.isEmpty()) {
+            infos = subscriptionManager.getActiveSubscriptionInfoList();
+        }
+        return infos;
+    }
+
+    private void sendSupportEmail(Context context, String recipient, String fixedSubject, String subjectPrefix, String subjectSuffix, String targetPhone, String issue, String lastError) {
+        try {
+            PackageInfo pInfo = ApplicationLoader.applicationContext.getPackageManager().getPackageInfo(ApplicationLoader.applicationContext.getPackageName(), 0);
+            String version = String.format(Locale.US, "%s (%d)", pInfo.versionName, pInfo.versionCode);
+
+            Intent mailer = new Intent(Intent.ACTION_SENDTO);
+            mailer.setData(Uri.parse("mailto:"));
+            mailer.putExtra(Intent.EXTRA_EMAIL, new String[]{recipient});
+            mailer.putExtra(Intent.EXTRA_SUBJECT, fixedSubject != null ? fixedSubject : subjectPrefix + version + subjectSuffix);
+
+            StringBuilder body = new StringBuilder();
+            body.append("Technical Details (PLEASE DO NOT EDIT OR REMOVE)\n");
+            body.append("Device: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL).append("\n");
+            body.append("OS version: SDK ").append(android.os.Build.VERSION.SDK_INT).append("\n");
+            body.append("Locale: ").append(Locale.getDefault()).append("\n");
+            body.append("\n");
+            body.append("Target Phone: +").append(targetPhone).append("\n");
+            body.append("\n");
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP_MR1) {
+                    List<SubscriptionInfo> infos = getActiveSubscriptionInfos(getContext());
+                    if (infos != null) {
+                        for (SubscriptionInfo info : infos) {
+                            final String number = info.getNumber();
+                            if (!TextUtils.isEmpty(number)) {
+                                final String sim = "SIM" + info.getSimSlotIndex();
+                                body.append(sim).append(".Phone: ").append(number).append("\n");
+                                body.append(sim).append(".MCC: ").append(info.getMcc()).append("\n");
+                                body.append(sim).append(".MNC: ").append(info.getMnc()).append("\n");
+                                body.append(sim).append(".Carrier: ").append(TextUtils.isEmpty(info.getCarrierName()) ? "unknown" : info.getCarrierName()).append("\n\n");
+                            }
+                        }
+                    }
+                } else {
+                    try {
+                        final TelephonyManager tm = (TelephonyManager) ApplicationLoader.applicationContext.getSystemService(Context.TELEPHONY_SERVICE);
+                        final String number = tm.getLine1Number();
+                        if (!TextUtils.isEmpty(number)) {
+                            body.append("SIM0.Phone: ").append(number).append("\n");
+                            body.append("SIM0.MCC: unknown\n");
+                            body.append("SIM0.MNC: unknown\n");
+                            body.append("SIM0.Carrier: unknown\n\n");
+                        }
+                    } catch (Exception e) {
+                        FileLog.e(e);
+                    }
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                try {
+                    TelephonyManager tm = context.getSystemService(TelephonyManager.class);
+                    SignalStrength signal = tm.getSignalStrength();
+                    if (signal != null) {
+                        body.append("Signal: ").append(signal.getLevel()).append("/4\n");
+                    } else {
+                        body.append("Signal: unknown\n");
+                    }
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+            } else {
+                body.append("Signal: unknown\n");
+            }
+            body.append("Wi-Fi: ").append(AndroidUtilities.isWifiEnabled(context)).append("\n");
+            body.append("Airplane Mode: ").append(AndroidUtilities.isInAirplaneMode(context)).append("\n");
+            body.append("\n");
+            body.append("App: ").append(BuildVars.APP_ID).append("\n");
+            final String versionType;
+            switch (pInfo.versionCode % 10) {
+                case 1:
+                case 2:
+                    versionType = "store";
+                    break;
+                default:
+                case 9:
+                    if (ApplicationLoader.isStandaloneBuild()) {
+                        versionType = "direct";
+                    } else if (ApplicationLoader.isBetaBuild()) {
+                        versionType = "beta";
+                    } else if (ApplicationLoader.isHuaweiStoreBuild()) {
+                        versionType = "huawei";
+                    } else {
+                        versionType = "universal";
+                    }
+                    break;
+            }
+            body.append("App version: ").append(version).append(" ").append(versionType).append("\n");
+            body.append("\n");
+            body.append("Issue: ").append(issue).append("\n");
+            if (!TextUtils.isEmpty(lastError)) {
+                body.append("Error: ").append(lastError).append("\n");
+            }
+            body.append("\n\n================================================\n");
+            body.append("WRITE YOUR COMMENT HERE:\n");
+            body.append("\n");
+            body.append("\n");
+            mailer.putExtra(Intent.EXTRA_TEXT, body.toString());
+            getContext().startActivity(Intent.createChooser(mailer, "Send email..."));
+        } catch (Exception e) {
+            needShowAlert(getString(R.string.AppName), getString("NoMailInstalled", R.string.NoMailInstalled));
+        }
     }
 
     private void onAuthSuccess(TLRPC.TL_auth_authorization res) {
@@ -1800,15 +2196,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     private boolean isRequestingFirebaseSms;
     private void fillNextCodeParams(Bundle params, TLRPC.auth_SentCode res, boolean animate) {
         if (res instanceof TLRPC.TL_auth_sentCodePaymentRequired) {
-            final TLRPC.TL_auth_sentCodePaymentRequired auth = (TLRPC.TL_auth_sentCodePaymentRequired) res;
-            params.putString("product", auth.store_product);
-            params.putString("phoneHash", auth.phone_code_hash);
-            params.putString("support_email_address", auth.support_email_address);
-            params.putString("support_email_subject", auth.support_email_subject);
-            params.putString("currency", auth.currency);
-            params.putInt("premium_days", auth.premium_days);
-            params.putLong("amount", auth.amount);
-            setPage(VIEW_PAY, true, params, true);
+            openPaymentRequiredPage(params, (TLRPC.TL_auth_sentCodePaymentRequired) res);
             return;
         }
         if (res.type instanceof TLRPC.TL_auth_sentCodeTypeFirebaseSms && !res.type.verifiedFirebase && !isRequestingFirebaseSms) {
@@ -1838,17 +2226,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                             req.play_integrity_token = token;
                             req.flags |= 4;
 
-                            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
-                                if (response instanceof TLRPC.TL_boolTrue) {
-                                    needHideProgress(false);
-                                    isRequestingFirebaseSms = false;
-                                    res.type.verifiedFirebase = true;
-                                    AndroidUtilities.runOnUIThread(() -> fillNextCodeParams(params, res, animate));
-                                } else {
-                                    FileLog.d("{PLAYINTEGRITY_REQUESTFIREBASESMS_FALSE} Resend firebase sms because auth.requestFirebaseSms = false");
-                                    resendCodeFromSafetyNet(params, res, "PLAYINTEGRITY_REQUESTFIREBASESMS_FALSE");
-                                }
-                            }, ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
+                            sendFirebaseSmsRequest(req, params, res, animate, "PLAYINTEGRITY_REQUESTFIREBASESMS_FALSE");
                         })
                         .addOnFailureListener(e -> {
                             final String reason = "PLAYINTEGRITY_EXCEPTION_" + errorString(e);
@@ -1874,17 +2252,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                                     final boolean basicIntegrity = obj.optBoolean("basicIntegrity");
                                     final boolean ctsProfileMatch = obj.optBoolean("ctsProfileMatch");
                                     if (basicIntegrity && ctsProfileMatch) {
-                                        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
-                                            if (response instanceof TLRPC.TL_boolTrue) {
-                                                needHideProgress(false);
-                                                isRequestingFirebaseSms = false;
-                                                res.type.verifiedFirebase = true;
-                                                AndroidUtilities.runOnUIThread(() -> fillNextCodeParams(params, res, animate));
-                                            } else {
-                                                FileLog.d("{SAFETYNET_REQUESTFIREBASESMS_FALSE} Resend firebase sms because auth.requestFirebaseSms = false");
-                                                resendCodeFromSafetyNet(params, res, "SAFETYNET_REQUESTFIREBASESMS_FALSE");
-                                            }
-                                        }, ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
+                                        sendFirebaseSmsRequest(req, params, res, animate, "SAFETYNET_REQUESTFIREBASESMS_FALSE");
                                     } else {
                                         if (!basicIntegrity && !ctsProfileMatch) {
                                             FileLog.d("{SAFETYNET_BASICINTEGRITY_CTSPROFILEMATCH_FALSE} Resend firebase sms because ctsProfileMatch = false and basicIntegrity = false");
@@ -2031,6 +2399,78 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         private int titleClickCount = 0;
         private long lastTitleClick = 0;
         private Toast lastTitleToast;
+
+        private CountrySelectActivity.Country resolveCountryByCode(String code) {
+            List<CountrySelectActivity.Country> list = codesMap.get(code);
+            if (list == null) {
+                return null;
+            }
+            if (list.size() > 1) {
+                SharedPreferences preferences = MessagesController.getGlobalMainSettings();
+                String lastMatched = preferences.getString("phone_code_last_matched_" + code, null);
+                CountrySelectActivity.Country country = list.get(list.size() - 1);
+                if (lastMatched != null) {
+                    for (CountrySelectActivity.Country c : countriesArray) {
+                        if (Objects.equals(c.shortname, lastMatched)) {
+                            return c;
+                        }
+                    }
+                }
+                return country;
+            }
+            return list.get(0);
+        }
+
+        private boolean requestMissingPhonePermissions(boolean allowCall, boolean allowCancelCall, boolean allowReadCallLog, boolean allowReadPhoneNumbers) {
+            if (!checkPermissions || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+                return false;
+            }
+            permissionsItems.clear();
+            if (!allowCall) {
+                permissionsItems.add(Manifest.permission.READ_PHONE_STATE);
+            }
+            if (!allowCancelCall) {
+                permissionsItems.add(Manifest.permission.CALL_PHONE);
+            }
+            if (!allowReadCallLog) {
+                permissionsItems.add(Manifest.permission.READ_CALL_LOG);
+            }
+            if (!allowReadPhoneNumbers && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                permissionsItems.add(Manifest.permission.READ_PHONE_NUMBERS);
+            }
+            if (permissionsItems.isEmpty()) {
+                return false;
+            }
+            SharedPreferences preferences = MessagesController.getGlobalMainSettings();
+            if (preferences.getBoolean("firstlogin", true) || getParentActivity().shouldShowRequestPermissionRationale(Manifest.permission.READ_PHONE_STATE) || getParentActivity().shouldShowRequestPermissionRationale(Manifest.permission.READ_CALL_LOG)) {
+                preferences.edit().putBoolean("firstlogin", false).commit();
+                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+
+                builder.setPositiveButton(getString("Continue", R.string.Continue), null);
+                int resId;
+                if (!allowCall && (!allowCancelCall || !allowReadCallLog)) {
+                    builder.setMessage(getString("AllowReadCallAndLog", R.string.AllowReadCallAndLog));
+                    resId = R.raw.calls_log;
+                } else if (!allowCancelCall || !allowReadCallLog) {
+                    builder.setMessage(getString("AllowReadCallLog", R.string.AllowReadCallLog));
+                    resId = R.raw.calls_log;
+                } else {
+                    builder.setMessage(getString("AllowReadCall", R.string.AllowReadCall));
+                    resId = R.raw.incoming_calls;
+                }
+                builder.setTopAnimation(resId, 46, false, Theme.getColor(Theme.key_dialogTopBackground)); builder.setTopBackgroundColorKey(Theme.key_dialogTopBackground, null);
+                permissionsDialog = showDialog(builder.create());
+                confirmedNumber = true;
+            } else {
+                try {
+                    getParentActivity().requestPermissions(permissionsItems.toArray(new String[0]), 6);
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+            }
+            return true;
+        }
+
         private void showDebugMenu() {
             new AlertDialog.Builder(getContext())
                 .setTitle(LocaleController.getString(R.string.SettingsDebug))
@@ -2214,25 +2654,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                             for (int a = 4; a >= 1; a--) {
                                 String sub = text.substring(0, a);
 
-                                List<CountrySelectActivity.Country> list = codesMap.get(sub);
-                                if (list == null) {
-                                    country = null;
-                                } else if (list.size() > 1) {
-                                    SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-                                    String lastMatched = preferences.getString("phone_code_last_matched_" + sub, null);
-
-                                    country = list.get(list.size() - 1);
-                                    if (lastMatched != null) {
-                                        for (CountrySelectActivity.Country c : countriesArray) {
-                                            if (Objects.equals(c.shortname, lastMatched)) {
-                                                country = c;
-                                                break;
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    country = list.get(0);
-                                }
+                                country = resolveCountryByCode(sub);
 
                                 if (country != null) {
                                     ok = true;
@@ -2265,25 +2687,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                             codeField.setText(text = lastMatchedCountry.code);
                         }
 
-                        List<CountrySelectActivity.Country> list = codesMap.get(text);
-                        if (list == null) {
-                            country = null;
-                        } else if (list.size() > 1) {
-                            SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-                            String lastMatched = preferences.getString("phone_code_last_matched_" + text, null);
-
-                            country = list.get(list.size() - 1);
-                            if (lastMatched != null) {
-                                for (CountrySelectActivity.Country c : countriesArray) {
-                                    if (Objects.equals(c.shortname, lastMatched)) {
-                                        country = c;
-                                        break;
-                                    }
-                                }
-                            }
-                        } else {
-                            country = list.get(0);
-                        }
+                        country = resolveCountryByCode(text);
 
                         if (country != null) {
                             ignoreSelection = true;
@@ -2959,50 +3363,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                                 allowReadCallLog = true;
                                 allowReadPhoneNumbers = true;
                             }
-                            if (checkPermissions) {
-                                permissionsItems.clear();
-                                if (!allowCall) {
-                                    permissionsItems.add(Manifest.permission.READ_PHONE_STATE);
-                                }
-                                if (!allowCancelCall) {
-                                    permissionsItems.add(Manifest.permission.CALL_PHONE);
-                                }
-                                if (!allowReadCallLog) {
-                                    permissionsItems.add(Manifest.permission.READ_CALL_LOG);
-                                }
-                                if (!allowReadPhoneNumbers && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                    permissionsItems.add(Manifest.permission.READ_PHONE_NUMBERS);
-                                }
-                                if (!permissionsItems.isEmpty()) {
-                                    SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-                                    if (preferences.getBoolean("firstlogin", true) || getParentActivity().shouldShowRequestPermissionRationale(Manifest.permission.READ_PHONE_STATE) || getParentActivity().shouldShowRequestPermissionRationale(Manifest.permission.READ_CALL_LOG)) {
-                                        preferences.edit().putBoolean("firstlogin", false).commit();
-                                        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-
-                                        builder.setPositiveButton(getString("Continue", R.string.Continue), null);
-                                        int resId;
-                                        if (!allowCall && (!allowCancelCall || !allowReadCallLog)) {
-                                            builder.setMessage(getString("AllowReadCallAndLog", R.string.AllowReadCallAndLog));
-                                            resId = R.raw.calls_log;
-                                        } else if (!allowCancelCall || !allowReadCallLog) {
-                                            builder.setMessage(getString("AllowReadCallLog", R.string.AllowReadCallLog));
-                                            resId = R.raw.calls_log;
-                                        } else {
-                                            builder.setMessage(getString("AllowReadCall", R.string.AllowReadCall));
-                                            resId = R.raw.incoming_calls;
-                                        }
-                                        builder.setTopAnimation(resId, 46, false, Theme.getColor(Theme.key_dialogTopBackground)); builder.setTopBackgroundColorKey(Theme.key_dialogTopBackground, null);
-                                        permissionsDialog = showDialog(builder.create());
-                                        confirmedNumber = true;
-                                    } else {
-                                        try {
-                                            getParentActivity().requestPermissions(permissionsItems.toArray(new String[0]), 6);
-                                        } catch (Exception e) {
-                                            FileLog.e(e);
-                                        }
-                                    }
-                                    return;
-                                }
+                            if (requestMissingPhonePermissions(allowCall, allowCancelCall, allowReadCallLog, allowReadPhoneNumbers)) {
+                                return;
                             }
                         }
 
@@ -3036,50 +3398,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     allowReadPhoneNumbers = getParentActivity().checkSelfPermission(Manifest.permission.READ_PHONE_NUMBERS) == PackageManager.PERMISSION_GRANTED;
                 }
-                if (checkPermissions) {
-                    permissionsItems.clear();
-                    if (!allowCall) {
-                        permissionsItems.add(Manifest.permission.READ_PHONE_STATE);
-                    }
-                    if (!allowCancelCall) {
-                        permissionsItems.add(Manifest.permission.CALL_PHONE);
-                    }
-                    if (!allowReadCallLog) {
-                        permissionsItems.add(Manifest.permission.READ_CALL_LOG);
-                    }
-                    if (!allowReadPhoneNumbers && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        permissionsItems.add(Manifest.permission.READ_PHONE_NUMBERS);
-                    }
-                    if (!permissionsItems.isEmpty()) {
-                        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-                        if (preferences.getBoolean("firstlogin", true) || getParentActivity().shouldShowRequestPermissionRationale(Manifest.permission.READ_PHONE_STATE) || getParentActivity().shouldShowRequestPermissionRationale(Manifest.permission.READ_CALL_LOG)) {
-                            preferences.edit().putBoolean("firstlogin", false).commit();
-                            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-
-                            builder.setPositiveButton(getString("Continue", R.string.Continue), null);
-                            int resId;
-                            if (!allowCall && (!allowCancelCall || !allowReadCallLog)) {
-                                builder.setMessage(getString("AllowReadCallAndLog", R.string.AllowReadCallAndLog));
-                                resId = R.raw.calls_log;
-                            } else if (!allowCancelCall || !allowReadCallLog) {
-                                builder.setMessage(getString("AllowReadCallLog", R.string.AllowReadCallLog));
-                                resId = R.raw.calls_log;
-                            } else {
-                                builder.setMessage(getString("AllowReadCall", R.string.AllowReadCall));
-                                resId = R.raw.incoming_calls;
-                            }
-                            builder.setTopAnimation(resId, 46, false, Theme.getColor(Theme.key_dialogTopBackground)); builder.setTopBackgroundColorKey(Theme.key_dialogTopBackground, null);
-                            permissionsDialog = showDialog(builder.create());
-                            confirmedNumber = true;
-                        } else {
-                            try {
-                                getParentActivity().requestPermissions(permissionsItems.toArray(new String[0]), 6);
-                            } catch (Exception e) {
-                                FileLog.e(e);
-                            }
-                        }
-                        return;
-                    }
+                if (requestMissingPhonePermissions(allowCall, allowCancelCall, allowReadCallLog, allowReadPhoneNumbers)) {
+                    return;
                 }
             }
 
@@ -3244,26 +3564,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 } else {
                     if (error.text != null) {
                         if (error.text.contains("SESSION_PASSWORD_NEEDED")) {
-                            TL_account.getPassword req2 = new TL_account.getPassword();
-                            ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (response1, error1) -> AndroidUtilities.runOnUIThread(() -> {
-                                nextPressed = false;
-                                showDoneButton(false, true);
-                                if (error1 == null) {
-                                    TL_account.Password password = (TL_account.Password) response1;
-                                    if (!TwoStepVerificationActivity.canHandleCurrentPassword(password, true)) {
-                                        AlertsCreator.showUpdateAppAlert(getParentActivity(), getString("UpdateAppAlert", R.string.UpdateAppAlert), true);
-                                        return;
-                                    }
-                                    Bundle bundle = new Bundle();
-                                    SerializedData data = new SerializedData(password.getObjectSize());
-                                    password.serializeToStream(data);
-                                    bundle.putString("password", Utilities.bytesToHex(data.toByteArray()));
-                                    bundle.putString("phoneFormated", phone);
-                                    setPage(VIEW_PASSWORD, true, bundle, false);
-                                } else {
-                                    needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), error1.text);
-                                }
-                            }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
+                            requestTwoStepPassword(phone, null, null, () -> nextPressed = false, null);
                         } else if (error.text.contains("PHONE_NUMBER_INVALID")) {
                             needShowInvalidAlert(LoginActivity.this, phone, phoneInputData, false);
                         } else if (error.text.contains("PHONE_PASSWORD_FLOOD")) {
@@ -3354,26 +3655,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                                 for (int a = 4; a >= 1; a--) {
                                     String sub = number.substring(0, a);
 
-                                    CountrySelectActivity.Country country;
-                                    List<CountrySelectActivity.Country> list = codesMap.get(sub);
-                                    if (list == null) {
-                                        country = null;
-                                    } else if (list.size() > 1) {
-                                        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-                                        String lastMatched = preferences.getString("phone_code_last_matched_" + sub, null);
-
-                                        country = list.get(list.size() - 1);
-                                        if (lastMatched != null) {
-                                            for (CountrySelectActivity.Country c : countriesArray) {
-                                                if (Objects.equals(c.shortname, lastMatched)) {
-                                                    country = c;
-                                                    break;
-                                                }
-                                            }
-                                        }
-                                    } else {
-                                        country = list.get(0);
-                                    }
+                                    CountrySelectActivity.Country country = resolveCountryByCode(sub);
 
                                     if (country != null) {
                                         ok = true;
@@ -3673,25 +3955,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void requestPassword() {
-            final TL_account.getPassword req2 = new TL_account.getPassword();
-            ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (response1, error1) -> AndroidUtilities.runOnUIThread(() -> {
-                nextPressed = false;
-                showDoneButton(false, true);
-                if (error1 == null) {
-                    final TL_account.Password password = (TL_account.Password) response1;
-                    if (!TwoStepVerificationActivity.canHandleCurrentPassword(password, true)) {
-                        AlertsCreator.showUpdateAppAlert(getParentActivity(), getString("UpdateAppAlert", R.string.UpdateAppAlert), true);
-                        return;
-                    }
-                    final Bundle bundle = new Bundle();
-                    final SerializedData data = new SerializedData(password.getObjectSize());
-                    password.serializeToStream(data);
-                    bundle.putString("password", Utilities.bytesToHex(data.toByteArray()));
-                    setPage(VIEW_PASSWORD, true, bundle, false);
-                } else {
-                    needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), error1.text);
-                }
-            }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
+            requestTwoStepPassword(null, null, null, () -> nextPressed = false, null);
         }
 
 
@@ -3752,24 +4016,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             FileLog.e(e);
         }
         try {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP_MR1) {
-                final SubscriptionManager subscriptionManager = SubscriptionManager.from(getContext());
-                List<SubscriptionInfo> infos = null;
-                if (Build.VERSION.SDK_INT >= 30) {
-                    infos = subscriptionManager.getCompleteActiveSubscriptionInfoList();
-                }
-                if ((infos == null || infos.isEmpty()) && Build.VERSION.SDK_INT >= 28) {
-                    infos = subscriptionManager.getAccessibleSubscriptionInfoList();
-                }
-                if (infos == null || infos.isEmpty()) {
-                    infos = subscriptionManager.getActiveSubscriptionInfoList();
-                }
-                if (infos != null) {
-                    for (int i = 0; i < infos.size(); ++i) {
-                        final String number = infos.get(i).getNumber();
-                        if (!TextUtils.isEmpty(number)) {
-                            numbers.add(number);
-                        }
+            List<SubscriptionInfo> infos = getActiveSubscriptionInfos(getContext());
+            if (infos != null) {
+                for (int i = 0; i < infos.size(); ++i) {
+                    final String number = infos.get(i).getNumber();
+                    if (!TextUtils.isEmpty(number)) {
+                        numbers.add(number);
                     }
                 }
             }
@@ -3860,6 +4112,62 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 errorViewSwitcher.showNext();
             }
         };
+
+        private void registerEventObservers(boolean checkLastCall) {
+            if (currentType == AUTH_TYPE_FRAGMENT_SMS) {
+                NotificationCenter.getGlobalInstance().addObserver(LoginActivitySmsView.this, NotificationCenter.didReceiveSmsCode);
+            } else if (currentType == AUTH_TYPE_SMS) {
+                AndroidUtilities.setWaitingForSms(true);
+                NotificationCenter.getGlobalInstance().addObserver(LoginActivitySmsView.this, NotificationCenter.didReceiveSmsCode);
+            } else if (currentType == AUTH_TYPE_FLASH_CALL) {
+                AndroidUtilities.setWaitingForCall(true);
+                NotificationCenter.getGlobalInstance().addObserver(LoginActivitySmsView.this, NotificationCenter.didReceiveCall);
+                if (checkLastCall) {
+                    AndroidUtilities.runOnUIThread(CallReceiver::checkLastReceivedCall);
+                }
+            }
+            waitingForEvent = true;
+        }
+
+        private void unregisterEventObservers(boolean clearWaitingForCall) {
+            if (currentType == AUTH_TYPE_FRAGMENT_SMS) {
+                NotificationCenter.getGlobalInstance().removeObserver(LoginActivitySmsView.this, NotificationCenter.didReceiveSmsCode);
+            } else if (currentType == AUTH_TYPE_SMS) {
+                AndroidUtilities.setWaitingForSms(false);
+                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveSmsCode);
+            } else if (currentType == AUTH_TYPE_FLASH_CALL) {
+                if (clearWaitingForCall) {
+                    AndroidUtilities.setWaitingForCall(false);
+                }
+                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveCall);
+            }
+            waitingForEvent = false;
+        }
+
+        private void handleCodeSubmitError(TLRPC.TL_error error) {
+            if (currentType == AUTH_TYPE_FLASH_CALL) {
+                return;
+            }
+            boolean isWrongCode = false;
+            if (error.text.contains("PHONE_NUMBER_INVALID")) {
+                needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("InvalidPhoneNumber", R.string.InvalidPhoneNumber));
+            } else if (error.text.contains("PHONE_CODE_EMPTY") || error.text.contains("PHONE_CODE_INVALID")) {
+                shakeWrongCode();
+                isWrongCode = true;
+            } else if (error.text.contains("PHONE_CODE_EXPIRED")) {
+                onBackPressed(true);
+                setPage(VIEW_PHONE_INPUT, true, null, true);
+                needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("CodeExpired", R.string.CodeExpired));
+            } else if (error.text.startsWith("FLOOD_WAIT")) {
+                needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("FloodWait", R.string.FloodWait));
+            } else {
+                needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("ErrorOccurred", R.string.ErrorOccurred) + "\n" + error.text);
+            }
+
+            if (!isWrongCode) {
+                clearCodeFields(codeFieldContainer);
+            }
+        }
 
         public LoginActivitySmsView(Context context, @AuthType int type) {
             super(context);
@@ -4004,15 +4312,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 codeFieldContainer.setVisibility(GONE);
             }
 
-            prevTypeTextView = new LoadingTextView(context);
-            ThemeBind.linkTextColor(prevTypeTextView, Theme.key_windowBackgroundWhiteValueText);
-            ThemeBind.textColor(prevTypeTextView, Theme.key_windowBackgroundWhiteValueText, LoginActivity.this.getResourceProvider());
-            prevTypeTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            prevTypeTextView.setLineSpacing(AndroidUtilities.dp(2), 1.0f);
-            prevTypeTextView.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(8), AndroidUtilities.dp(14), AndroidUtilities.dp(16));
-            prevTypeTextView.setOnClickListener(v -> onBackPressed(true));
-            addView(prevTypeTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 18, 0, 0));
-            prevTypeTextView.setVisibility(View.GONE);
+            prevTypeTextView = createPrevTypeTextView(context, this);
 
             problemFrame = new FrameLayout(context);
 
@@ -4209,122 +4509,16 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                         new AlertDialog.Builder(context)
                                 .setTitle(getString(R.string.RestorePasswordNoEmailTitle))
                                 .setMessage(AndroidUtilities.replaceTags(LocaleController.formatString(R.string.DidNotGetTheCodeInfo, phone)))
-                                .setNeutralButton(getString(R.string.DidNotGetTheCodeHelpButton), (dialog, which) -> {
-                                    try {
-                                        PackageInfo pInfo = ApplicationLoader.applicationContext.getPackageManager().getPackageInfo(ApplicationLoader.applicationContext.getPackageName(), 0);
-                                        String version = String.format(Locale.US, "%s (%d)", pInfo.versionName, pInfo.versionCode);
-
-                                        Intent mailer = new Intent(Intent.ACTION_SENDTO);
-                                        mailer.setData(Uri.parse("mailto:"));
-                                        mailer.putExtra(Intent.EXTRA_EMAIL, new String[]{"sms@telegram.org"});
-                                        mailer.putExtra(Intent.EXTRA_SUBJECT, emailPhone + " Android Registration/Login Issue " + version + (paid ? " #paidauth" : ""));
-
-                                        StringBuilder body = new StringBuilder();
-                                        body.append("Technical Details (PLEASE DO NOT EDIT OR REMOVE)\n");
-
-                                        body.append("Device: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL).append("\n");
-                                        body.append("OS version: SDK ").append(android.os.Build.VERSION.SDK_INT).append("\n");
-                                        body.append("Locale: ").append(Locale.getDefault()).append("\n");
-                                        body.append("\n");
-                                        body.append("Target Phone: +").append(requestPhone).append("\n");
-                                        body.append("\n");
-                                        try {
-                                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP_MR1) {
-                                                final SubscriptionManager subscriptionManager = SubscriptionManager.from(getContext());
-                                                List<SubscriptionInfo> infos = null;
-                                                if (Build.VERSION.SDK_INT >= 30) {
-                                                    infos = subscriptionManager.getCompleteActiveSubscriptionInfoList();
-                                                }
-                                                if ((infos == null || infos.isEmpty()) && Build.VERSION.SDK_INT >= 28) {
-                                                    infos = subscriptionManager.getAccessibleSubscriptionInfoList();
-                                                }
-                                                if (infos == null || infos.isEmpty()) {
-                                                    infos = subscriptionManager.getActiveSubscriptionInfoList();
-                                                }
-                                                if (infos != null) {
-                                                    for (SubscriptionInfo info : infos) {
-                                                        final String number = info.getNumber();
-                                                        if (!TextUtils.isEmpty(number)) {
-                                                            final String sim = "SIM" + info.getSimSlotIndex();
-                                                            body.append(sim).append(".Phone: ").append(number).append("\n");
-                                                            body.append(sim).append(".MCC: ").append(info.getMcc()).append("\n");
-                                                            body.append(sim).append(".MNC: ").append(info.getMnc()).append("\n");
-                                                            body.append(sim).append(".Carrier: ").append(TextUtils.isEmpty(info.getCarrierName()) ? "unknown" : info.getCarrierName()).append("\n\n");
-                                                        }
-                                                    }
-                                                }
-                                            } else {
-                                                try {
-                                                    final TelephonyManager tm = (TelephonyManager) ApplicationLoader.applicationContext.getSystemService(Context.TELEPHONY_SERVICE);
-                                                    final String number = tm.getLine1Number();
-                                                    if (!TextUtils.isEmpty(number)) {
-                                                        body.append("SIM0.Phone: ").append(number).append("\n");
-                                                        body.append("SIM0.MCC: unknown\n");
-                                                        body.append("SIM0.MNC: unknown\n");
-                                                        body.append("SIM0.Carrier: unknown\n\n");
-                                                    }
-                                                } catch (Exception e) {
-                                                    FileLog.e(e);
-                                                }
-                                            }
-                                        } catch (Exception e) {
-                                            FileLog.e(e);
-                                        }
-                                        if (Build.VERSION.SDK_INT >= 29) {
-                                            try {
-                                                TelephonyManager tm = context.getSystemService(TelephonyManager.class);
-                                                ConnectivityManager cm = context.getSystemService(ConnectivityManager.class);
-                                                SignalStrength signal = tm.getSignalStrength();
-                                                if (signal != null) {
-                                                    body.append("Signal: ").append(signal.getLevel()).append("/4\n");
-                                                } else {
-                                                    body.append("Signal: unknown\n");
-                                                }
-                                            } catch (Exception e) {
-                                                FileLog.e(e);
-                                            }
-                                        } else {
-                                            body.append("Signal: unknown\n");
-                                        }
-                                        body.append("Wi-Fi: ").append(AndroidUtilities.isWifiEnabled(context)).append("\n");
-                                        body.append("Airplane Mode: ").append(AndroidUtilities.isInAirplaneMode(context)).append("\n");
-                                        body.append("\n");
-                                        body.append("App: ").append(BuildVars.APP_ID).append("\n");
-                                        final String versionType;
-                                        switch (pInfo.versionCode % 10) {
-                                            case 1:
-                                            case 2:
-                                                versionType = "store";
-                                                break;
-                                            default:
-                                            case 9:
-                                                if (ApplicationLoader.isStandaloneBuild()) {
-                                                    versionType = "direct";
-                                                } else if (ApplicationLoader.isBetaBuild()) {
-                                                    versionType = "beta";
-                                                } else if (ApplicationLoader.isHuaweiStoreBuild()) {
-                                                    versionType = "huawei";
-                                                } else {
-                                                    versionType = "universal";
-                                                }
-                                                break;
-                                        }
-                                        body.append("App version: ").append(version).append(" ").append(versionType).append("\n");
-                                        body.append("\n");
-                                        body.append("Issue: ").append(paid ? "no_otp" : "no_otp_paid").append("\n");
-                                        if (!TextUtils.isEmpty(lastError)) {
-                                            body.append("Error: ").append(lastError).append("\n");
-                                        }
-                                        body.append("\n\n================================================\n");
-                                        body.append("WRITE YOUR COMMENT HERE:\n");
-                                        body.append("\n");
-                                        body.append("\n");
-                                        mailer.putExtra(Intent.EXTRA_TEXT, body.toString());
-                                        getContext().startActivity(Intent.createChooser(mailer, "Send email..."));
-                                    } catch (Exception e) {
-                                        needShowAlert(getString(R.string.AppName), getString("NoMailInstalled", R.string.NoMailInstalled));
-                                    }
-                                })
+                                .setNeutralButton(getString(R.string.DidNotGetTheCodeHelpButton), (dialog, which) -> sendSupportEmail(
+                                        context,
+                                        "sms@telegram.org",
+                                        null,
+                                        emailPhone + " Android Registration/Login Issue ",
+                                        paid ? " #paidauth" : "",
+                                        requestPhone,
+                                        paid ? "no_otp" : "no_otp_paid",
+                                        lastError
+                                ))
                                 .setPositiveButton(getString(R.string.Close), null)
                                 .setNegativeButton(getString(R.string.DidNotGetTheCodeEditNumberButton), (dialog, which) -> setPage(VIEW_PHONE_INPUT, true, null, true))
                                 .show();
@@ -4419,32 +4613,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                         }
                         fillNextCodeParams(nextCodeParams, nextCodeAuth);
                     } else if (response instanceof TLRPC.TL_auth_sentCodePaymentRequired) {
-                        final TLRPC.TL_auth_sentCodePaymentRequired auth = (TLRPC.TL_auth_sentCodePaymentRequired) response;
-                        params.putString("product", auth.store_product);
-                        params.putString("phoneHash", auth.phone_code_hash);
-                        params.putString("support_email_address", auth.support_email_address);
-                        params.putString("support_email_subject", auth.support_email_subject);
-                        params.putString("currency", auth.currency);
-                        params.putInt("premium_days", auth.premium_days);
-                        params.putLong("amount", auth.amount);
-                        setPage(VIEW_PAY, true, params, true);
+                        openPaymentRequiredPage(params, (TLRPC.TL_auth_sentCodePaymentRequired) response);
                     }
-                } else {
-                    if (error.text != null) {
-                        if (error.text.contains("PHONE_NUMBER_INVALID")) {
-                            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.InvalidPhoneNumber));
-                        } else if (error.text.contains("PHONE_CODE_EMPTY") || error.text.contains("PHONE_CODE_INVALID")) {
-                            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.InvalidCode));
-                        } else if (error.text.contains("PHONE_CODE_EXPIRED")) {
-                            onBackPressed(true);
-                            setPage(VIEW_PHONE_INPUT, true, null, true);
-                            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.CodeExpired));
-                        } else if (error.text.startsWith("FLOOD_WAIT")) {
-                            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.FloodWait));
-                        } else if (error.code != -1000) {
-                            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.ErrorOccurred) + "\n" + error.text);
-                        }
-                    }
+                } else if (error.text != null) {
+                    handlePhoneCodeResendError(error, this);
                 }
                 tryHideProgress(false);
             }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
@@ -4557,21 +4729,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 }
                 return;
             }
-            waitingForEvent = true;
-            if (currentType == AUTH_TYPE_FRAGMENT_SMS) {
-                NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.didReceiveSmsCode);
-            } else if (currentType == AUTH_TYPE_SMS) {
-                AndroidUtilities.setWaitingForSms(true);
-                NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.didReceiveSmsCode);
-            } else if (currentType == AUTH_TYPE_FLASH_CALL) {
-                AndroidUtilities.setWaitingForCall(true);
-                NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.didReceiveCall);
-                if (restore) {
-                    AndroidUtilities.runOnUIThread(() -> {
-                        CallReceiver.checkLastReceivedCall();
-                    });
-                }
-            }
+            registerEventObservers(restore);
 
             currentParams = params;
             phone = params.getString("phone");
@@ -4594,31 +4752,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             nextCodeAuth = null;
 
             codeFieldContainer.setNumbersCount(length, currentType);
-            for (CodeNumberField f : codeFieldContainer.codeField) {
-                f.setShowSoftInputOnFocusCompat(!(hasCustomKeyboard() && !isCustomKeyboardForceDisabled()));
-                f.addTextChangedListener(new TextWatcher() {
-                    @Override
-                    public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-                        if (postedErrorColorTimeout) {
-                            removeCallbacks(errorColorTimeout);
-                            errorColorTimeout.run();
-                        }
-                    }
-
-                    @Override
-                    public void onTextChanged(CharSequence s, int start, int before, int count) {}
-
-                    @Override
-                    public void afterTextChanged(Editable s) {}
-                });
-
-                f.setOnFocusChangeListener((v, hasFocus) -> {
-                    if (hasFocus) {
-                        keyboardView.setEditText((EditText) v);
-                        keyboardView.setDispatchBackWhenEmpty(true);
-                    }
-                });
-            }
+            setupCodeFields(codeFieldContainer, () -> {
+                if (postedErrorColorTimeout) {
+                    removeCallbacks(errorColorTimeout);
+                    errorColorTimeout.run();
+                }
+            });
 
             if (prevType == AUTH_TYPE_PHRASE) {
                 prevTypeTextView.setVisibility(View.VISIBLE);
@@ -4950,15 +5089,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             }
 
             nextPressed = true;
-            if (currentType == AUTH_TYPE_FRAGMENT_SMS) {
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveSmsCode);
-            } else if (currentType == AUTH_TYPE_SMS) {
-                AndroidUtilities.setWaitingForSms(false);
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveSmsCode);
-            } else if (currentType == AUTH_TYPE_FLASH_CALL) {
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveCall);
-            }
-            waitingForEvent = false;
+            unregisterEventObservers(false);
 
             switch (activityMode) {
                 case MODE_CHANGE_PHONE_NUMBER: {
@@ -4968,10 +5099,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     req.phone_code_hash = phoneHash;
                     destroyTimer();
 
-                    codeFieldContainer.isFocusSuppressed = true;
-                    for (CodeNumberField f : codeFieldContainer.codeField) {
-                        f.animateFocusedProgress(0);
-                    }
+                    unfocusCodeFields(codeFieldContainer);
 
                     int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                         tryHideProgress(false, true);
@@ -5011,42 +5139,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                             if (currentType == AUTH_TYPE_FLASH_CALL && (nextType == AUTH_TYPE_CALL || nextType == AUTH_TYPE_SMS || nextType == AUTH_TYPE_PHRASE || nextType == AUTH_TYPE_WORD) || currentType == AUTH_TYPE_SMS && (nextType == AUTH_TYPE_CALL || nextType == AUTH_TYPE_FLASH_CALL) || currentType == AUTH_TYPE_CALL && (nextType == AUTH_TYPE_SMS || nextType == AUTH_TYPE_PHRASE || nextType == AUTH_TYPE_WORD)) {
                                 createTimer();
                             }
-                            if (currentType == AUTH_TYPE_FRAGMENT_SMS) {
-                                NotificationCenter.getGlobalInstance().addObserver(LoginActivitySmsView.this, NotificationCenter.didReceiveSmsCode);
-                            } else if (currentType == AUTH_TYPE_SMS) {
-                                AndroidUtilities.setWaitingForSms(true);
-                                NotificationCenter.getGlobalInstance().addObserver(LoginActivitySmsView.this, NotificationCenter.didReceiveSmsCode);
-                            } else if (currentType == AUTH_TYPE_FLASH_CALL) {
-                                AndroidUtilities.setWaitingForCall(true);
-                                NotificationCenter.getGlobalInstance().addObserver(LoginActivitySmsView.this, NotificationCenter.didReceiveCall);
-                            }
-                            waitingForEvent = true;
-                            if (currentType != AUTH_TYPE_FLASH_CALL) {
-                                boolean isWrongCode = false;
-                                if (error.text.contains("PHONE_NUMBER_INVALID")) {
-                                    needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("InvalidPhoneNumber", R.string.InvalidPhoneNumber));
-                                } else if (error.text.contains("PHONE_CODE_EMPTY") || error.text.contains("PHONE_CODE_INVALID")) {
-                                    shakeWrongCode();
-                                    isWrongCode = true;
-                                } else if (error.text.contains("PHONE_CODE_EXPIRED")) {
-                                    onBackPressed(true);
-                                    setPage(VIEW_PHONE_INPUT, true, null, true);
-                                    needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("CodeExpired", R.string.CodeExpired));
-                                } else if (error.text.startsWith("FLOOD_WAIT")) {
-                                    needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("FloodWait", R.string.FloodWait));
-                                } else {
-                                    needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("ErrorOccurred", R.string.ErrorOccurred) + "\n" + error.text);
-                                }
-
-                                if (!isWrongCode) {
-                                    for (int a = 0; a < codeFieldContainer.codeField.length; a++) {
-                                        codeFieldContainer.codeField[a].setText("");
-                                    }
-
-                                    codeFieldContainer.isFocusSuppressed = false;
-                                    codeFieldContainer.codeField[0].requestFocus();
-                                }
-                            }
+                            registerEventObservers(false);
+                            handleCodeSubmitError(error);
                         }
                     }), ConnectionsManager.RequestFlagFailOnServerErrors);
                     tryShowProgress(reqId, true);
@@ -5060,10 +5154,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     req.phone_code_hash = phoneHash;
                     destroyTimer();
 
-                    codeFieldContainer.isFocusSuppressed = true;
-                    for (CodeNumberField f : codeFieldContainer.codeField) {
-                        f.animateFocusedProgress(0);
-                    }
+                    unfocusCodeFields(codeFieldContainer);
 
                     int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                         tryHideProgress(false);
@@ -5085,16 +5176,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                                     (nextType == AUTH_TYPE_CALL || nextType == AUTH_TYPE_FLASH_CALL) || currentType == AUTH_TYPE_CALL && (nextType == AUTH_TYPE_SMS || nextType == AUTH_TYPE_PHRASE || nextType == AUTH_TYPE_WORD)) {
                                 createTimer();
                             }
-                            if (currentType == AUTH_TYPE_FRAGMENT_SMS) {
-                                NotificationCenter.getGlobalInstance().addObserver(LoginActivitySmsView.this, NotificationCenter.didReceiveSmsCode);
-                            } else if (currentType == AUTH_TYPE_SMS) {
-                                AndroidUtilities.setWaitingForSms(true);
-                                NotificationCenter.getGlobalInstance().addObserver(LoginActivitySmsView.this, NotificationCenter.didReceiveSmsCode);
-                            } else if (currentType == AUTH_TYPE_FLASH_CALL) {
-                                AndroidUtilities.setWaitingForCall(true);
-                                NotificationCenter.getGlobalInstance().addObserver(LoginActivitySmsView.this, NotificationCenter.didReceiveCall);
-                            }
-                            waitingForEvent = true;
+                            registerEventObservers(false);
                             if (currentType != AUTH_TYPE_FLASH_CALL) {
                                 AlertsCreator.processError(currentAccount, error, LoginActivity.this, req);
                             }
@@ -5117,10 +5199,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     req.flags |= 1;
                     destroyTimer();
 
-                    codeFieldContainer.isFocusSuppressed = true;
-                    for (CodeNumberField f : codeFieldContainer.codeField) {
-                        f.animateFocusedProgress(0);
-                    }
+                    unfocusCodeFields(codeFieldContainer);
 
                     int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                         tryHideProgress(false, true);
@@ -5151,29 +5230,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                             lastError = error.text;
                             if (error.text.contains("SESSION_PASSWORD_NEEDED")) {
                                 ok = true;
-                                TL_account.getPassword req2 = new TL_account.getPassword();
-                                ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (response1, error1) -> AndroidUtilities.runOnUIThread(() -> {
-                                    nextPressed = false;
-                                    showDoneButton(false, true);
-                                    if (error1 == null) {
-                                        TL_account.Password password = (TL_account.Password) response1;
-                                        if (!TwoStepVerificationActivity.canHandleCurrentPassword(password, true)) {
-                                            AlertsCreator.showUpdateAppAlert(getParentActivity(), getString("UpdateAppAlert", R.string.UpdateAppAlert), true);
-                                            return;
-                                        }
-                                        Bundle bundle = new Bundle();
-                                        SerializedData data = new SerializedData(password.getObjectSize());
-                                        password.serializeToStream(data);
-                                        bundle.putString("password", Utilities.bytesToHex(data.toByteArray()));
-                                        bundle.putString("phoneFormated", requestPhone);
-                                        bundle.putString("phoneHash", phoneHash);
-                                        bundle.putString("code", req.phone_code);
-
-                                        animateSuccess(() -> setPage(VIEW_PASSWORD, true, bundle, false));
-                                    } else {
-                                        needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), error1.text);
-                                    }
-                                }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
+                                requestTwoStepPassword(requestPhone, phoneHash, req.phone_code, () -> nextPressed = false, this::animateSuccess);
                                 destroyTimer();
                                 destroyCodeTimer();
                             } else {
@@ -5182,45 +5239,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                                 if (currentType == AUTH_TYPE_FLASH_CALL && (nextType == AUTH_TYPE_CALL || nextType == AUTH_TYPE_SMS || nextType == AUTH_TYPE_PHRASE || nextType == AUTH_TYPE_WORD) || currentType == AUTH_TYPE_SMS && (nextType == AUTH_TYPE_CALL || nextType == AUTH_TYPE_FLASH_CALL) || currentType == AUTH_TYPE_CALL && (nextType == AUTH_TYPE_SMS || nextType == AUTH_TYPE_PHRASE || nextType == AUTH_TYPE_WORD)) {
                                     createTimer();
                                 }
-                                if (currentType == AUTH_TYPE_FRAGMENT_SMS) {
-                                    NotificationCenter.getGlobalInstance().addObserver(LoginActivitySmsView.this, NotificationCenter.didReceiveSmsCode);
-                                } else if (currentType == AUTH_TYPE_SMS) {
-                                    AndroidUtilities.setWaitingForSms(true);
-                                    NotificationCenter.getGlobalInstance().addObserver(LoginActivitySmsView.this, NotificationCenter.didReceiveSmsCode);
-                                } else if (currentType == AUTH_TYPE_FLASH_CALL) {
-                                    AndroidUtilities.setWaitingForCall(true);
-                                    NotificationCenter.getGlobalInstance().addObserver(LoginActivitySmsView.this, NotificationCenter.didReceiveCall);
-                                    AndroidUtilities.runOnUIThread(() -> {
-                                        CallReceiver.checkLastReceivedCall();
-                                    });
-                                }
-                                waitingForEvent = true;
-                                if (currentType != AUTH_TYPE_FLASH_CALL) {
-                                    boolean isWrongCode = false;
-                                    if (error.text.contains("PHONE_NUMBER_INVALID")) {
-                                        needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("InvalidPhoneNumber", R.string.InvalidPhoneNumber));
-                                    } else if (error.text.contains("PHONE_CODE_EMPTY") || error.text.contains("PHONE_CODE_INVALID")) {
-                                        shakeWrongCode();
-                                        isWrongCode = true;
-                                    } else if (error.text.contains("PHONE_CODE_EXPIRED")) {
-                                        onBackPressed(true);
-                                        setPage(VIEW_PHONE_INPUT, true, null, true);
-                                        needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("CodeExpired", R.string.CodeExpired));
-                                    } else if (error.text.startsWith("FLOOD_WAIT")) {
-                                        needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("FloodWait", R.string.FloodWait));
-                                    } else {
-                                        needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("ErrorOccurred", R.string.ErrorOccurred) + "\n" + error.text);
-                                    }
-
-                                    if (!isWrongCode) {
-                                        for (int a = 0; a < codeFieldContainer.codeField.length; a++) {
-                                            codeFieldContainer.codeField[a].setText("");
-                                        }
-
-                                        codeFieldContainer.isFocusSuppressed = false;
-                                        codeFieldContainer.codeField[0].requestFocus();
-                                    }
-                                }
+                                registerEventObservers(true);
+                                handleCodeSubmitError(error);
                             }
                         }
                         if (ok) {
@@ -5242,41 +5262,14 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 callback.run();
                 return;
             }
-            for (int i = 0; i < codeFieldContainer.codeField.length; i++) {
-                int finalI = i;
-                codeFieldContainer.postDelayed(()-> codeFieldContainer.codeField[finalI].animateSuccessProgress(1f), i * 75L);
-            }
-            codeFieldContainer.postDelayed(()->{
-                for (int i = 0; i < codeFieldContainer.codeField.length; i++) {
-                    codeFieldContainer.codeField[i].animateSuccessProgress(0f);
-                }
-                callback.run();
-                codeFieldContainer.isFocusSuppressed = false;
-            }, codeFieldContainer.codeField.length * 75L + 400L);
+            animateCodeFieldSuccess(codeFieldContainer, callback);
         }
 
         private void shakeWrongCode() {
-            try {
-                codeFieldContainer.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-            } catch (Exception ignore) {}
-
-            for (int a = 0; a < codeFieldContainer.codeField.length; a++) {
-                codeFieldContainer.codeField[a].setText("");
-                codeFieldContainer.codeField[a].animateErrorProgress(1f);
-            }
-            if (errorViewSwitcher.getCurrentView() != wrongCode) {
-                errorViewSwitcher.showNext();
-            }
-            codeFieldContainer.codeField[0].requestFocus();
-            AndroidUtilities.shakeViewSpring(codeFieldContainer, currentType == AUTH_TYPE_MISSED_CALL ? 3.5f : 10f, () -> {
-                postDelayed(()-> {
-                    codeFieldContainer.isFocusSuppressed = false;
-                    codeFieldContainer.codeField[0].requestFocus();
-
-                    for (int a = 0; a < codeFieldContainer.codeField.length; a++) {
-                        codeFieldContainer.codeField[a].animateErrorProgress(0f);
-                    }
-                }, 150);
+            shakeCodeFieldWrong(this, codeFieldContainer, currentType == AUTH_TYPE_MISSED_CALL ? 3.5f : 10f, () -> {
+                if (errorViewSwitcher.getCurrentView() != wrongCode) {
+                    errorViewSwitcher.showNext();
+                }
             });
             removeCallbacks(errorColorTimeout);
             postDelayed(errorColorTimeout, 5000);
@@ -5325,32 +5318,14 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             destroyTimer();
             destroyCodeTimer();
             currentParams = null;
-            if (currentType == AUTH_TYPE_FRAGMENT_SMS) {
-                NotificationCenter.getGlobalInstance().removeObserver(LoginActivitySmsView.this, NotificationCenter.didReceiveSmsCode);
-            } else if (currentType == AUTH_TYPE_SMS) {
-                AndroidUtilities.setWaitingForSms(false);
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveSmsCode);
-            } else if (currentType == AUTH_TYPE_FLASH_CALL) {
-                AndroidUtilities.setWaitingForCall(false);
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveCall);
-            }
-            waitingForEvent = false;
+            unregisterEventObservers(true);
             return true;
         }
 
         @Override
         public void onDestroyActivity() {
             super.onDestroyActivity();
-            if (currentType == AUTH_TYPE_FRAGMENT_SMS) {
-                NotificationCenter.getGlobalInstance().removeObserver(LoginActivitySmsView.this, NotificationCenter.didReceiveSmsCode);
-            } else if (currentType == AUTH_TYPE_SMS) {
-                AndroidUtilities.setWaitingForSms(false);
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveSmsCode);
-            } else if (currentType == AUTH_TYPE_FLASH_CALL) {
-                AndroidUtilities.setWaitingForCall(false);
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveCall);
-            }
-            waitingForEvent = false;
+            unregisterEventObservers(true);
             destroyTimer();
             destroyCodeTimer();
         }
@@ -5862,14 +5837,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                         if (error.text.equals("PASSWORD_HASH_INVALID")) {
                             onPasscodeError(true);
                         } else if (error.text.startsWith("FLOOD_WAIT")) {
-                            int time = Utilities.parseInt(error.text);
-                            String timeString;
-                            if (time < 60) {
-                                timeString = LocaleController.formatPluralString("Seconds", time);
-                            } else {
-                                timeString = LocaleController.formatPluralString("Minutes", time / 60);
-                            }
-                            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), LocaleController.formatString("FloodWaitTime", R.string.FloodWaitTime, timeString));
+                            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), formatFloodWaitError(error.text));
                         } else {
                             needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), error.text);
                         }
@@ -6017,41 +5985,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             resetAccountButton.setPadding(AndroidUtilities.dp(34), 0, AndroidUtilities.dp(34), 0);
             resetAccountButton.setTextColor(Color.WHITE);
             addView(resetAccountButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50, Gravity.CENTER_HORIZONTAL, 16, 32, 16, 48));
-            resetAccountButton.setOnClickListener(view -> {
-                if (radialProgressView.getTag() != null) {
-                    return;
-                }
-                showDialog(new AlertDialog.Builder(getParentActivity())
-                        .setTitle(getString("ResetMyAccountWarning", R.string.ResetMyAccountWarning))
-                        .setMessage(getString("ResetMyAccountWarningText", R.string.ResetMyAccountWarningText))
-                        .setPositiveButton(getString("ResetMyAccountWarningReset", R.string.ResetMyAccountWarningReset), (dialogInterface, i) -> {
-                            needShowProgress(0);
-                            TL_account.deleteAccount req = new TL_account.deleteAccount();
-                            req.reason = "Forgot password";
-                            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                                needHideProgress(false);
-                                if (error == null) {
-                                    if (requestPhone == null || phoneHash == null || phoneCode == null) {
-                                        setPage(VIEW_PHONE_INPUT, true, null, true);
-                                        return;
-                                    }
-
-                                    Bundle params = new Bundle();
-                                    params.putString("phoneFormated", requestPhone);
-                                    params.putString("phoneHash", phoneHash);
-                                    params.putString("code", phoneCode);
-                                    setPage(VIEW_REGISTER, true, params, false);
-                                } else {
-                                    if (error.text.equals("2FA_RECENT_CONFIRM")) {
-                                        needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("ResetAccountCancelledAlert", R.string.ResetAccountCancelledAlert));
-                                    } else {
-                                        needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), error.text);
-                                    }
-                                }
-                            }), ConnectionsManager.RequestFlagWithoutLogin | ConnectionsManager.RequestFlagFailOnServerErrors);
-                        })
-                        .setNegativeButton(getString("Cancel", R.string.Cancel), null).create());
-            });
+            resetAccountButton.setOnClickListener(view -> tryResetAccount(requestPhone, phoneHash, phoneCode, false));
         }
 
         @Override
@@ -6189,13 +6123,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
             setOrientation(VERTICAL);
 
-            FrameLayout inboxFrameLayout = new FrameLayout(context);
-            inboxImageView = new RLottieImageView(context);
-            inboxImageView.setAnimation(R.raw.tsv_setup_mail, 120, 120);
-            inboxImageView.setAutoRepeat(false);
-            inboxFrameLayout.addView(inboxImageView, LayoutHelper.createFrame(120, 120, Gravity.CENTER_HORIZONTAL));
-            inboxFrameLayout.setVisibility(AndroidUtilities.isSmallScreen() || (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y && !AndroidUtilities.isTablet()) ? GONE : VISIBLE);
-            addView(inboxFrameLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
+            inboxImageView = createInboxIconView(this, context, R.raw.tsv_setup_mail);
 
             titleView = new TextView(context);
             titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
@@ -6239,28 +6167,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
             addView(emailOutlineView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 58, 16, 24, 16, 0));
 
-            signInWithGoogleView = new TextView(context);
-            signInWithGoogleView.setGravity(Gravity.LEFT);
-            signInWithGoogleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            signInWithGoogleView.setLineSpacing(AndroidUtilities.dp(2), 1.0f);
-            signInWithGoogleView.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
-            signInWithGoogleView.setMaxLines(2);
-
-            SpannableStringBuilder str = new SpannableStringBuilder("d ");
-            Drawable dr = ContextCompat.getDrawable(context, com.google.android.gms.base.R.drawable.googleg_standard_color_18);
-            dr.setBounds(0, AndroidUtilities.dp(9), AndroidUtilities.dp(18), AndroidUtilities.dp(18 + 9));
-            str.setSpan(new ImageSpan(dr, ImageSpan.ALIGN_BOTTOM), 0, 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-            str.setSpan(new ReplacementSpan() {
-                @Override
-                public int getSize(@NonNull Paint paint, CharSequence text, int start, int end, @Nullable Paint.FontMetricsInt fm) {
-                    return AndroidUtilities.dp(12);
-                }
-
-                @Override
-                public void draw(@NonNull Canvas canvas, CharSequence text, int start, int end, float x, int top, int y, int bottom, @NonNull Paint paint) {}
-            }, 1, 2, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-            str.append(getString(R.string.SignInWithGoogle));
-            signInWithGoogleView.setText(str);
+            signInWithGoogleView = createSignInWithGoogleView(context, Gravity.LEFT);
 
             loginOrView = new LoginOrView(context);
 
@@ -6274,37 +6181,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             addView(bottomContainer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
             VerticalPositionAutoAnimator.attach(bottomContainer);
 
-            bottomContainer.setOnClickListener(view -> {
-                NotificationCenter.getGlobalInstance().addObserver(new NotificationCenter.NotificationCenterDelegate() {
-                    @Override
-                    public void didReceivedNotification(int id, int account, Object... args) {
-                        int request = (int) args[0];
-                        int result = (int) args[1];
-                        Intent data = (Intent) args[2];
-                        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.onActivityResultReceived);
-
-                        if (request == BasePermissionsActivity.REQUEST_CODE_SIGN_IN_WITH_GOOGLE) {
-                            try {
-                                googleAccount = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class);
-                                onNextPressed(null);
-                            } catch (ApiException e) {
-                                FileLog.e(e);
-                            }
-                        }
-                    }
-                }, NotificationCenter.onActivityResultReceived);
-
-                GoogleSignInClient googleClient = GoogleSignIn.getClient(getContext(), new GoogleSignInOptions.Builder()
-                        .requestIdToken(BuildVars.GOOGLE_AUTH_CLIENT_ID)
-                        .requestEmail()
-                        .build());
-                googleClient.signOut().addOnCompleteListener(command -> {
-                    if (getParentActivity() == null || getParentActivity().isFinishing()) {
-                        return;
-                    }
-                    getParentActivity().startActivityForResult(googleClient.getSignInIntent(), BasePermissionsActivity.REQUEST_CODE_SIGN_IN_WITH_GOOGLE);
-                });
-            });
+            bottomContainer.setOnClickListener(view -> startGoogleSignIn(getContext(), true, account -> {
+                googleAccount = account;
+                onNextPressed(null);
+            }));
         }
 
         @Override
@@ -6550,17 +6430,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
             setOrientation(VERTICAL);
 
-            FrameLayout inboxFrameLayout = new FrameLayout(context);
-            inboxImageView = new RLottieImageView(context);
-            if (!setup || activityMode == MODE_CHANGE_LOGIN_EMAIL) {
-                inboxImageView.setAnimation(R.raw.email_check_inbox, 120, 120);
-            } else {
-                inboxImageView.setAnimation(R.raw.email_setup_heart, 120, 120);
-            }
-            inboxImageView.setAutoRepeat(false);
-            inboxFrameLayout.addView(inboxImageView, LayoutHelper.createFrame(120, 120, Gravity.CENTER_HORIZONTAL));
-            inboxFrameLayout.setVisibility(AndroidUtilities.isSmallScreen() || (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y && !AndroidUtilities.isTablet()) ? GONE : VISIBLE);
-            addView(inboxFrameLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
+            inboxImageView = createInboxIconView(this, context, !setup || activityMode == MODE_CHANGE_LOGIN_EMAIL ? R.raw.email_check_inbox : R.raw.email_setup_heart);
 
             titleView = new TextView(context);
             titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
@@ -6585,60 +6455,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
             addView(codeFieldContainer, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 42, Gravity.CENTER_HORIZONTAL, 0, setup ? 48 : 32, 0, 0));
 
-            signInWithGoogleView = new TextView(context);
-            signInWithGoogleView.setGravity(Gravity.CENTER);
-            signInWithGoogleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            signInWithGoogleView.setLineSpacing(AndroidUtilities.dp(2), 1.0f);
-            signInWithGoogleView.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
-            signInWithGoogleView.setMaxLines(2);
+            signInWithGoogleView = createSignInWithGoogleView(context, Gravity.CENTER);
 
-            SpannableStringBuilder str = new SpannableStringBuilder("d ");
-            Drawable dr = ContextCompat.getDrawable(context, com.google.android.gms.base.R.drawable.googleg_standard_color_18);
-            dr.setBounds(0, AndroidUtilities.dp(9), AndroidUtilities.dp(18), AndroidUtilities.dp(18 + 9));
-            str.setSpan(new ImageSpan(dr, ImageSpan.ALIGN_BOTTOM), 0, 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-            str.setSpan(new ReplacementSpan() {
-                @Override
-                public int getSize(@NonNull Paint paint, CharSequence text, int start, int end, @Nullable Paint.FontMetricsInt fm) {
-                    return AndroidUtilities.dp(12);
-                }
-
-                @Override
-                public void draw(@NonNull Canvas canvas, CharSequence text, int start, int end, float x, int top, int y, int bottom, @NonNull Paint paint) {}
-            }, 1, 2, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-            str.append(getString(R.string.SignInWithGoogle));
-            signInWithGoogleView.setText(str);
-
-            signInWithGoogleView.setOnClickListener(view -> {
-                NotificationCenter.getGlobalInstance().addObserver(new NotificationCenter.NotificationCenterDelegate() {
-                    @Override
-                    public void didReceivedNotification(int id, int account, Object... args) {
-                        int request = (int) args[0];
-                        int result = (int) args[1];
-                        Intent data = (Intent) args[2];
-                        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.onActivityResultReceived);
-
-                        if (request == BasePermissionsActivity.REQUEST_CODE_SIGN_IN_WITH_GOOGLE) {
-                            try {
-                                googleAccount = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class);
-                                onNextPressed(null);
-                            } catch (ApiException e) {
-                                FileLog.e(e);
-                            }
-                        }
-                    }
-                }, NotificationCenter.onActivityResultReceived);
-
-                GoogleSignInClient googleClient = GoogleSignIn.getClient(getContext(), new GoogleSignInOptions.Builder()
-                                .requestIdToken(BuildVars.GOOGLE_AUTH_CLIENT_ID)
-                                .requestEmail()
-                                .build());
-                googleClient.signOut().addOnCompleteListener(command -> {
-                    if (getParentActivity() == null) {
-                        return;
-                    }
-                    getParentActivity().startActivityForResult(googleClient.getSignInIntent(), BasePermissionsActivity.REQUEST_CODE_SIGN_IN_WITH_GOOGLE);
-                });
-            });
+            signInWithGoogleView.setOnClickListener(view -> startGoogleSignIn(getContext(), false, account -> {
+                googleAccount = account;
+                onNextPressed(null);
+            }));
 
             cantAccessEmailFrameLayout = new FrameLayout(context);
             AndroidUtilities.updateViewVisibilityAnimated(cantAccessEmailFrameLayout, activityMode != MODE_CHANGE_LOGIN_EMAIL && !isSetup, 1f, false);
@@ -6915,30 +6737,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             }
 
             codeFieldContainer.setNumbersCount(length, AUTH_TYPE_MESSAGE);
-            for (CodeNumberField f : codeFieldContainer.codeField) {
-                f.setShowSoftInputOnFocusCompat(!(hasCustomKeyboard() && !isCustomKeyboardForceDisabled()));
-                f.addTextChangedListener(new TextWatcher() {
-                    @Override
-                    public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-                        if (postedErrorColorTimeout) {
-                            removeCallbacks(errorColorTimeout);
-                            errorColorTimeout.run();
-                        }
-                    }
-
-                    @Override
-                    public void onTextChanged(CharSequence s, int start, int before, int count) {}
-
-                    @Override
-                    public void afterTextChanged(Editable s) {}
-                });
-                f.setOnFocusChangeListener((v, hasFocus) -> {
-                    if (hasFocus) {
-                        keyboardView.setEditText((EditText) v);
-                        keyboardView.setDispatchBackWhenEmpty(true);
-                    }
-                });
-            }
+            setupCodeFields(codeFieldContainer, () -> {
+                if (postedErrorColorTimeout) {
+                    removeCallbacks(errorColorTimeout);
+                    errorColorTimeout.run();
+                }
+            });
             codeFieldContainer.setText("");
 
             if (!isFromSetup && activityMode != MODE_CHANGE_LOGIN_EMAIL) {
@@ -7048,35 +6852,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void onPasscodeError(boolean clear) {
-            if (getParentActivity() == null) {
-                return;
-            }
-            try {
-                codeFieldContainer.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-            } catch (Exception ignore) {}
-            if (clear) {
-                for (CodeNumberField f : codeFieldContainer.codeField) {
-                    f.setText("");
-                }
-            }
-            for (CodeNumberField f : codeFieldContainer.codeField) {
-                f.animateErrorProgress(1f);
-            }
-            codeFieldContainer.codeField[0].requestFocus();
-            AndroidUtilities.shakeViewSpring(codeFieldContainer, () -> {
-                postDelayed(()-> {
-                    codeFieldContainer.isFocusSuppressed = false;
-                    codeFieldContainer.codeField[0].requestFocus();
-
-                    for (int a = 0; a < codeFieldContainer.codeField.length; a++) {
-                        codeFieldContainer.codeField[a].animateErrorProgress(0f);
-                    }
-                }, 150);
-
-                removeCallbacks(errorColorTimeout);
-                postDelayed(errorColorTimeout, 3000);
-                postedErrorColorTimeout = true;
-            });
+            onCodeFieldPasscodeError(this, codeFieldContainer, errorColorTimeout, () -> postedErrorColorTimeout = true, clear);
         }
 
         @Override
@@ -7086,12 +6862,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             }
             AndroidUtilities.cancelRunOnUIThread(resendCodeTimeout);
 
-            codeFieldContainer.isFocusSuppressed = true;
-            if (codeFieldContainer.codeField != null) {
-                for (CodeNumberField f : codeFieldContainer.codeField) {
-                    f.animateFocusedProgress(0);
-                }
-            }
+            unfocusCodeFields(codeFieldContainer);
 
             code = codeFieldContainer.getCode();
             if (code.length() == 0 && googleAccount == null) {
@@ -7178,29 +6949,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     }
                 } else {
                     if (error.text.contains("SESSION_PASSWORD_NEEDED")) {
-                        TL_account.getPassword req2 = new TL_account.getPassword();
-                        ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (response1, error1) -> AndroidUtilities.runOnUIThread(() -> {
-                            nextPressed = false;
-                            showDoneButton(false, true);
-                            if (error1 == null) {
-                                TL_account.Password password = (TL_account.Password) response1;
-                                if (!TwoStepVerificationActivity.canHandleCurrentPassword(password, true)) {
-                                    AlertsCreator.showUpdateAppAlert(getParentActivity(), getString("UpdateAppAlert", R.string.UpdateAppAlert), true);
-                                    return;
-                                }
-                                Bundle bundle = new Bundle();
-                                SerializedData data = new SerializedData(password.getObjectSize());
-                                password.serializeToStream(data);
-                                bundle.putString("password", Utilities.bytesToHex(data.toByteArray()));
-                                bundle.putString("phoneFormated", requestPhone);
-                                bundle.putString("phoneHash", phoneHash);
-                                bundle.putString("code", finalCode);
-
-                                animateSuccess(() -> setPage(VIEW_PASSWORD, true, bundle, false));
-                            } else {
-                                needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), error1.text);
-                            }
-                        }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
+                        requestTwoStepPassword(requestPhone, phoneHash, finalCode, () -> nextPressed = false, this::animateSuccess);
                     } else {
                         nextPressed = false;
                         showDoneButton(false, true);
@@ -7227,14 +6976,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                         }
 
                         if (!isWrongCode) {
-                            if (codeFieldContainer.codeField != null) {
-                                for (int a = 0; a < codeFieldContainer.codeField.length; a++) {
-                                    codeFieldContainer.codeField[a].setText("");
-                                }
-                                codeFieldContainer.codeField[0].requestFocus();
-                            }
-
-                            codeFieldContainer.isFocusSuppressed = false;
+                            clearCodeFields(codeFieldContainer);
                         }
                     }
                 }
@@ -7247,42 +6989,15 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 callback.run();
                 return;
             }
-            for (int i = 0; i < codeFieldContainer.codeField.length; i++) {
-                int finalI = i;
-                codeFieldContainer.postDelayed(()-> codeFieldContainer.codeField[finalI].animateSuccessProgress(1f), i * 75L);
-            }
-            codeFieldContainer.postDelayed(()->{
-                for (int i = 0; i < codeFieldContainer.codeField.length; i++) {
-                    codeFieldContainer.codeField[i].animateSuccessProgress(0f);
-                }
-                callback.run();
-                codeFieldContainer.isFocusSuppressed = false;
-            }, codeFieldContainer.codeField.length * 75L + 400L);
+            animateCodeFieldSuccess(codeFieldContainer, callback);
         }
 
         private void shakeWrongCode() {
-            try {
-                codeFieldContainer.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-            } catch (Exception ignore) {}
-
-            for (int a = 0; a < codeFieldContainer.codeField.length; a++) {
-                codeFieldContainer.codeField[a].setText("");
-                codeFieldContainer.codeField[a].animateErrorProgress(1f);
-            }
-            if (errorViewSwitcher.getCurrentView() == resendFrameLayout) {
-                errorViewSwitcher.showNext();
-                AndroidUtilities.updateViewVisibilityAnimated(cantAccessEmailFrameLayout, false, 1f, true);
-            }
-            codeFieldContainer.codeField[0].requestFocus();
-            AndroidUtilities.shakeViewSpring(codeFieldContainer, 10f, () -> {
-                postDelayed(()-> {
-                    codeFieldContainer.isFocusSuppressed = false;
-                    codeFieldContainer.codeField[0].requestFocus();
-
-                    for (int a = 0; a < codeFieldContainer.codeField.length; a++) {
-                        codeFieldContainer.codeField[a].animateErrorProgress(0f);
-                    }
-                }, 150);
+            shakeCodeFieldWrong(this, codeFieldContainer, 10f, () -> {
+                if (errorViewSwitcher.getCurrentView() == resendFrameLayout) {
+                    errorViewSwitcher.showNext();
+                    AndroidUtilities.updateViewVisibilityAnimated(cantAccessEmailFrameLayout, false, 1f, true);
+                }
             });
             removeCallbacks(errorColorTimeout);
             postDelayed(errorColorTimeout, 5000);
@@ -7358,13 +7073,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
             setOrientation(VERTICAL);
 
-            FrameLayout inboxFrameLayout = new FrameLayout(context);
-            inboxImageView = new RLottieImageView(context);
-            inboxImageView.setAnimation(R.raw.tsv_setup_mail, 120, 120);
-            inboxImageView.setAutoRepeat(false);
-            inboxFrameLayout.addView(inboxImageView, LayoutHelper.createFrame(120, 120, Gravity.CENTER_HORIZONTAL));
-            inboxFrameLayout.setVisibility(AndroidUtilities.isSmallScreen() || (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y && !AndroidUtilities.isTablet()) ? GONE : VISIBLE);
-            addView(inboxFrameLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
+            inboxImageView = createInboxIconView(this, context, R.raw.tsv_setup_mail);
 
             titleView = new TextView(context);
             titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
@@ -7388,30 +7097,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 }
             };
             codeFieldContainer.setNumbersCount(6, AUTH_TYPE_MESSAGE);
-            for (CodeNumberField f : codeFieldContainer.codeField) {
-                f.setShowSoftInputOnFocusCompat(!(hasCustomKeyboard() && !isCustomKeyboardForceDisabled()));
-                f.addTextChangedListener(new TextWatcher() {
-                    @Override
-                    public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-                        if (postedErrorColorTimeout) {
-                            removeCallbacks(errorColorTimeout);
-                            errorColorTimeout.run();
-                        }
-                    }
-
-                    @Override
-                    public void onTextChanged(CharSequence s, int start, int before, int count) {}
-
-                    @Override
-                    public void afterTextChanged(Editable s) {}
-                });
-                f.setOnFocusChangeListener((v, hasFocus) -> {
-                    if (hasFocus) {
-                        keyboardView.setEditText((EditText) v);
-                        keyboardView.setDispatchBackWhenEmpty(true);
-                    }
-                });
-            }
+            setupCodeFields(codeFieldContainer, () -> {
+                if (postedErrorColorTimeout) {
+                    removeCallbacks(errorColorTimeout);
+                    errorColorTimeout.run();
+                }
+            });
 
             addView(codeFieldContainer, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 42, Gravity.CENTER_HORIZONTAL, 0, 32, 0, 0));
 
@@ -7504,35 +7195,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void onPasscodeError(boolean clear) {
-            if (getParentActivity() == null) {
-                return;
-            }
-            try {
-                codeFieldContainer.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-            } catch (Exception ignore) {}
-            if (clear) {
-                for (CodeNumberField f : codeFieldContainer.codeField) {
-                    f.setText("");
-                }
-            }
-            for (CodeNumberField f : codeFieldContainer.codeField) {
-                f.animateErrorProgress(1f);
-            }
-            codeFieldContainer.codeField[0].requestFocus();
-            AndroidUtilities.shakeViewSpring(codeFieldContainer, () -> {
-                postDelayed(()-> {
-                    codeFieldContainer.isFocusSuppressed = false;
-                    codeFieldContainer.codeField[0].requestFocus();
-
-                    for (int a = 0; a < codeFieldContainer.codeField.length; a++) {
-                        codeFieldContainer.codeField[a].animateErrorProgress(0f);
-                    }
-                }, 150);
-
-                removeCallbacks(errorColorTimeout);
-                postDelayed(errorColorTimeout, 3000);
-                postedErrorColorTimeout = true;
-            });
+            onCodeFieldPasscodeError(this, codeFieldContainer, errorColorTimeout, () -> postedErrorColorTimeout = true, clear);
         }
 
         @Override
@@ -7541,10 +7204,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 return;
             }
 
-            codeFieldContainer.isFocusSuppressed = true;
-            for (CodeNumberField f : codeFieldContainer.codeField) {
-                f.animateFocusedProgress(0);
-            }
+            unfocusCodeFields(codeFieldContainer);
 
             code = codeFieldContainer.getCode();
             if (code.length() == 0) {
@@ -7568,14 +7228,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     if (error == null || error.text.startsWith("CODE_INVALID")) {
                         onPasscodeError(true);
                     } else if (error.text.startsWith("FLOOD_WAIT")) {
-                        int time = Utilities.parseInt(error.text);
-                        String timeString;
-                        if (time < 60) {
-                            timeString = LocaleController.formatPluralString("Seconds", time);
-                        } else {
-                            timeString = LocaleController.formatPluralString("Minutes", time / 60);
-                        }
-                        needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), LocaleController.formatString("FloodWaitTime", R.string.FloodWaitTime, timeString));
+                        needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), formatFloodWaitError(error.text));
                     } else {
                         needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), error.text);
                     }
@@ -7928,14 +7581,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     } else if (error != null) {
                         nextPressed = false;
                         if (error.text.startsWith("FLOOD_WAIT")) {
-                            int time = Utilities.parseInt(error.text);
-                            String timeString;
-                            if (time < 60) {
-                                timeString = LocaleController.formatPluralString("Seconds", time);
-                            } else {
-                                timeString = LocaleController.formatPluralString("Minutes", time / 60);
-                            }
-                            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), LocaleController.formatString("FloodWaitTime", R.string.FloodWaitTime, timeString));
+                            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), formatFloodWaitError(error.text));
                         } else {
                             needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), error.text);
                         }
@@ -8843,6 +8489,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private void tryResetAccount(String requestPhone, String phoneHash, String phoneCode) {
+        tryResetAccount(requestPhone, phoneHash, phoneCode, true);
+    }
+
+    private void tryResetAccount(String requestPhone, String phoneHash, String phoneCode, boolean handleConfirmWait) {
         if (radialProgressView.getTag() != null) {
             return;
         }
@@ -8868,7 +8518,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 } else {
                     if (error.text.equals("2FA_RECENT_CONFIRM")) {
                         needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("ResetAccountCancelledAlert", R.string.ResetAccountCancelledAlert));
-                    } else if (error.text.startsWith("2FA_CONFIRM_WAIT_")) {
+                    } else if (handleConfirmWait && error.text.startsWith("2FA_CONFIRM_WAIT_")) {
                         Bundle params = new Bundle();
                         params.putString("phoneFormated", requestPhone);
                         params.putString("phoneHash", phoneHash);
@@ -9391,15 +9041,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             infoContainer = new FrameLayout(context);
             fieldContainer.addView(infoContainer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-            prevTypeTextView = new LoadingTextView(context);
-            ThemeBind.linkTextColor(prevTypeTextView, Theme.key_windowBackgroundWhiteValueText);
-            ThemeBind.textColor(prevTypeTextView, Theme.key_windowBackgroundWhiteValueText, LoginActivity.this.getResourceProvider());
-            prevTypeTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            prevTypeTextView.setLineSpacing(AndroidUtilities.dp(2), 1.0f);
-            prevTypeTextView.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(8), AndroidUtilities.dp(14), AndroidUtilities.dp(16));
-            prevTypeTextView.setOnClickListener(v -> onBackPressed(true));
-            addView(prevTypeTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 18, 0, 0));
-            prevTypeTextView.setVisibility(View.GONE);
+            prevTypeTextView = createPrevTypeTextView(context, this);
 
             errorTextView = new TextView(context);
             errorTextView.setPivotX(0);
@@ -9477,19 +9119,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                             nextCodeAuth = (TLRPC.TL_auth_sentCode) response;
                             fillNextCodeParams(nextCodeParams, nextCodeAuth);
                         } else if (error != null && error.text != null) {
-                            if (error.text.contains("PHONE_NUMBER_INVALID")) {
-                                needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.InvalidPhoneNumber));
-                            } else if (error.text.contains("PHONE_CODE_EMPTY") || error.text.contains("PHONE_CODE_INVALID")) {
-                                needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.InvalidCode));
-                            } else if (error.text.contains("PHONE_CODE_EXPIRED")) {
-                                onBackPressed(true);
-                                setPage(VIEW_PHONE_INPUT, true, null, true);
-                                needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.CodeExpired));
-                            } else if (error.text.startsWith("FLOOD_WAIT")) {
-                                needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.FloodWait));
-                            } else if (error.code != -1000) {
-                                needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.ErrorOccurred) + "\n" + error.text);
-                            }
+                            handlePhoneCodeResendError(error, LoginActivityPhraseView.this);
                             lastError = error.text;
                         }
                     }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
@@ -9761,29 +9391,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     lastError = error.text;
                     if (error.text.contains("SESSION_PASSWORD_NEEDED")) {
                         ok = true;
-                        TL_account.getPassword req2 = new TL_account.getPassword();
-                        ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (response1, error1) -> AndroidUtilities.runOnUIThread(() -> {
-                            nextPressed = false;
-                            showDoneButton(false, true);
-                            if (error1 == null) {
-                                TL_account.Password password = (TL_account.Password) response1;
-                                if (!TwoStepVerificationActivity.canHandleCurrentPassword(password, true)) {
-                                    AlertsCreator.showUpdateAppAlert(getParentActivity(), getString("UpdateAppAlert", R.string.UpdateAppAlert), true);
-                                    return;
-                                }
-                                Bundle bundle = new Bundle();
-                                SerializedData data = new SerializedData(password.getObjectSize());
-                                password.serializeToStream(data);
-                                bundle.putString("password", Utilities.bytesToHex(data.toByteArray()));
-                                bundle.putString("phoneFormated", requestPhone);
-                                bundle.putString("phoneHash", phoneHash);
-                                bundle.putString("code", req.phone_code);
-
-                                setPage(VIEW_PASSWORD, true, bundle, false);
-                            } else {
-                                needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), error1.text);
-                            }
-                        }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
+                        requestTwoStepPassword(requestPhone, phoneHash, req.phone_code, () -> nextPressed = false, null);
                         destroyTimer();
 //                        destroyCodeTimer();
                     } else {
@@ -9864,22 +9472,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 nextPressed = false;
                 if (error == null) {
                     fillNextCodeParams(params, (TLRPC.TL_auth_sentCode) response);
-                } else {
-                    if (error.text != null) {
-                        if (error.text.contains("PHONE_NUMBER_INVALID")) {
-                            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.InvalidPhoneNumber));
-                        } else if (error.text.contains("PHONE_CODE_EMPTY") || error.text.contains("PHONE_CODE_INVALID")) {
-                            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.InvalidCode));
-                        } else if (error.text.contains("PHONE_CODE_EXPIRED")) {
-                            onBackPressed(true);
-                            setPage(VIEW_PHONE_INPUT, true, null, true);
-                            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.CodeExpired));
-                        } else if (error.text.startsWith("FLOOD_WAIT")) {
-                            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.FloodWait));
-                        } else if (error.code != -1000) {
-                            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.ErrorOccurred) + "\n" + error.text);
-                        }
-                    }
+                } else if (error.text != null) {
+                    handlePhoneCodeResendError(error, this);
                 }
                 needHideProgress(false);
             }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
@@ -10235,129 +9829,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
             optionsButton.setOnClickListener(v -> {
                 ItemOptions.makeOptions(LoginActivity.this, optionsButton)
-                    .add(R.drawable.msg_help, getString(R.string.SettingsHelp), () -> {
-                        try {
-                            PackageInfo pInfo = ApplicationLoader.applicationContext.getPackageManager().getPackageInfo(ApplicationLoader.applicationContext.getPackageName(), 0);
-                            String version = String.format(Locale.US, "%s (%d)", pInfo.versionName, pInfo.versionCode);
-
-                            Intent mailer = new Intent(Intent.ACTION_SENDTO);
-                            mailer.setData(Uri.parse("mailto:"));
-                            if (!TextUtils.isEmpty(support_email_email)) {
-                                mailer.putExtra(Intent.EXTRA_EMAIL, new String[]{support_email_email});
-                            } else {
-                                mailer.putExtra(Intent.EXTRA_EMAIL, new String[]{"sms@telegram.org"});
-                            }
-                            if (!TextUtils.isEmpty(support_email_subject)) {
-                                mailer.putExtra(Intent.EXTRA_SUBJECT, support_email_subject);
-                            } else {
-                                mailer.putExtra(Intent.EXTRA_SUBJECT, "Android Registration/Login Billing Issue #billing_issue");
-                            }
-
-                            StringBuilder body = new StringBuilder();
-                            body.append("Technical Details (PLEASE DO NOT EDIT OR REMOVE)\n");
-                            body.append("Device: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL).append("\n");
-                            body.append("OS version: SDK ").append(android.os.Build.VERSION.SDK_INT).append("\n");
-                            body.append("Locale: ").append(Locale.getDefault()).append("\n");
-                            body.append("\n");
-                            body.append("Target Phone: +").append(phone).append("\n");
-                            body.append("\n");
-                            try {
-                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP_MR1) {
-                                    final SubscriptionManager subscriptionManager = SubscriptionManager.from(getContext());
-                                    List<SubscriptionInfo> infos = null;
-                                    if (Build.VERSION.SDK_INT >= 30) {
-                                        infos = subscriptionManager.getCompleteActiveSubscriptionInfoList();
-                                    }
-                                    if ((infos == null || infos.isEmpty()) && Build.VERSION.SDK_INT >= 28) {
-                                        infos = subscriptionManager.getAccessibleSubscriptionInfoList();
-                                    }
-                                    if (infos == null || infos.isEmpty()) {
-                                        infos = subscriptionManager.getActiveSubscriptionInfoList();
-                                    }
-                                    if (infos != null) {
-                                        for (SubscriptionInfo info : infos) {
-                                            final String number = info.getNumber();
-                                            if (!TextUtils.isEmpty(number)) {
-                                                final String sim = "SIM" + info.getSimSlotIndex();
-                                                body.append(sim).append(".Phone: ").append(number).append("\n");
-                                                body.append(sim).append(".MCC: ").append(info.getMcc()).append("\n");
-                                                body.append(sim).append(".MNC: ").append(info.getMnc()).append("\n");
-                                                body.append(sim).append(".Carrier: ").append(TextUtils.isEmpty(info.getCarrierName()) ? "unknown" : info.getCarrierName()).append("\n\n");
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    try {
-                                        final TelephonyManager tm = (TelephonyManager) ApplicationLoader.applicationContext.getSystemService(Context.TELEPHONY_SERVICE);
-                                        final String number = tm.getLine1Number();
-                                        if (!TextUtils.isEmpty(number)) {
-                                            body.append("SIM0.Phone: ").append(number).append("\n");
-                                            body.append("SIM0.MCC: unknown\n");
-                                            body.append("SIM0.MNC: unknown\n");
-                                            body.append("SIM0.Carrier: unknown\n\n");
-                                        }
-                                    } catch (Exception e) {
-                                        FileLog.e(e);
-                                    }
-                                }
-                            } catch (Exception e) {
-                                FileLog.e(e);
-                            }
-                            if (Build.VERSION.SDK_INT >= 29) {
-                                try {
-                                    TelephonyManager tm = getContext().getSystemService(TelephonyManager.class);
-                                    ConnectivityManager cm = getContext().getSystemService(ConnectivityManager.class);
-                                    SignalStrength signal = tm.getSignalStrength();
-                                    if (signal != null) {
-                                        body.append("Signal: ").append(signal.getLevel()).append("/4\n");
-                                    } else {
-                                        body.append("Signal: unknown\n");
-                                    }
-                                } catch (Exception e) {
-                                    FileLog.e(e);
-                                }
-                            } else {
-                                body.append("Signal: unknown\n");
-                            }
-                            body.append("Wi-Fi: ").append(AndroidUtilities.isWifiEnabled(getContext())).append("\n");
-                            body.append("Airplane Mode: ").append(AndroidUtilities.isInAirplaneMode(getContext())).append("\n");
-                            body.append("\n");
-                            body.append("App: ").append(BuildVars.APP_ID).append("\n");
-                            final String versionType;
-                            switch (pInfo.versionCode % 10) {
-                                case 1:
-                                case 2:
-                                    versionType = "store";
-                                    break;
-                                default:
-                                case 9:
-                                    if (ApplicationLoader.isStandaloneBuild()) {
-                                        versionType = "direct";
-                                    } else if (ApplicationLoader.isBetaBuild()) {
-                                        versionType = "beta";
-                                    } else if (ApplicationLoader.isHuaweiStoreBuild()) {
-                                        versionType = "huawei";
-                                    } else {
-                                        versionType = "universal";
-                                    }
-                                    break;
-                            }
-                            body.append("App version: ").append(version).append(" ").append(versionType).append("\n");
-                            body.append("\n");
-                            body.append("Issue: ").append("billing_issue").append("\n");
-                            if (!TextUtils.isEmpty(lastError)) {
-                                body.append("Error: ").append(lastError).append("\n");
-                            }
-                            body.append("\n\n================================================\n");
-                            body.append("WRITE YOUR COMMENT HERE:\n");
-                            body.append("\n");
-                            body.append("\n");
-                            mailer.putExtra(Intent.EXTRA_TEXT, body.toString());
-                            getContext().startActivity(Intent.createChooser(mailer, "Send email..."));
-                        } catch (Exception e) {
-                            needShowAlert(getString(R.string.AppName), getString("NoMailInstalled", R.string.NoMailInstalled));
-                        }
-                    })
+                    .add(R.drawable.msg_help, getString(R.string.SettingsHelp), () -> sendSupportEmail(
+                            getContext(),
+                            !TextUtils.isEmpty(support_email_email) ? support_email_email : "sms@telegram.org",
+                            !TextUtils.isEmpty(support_email_subject) ? support_email_subject : "Android Registration/Login Billing Issue #billing_issue",
+                            null, null, phone, "billing_issue", lastError
+                    ))
                     .setGravity(Gravity.RIGHT)
                     .show();
             });

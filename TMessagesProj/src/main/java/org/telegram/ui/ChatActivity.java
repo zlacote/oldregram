@@ -1124,17 +1124,6 @@ public class ChatActivity extends BaseFragment implements
     private View slidingView;
 
     private final float[] tmpOverlayPos = new float[2];
-    private float[] computeArticleOverlayPos(View overlay) {
-        tmpOverlayPos[0] = 0;
-        tmpOverlayPos[1] = 0;
-        View v = overlay;
-        while (v != null && v != contentView) {
-            tmpOverlayPos[0] += v.getX();
-            tmpOverlayPos[1] += v.getY();
-            v = v.getParent() instanceof View ? (View) v.getParent() : null;
-        }
-        return tmpOverlayPos;
-    }
 
     public boolean hasTextSelection() {
         return textSelectionHelper != null && textSelectionHelper.isInSelectionMode();
@@ -4212,32 +4201,12 @@ public class ChatActivity extends BaseFragment implements
                     setSubmenu(scrimPopupWindow);
                     scrimPopupWindow.setOnDismissListener(() -> {
                         setSubmenu(null);
-                        scrimPopupWindow = null;
-                        menuDeleteItem = null;
-                        scrimPopupWindowItems = null;
-                        chatLayoutManager.setCanScrollVertically(true);
-                        if (scrimPopupWindowHideDimOnDismiss) {
-                            dimBehindView(false);
-                        } else {
-                            scrimPopupWindowHideDimOnDismiss = true;
-                        }
-                        if (chatActivityEnterView != null && chatActivityEnterView.getEditField() != null) {
-                            chatActivityEnterView.getEditField().setAllowDrawCursor(true);
-                        }
+                        onScrimPopupDismissed();
                     });
                     chatListView.stopScroll();
                     chatLayoutManager.setCanScrollVertically(false);
                     dimBehindView(backButton, 0.3f);
-                    hideHints(false);
-                    if (topUndoView != null) {
-                        topUndoView.hide(true, 1);
-                    }
-                    if (undoView != null) {
-                        undoView.hide(true, 1);
-                    }
-                    if (chatActivityEnterView != null && chatActivityEnterView.getEditField() != null) {
-                        chatActivityEnterView.getEditField().setAllowDrawCursor(false);
-                    }
+                    hideOverlaysForScrimPopup();
                 }
             }
         });
@@ -5841,23 +5810,7 @@ public class ChatActivity extends BaseFragment implements
                         float canvasOffsetX = cell.getLeft() + cell.getNonAnimationTranslationX(false);
                         float canvasOffsetY = cell.getY() + cell.getPaddingTop();
                         canvas.save();
-                        MessageObject.GroupedMessages groupedMessages = cell.getCurrentMessagesGroup();
-                        if (groupedMessages != null && groupedMessages.transitionParams.backgroundChangeBounds) {
-                            float x = cell.getNonAnimationTranslationX(true);
-                            float l = (groupedMessages.transitionParams.left + x + groupedMessages.transitionParams.offsetLeft);
-                            float t = (groupedMessages.transitionParams.top + groupedMessages.transitionParams.offsetTop);
-                            float r = (groupedMessages.transitionParams.right + x + groupedMessages.transitionParams.offsetRight);
-                            float b = (groupedMessages.transitionParams.bottom + groupedMessages.transitionParams.offsetBottom);
-
-                            if (!groupedMessages.transitionParams.backgroundChangeBounds) {
-                                t += cell.getTranslationY();
-                                b += cell.getTranslationY();
-                            }
-                            canvas.clipRect(
-                                    l + AndroidUtilities.dp(8), t + AndroidUtilities.dp(8),
-                                    r - AndroidUtilities.dp(8), b - AndroidUtilities.dp(8)
-                            );
-                        }
+                        clipGroupedMessageBounds(canvas, cell);
                         if (cell.getTransitionParams().wasDraw) {
                             canvas.translate(canvasOffsetX, canvasOffsetY);
                             cell.setInvalidatesParent(true);
@@ -5883,23 +5836,7 @@ public class ChatActivity extends BaseFragment implements
                         float canvasOffsetX = cell.getLeft() + cell.getNonAnimationTranslationX(false);
                         float canvasOffsetY = cell.getY() + cell.getPaddingTop();
                         canvas.save();
-                        MessageObject.GroupedMessages groupedMessages = cell.getCurrentMessagesGroup();
-                        if (groupedMessages != null && groupedMessages.transitionParams.backgroundChangeBounds) {
-                            float x = cell.getNonAnimationTranslationX(true);
-                            float l = (groupedMessages.transitionParams.left + x + groupedMessages.transitionParams.offsetLeft);
-                            float t = (groupedMessages.transitionParams.top + groupedMessages.transitionParams.offsetTop);
-                            float r = (groupedMessages.transitionParams.right + x + groupedMessages.transitionParams.offsetRight);
-                            float b = (groupedMessages.transitionParams.bottom + groupedMessages.transitionParams.offsetBottom);
-
-                            if (!groupedMessages.transitionParams.backgroundChangeBounds) {
-                                t += cell.getTranslationY();
-                                b += cell.getTranslationY();
-                            }
-                            canvas.clipRect(
-                                    l + AndroidUtilities.dp(8), t + AndroidUtilities.dp(8),
-                                    r - AndroidUtilities.dp(8), b - AndroidUtilities.dp(8)
-                            );
-                        }
+                        clipGroupedMessageBounds(canvas, cell);
                         if (!selectionOnly && cell.getTransitionParams().wasDraw) {
                             canvas.translate(canvasOffsetX, canvasOffsetY);
                             cell.setInvalidatesParent(true);
@@ -5910,6 +5847,26 @@ public class ChatActivity extends BaseFragment implements
                         canvas.restore();
                     }
                     drawReactionsAfter.clear();
+                }
+            }
+
+            private void clipGroupedMessageBounds(Canvas canvas, ChatMessageCell cell) {
+                MessageObject.GroupedMessages groupedMessages = cell.getCurrentMessagesGroup();
+                if (groupedMessages != null && groupedMessages.transitionParams.backgroundChangeBounds) {
+                    float x = cell.getNonAnimationTranslationX(true);
+                    float l = (groupedMessages.transitionParams.left + x + groupedMessages.transitionParams.offsetLeft);
+                    float t = (groupedMessages.transitionParams.top + groupedMessages.transitionParams.offsetTop);
+                    float r = (groupedMessages.transitionParams.right + x + groupedMessages.transitionParams.offsetRight);
+                    float b = (groupedMessages.transitionParams.bottom + groupedMessages.transitionParams.offsetBottom);
+
+                    if (!groupedMessages.transitionParams.backgroundChangeBounds) {
+                        t += cell.getTranslationY();
+                        b += cell.getTranslationY();
+                    }
+                    canvas.clipRect(
+                            l + AndroidUtilities.dp(8), t + AndroidUtilities.dp(8),
+                            r - AndroidUtilities.dp(8), b - AndroidUtilities.dp(8)
+                    );
                 }
             }
 
@@ -7487,16 +7444,7 @@ public class ChatActivity extends BaseFragment implements
 
             @Override
             public void openSet(TLRPC.InputStickerSet set, boolean clearsInputField) {
-                if (set == null || getParentActivity() == null) {
-                    return;
-                }
-                TLRPC.TL_inputStickerSetID inputStickerSet = new TLRPC.TL_inputStickerSetID();
-                inputStickerSet.access_hash = set.access_hash;
-                inputStickerSet.id = set.id;
-                StickersAlert alert = new StickersAlert(getParentActivity(), ChatActivity.this, inputStickerSet, null, chatActivityEnterView, themeDelegate, false);
-                alert.setCalcMandatoryInsets(isKeyboardVisible());
-                alert.setClearsInputField(clearsInputField);
-                showDialog(alert);
+                openStickerSetAlert(set, clearsInputField);
             }
 
             @Override
@@ -9881,10 +9829,6 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
-    private void createBottomMessagesActionButtons() {
-
-    }
-
     private void checkInstantSearch() {
         final long searchFromUserId = getArguments().getInt("search_from_user_id", 0);
         if (searchFromUserId != 0) {
@@ -10727,32 +10671,7 @@ public class ChatActivity extends BaseFragment implements
                 return;
             }
 
-            lastSwitchTopicTime = SystemClock.uptimeMillis();
-            topicChangedFromMessage = fromMessage;
-            if (fromMessage || true) {
-                if (topicId == 0) {
-                    savePositionForTopicChange(getTopicId());
-                } else if (getTopicId() == 0) {
-                    savePositionForTopicChange(topicId);
-                } else {
-                    clearOnLoadAndScrollMessageId = -1;
-                }
-            } else {
-                clearOnLoadAndScrollMessageId = -1;
-            }
-            getConnectionsManager().cancelRequestsForGuid(classGuid);
-            getMessagesStorage().cancelTasksForGuid(classGuid);
-            classGuid = ConnectionsManager.generateClassGuid();
-
-            saveDraft();
-            messagePreviewParams = null;
-            startLoadFromMessageId = 0;//clearOnLoadAndScrollMessageId >= 0 ? clearOnLoadAndScrollMessageId : 0;
-            firstMessagesLoaded = false;
-            clearOnLoad = true;
-            first = true;
-            first_unread_id = 0;
-            unreadMessageObject = null;
-            waitingForLoad.clear();
+            prepareTopicOrDialogSwitch(topicId, fromMessage);
 
             justCreatedTopic = false;
             if (message != null && topicId != 0) {
@@ -10760,17 +10679,7 @@ public class ChatActivity extends BaseFragment implements
                 messageObjects.add(new MessageObject(getCurrentAccount(), message, false, false));
                 setThreadMessages(messageObjects, currentChat, topic.id, topic.read_inbox_max_id, topic.read_outbox_max_id, topic);
             } else {
-                this.forumTopic = null;
-                threadMessageObjects = null;
-                replyingMessageObject = threadMessageObject = null;
-                threadMaxInboxReadId = 0;
-                threadMaxOutboxReadId = 0;
-                replyMaxReadId = 0;
-                threadMessageId = 0;
-                replyOriginalMessageId = 0;
-                replyOriginalChat = null;
-                isTopic = false;
-                isComments = false;
+                clearThreadState();
             }
 
             if (chatAdapter != null) {
@@ -10812,14 +10721,7 @@ public class ChatActivity extends BaseFragment implements
                 getMessagesController().getTopicsController().getTopicRepliesCount(dialog_id, topic.id);
             }
 
-            reactionsMentionCount = topic != null ? topic.unread_reactions_count : 0;
-            pollVotesMentionCount = topic != null ? topic.unread_poll_votes_count : 0;
-            updateReactionsMentionButton(false);
-            updatePollVotesMentionButton(false);
-            updateTopicButtons();
-            if (searchItemListener != null && actionBar.isSearchFieldVisible()) {
-                searchItemListener.onSearchPressed(null);
-            }
+            finishTopicOrDialogSwitch(topic);
             if (UserObject.isBotForum(currentUser)) {
                 getMediaDataController().loadBotKeyboard(MessagesStorage.TopicKey.of(dialog_id, topicId), true);
             }
@@ -10827,32 +10729,7 @@ public class ChatActivity extends BaseFragment implements
         topicsTabs.setOnDialogSelected((dialogId, fromMessage) -> {
             if (dialogId == getTopicId()) return;
 
-            lastSwitchTopicTime = SystemClock.uptimeMillis();
-            topicChangedFromMessage = fromMessage;
-            if (fromMessage || true) {
-                if (dialogId == 0) {
-                    savePositionForTopicChange(getTopicId());
-                } else if (getTopicId() == 0) {
-                    savePositionForTopicChange(dialogId);
-                } else {
-                    clearOnLoadAndScrollMessageId = -1;
-                }
-            } else {
-                clearOnLoadAndScrollMessageId = -1;
-            }
-            getConnectionsManager().cancelRequestsForGuid(classGuid);
-            getMessagesStorage().cancelTasksForGuid(classGuid);
-            classGuid = ConnectionsManager.generateClassGuid();
-
-            saveDraft();
-            messagePreviewParams = null;
-            startLoadFromMessageId = 0;//clearOnLoadAndScrollMessageId >= 0 ? clearOnLoadAndScrollMessageId : 0;
-            firstMessagesLoaded = false;
-            clearOnLoad = true;
-            first = true;
-            first_unread_id = 0;
-            unreadMessageObject = null;
-            waitingForLoad.clear();
+            prepareTopicOrDialogSwitch(dialogId, fromMessage);
 
             setSavedDialog(dialogId);
             TLRPC.TL_forumTopic topic = getMessagesController().getTopicsController().findTopic(-getDialogId(), dialogId);
@@ -10883,17 +10760,7 @@ public class ChatActivity extends BaseFragment implements
                 updateBottomOverlay();
                 */
             } else {
-                this.forumTopic = null;
-                threadMessageObjects = null;
-                replyingMessageObject = threadMessageObject = null;
-                threadMaxInboxReadId = 0;
-                threadMaxOutboxReadId = 0;
-                replyMaxReadId = 0;
-                threadMessageId = 0;
-                replyOriginalMessageId = 0;
-                replyOriginalChat = null;
-                isTopic = false;
-                isComments = false;
+                clearThreadState();
             }
 
             firstLoadMessages();
@@ -10916,14 +10783,7 @@ public class ChatActivity extends BaseFragment implements
             }
             applyDraftMaybe(true, true);
 
-            reactionsMentionCount = topic != null ? topic.unread_reactions_count : 0;
-            pollVotesMentionCount = topic != null ? topic.unread_poll_votes_count : 0;
-            updateReactionsMentionButton(false);
-            updatePollVotesMentionButton(false);
-            updateTopicButtons();
-            if (searchItemListener != null && actionBar.isSearchFieldVisible()) {
-                searchItemListener.onSearchPressed(null);
-            }
+            finishTopicOrDialogSwitch(topic);
             //
         });
 
@@ -10937,6 +10797,60 @@ public class ChatActivity extends BaseFragment implements
         updateTopicsPanelItem();
         if (mentionContainer != null) {
             mentionContainer.bringToFront();
+        }
+    }
+
+    private void prepareTopicOrDialogSwitch(long id, boolean fromMessage) {
+        lastSwitchTopicTime = SystemClock.uptimeMillis();
+        topicChangedFromMessage = fromMessage;
+        if (fromMessage || true) {
+            if (id == 0) {
+                savePositionForTopicChange(getTopicId());
+            } else if (getTopicId() == 0) {
+                savePositionForTopicChange(id);
+            } else {
+                clearOnLoadAndScrollMessageId = -1;
+            }
+        } else {
+            clearOnLoadAndScrollMessageId = -1;
+        }
+        getConnectionsManager().cancelRequestsForGuid(classGuid);
+        getMessagesStorage().cancelTasksForGuid(classGuid);
+        classGuid = ConnectionsManager.generateClassGuid();
+
+        saveDraft();
+        messagePreviewParams = null;
+        startLoadFromMessageId = 0;
+        firstMessagesLoaded = false;
+        clearOnLoad = true;
+        first = true;
+        first_unread_id = 0;
+        unreadMessageObject = null;
+        waitingForLoad.clear();
+    }
+
+    private void clearThreadState() {
+        this.forumTopic = null;
+        threadMessageObjects = null;
+        replyingMessageObject = threadMessageObject = null;
+        threadMaxInboxReadId = 0;
+        threadMaxOutboxReadId = 0;
+        replyMaxReadId = 0;
+        threadMessageId = 0;
+        replyOriginalMessageId = 0;
+        replyOriginalChat = null;
+        isTopic = false;
+        isComments = false;
+    }
+
+    private void finishTopicOrDialogSwitch(TLRPC.TL_forumTopic topic) {
+        reactionsMentionCount = topic != null ? topic.unread_reactions_count : 0;
+        pollVotesMentionCount = topic != null ? topic.unread_poll_votes_count : 0;
+        updateReactionsMentionButton(false);
+        updatePollVotesMentionButton(false);
+        updateTopicButtons();
+        if (searchItemListener != null && actionBar.isSearchFieldVisible()) {
+            searchItemListener.onSearchPressed(null);
         }
     }
 
@@ -11357,13 +11271,6 @@ public class ChatActivity extends BaseFragment implements
             });
             searchCalendarButton.setContentDescription(LocaleController.getString(R.string.JumpToDate));
         }
-    }
-
-    private void showSearchShowOther(boolean show) {
-        searchOtherButton.setVisibility(View.VISIBLE);
-        searchOtherButton.animate().alpha(show ? 1f : 0f).withEndAction(() -> {
-            searchOtherButton.setVisibility(show ? View.VISIBLE : View.GONE);
-        }).setDuration(170).start();
     }
 
     private boolean forceScrollToMessageBottom;
@@ -19310,69 +19217,9 @@ public class ChatActivity extends BaseFragment implements
                             }
                         }
                         if (scrimViewReaction != null && cell != null && scrimGroup == null) {
-                            if (scrimBlurBitmapPaint != null) {
-                                scrimBlurMatrix.reset();
-                                final float s = (float) getMeasuredWidth() / scrimBlurBitmap.getWidth();
-                                scrimBlurMatrix.postScale(s, s);
-                                scrimBlurBitmapShader.setLocalMatrix(scrimBlurMatrix);
-                                scrimBlurBitmapPaint.setAlpha((int) (0xFF * scrimViewProgress));
-                                canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimBlurBitmapPaint);
-                            } else {
-                                scrimPaint.setAlpha((int) (255 * scrimPaintAlpha * scrimViewAlpha));
-                                canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
-                            }
-
-                            if (viewClipTop < viewClipBottom) {
-                                final float scrimProgress = scrimPaintAlpha * scrimViewAlpha / 0.2f;
-
-                                float alpha = child.getAlpha() * scrimViewAlpha;
-                                if (alpha < 1f) {
-                                    canvas.saveLayerAlpha(viewClipLeft, viewClipTop, viewClipRight, viewClipBottom, (int) (255 * alpha), Canvas.ALL_SAVE_FLAG);
-                                } else {
-                                    canvas.save();
-                                }
-                                canvas.clipRect(viewClipLeft, viewClipTop, viewClipRight, viewClipBottom);
-                                canvas.translate(chatListView.getLeft() + child.getX(), chatListView.getY() + child.getY() + child.getPaddingTop());
-                                cell.drawScrimReaction(canvas, scrimViewReaction, scrimProgress, scrimProgressDirection);
-                                canvas.restore();
-
-                                canvas.save();
-                                canvas.translate(chatListView.getLeft() + child.getX(), chatListView.getY() + child.getY() + child.getPaddingTop());
-                                cell.drawScrimReactionPreview(this, canvas, scrimViewReactionOffset, scrimViewReaction, scrimProgress);
-                                canvas.restore();
-                            }
+                            drawScrimReactionForView(canvas, child, cell, null, viewClipLeft, viewClipTop, viewClipRight, viewClipBottom);
                         } else if (scrimViewReaction != null && actionCell != null) {
-                            if (scrimBlurBitmapPaint != null) {
-                                scrimBlurMatrix.reset();
-                                final float s = (float) getMeasuredWidth() / scrimBlurBitmap.getWidth();
-                                scrimBlurMatrix.postScale(s, s);
-                                scrimBlurBitmapShader.setLocalMatrix(scrimBlurMatrix);
-                                scrimBlurBitmapPaint.setAlpha((int) (0xFF * scrimViewProgress));
-                                canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimBlurBitmapPaint);
-                            } else {
-                                scrimPaint.setAlpha((int) (255 * scrimPaintAlpha * scrimViewAlpha));
-                                canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
-                            }
-
-                            if (viewClipTop < viewClipBottom) {
-                                final float scrimProgress = scrimPaintAlpha * scrimViewAlpha / 0.2f;
-
-                                float alpha = child.getAlpha() * scrimViewAlpha;
-                                if (alpha < 1f) {
-                                    canvas.saveLayerAlpha(viewClipLeft, viewClipTop, viewClipRight, viewClipBottom, (int) (255 * alpha), Canvas.ALL_SAVE_FLAG);
-                                } else {
-                                    canvas.save();
-                                }
-                                canvas.clipRect(viewClipLeft, viewClipTop, viewClipRight, viewClipBottom);
-                                canvas.translate(chatListView.getLeft() + child.getX(), chatListView.getY() + child.getY() + child.getPaddingTop());
-                                actionCell.drawScrimReaction(canvas, scrimViewReaction, scrimProgress, scrimProgressDirection);
-                                canvas.restore();
-
-                                canvas.save();
-                                canvas.translate(chatListView.getLeft() + child.getX(), chatListView.getY() + child.getY() + child.getPaddingTop());
-                                actionCell.drawScrimReactionPreview(this, canvas, scrimViewReactionOffset, scrimViewReaction, scrimProgress);
-                                canvas.restore();
-                            }
+                            drawScrimReactionForView(canvas, child, null, actionCell, viewClipLeft, viewClipTop, viewClipRight, viewClipBottom);
                         }
                     }
 
@@ -19412,17 +19259,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                     if (scrimViewReaction != null && scrimGroup != null) {
-                        if (scrimBlurBitmapPaint != null) {
-                            scrimBlurMatrix.reset();
-                            final float s = (float) getMeasuredWidth() / scrimBlurBitmap.getWidth();
-                            scrimBlurMatrix.postScale(s, s);
-                            scrimBlurBitmapShader.setLocalMatrix(scrimBlurMatrix);
-                            scrimBlurBitmapPaint.setAlpha((int) (0xFF * scrimViewProgress));
-                            canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimBlurBitmapPaint);
-                        } else {
-                            scrimPaint.setAlpha((int) (255 * scrimPaintAlpha * scrimViewAlpha));
-                            canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
-                        }
+                        drawScrimBlurOrDim(canvas, scrimViewAlpha);
                     }
                     size = drawReactionsAfter.size();
                     if (size > 0) {
@@ -19438,17 +19275,7 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 if (scrimViewReaction == null && scrimViewAlpha < 1f) {
-                    if (scrimBlurBitmapPaint != null) {
-                        scrimBlurMatrix.reset();
-                        final float s = (float) getMeasuredWidth() / scrimBlurBitmap.getWidth();
-                        scrimBlurMatrix.postScale(s, s);
-                        scrimBlurBitmapShader.setLocalMatrix(scrimBlurMatrix);
-                        scrimBlurBitmapPaint.setAlpha((int) (0xFF * scrimViewProgress));
-                        canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimBlurBitmapPaint);
-                    } else {
-                        scrimPaint.setAlpha((int) (255 * scrimPaintAlpha * (1f - scrimViewAlpha)));
-                        canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
-                    }
+                    drawScrimBlurOrDim(canvas, 1f - scrimViewAlpha);
                 }
             }
 
@@ -19532,6 +19359,51 @@ public class ChatActivity extends BaseFragment implements
                 canvas.saveLayerAlpha(0, 0, actionBar.getWidth(), actionBar.getHeight(), (int) (255 * switchingFromTopicsProgress), Canvas.ALL_SAVE_FLAG);
                 actionBar.draw(canvas);
                 canvas.restore();
+                canvas.restore();
+            }
+        }
+
+        private void drawScrimBlurOrDim(Canvas canvas, float dimAlpha) {
+            if (scrimBlurBitmapPaint != null) {
+                scrimBlurMatrix.reset();
+                final float s = (float) getMeasuredWidth() / scrimBlurBitmap.getWidth();
+                scrimBlurMatrix.postScale(s, s);
+                scrimBlurBitmapShader.setLocalMatrix(scrimBlurMatrix);
+                scrimBlurBitmapPaint.setAlpha((int) (0xFF * scrimViewProgress));
+                canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimBlurBitmapPaint);
+            } else {
+                scrimPaint.setAlpha((int) (255 * scrimPaintAlpha * dimAlpha));
+                canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
+            }
+        }
+
+        private void drawScrimReactionForView(Canvas canvas, View child, ChatMessageCell cell, ChatActionCell actionCell, float viewClipLeft, float viewClipTop, float viewClipRight, float viewClipBottom) {
+            drawScrimBlurOrDim(canvas, scrimViewAlpha);
+            if (viewClipTop < viewClipBottom) {
+                final float scrimProgress = scrimPaintAlpha * scrimViewAlpha / 0.2f;
+
+                float alpha = child.getAlpha() * scrimViewAlpha;
+                if (alpha < 1f) {
+                    canvas.saveLayerAlpha(viewClipLeft, viewClipTop, viewClipRight, viewClipBottom, (int) (255 * alpha), Canvas.ALL_SAVE_FLAG);
+                } else {
+                    canvas.save();
+                }
+                canvas.clipRect(viewClipLeft, viewClipTop, viewClipRight, viewClipBottom);
+                canvas.translate(chatListView.getLeft() + child.getX(), chatListView.getY() + child.getY() + child.getPaddingTop());
+                if (cell != null) {
+                    cell.drawScrimReaction(canvas, scrimViewReaction, scrimProgress, scrimProgressDirection);
+                } else {
+                    actionCell.drawScrimReaction(canvas, scrimViewReaction, scrimProgress, scrimProgressDirection);
+                }
+                canvas.restore();
+
+                canvas.save();
+                canvas.translate(chatListView.getLeft() + child.getX(), chatListView.getY() + child.getY() + child.getPaddingTop());
+                if (cell != null) {
+                    cell.drawScrimReactionPreview(this, canvas, scrimViewReactionOffset, scrimViewReaction, scrimProgress);
+                } else {
+                    actionCell.drawScrimReactionPreview(this, canvas, scrimViewReactionOffset, scrimViewReaction, scrimProgress);
+                }
                 canvas.restore();
             }
         }
@@ -23654,35 +23526,7 @@ public class ChatActivity extends BaseFragment implements
             }
 
             if (messages.isEmpty()) {
-                if (!endReached[0] && !loading) {
-                    showProgressView(false);
-                    if (chatListView != null) {
-                        chatListView.setEmptyView(null);
-                    }
-                    if (currentEncryptedChat == null) {
-                        maxMessageId[0] = maxMessageId[1] = Integer.MAX_VALUE;
-                        minMessageId[0] = minMessageId[1] = Integer.MIN_VALUE;
-                    } else {
-                        maxMessageId[0] = maxMessageId[1] = Integer.MIN_VALUE;
-                        minMessageId[0] = minMessageId[1] = Integer.MAX_VALUE;
-                    }
-                    maxDate[0] = maxDate[1] = Integer.MIN_VALUE;
-                    minDate[0] = minDate[1] = 0;
-                    waitingForLoad.add(lastLoadIndex);
-                    getMessagesController().loadMessages(dialog_id, mergeDialogId, false, 30, 0, 0, !cacheEndReached[0], minDate[0], classGuid, 0, 0, chatMode, threadMessageId, replyMaxReadId, lastLoadIndex++, isTopic);
-                    loading = true;
-                } else {
-                    if (botButtons != null) {
-                        botButtons = null;
-                        if (chatActivityEnterView != null) {
-                            chatActivityEnterView.setButtons(null, false);
-                        }
-                    }
-                    if (currentEncryptedChat == null && currentUser != null && currentUser.bot && botUser == null) {
-                        botUser = "";
-                        updateBottomOverlay();
-                    }
-                }
+                reloadMessagesIfEmpty(false);
             }
             canShowPagedownButton = false;
             updatePagedownButtonVisibility(true);
@@ -26027,46 +25871,6 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
-    private int calculateFirstMessageGroupHeight(int startRow) {
-        int t = chatListView.getHeight();
-        int b = 0;
-
-        int a = startRow;
-        long groupId = 0;
-        while (true) {
-            final View view = chatListView.findViewByPosition(a);
-            final MessageObject messageObject;
-            final int padding;
-            if (view instanceof ChatMessageCell) {
-                messageObject = ((ChatMessageCell) view).getMessageObject();
-                padding = ((ChatMessageCell) view).getAdditionalPaddingHeight();
-            } else if (view instanceof ChatActionCell) {
-                messageObject = ((ChatActionCell) view).getMessageObject();
-                padding = 0;
-            } else {
-                break;
-            }
-            if (messageObject == null) {
-                break;
-            }
-            final long msgGroupId = messageObject.getGroupId();
-            if (a != startRow && msgGroupId != groupId) {
-                break;
-            }
-
-            t = Math.min(t, view.getTop());
-            b = Math.max(b, view.getBottom() - padding);
-
-            if (msgGroupId == 0) {
-                break;
-            }
-
-            a++;
-        }
-
-        return Math.max(0, b - t);
-    }
-
     private int calculateHeightUntilOutOwner(int startRow) {
         int t = chatListView.getHeight();
         int b = 0;
@@ -27786,56 +27590,69 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void saveScrollPosition2() {
-        int top = 0, bottom = 0;
-        int position = RecyclerListView.NO_POSITION;
-        if (chatListView != null && chatLayoutManager != null /*&& !chatLayoutManager.hasPendingScrollPosition()*/) {
-            for (int i = chatListView.getChildCount() - 1; i >= 0; i--) {
-                View v = chatListView.getChildAt(i);
-                final int vposition = chatListView.getChildAdapterPosition(v);
-                if (vposition < 0) continue;
-                if (v instanceof ChatMessageCell) {
-                    if (((ChatMessageCell) v).getCurrentMessagesGroup() != null) {
-                        continue;
-                    }
-                    position = vposition;
-                    top = getScrollingOffsetForView(v);
-                    bottom = 0;
-                    break;
-                } else if (v instanceof ChatActionCell) {
-                    position = vposition;
-                    top = getScrollingOffsetForView(v);
-                    bottom = 0;
-                    break;
-                }
-            }
-        }
+        int[] anchorTop = new int[1];
+        int position = findLastVisibleNonGroupedAnchor(false, anchorTop);
         if (position >= 0) {
-            chatLayoutManager.scrollToPositionWithOffset(position, top);
+            chatLayoutManager.scrollToPositionWithOffset(position, anchorTop[0]);
         }
     }
 
-    private void saveScrollPosition() {
-        if (chatListView == null || chatLayoutManager == null || chatLayoutManager.hasPendingScrollPosition()) {
-            return;
-        }
-        int top = 0;
-        int position = RecyclerListView.NO_POSITION;
-        for (int i = 0; i < chatListView.getChildCount(); i++) {
-            View v = chatListView.getChildAt(i);
-            final int vposition = chatListView.getChildAdapterPosition(v);
-            if (vposition < 0) continue;
-            if (v instanceof ChatMessageCell) {
-                position = vposition;
-                top = getScrollingOffsetForView(v);
-                break;
-            } else if (v instanceof ChatActionCell) {
-                position = vposition;
-                top = getScrollingOffsetForView(v);
-                break;
+    private void reloadMessagesIfEmpty(boolean checkFilteredForProgress) {
+        if (!endReached[0] && !loading) {
+            if (!checkFilteredForProgress || !chatAdapter.isFiltered) {
+                showProgressView(false);
+            }
+            if (chatListView != null) {
+                chatListView.setEmptyView(null);
+            }
+            if (currentEncryptedChat == null) {
+                maxMessageId[0] = maxMessageId[1] = Integer.MAX_VALUE;
+                minMessageId[0] = minMessageId[1] = Integer.MIN_VALUE;
+            } else {
+                maxMessageId[0] = maxMessageId[1] = Integer.MIN_VALUE;
+                minMessageId[0] = minMessageId[1] = Integer.MAX_VALUE;
+            }
+            maxDate[0] = maxDate[1] = Integer.MIN_VALUE;
+            minDate[0] = minDate[1] = 0;
+            waitingForLoad.add(lastLoadIndex);
+            getMessagesController().loadMessages(dialog_id, mergeDialogId, false, 30, 0, 0, !cacheEndReached[0], minDate[0], classGuid, 0, 0, chatMode, threadMessageId, replyMaxReadId, lastLoadIndex++, isTopic);
+            loading = true;
+        } else {
+            if (botButtons != null) {
+                botButtons = null;
+                if (chatActivityEnterView != null) {
+                    chatActivityEnterView.setButtons(null, false);
+                }
+            }
+            if (currentEncryptedChat == null && currentUser != null && currentUser.bot && botUser == null) {
+                botUser = "";
+                updateBottomOverlay();
             }
         }
-        if (position >= 0) {
-            chatLayoutManager.scrollToPositionWithOffset(position, top);
+    }
+
+    private void removeMessageRowWithEmptyPlaceholders(int index) {
+        messages.remove(index);
+        int prevLoadingUpRow = chatAdapter.loadingUpRow;
+        int prevLoadingDownRow = chatAdapter.loadingDownRow;
+        int prevUserNameTimeRow = chatAdapter.userNameTimeRow;
+        int prevUserPhotoTimeRow = chatAdapter.userPhotoTimeRow;
+        if (!chatAdapter.isFiltered) {
+            chatAdapter.notifyItemRemoved(chatAdapter.messagesStartRow + index);
+            if (messages.isEmpty()) {
+                if (prevLoadingUpRow >= 0) {
+                    chatAdapter.notifyItemRemoved(0);
+                }
+                if (prevLoadingDownRow >= 0) {
+                    chatAdapter.notifyItemRemoved(0);
+                }
+                if (prevUserNameTimeRow >= 0) {
+                    chatAdapter.notifyItemRemoved(0);
+                }
+                if (prevUserPhotoTimeRow >= 0) {
+                    chatAdapter.notifyItemRemoved(0);
+                }
+            }
         }
     }
 
@@ -28111,37 +27928,7 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         if (messages.isEmpty()) {
-            if (!endReached[0] && !loading) {
-                if (!chatAdapter.isFiltered) {
-                    showProgressView(false);
-                }
-                if (chatListView != null) {
-                    chatListView.setEmptyView(null);
-                }
-                if (currentEncryptedChat == null) {
-                    maxMessageId[0] = maxMessageId[1] = Integer.MAX_VALUE;
-                    minMessageId[0] = minMessageId[1] = Integer.MIN_VALUE;
-                } else {
-                    maxMessageId[0] = maxMessageId[1] = Integer.MIN_VALUE;
-                    minMessageId[0] = minMessageId[1] = Integer.MAX_VALUE;
-                }
-                maxDate[0] = maxDate[1] = Integer.MIN_VALUE;
-                minDate[0] = minDate[1] = 0;
-                waitingForLoad.add(lastLoadIndex);
-                getMessagesController().loadMessages(dialog_id, mergeDialogId, false, 30, 0, 0, !cacheEndReached[0], minDate[0], classGuid, 0, 0, chatMode, threadMessageId, replyMaxReadId, lastLoadIndex++, isTopic);
-                loading = true;
-            } else {
-                if (botButtons != null) {
-                    botButtons = null;
-                    if (chatActivityEnterView != null) {
-                        chatActivityEnterView.setButtons(null, false);
-                    }
-                }
-                if (currentEncryptedChat == null && currentUser != null && currentUser.bot && botUser == null) {
-                    botUser = "";
-                    updateBottomOverlay();
-                }
-            }
+            reloadMessagesIfEmpty(true);
             canShowPagedownButton = false;
             updatePagedownButtonVisibility(true);
             showMentionDownButton(false, true);
@@ -28393,56 +28180,14 @@ public class ChatActivity extends BaseFragment implements
                     MessageObject conversionMsg = conversionMessages.get(old.getId());
                     if (conversionMsg != null) {
                         conversionMessages.remove(old.getId());
-                        messages.remove(index);
-                        int prevLoadingUpRow = chatAdapter.loadingUpRow;
-                        int prevLoadingDownRow = chatAdapter.loadingDownRow;
-                        int prevUserNameTimeRow = chatAdapter.userNameTimeRow;
-                        int prevUserPhotoTimeRow = chatAdapter.userPhotoTimeRow;
-                        if (!chatAdapter.isFiltered) {
-                            chatAdapter.notifyItemRemoved(chatAdapter.messagesStartRow + index);
-                            if (messages.isEmpty()) {
-                                if (prevLoadingUpRow >= 0) {
-                                    chatAdapter.notifyItemRemoved(0);
-                                }
-                                if (prevLoadingDownRow >= 0) {
-                                    chatAdapter.notifyItemRemoved(0);
-                                }
-                                if (prevUserNameTimeRow >= 0) {
-                                    chatAdapter.notifyItemRemoved(0);
-                                }
-                                if (prevUserPhotoTimeRow >= 0) {
-                                    chatAdapter.notifyItemRemoved(0);
-                                }
-                            }
-                        }
+                        removeMessageRowWithEmptyPlaceholders(index);
                     }
                     if (index2 >= 0) {
                         dayArr.remove(index2);
                         if (dayArr.isEmpty()) {
                             messagesByDays.remove(old.dateKey);
                             messagesByDaysSorted.remove(old.dateKeyInt);
-                            messages.remove(index);
-                            int prevLoadingUpRow = chatAdapter.loadingUpRow;
-                            int prevLoadingDownRow = chatAdapter.loadingDownRow;
-                            int prevUserNameTimeRow = chatAdapter.userNameTimeRow;
-                            int prevUserPhotoTimeRow = chatAdapter.userPhotoTimeRow;
-                            if (!chatAdapter.isFiltered) {
-                                chatAdapter.notifyItemRemoved(chatAdapter.messagesStartRow + index);
-                                if (messages.isEmpty()) {
-                                    if (prevLoadingUpRow >= 0) {
-                                        chatAdapter.notifyItemRemoved(0);
-                                    }
-                                    if (prevLoadingDownRow >= 0) {
-                                        chatAdapter.notifyItemRemoved(0);
-                                    }
-                                    if (prevUserNameTimeRow >= 0) {
-                                        chatAdapter.notifyItemRemoved(0);
-                                    }
-                                    if (prevUserPhotoTimeRow >= 0) {
-                                        chatAdapter.notifyItemRemoved(0);
-                                    }
-                                }
-                            }
+                            removeMessageRowWithEmptyPlaceholders(index);
                         }
                     }
                 }
@@ -32583,44 +32328,13 @@ public class ChatActivity extends BaseFragment implements
         // --- AyuGram hack
 
         boolean allowChatActions = true;
-        boolean allowPin;
-        if (chatMode == MODE_SAVED || isQuickRepliesOrWelcomeMessagesMode()) {
-            allowPin = false;
-        } else if (chatMode == MODE_SCHEDULED || (isThreadChat() && !isTopic)) {
-            allowPin = false;
-        } else if (currentChat != null) {
-            allowPin = message.getDialogId() != mergeDialogId && ChatObject.canPinMessages(currentChat) && (!currentChat.monoforum /*|| ChatObject.canManageMonoForum(currentAccount, currentChat)*/);
-        } else if (currentEncryptedChat == null) {
-            if (UserObject.isDeleted(currentUser)) {
-                allowPin = false;
-            } else if (userInfo != null) {
-                allowPin = userInfo.can_pin_message;
-            } else {
-                allowPin = false;
-            }
-        } else {
-            allowPin = false;
-        }
-        if (UserObject.isReplyUser(dialog_id) || dialog_id == UserObject.VERIFY) {
-            allowPin = false;
-        }
-        allowPin = allowPin && message.getId() > 0 && (message.messageOwner.action == null || message.messageOwner.action instanceof TLRPC.TL_messageActionEmpty) && !message.isExpiredStory() && message.type != MessageObject.TYPE_STORY_MENTION;
+        boolean allowPin = computeAllowPin(message, false);
         boolean noforwards = isPeerNoForwards() || message.messageOwner.noforwards || getDialogId() == UserObject.VERIFY;
         boolean noforwardsOrPaidMedia = noforwards || message.type == MessageObject.TYPE_PAID_MEDIA;
         boolean allowUnpin = message.getDialogId() != mergeDialogId && allowPin && (pinnedMessageObjects.containsKey(message.getId()) || groupedMessages != null && !groupedMessages.messages.isEmpty() && pinnedMessageObjects.containsKey(groupedMessages.messages.get(0).getId())) && !message.isExpiredStory();
         boolean allowEdit = message.canEditMessage(currentChat) && !chatActivityEnterView.hasAudioToSend() && message.getDialogId() != mergeDialogId && message.type != MessageObject.TYPE_STORY && message.type != MessageObject.TYPE_POLL;
         if (allowEdit && groupedMessages != null) {
-            int captionsCount = 0;
-            for (int a = 0, N = groupedMessages.messages.size(); a < N; a++) {
-                MessageObject messageObject = groupedMessages.messages.get(a);
-                if (a == 0 || !TextUtils.isEmpty(messageObject.caption)) {
-                    selectedObjectToEditCaption = messageObject;
-                    if (!TextUtils.isEmpty(messageObject.caption)) {
-                        captionsCount++;
-                    }
-                }
-            }
-            allowEdit = captionsCount < 2;
+            allowEdit = canEditGroupedCaptions(groupedMessages);
         }
         if (message.isExpiredStory() || chatMode == MODE_SCHEDULED || threadMessageObjects != null && threadMessageObjects.contains(message) ||
                 message.isSponsored() || type == 1 && message.getDialogId() == mergeDialogId ||
@@ -32990,33 +32704,9 @@ public class ChatActivity extends BaseFragment implements
                                 }
                                 ReactedUsersListView v = new ReactedUsersListView(container.getContext(), themeDelegate, currentAccount, message, reactionCount, false, true)
                                         .setSeenUsers(reactedView.getSeenUsers())
-                                        .setOnCustomEmojiSelectedListener((reactedUsersListView1, customEmojiStickerSets) -> {
-                                            if (getParentActivity() == null || getContext() == null) return;
-                                            final EmojiPacksAlert alert = new EmojiPacksAlert(ChatActivity.this, getParentActivity(), themeDelegate, customEmojiStickerSets) {
-                                                @Override
-                                                public void dismiss() {
-                                                    super.dismiss();
-                                                    dimBehindView(false);
-                                                }
-                                            };
-                                            alert.setCalcMandatoryInsets(isKeyboardVisible());
-                                            alert.setDimBehind(false);
-                                            closeMenu(false);
-                                            showDialog(alert);
-                                        })
-                                        .setOnProfileSelectedListener((view, userId, messagePeerReaction) -> {
-                                            Bundle args = new Bundle();
-                                            if (userId > 0) {
-                                                args.putLong("user_id", userId);
-                                            } else {
-                                                args.putLong("chat_id", -userId);
-                                            }
-                                            args.putInt("report_reaction_message_id", primaryMessage.getId());
-                                            args.putLong("report_reaction_from_dialog_id", dialog_id);
-                                            ProfileActivity fragment = new ProfileActivity(args);
-                                            presentFragment(fragment);
-                                            closeMenu();
-                                        }).setOnHeightChangedListener((view, newHeight) -> {
+                                        .setOnCustomEmojiSelectedListener((reactedUsersListView1, customEmojiStickerSets) -> showEmojiPacksAlertFromScrimMenu(customEmojiStickerSets))
+                                        .setOnProfileSelectedListener((view, userId, messagePeerReaction) -> openReactionProfile(userId, messagePeerReaction, primaryMessage.getId(), false))
+                                        .setOnHeightChangedListener((view, newHeight) -> {
                                             cachedHeights.put(position, head + newHeight);
                                             if (pager.getCurrentItem() == position)
                                                 popupLayout.getSwipeBack().setNewForegroundHeight(foregroundIndex[0], head + newHeight, true);
@@ -33080,64 +32770,9 @@ public class ChatActivity extends BaseFragment implements
 
                         reactedUsersListView = new ReactedUsersListView(contentView.getContext(), themeDelegate, currentAccount, primaryMessage, null, false, true)
                                 .setSeenUsers(reactedView.getSeenUsers())
-                                .setOnCustomEmojiSelectedListener((reactedUsersListView1, customEmojiStickerSets) -> {
-                                    if (getParentActivity() == null || getContext() == null) return;
-                                    final EmojiPacksAlert alert = new EmojiPacksAlert(ChatActivity.this, getParentActivity(), themeDelegate, customEmojiStickerSets) {
-                                        @Override
-                                        public void dismiss() {
-                                            super.dismiss();
-                                            dimBehindView(false);
-                                        }
-                                    };
-                                    alert.setCalcMandatoryInsets(isKeyboardVisible());
-                                    alert.setDimBehind(false);
-                                    closeMenu(false);
-                                    showDialog(alert);
-                                })
-                                .setOnProfileSelectedListener((view, userId, messagePeerReaction) -> {
-                                    Bundle args = new Bundle();
-                                    if (userId > 0) {
-                                        args.putLong("user_id", userId);
-                                    } else {
-                                        args.putLong("chat_id", -userId);
-                                    }
-                                    if (!(messagePeerReaction == null || messagePeerReaction.reaction == null)) {
-                                        args.putInt("report_reaction_message_id", primaryMessage.getId());
-                                        args.putLong("report_reaction_from_dialog_id", dialog_id);
-                                    }
-                                    ProfileActivity fragment = new ProfileActivity(args);
-                                    presentFragment(fragment);
-                                    closeMenu();
-                                })
-                                .setOnProfileLongSelectedListener((view, userId, messagePeerReaction) -> {
-                                    if (messagePeerReaction == null || messagePeerReaction.reaction == null || userId == getUserConfig().getClientUserId() || !canDeleteReactions) {
-                                        return;
-                                    }
-
-                                    final ArrayList<MessageObject> arrMessages = new ArrayList<>(1);
-                                    arrMessages.add(primaryMessage);
-
-                                    final TLObject userOrChat = getMessagesController().getUserOrChat(userId);
-                                    final ArrayList<TLObject> actionParticipants = new ArrayList<>(1);
-                                    actionParticipants.add(userOrChat);
-
-                                    final TLRPC.ChannelParticipant[] participants = new TLRPC.ChannelParticipant[1];
-                                    final TLRPC.TL_channels_getParticipant req = new TLRPC.TL_channels_getParticipant();
-                                    req.channel = MessagesController.getInputChannel(currentChat);
-                                    req.participant = MessagesController.getInputPeer(userOrChat);
-                                    getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
-                                        if (res != null) {
-                                            getMessagesController().putUsers(res.users, false);
-                                            getMessagesController().putChats(res.chats, false);
-                                            participants[0] = res.participant;
-                                        }
-                                        new DeleteMessagesBottomSheet(this, currentChat,
-                                                arrMessages, actionParticipants, participants,
-                                                mergeDialogId, (int) getTopicId(),
-                                                chatMode, true, () -> {}).show();
-                                    });
-                                    closeMenu();
-                                })
+                                .setOnCustomEmojiSelectedListener((reactedUsersListView1, customEmojiStickerSets) -> showEmojiPacksAlertFromScrimMenu(customEmojiStickerSets))
+                                .setOnProfileSelectedListener((view, userId, messagePeerReaction) -> openReactionProfile(userId, messagePeerReaction, primaryMessage.getId(), true))
+                                .setOnProfileLongSelectedListener((view, userId, messagePeerReaction) -> deleteReactionFromMenu(userId, messagePeerReaction, primaryMessage, canDeleteReactions))
                                 .setOnHeightChangedListener((view, newHeight) -> {
                                     int addH = 0;
                                     if (tapAndHoldView != null) {
@@ -34097,19 +33732,7 @@ public class ChatActivity extends BaseFragment implements
                             popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
 
                             View button = new MessageContainsEmojiButton(currentAccount, contentView.getContext(), themeDelegate, stickerSets, MessageContainsEmojiButton.EMOJI_TYPE);
-                            button.setOnClickListener(e -> {
-                                final EmojiPacksAlert alert = new EmojiPacksAlert(ChatActivity.this, getParentActivity(), themeDelegate, stickerSets) {
-                                    @Override
-                                    public void dismiss() {
-                                        super.dismiss();
-                                        dimBehindView(false);
-                                    }
-                                };
-                                alert.setCalcMandatoryInsets(isKeyboardVisible());
-                                alert.setDimBehind(false);
-                                closeMenu(false);
-                                showDialog(alert);
-                            });
+                            button.setOnClickListener(e -> showEmojiPacksAlertFromScrimMenu(stickerSets));
                             popupLayout.addView(button, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
                             popupLayout.precalculateHeight();
                         }
@@ -34132,18 +33755,7 @@ public class ChatActivity extends BaseFragment implements
                         messageSeenPrivacyBulletin.hide();
                         messageSeenPrivacyBulletin = null;
                     }
-                    scrimPopupWindow = null;
-                    menuDeleteItem = null;
-                    scrimPopupWindowItems = null;
-                    chatLayoutManager.setCanScrollVertically(true);
-                    if (scrimPopupWindowHideDimOnDismiss) {
-                        dimBehindView(false);
-                    } else {
-                        scrimPopupWindowHideDimOnDismiss = true;
-                    }
-                    if (chatActivityEnterView != null && chatActivityEnterView.getEditField() != null) {
-                        chatActivityEnterView.getEditField().setAllowDrawCursor(true);
-                    }
+                    onScrimPopupDismissed();
                 }
 
                 @Override
@@ -34154,20 +33766,11 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
             };
-            scrimPopupWindow.setPauseNotifications(true);
-            scrimPopupWindow.setDismissAnimationDuration(220);
-            scrimPopupWindow.setOutsideTouchable(true);
-            scrimPopupWindow.setClippingEnabled(true);
-            if (!isReactionsAvailable || reactionsLayout == null || !ReactionsContainerLayout.allowSmoothEnterTransition()) {
-                scrimPopupWindow.setAnimationStyle(R.style.PopupContextAnimation);
-            } else {
-                scrimPopupWindow.setAnimationStyle(0);
-            }
-            scrimPopupWindow.setFocusable(true);
-            scrimPopupContainerLayout.measure(View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST));
-            scrimPopupWindow.setInputMethodMode(ActionBarPopupWindow.INPUT_METHOD_NOT_NEEDED);
-            scrimPopupWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
-            scrimPopupWindow.getContentView().setFocusableInTouchMode(true);
+            configureScrimPopupWindow(
+                    (!isReactionsAvailable || reactionsLayout == null || !ReactionsContainerLayout.allowSmoothEnterTransition())
+                            ? R.style.PopupContextAnimation
+                            : 0,
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
             popupLayout.setFitItems(true);
 
             ItemOptions.setGapBackgroundColor(popupLayout, Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultSubmenuItem), 0.06f));
@@ -34238,16 +33841,7 @@ public class ChatActivity extends BaseFragment implements
             chatListView.stopScroll();
             chatLayoutManager.setCanScrollVertically(false);
             dimBehindView(v, true);
-            hideHints(false);
-            if (topUndoView != null) {
-                topUndoView.hide(true, 1);
-            }
-            if (undoView != null) {
-                undoView.hide(true, 1);
-            }
-            if (chatActivityEnterView != null && chatActivityEnterView.getEditField() != null) {
-                chatActivityEnterView.getEditField().setAllowDrawCursor(false);
-            }
+            hideOverlaysForScrimPopup();
             return true;
         }
 
@@ -36694,26 +36288,31 @@ public class ChatActivity extends BaseFragment implements
         updateVisibleRows(false);
     }
 
-    private void updateVisibleRows(boolean suppressUpdateMessageObject) {
-        if (chatListView == null) {
-            return;
-        }
-        int lastVisibleItem = RecyclerView.NO_POSITION;
-        int top = 0;
+    private int findUnreadMessageAnchorForVisibleRows(int[] outTop) {
         if (!wasManualScroll && unreadMessageObject != null) {
             int n = chatListView.getChildCount();
             for (int i = 0; i < n; i++) {
                 View child = chatListView.getChildAt(i);
                 if (child instanceof ChatMessageCell && ((ChatMessageCell) child).getMessageObject() == unreadMessageObject) {
-                    int unreadMessageIndex =  messages.indexOf(unreadMessageObject);
+                    int unreadMessageIndex = messages.indexOf(unreadMessageObject);
                     if (unreadMessageIndex >= 0) {
-                        lastVisibleItem = chatAdapter.messagesStartRow + messages.indexOf(unreadMessageObject);
-                        top =  getScrollingOffsetForView(child);
+                        outTop[0] = getScrollingOffsetForView(child);
+                        return chatAdapter.messagesStartRow + unreadMessageIndex;
                     }
                     break;
                 }
             }
         }
+        return RecyclerView.NO_POSITION;
+    }
+
+    private void updateVisibleRows(boolean suppressUpdateMessageObject) {
+        if (chatListView == null) {
+            return;
+        }
+        int[] anchorTop = new int[1];
+        int lastVisibleItem = findUnreadMessageAnchorForVisibleRows(anchorTop);
+        int top = anchorTop[0];
         int count = chatListView.getChildCount();
         MessageObject editingMessageObject = chatActivityEnterView != null ? chatActivityEnterView.getEditingMessageObject() : null;
         long linkedChatId = chatInfo != null ? chatInfo.linked_chat_id : 0;
@@ -36799,22 +36398,9 @@ public class ChatActivity extends BaseFragment implements
         if (chatListView == null) {
             return;
         }
-        int lastVisibleItem = RecyclerView.NO_POSITION;
-        int top = 0;
-        if (!wasManualScroll && unreadMessageObject != null) {
-            int n = chatListView.getChildCount();
-            for (int i = 0; i < n; i++) {
-                View child = chatListView.getChildAt(i);
-                if (child instanceof ChatMessageCell && ((ChatMessageCell) child).getMessageObject() == unreadMessageObject) {
-                    int unreadMessageIndex =  messages.indexOf(unreadMessageObject);
-                    if (unreadMessageIndex >= 0) {
-                        lastVisibleItem = chatAdapter.messagesStartRow + messages.indexOf(unreadMessageObject);
-                        top =  getScrollingOffsetForView(child);
-                    }
-                    break;
-                }
-            }
-        }
+        int[] anchorTop = new int[1];
+        int lastVisibleItem = findUnreadMessageAnchorForVisibleRows(anchorTop);
+        int top = anchorTop[0];
         int count = chatListView.getChildCount();
         MessageObject editingMessageObject = chatActivityEnterView != null ? chatActivityEnterView.getEditingMessageObject() : null;
         long linkedChatId = chatInfo != null ? chatInfo.linked_chat_id : 0;
@@ -36933,7 +36519,7 @@ public class ChatActivity extends BaseFragment implements
         }).start();
     }
 
-    public void openSearchWithText(String text) {
+    private boolean hideSavedMessagesHintsIfShown(Runnable retryRunnable) {
         boolean delay = false;
         if (savedMessagesHint != null && savedMessagesHint.shown()) {
             savedMessagesHint.hide();
@@ -36944,9 +36530,13 @@ public class ChatActivity extends BaseFragment implements
             delay = true;
         }
         if (delay) {
-            AndroidUtilities.runOnUIThread(() -> openSearchWithText(text), 200);
-            return;
+            AndroidUtilities.runOnUIThread(retryRunnable, 200);
+            return true;
         }
+        return false;
+    }
+
+    private void openActionBarSearchField(boolean checkThreadForSearchItem, boolean hideSearchFilters) {
         if (!actionBar.isSearchFieldVisible()) {
             animatorSearchFieldVisibility.setValue(true, true);
             if (headerItem != null) {
@@ -36958,7 +36548,7 @@ public class ChatActivity extends BaseFragment implements
             if (otherIcon != null) {
                 otherIcon.setIconVisible(false);
             }
-            if ((threadMessageId == 0 || chatMode == MODE_SAVED || chatMode == MODE_SUGGESTIONS) && searchItem != null) {
+            if ((!checkThreadForSearchItem || threadMessageId == 0 || chatMode == MODE_SAVED || chatMode == MODE_SUGGESTIONS) && searchItem != null) {
                 searchItem.setVisibility(View.VISIBLE);
             }
             if (searchIconItem != null && showSearchAsIcon) {
@@ -36976,7 +36566,22 @@ public class ChatActivity extends BaseFragment implements
             searchItemVisible = true;
             updateSearchButtons(0, 0, -1);
             updateBottomOverlay();
+            if (hideSearchFilters) {
+                if (searchCalendarButton != null) {
+                    searchCalendarButton.setVisibility(View.GONE);
+                }
+                if (searchUserButton != null) {
+                    searchUserButton.setVisibility(View.GONE);
+                }
+            }
         }
+    }
+
+    public void openSearchWithText(String text) {
+        if (hideSavedMessagesHintsIfShown(() -> openSearchWithText(text))) {
+            return;
+        }
+        openActionBarSearchField(true, false);
         if ((threadMessageId == 0 || isTopic || chatMode == MODE_SAVED || chatMode == MODE_SUGGESTIONS) && !UserObject.isReplyUser(currentUser)) {
             openSearchKeyboard = text == null;
             if (searchItem != null) {
@@ -37000,53 +36605,14 @@ public class ChatActivity extends BaseFragment implements
         }
 
         createSearchHashtagViewsIfNeeded();
-        boolean delay = false;
-        if (savedMessagesHint != null && savedMessagesHint.shown()) {
-            savedMessagesHint.hide();
-            delay = true;
-        }
-        if (savedMessagesSearchHint != null && savedMessagesSearchHint.shown()) {
-            savedMessagesSearchHint.hide();
-            delay = true;
-        }
-        if (delay) {
-            AndroidUtilities.runOnUIThread(() -> openHashtagSearch(hashtag), 200);
+        if (hideSavedMessagesHintsIfShown(() -> openHashtagSearch(hashtag))) {
             return;
         }
         searchingHashtag = hashtag;
         searchingQuery = searchingHashtag;
         boolean channelHashtags = hashtag.contains("@");
         checkHashtagStories(true);
-        if (!actionBar.isSearchFieldVisible()) {
-            animatorSearchFieldVisibility.setValue(true, true);
-            if (headerItem != null) {
-                headerItem.setVisibility(View.GONE);
-            }
-            if (attachItem != null) {
-                attachItem.setVisibility(View.GONE);
-            }
-            if (otherIcon != null) {
-                otherIcon.setIconVisible(false);
-            }
-            if ((threadMessageId == 0 || chatMode == MODE_SAVED || chatMode == MODE_SUGGESTIONS) && searchItem != null) {
-                searchItem.setVisibility(View.VISIBLE);
-            }
-            if (searchIconItem != null && showSearchAsIcon) {
-                searchIconItem.setVisibility(View.GONE);
-            }
-            if (audioCallIconItem != null && showAudioCallAsIcon) {
-                audioCallIconItem.setVisibility(View.GONE);
-            }
-            if (topicCreateItem != null) {
-                topicCreateItem.setVisibility(View.GONE);
-            }
-            if (topicsPanelItem != null) {
-                topicsPanelItem.setVisibility(View.GONE);
-            }
-            searchItemVisible = true;
-            updateSearchButtons(0, 0, -1);
-            updateBottomOverlay();
-        }
+        openActionBarSearchField(true, false);
         if (actionBarSearchTags != null && actionBarSearchTags.shown()) {
             actionBarSearchTags.show(false);
         }
@@ -37097,123 +36663,25 @@ public class ChatActivity extends BaseFragment implements
     }
 
     boolean preventReopenSearchWithText = false;
-    private void openSearchWithUser(TLRPC.User user) {
-        boolean delay = false;
-        if (savedMessagesHint != null && savedMessagesHint.shown()) {
-            savedMessagesHint.hide();
-            delay = true;
-        }
-        if (savedMessagesSearchHint != null && savedMessagesSearchHint.shown()) {
-            savedMessagesSearchHint.hide();
-            delay = true;
-        }
-        if (delay) {
-            AndroidUtilities.runOnUIThread(() -> openSearchWithUser(user), 200);
+    private void openSearchWithPeer(TLRPC.User user, TLRPC.Chat chat) {
+        if (hideSavedMessagesHintsIfShown(() -> openSearchWithPeer(user, chat))) {
             return;
         }
-        if (!actionBar.isSearchFieldVisible()) {
-            animatorSearchFieldVisibility.setValue(true, true);
-            if (headerItem != null) {
-                headerItem.setVisibility(View.GONE);
-            }
-            if (attachItem != null) {
-                attachItem.setVisibility(View.GONE);
-            }
-            if (otherIcon != null) {
-                otherIcon.setIconVisible(false);
-            }
-            if (searchItem != null) {
-                searchItem.setVisibility(View.VISIBLE);
-            }
-            if (searchIconItem != null && showSearchAsIcon) {
-                searchIconItem.setVisibility(View.GONE);
-            }
-            if (audioCallIconItem != null && showAudioCallAsIcon) {
-                audioCallIconItem.setVisibility(View.GONE);
-            }
-            if (topicCreateItem != null) {
-                topicCreateItem.setVisibility(View.GONE);
-            }
-            if (topicsPanelItem != null) {
-                topicsPanelItem.setVisibility(View.GONE);
-            }
-            searchItemVisible = true;
-            updateSearchButtons(0, 0, -1);
-            updateBottomOverlay();
-
-            if (searchCalendarButton != null) {
-                searchCalendarButton.setVisibility(View.GONE);
-            }
-            if (searchUserButton != null) {
-                searchUserButton.setVisibility(View.GONE);
-            }
-        }
+        openActionBarSearchField(false, true);
         if (searchItem != null) {
             preventReopenSearchWithText = true;
             searchItem.openSearch(openSearchKeyboard = false);
             preventReopenSearchWithText = false;
         }
-        searchUserMessages(user, null);
+        searchUserMessages(user, chat);
         updatePinnedMessageView(true);
     }
-    private void openSearchWithChat(TLRPC.Chat chat) {
-        boolean delay = false;
-        if (savedMessagesHint != null && savedMessagesHint.shown()) {
-            savedMessagesHint.hide();
-            delay = true;
-        }
-        if (savedMessagesSearchHint != null && savedMessagesSearchHint.shown()) {
-            savedMessagesSearchHint.hide();
-            delay = true;
-        }
-        if (delay) {
-            AndroidUtilities.runOnUIThread(() -> openSearchWithChat(chat), 200);
-            return;
-        }
-        if (!actionBar.isSearchFieldVisible()) {
-            animatorSearchFieldVisibility.setValue(true, true);
-            if (headerItem != null) {
-                headerItem.setVisibility(View.GONE);
-            }
-            if (attachItem != null) {
-                attachItem.setVisibility(View.GONE);
-            }
-            if (otherIcon != null) {
-                otherIcon.setIconVisible(false);
-            }
-            if (searchItem != null) {
-                searchItem.setVisibility(View.VISIBLE);
-            }
-            if (searchIconItem != null && showSearchAsIcon) {
-                searchIconItem.setVisibility(View.GONE);
-            }
-            if (audioCallIconItem != null && showAudioCallAsIcon) {
-                audioCallIconItem.setVisibility(View.GONE);
-            }
-            if (topicCreateItem != null) {
-                topicCreateItem.setVisibility(View.GONE);
-            }
-            if (topicsPanelItem != null) {
-                topicsPanelItem.setVisibility(View.GONE);
-            }
-            searchItemVisible = true;
-            updateSearchButtons(0, 0, -1);
-            updateBottomOverlay();
 
-            if (searchCalendarButton != null) {
-                searchCalendarButton.setVisibility(View.GONE);
-            }
-            if (searchUserButton != null) {
-                searchUserButton.setVisibility(View.GONE);
-            }
-        }
-        if (searchItem != null) {
-            preventReopenSearchWithText = true;
-            searchItem.openSearch(openSearchKeyboard = false);
-            preventReopenSearchWithText = false;
-        }
-        searchUserMessages(null, chat);
-        updatePinnedMessageView(true);
+    private void openSearchWithUser(TLRPC.User user) {
+        openSearchWithPeer(user, null);
+    }
+    private void openSearchWithChat(TLRPC.Chat chat) {
+        openSearchWithPeer(null, chat);
     }
 
     private void updateSearchListEmptyView() {
@@ -38169,12 +37637,12 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
-    private Browser.Progress makeProgressForLink(ChatMessageCell cell, CharacterStyle span) {
+    private Browser.Progress makeMessageProgress(ChatMessageCell cell, int progressType, CharacterStyle linkSpan, boolean setLinkSpan, String botButtonUrl, boolean setBotButtonUrl) {
         if (progressDialogCurrent != null) {
             progressDialogCurrent.cancel(true);
             progressDialogCurrent = null;
         }
-        if (span == null || cell == null || cell.getMessageObject() == null) {
+        if (cell == null || cell.getMessageObject() == null) {
             return progressDialogCurrent = null;
         }
         final int id = cell.getMessageObject().getId();
@@ -38182,8 +37650,13 @@ public class ChatActivity extends BaseFragment implements
             @Override
             public void init() {
                 progressDialogAtMessageId = id;
-                progressDialogAtMessageType = PROGRESS_LINK;
-                progressDialogLinkSpan = span;
+                progressDialogAtMessageType = progressType;
+                if (setLinkSpan) {
+                    progressDialogLinkSpan = linkSpan;
+                }
+                if (setBotButtonUrl) {
+                    progressDialogBotButtonUrl = botButtonUrl;
+                }
 
                 cell.invalidate();
             }
@@ -38199,101 +37672,79 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
         };
+    }
+
+    private Browser.Progress initInstantProgressDialog(ChatMessageCell cell) {
+        if (progressDialogCurrent != null) {
+            progressDialogCurrent.cancel(true);
+        }
+        return progressDialogCurrent = cell == null || cell.getMessageObject() == null ? null : new Browser.Progress() {
+            @Override
+            public void init() {
+                progressDialogAtMessageId = cell.getMessageObject().getId();
+                progressDialogAtMessageType = PROGRESS_INSTANT;
+                progressDialogLinkSpan = null;
+                cell.invalidate();
+            }
+
+            @Override
+            public void end(boolean replaced) {
+                if (!replaced) {
+                    AndroidUtilities.runOnUIThread(ChatActivity.this::resetProgressDialogLoading, 250);
+                }
+            }
+        };
+    }
+
+    private void openStickerSetAlert(TLRPC.InputStickerSet set, boolean clearsInputField) {
+        if (set == null || getParentActivity() == null) {
+            return;
+        }
+        TLRPC.TL_inputStickerSetID inputStickerSet = new TLRPC.TL_inputStickerSetID();
+        inputStickerSet.access_hash = set.access_hash;
+        inputStickerSet.id = set.id;
+        StickersAlert alert = new StickersAlert(getParentActivity(), ChatActivity.this, inputStickerSet, null, chatActivityEnterView, themeDelegate, false);
+        alert.setCalcMandatoryInsets(isKeyboardVisible());
+        alert.setClearsInputField(clearsInputField);
+        showDialog(alert);
+    }
+
+    private int findLastVisibleNonGroupedAnchor(boolean checkPendingScroll, int[] outTop) {
+        if (chatListView == null || chatLayoutManager == null || (checkPendingScroll && chatLayoutManager.hasPendingScrollPosition())) {
+            return RecyclerListView.NO_POSITION;
+        }
+        for (int i = chatListView.getChildCount() - 1; i >= 0; i--) {
+            View v = chatListView.getChildAt(i);
+            final int vposition = chatListView.getChildAdapterPosition(v);
+            if (vposition < 0) continue;
+            if (v instanceof ChatMessageCell) {
+                if (((ChatMessageCell) v).getCurrentMessagesGroup() != null) {
+                    continue;
+                }
+                outTop[0] = getScrollingOffsetForView(v);
+                return vposition;
+            } else if (v instanceof ChatActionCell) {
+                outTop[0] = getScrollingOffsetForView(v);
+                return vposition;
+            }
+        }
+        return RecyclerListView.NO_POSITION;
+    }
+
+    private Browser.Progress makeProgressForLink(ChatMessageCell cell, CharacterStyle span) {
+        return makeMessageProgress(span == null ? null : cell, PROGRESS_LINK, span, true, null, false);
     }
 
     private Browser.Progress makeProgressForForward(ChatMessageCell cell) {
-        if (progressDialogCurrent != null) {
-            progressDialogCurrent.cancel(true);
-            progressDialogCurrent = null;
-        }
-        if (cell == null || cell.getMessageObject() == null) {
-            return progressDialogCurrent = null;
-        }
-        final int id = cell.getMessageObject().getId();
-        return progressDialogCurrent = new Browser.Progress() {
-            @Override
-            public void init() {
-                progressDialogAtMessageId = id;
-                progressDialogAtMessageType = PROGRESS_FORWARD;
-
-                cell.invalidate();
-            }
-
-            @Override
-            public void end(boolean replaced) {
-                if (!replaced) {
-                    AndroidUtilities.runOnUIThread(() -> {
-                        if (progressDialogAtMessageId == id) {
-                            resetProgressDialogLoading();
-                        }
-                    }, 240);
-                }
-            }
-        };
+        return makeMessageProgress(cell, PROGRESS_FORWARD, null, false, null, false);
     }
 
     private Browser.Progress makeProgressForBotButton(ChatMessageCell cell, String url) {
-        if (progressDialogCurrent != null) {
-            progressDialogCurrent.cancel(true);
-            progressDialogCurrent = null;
-        }
-        if (url == null || cell == null || cell.getMessageObject() == null) {
-            return progressDialogCurrent = null;
-        }
-        final int id = cell.getMessageObject().getId();
-        return progressDialogCurrent = new Browser.Progress() {
-            @Override
-            public void init() {
-                progressDialogAtMessageId = id;
-                progressDialogAtMessageType = PROGRESS_BOT_BUTTON;
-                progressDialogBotButtonUrl = url;
-
-                cell.invalidate();
-            }
-
-            @Override
-            public void end(boolean replaced) {
-                if (!replaced) {
-                    AndroidUtilities.runOnUIThread(() -> {
-                        if (progressDialogAtMessageId == id) {
-                            resetProgressDialogLoading();
-                        }
-                    }, 240);
-                }
-            }
-        };
+        return makeMessageProgress(url == null ? null : cell, PROGRESS_BOT_BUTTON, null, false, url, true);
     }
 
     private Browser.Progress makeProgressForPaidMedia(ChatMessageCell cell) {
-        if (progressDialogCurrent != null) {
-            progressDialogCurrent.cancel(true);
-            progressDialogCurrent = null;
-        }
-        if (cell == null || cell.getMessageObject() == null) {
-            return progressDialogCurrent = null;
-        }
-        final int id = cell.getMessageObject().getId();
-        return progressDialogCurrent = new Browser.Progress() {
-            @Override
-            public void init() {
-                progressDialogAtMessageId = id;
-                progressDialogAtMessageType = PROGRESS_PAID_MEDIA;
-                progressDialogBotButtonUrl = null;
-
-                cell.invalidate();
-            }
-
-            @Override
-            public void end(boolean replaced) {
-                if (!replaced) {
-                    AndroidUtilities.runOnUIThread(() -> {
-                        if (progressDialogAtMessageId == id) {
-                            resetProgressDialogLoading();
-                        }
-                    }, 240);
-                }
-            }
-        };
+        return makeMessageProgress(cell, PROGRESS_PAID_MEDIA, null, false, null, true);
     }
 
     private void loadFullRichMessage(ChatMessageCell cell) {
@@ -38973,27 +38424,9 @@ public class ChatActivity extends BaseFragment implements
                         MessageObject messageObject = cell.getMessageObject();
                         if (messageObject == null) return;
                         messageObject.forceUpdate = true;
-                        int top = 0;
-                        int position = RecyclerListView.NO_POSITION;
-                        if (chatListView != null && chatLayoutManager != null && !chatLayoutManager.hasPendingScrollPosition()) {
-                            for (int i = chatListView.getChildCount() - 1; i >= 0; i--) {
-                                View v = chatListView.getChildAt(i);
-                                final int vposition = chatListView.getChildAdapterPosition(v);
-                                if (vposition < 0) continue;
-                                if (v instanceof ChatMessageCell) {
-                                    if (((ChatMessageCell) v).getCurrentMessagesGroup() != null) {
-                                        continue;
-                                    }
-                                    position = vposition;
-                                    top = getScrollingOffsetForView(v);
-                                    break;
-                                } else if (v instanceof ChatActionCell) {
-                                    position = vposition;
-                                    top = getScrollingOffsetForView(v);
-                                    break;
-                                }
-                            }
-                        }
+                        int[] anchorTop = new int[1];
+                        int position = findLastVisibleNonGroupedAnchor(true, anchorTop);
+                        int top = anchorTop[0];
                         updateMessageAnimatedInternal(messageObject, false);
                         if (anchorScroll && position >= 0) {
                             chatLayoutManager.scrollToPositionWithOffset(position, top);
@@ -40993,27 +40426,9 @@ public class ChatActivity extends BaseFragment implements
             if (messageObject == null) return;
             messageObject.factCheckExpanded = !messageObject.factCheckExpanded;
             messageObject.forceUpdate = true;
-            int top = 0;
-            int position = RecyclerListView.NO_POSITION;
-            if (chatListView != null && chatLayoutManager != null && !chatLayoutManager.hasPendingScrollPosition()) {
-                for (int i = chatListView.getChildCount() - 1; i >= 0; i--) {
-                    View v = chatListView.getChildAt(i);
-                    final int vposition = chatListView.getChildAdapterPosition(v);
-                    if (vposition < 0) continue;
-                    if (v instanceof ChatMessageCell) {
-                        if (((ChatMessageCell) v).getCurrentMessagesGroup() != null) {
-                            continue;
-                        }
-                        position = vposition;
-                        top = getScrollingOffsetForView(v);
-                        break;
-                    } else if (v instanceof ChatActionCell) {
-                        position = vposition;
-                        top = getScrollingOffsetForView(v);
-                        break;
-                    }
-                }
-            }
+            int[] anchorTop = new int[1];
+            int position = findLastVisibleNonGroupedAnchor(true, anchorTop);
+            int top = anchorTop[0];
             updateMessageAnimatedInternal(messageObject, false);
             if (factCheckHint != null) {
                 factCheckHint.hide();
@@ -41048,29 +40463,9 @@ public class ChatActivity extends BaseFragment implements
             MessageObject messageObject = cell.getPrimaryMessageObject();
             if (messageObject == null) return;
             messageObject.forceUpdate = true;
-            int top = 0, bottom = 0;
-            int position = RecyclerListView.NO_POSITION;
-            if (chatListView != null && chatLayoutManager != null && !chatLayoutManager.hasPendingScrollPosition()) {
-                for (int i = chatListView.getChildCount() - 1; i >= 0; i--) {
-                    View v = chatListView.getChildAt(i);
-                    final int vposition = chatListView.getChildAdapterPosition(v);
-                    if (vposition < 0) continue;
-                    if (v instanceof ChatMessageCell) {
-                        if (((ChatMessageCell) v).getCurrentMessagesGroup() != null) {
-                            continue;
-                        }
-                        position = vposition;
-                        top = getScrollingOffsetForView(v);
-                        bottom = 0;
-                        break;
-                    } else if (v instanceof ChatActionCell) {
-                        position = vposition;
-                        top = getScrollingOffsetForView(v);
-                        bottom = 0;
-                        break;
-                    }
-                }
-            }
+            int[] anchorTop = new int[1];
+            int position = findLastVisibleNonGroupedAnchor(true, anchorTop);
+            int top = anchorTop[0];
             if (anchorScroll && position >= 0 && cell.getCurrentMessagesGroup() == null) {
                 if (scrollByTop) {
                     chatLayoutManager.scrollToPositionWithOffset(chatListView.getChildAdapterPosition(cell), cell.getTop() - (int) chatListViewPaddingTop, false);
@@ -41139,17 +40534,7 @@ public class ChatActivity extends BaseFragment implements
             }
 
 
-            ArrayList<MessageObject> arrayList = null;
-            if (messageObject.getGroupId() != 0) {
-                MessageObject.GroupedMessages groupedMessages = groupedMessagesMap.get(messageObject.getGroupId());
-                if (groupedMessages != null) {
-                    arrayList = groupedMessages.messages;
-                }
-            }
-            if (arrayList == null) {
-                arrayList = new ArrayList<>();
-                arrayList.add(messageObject);
-            }
+            ArrayList<MessageObject> arrayList = collectMessageOrGroup(messageObject);
 
             final boolean isSavedMessages = did == UserConfig.getInstance(UserConfig.selectedAccount).clientUserId;
             final ArrayList<MessageObject> finalArrayList = arrayList;
@@ -41202,17 +40587,7 @@ public class ChatActivity extends BaseFragment implements
                     openOriginalReplyChat(messageObject);
                 }
             } else {
-                ArrayList<MessageObject> arrayList = null;
-                if (messageObject.getGroupId() != 0) {
-                    MessageObject.GroupedMessages groupedMessages = groupedMessagesMap.get(messageObject.getGroupId());
-                    if (groupedMessages != null) {
-                        arrayList = groupedMessages.messages;
-                    }
-                }
-                if (arrayList == null) {
-                    arrayList = new ArrayList<>();
-                    arrayList.add(messageObject);
-                }
+                ArrayList<MessageObject> arrayList = collectMessageOrGroup(messageObject);
                 final boolean includeStory = getMessagesController().storiesEnabled() && StoryEntry.canRepostMessage(messageObject);
                 showDialog(new ShareAlert(getContext(), ChatActivity.this, arrayList, null, null, ChatObject.isChannel(currentChat), null, null, false, false, includeStory, null, themeDelegate) {
                     { includeStoryFromMessage = includeStory; }
@@ -42360,30 +41735,10 @@ public class ChatActivity extends BaseFragment implements
                     if (scrimPopupWindow != this) {
                         return;
                     }
-                    scrimPopupWindow = null;
-                    menuDeleteItem = null;
-                    scrimPopupWindowItems = null;
-                    chatLayoutManager.setCanScrollVertically(true);
-                    if (scrimPopupWindowHideDimOnDismiss) {
-                        dimBehindView(false);
-                    } else {
-                        scrimPopupWindowHideDimOnDismiss = true;
-                    }
-                    if (chatActivityEnterView != null && chatActivityEnterView.getEditField() != null) {
-                        chatActivityEnterView.getEditField().setAllowDrawCursor(true);
-                    }
+                    onScrimPopupDismissed();
                 }
             };
-            scrimPopupWindow.setPauseNotifications(true);
-            scrimPopupWindow.setDismissAnimationDuration(220);
-            scrimPopupWindow.setOutsideTouchable(true);
-            scrimPopupWindow.setClippingEnabled(true);
-            scrimPopupWindow.setAnimationStyle(R.style.PopupContextAnimation);
-            scrimPopupWindow.setFocusable(true);
-            scrimPopupContainerLayout.measure(View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST));
-            scrimPopupWindow.setInputMethodMode(ActionBarPopupWindow.INPUT_METHOD_NOT_NEEDED);
-            scrimPopupWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED);
-            scrimPopupWindow.getContentView().setFocusableInTouchMode(true);
+            configureScrimPopupWindow(R.style.PopupContextAnimation, WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED);
 
             int totalHeight = contentView.getHeight();
             int height = scrimPopupContainerLayout.getMeasuredHeight();
@@ -42430,16 +41785,7 @@ public class ChatActivity extends BaseFragment implements
             scrimViewTask = task.id;
             scrimViewReactionAnimated = false;
             dimBehindView(cell, false, true);
-            hideHints(false);
-            if (topUndoView != null) {
-                topUndoView.hide(true, 1);
-            }
-            if (undoView != null) {
-                undoView.hide(true, 1);
-            }
-            if (chatActivityEnterView != null && chatActivityEnterView.getEditField() != null) {
-                chatActivityEnterView.getEditField().setAllowDrawCursor(false);
-            }
+            hideOverlaysForScrimPopup();
 
             return true;
         }
@@ -42811,25 +42157,7 @@ public class ChatActivity extends BaseFragment implements
                 safe = true;
             }
             if (messageMetricsView != null && cell != null) messageMetricsView.feedLink(cell.getMessageObject(), url);
-            if (progressDialogCurrent != null) {
-                progressDialogCurrent.cancel(true);
-            }
-            progressDialogCurrent = cell == null || cell.getMessageObject() == null ? null : new Browser.Progress() {
-                @Override
-                public void init() {
-                    progressDialogAtMessageId = cell.getMessageObject().getId();
-                    progressDialogAtMessageType = PROGRESS_INSTANT;
-                    progressDialogLinkSpan = null;
-                    cell.invalidate();
-                }
-
-                @Override
-                public void end(boolean replaced) {
-                    if (!replaced) {
-                        AndroidUtilities.runOnUIThread(ChatActivity.this::resetProgressDialogLoading, 250);
-                    }
-                }
-            };
+            initInstantProgressDialog(cell);
             if (!safe && !Browser.isInternalUri(uri, null)) {
                 AlertsCreator.showOpenUrlAlert(ChatActivity.this, url, true, true, true, !safe, progressDialogCurrent, webpage, themeDelegate);
             } else {
@@ -43148,16 +42476,7 @@ public class ChatActivity extends BaseFragment implements
 
                     @Override
                     public void openSet(TLRPC.InputStickerSet set, boolean clearsInputField) {
-                        if (set == null || getParentActivity() == null) {
-                            return;
-                        }
-                        TLRPC.TL_inputStickerSetID inputStickerSet = new TLRPC.TL_inputStickerSetID();
-                        inputStickerSet.access_hash = set.access_hash;
-                        inputStickerSet.id = set.id;
-                        StickersAlert alert = new StickersAlert(getParentActivity(), ChatActivity.this, inputStickerSet, null, chatActivityEnterView, themeDelegate, false);
-                        alert.setCalcMandatoryInsets(isKeyboardVisible());
-                        alert.setClearsInputField(clearsInputField);
-                        showDialog(alert);
+                        openStickerSetAlert(set, clearsInputField);
                     }
 
                     @Override
@@ -43372,25 +42691,7 @@ public class ChatActivity extends BaseFragment implements
                 final String url = message.messageOwner.media.webpage.url;
                 final String host = AndroidUtilities.getHostAuthority(url);
                 if (!openLinkInternally(url, cell, null, message.getId(), PROGRESS_INSTANT)) {
-                    if (progressDialogCurrent != null) {
-                        progressDialogCurrent.cancel(true);
-                    }
-                    progressDialogCurrent = cell == null || cell.getMessageObject() == null ? null : new Browser.Progress() {
-                        @Override
-                        public void init() {
-                            progressDialogAtMessageId = cell.getMessageObject().getId();
-                            progressDialogAtMessageType = PROGRESS_INSTANT;
-                            progressDialogLinkSpan = null;
-                            cell.invalidate();
-                        }
-
-                        @Override
-                        public void end(boolean replaced) {
-                            if (!replaced) {
-                                AndroidUtilities.runOnUIThread(ChatActivity.this::resetProgressDialogLoading, 250);
-                            }
-                        }
-                    };
+                    initInstantProgressDialog(cell);
                     Browser.openUrl(getParentActivity(), Uri.parse(url), true, false, false, progressDialogCurrent, null, false, true, false);
                 }
                 return;
@@ -43453,25 +42754,7 @@ public class ChatActivity extends BaseFragment implements
                     if (message.isGif() || message.isPhoto()) {
                         logSponsoredClicked(message, true, false);
                         if (message.sponsoredUrl != null) {
-                            if (progressDialogCurrent != null) {
-                                progressDialogCurrent.cancel(true);
-                            }
-                            progressDialogCurrent = cell == null || cell.getMessageObject() == null ? null : new Browser.Progress() {
-                                @Override
-                                public void init() {
-                                    progressDialogAtMessageId = cell.getMessageObject().getId();
-                                    progressDialogAtMessageType = PROGRESS_INSTANT;
-                                    progressDialogLinkSpan = null;
-                                    cell.invalidate();
-                                }
-
-                                @Override
-                                public void end(boolean replaced) {
-                                    if (!replaced) {
-                                        AndroidUtilities.runOnUIThread(ChatActivity.this::resetProgressDialogLoading, 250);
-                                    }
-                                }
-                            };
+                            initInstantProgressDialog(cell);
                             Browser.openUrl(getContext(), Uri.parse(message.sponsoredUrl), true, false, false, progressDialogCurrent, null, false, getMessagesController().config.sponsoredLinksInappAllow.get(), false);
                         }
                         return;
@@ -43607,25 +42890,7 @@ public class ChatActivity extends BaseFragment implements
         public void didPressInstantButton(ChatMessageCell cell, int type) {
             MessageObject messageObject = cell.getMessageObject();
             if (type == 19) {
-                if (progressDialogCurrent != null) {
-                    progressDialogCurrent.cancel(true);
-                }
-                progressDialogCurrent = cell == null || cell.getMessageObject() == null ? null : new Browser.Progress() {
-                    @Override
-                    public void init() {
-                        progressDialogAtMessageId = cell.getMessageObject().getId();
-                        progressDialogAtMessageType = PROGRESS_INSTANT;
-                        progressDialogLinkSpan = null;
-                        cell.invalidate();
-                    }
-
-                    @Override
-                    public void end(boolean replaced) {
-                        if (!replaced) {
-                            AndroidUtilities.runOnUIThread(ChatActivity.this::resetProgressDialogLoading, 250);
-                        }
-                    }
-                };
+                initInstantProgressDialog(cell);
                 BoostDialogs.openGiveAwayStatusDialog(messageObject, progressDialogCurrent, getContext(), getResourceProvider());
             } else if (type == 21) {
                 didPressAppUpdateButtonInternal();
@@ -43692,25 +42957,7 @@ public class ChatActivity extends BaseFragment implements
                 Pattern pattern = Pattern.compile("^https?\\:\\/\\/t\\.me\\/add(?:emoji|stickers)\\/(.+)$");
                 Matcher m = pattern.matcher(webPage.url);
 
-                if (progressDialogCurrent != null) {
-                    progressDialogCurrent.cancel(true);
-                }
-                progressDialogCurrent = cell == null || cell.getMessageObject() == null ? null : new Browser.Progress() {
-                    @Override
-                    public void init() {
-                        progressDialogAtMessageId = cell.getMessageObject().getId();
-                        progressDialogAtMessageType = PROGRESS_INSTANT;
-                        progressDialogLinkSpan = null;
-                        cell.invalidate();
-                    }
-
-                    @Override
-                    public void end(boolean replaced) {
-                        if (!replaced) {
-                            AndroidUtilities.runOnUIThread(ChatActivity.this::resetProgressDialogLoading, 250);
-                        }
-                    }
-                };
+                initInstantProgressDialog(cell);
 
                 if (m.matches() && m.groupCount() > 1 && m.group(1) != null) {
                     String setname = m.group(1);
@@ -43754,25 +43001,7 @@ public class ChatActivity extends BaseFragment implements
                 if (messageObject.isSponsored()) {
                     logSponsoredClicked(messageObject, false, false);
                     if (messageObject.sponsoredUrl != null) {
-                        if (progressDialogCurrent != null) {
-                            progressDialogCurrent.cancel(true);
-                        }
-                        progressDialogCurrent = cell == null || cell.getMessageObject() == null ? null : new Browser.Progress() {
-                            @Override
-                            public void init() {
-                                progressDialogAtMessageId = cell.getMessageObject().getId();
-                                progressDialogAtMessageType = PROGRESS_INSTANT;
-                                progressDialogLinkSpan = null;
-                                cell.invalidate();
-                            }
-
-                            @Override
-                            public void end(boolean replaced) {
-                                if (!replaced) {
-                                    AndroidUtilities.runOnUIThread(ChatActivity.this::resetProgressDialogLoading, 250);
-                                }
-                            }
-                        };
+                        initInstantProgressDialog(cell);
                         Browser.openUrl(getContext(), Uri.parse(messageObject.sponsoredUrl), true, false, false, progressDialogCurrent, null, false, getMessagesController().config.sponsoredLinksInappAllow.get(), false);
                     }
                 } else {
@@ -43798,25 +43027,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                     if (!openLinkInternally(webPage.url, cell, null, messageObject.getId(), PROGRESS_INSTANT)) {
-                        if (progressDialogCurrent != null) {
-                            progressDialogCurrent.cancel(true);
-                        }
-                        progressDialogCurrent = cell == null || cell.getMessageObject() == null ? null : new Browser.Progress() {
-                            @Override
-                            public void init() {
-                                progressDialogAtMessageId = cell.getMessageObject().getId();
-                                progressDialogAtMessageType = PROGRESS_INSTANT;
-                                progressDialogLinkSpan = null;
-                                cell.invalidate();
-                            }
-
-                            @Override
-                            public void end(boolean replaced) {
-                                if (!replaced) {
-                                    AndroidUtilities.runOnUIThread(ChatActivity.this::resetProgressDialogLoading, 250);
-                                }
-                            }
-                        };
+                        initInstantProgressDialog(cell);
                         Browser.openUrl(getParentActivity(), Uri.parse(webPage.url), true, true, false, progressDialogCurrent, null, false, true, false);
                     }
                 }
@@ -46270,16 +45481,7 @@ public class ChatActivity extends BaseFragment implements
         showDialog(dialog);
     }
 
-    public void didLongPressFormattedDate(ChatMessageCell cell, CharacterStyle span, String originalText, TLRPC.TL_messageEntityFormattedDate entity) {
-        if (entity == null) {
-            return;
-        }
-
-        final MessageObject messageObject = cell.getMessageObject();
-        if (messageObject == null) {
-            return;
-        }
-
+    private ArrayList<MessageObject> collectMessageOrGroup(MessageObject messageObject) {
         ArrayList<MessageObject> arrayList = null;
         if (messageObject.getGroupId() != 0) {
             MessageObject.GroupedMessages groupedMessages = groupedMessagesMap.get(messageObject.getGroupId());
@@ -46291,7 +45493,20 @@ public class ChatActivity extends BaseFragment implements
             arrayList = new ArrayList<>();
             arrayList.add(messageObject);
         }
-        final ArrayList<MessageObject> finalArrayList = arrayList;
+        return arrayList;
+    }
+
+    public void didLongPressFormattedDate(ChatMessageCell cell, CharacterStyle span, String originalText, TLRPC.TL_messageEntityFormattedDate entity) {
+        if (entity == null) {
+            return;
+        }
+
+        final MessageObject messageObject = cell.getMessageObject();
+        if (messageObject == null) {
+            return;
+        }
+
+        final ArrayList<MessageObject> finalArrayList = collectMessageOrGroup(messageObject);
 
         final long selfDialogId = getUserConfig().getClientUserId();
         final String formattedDate = LocaleController.formatEntityFormattedDate(entity, true);
@@ -47019,63 +46234,9 @@ public class ChatActivity extends BaseFragment implements
                 final LinearLayout linearLayout = new LinearLayout(getContext());
                 linearLayout.setOrientation(LinearLayout.VERTICAL);
                 linearLayout.addView(new ReactedUsersListView(getParentActivity(), themeDelegate, currentAccount, messageObject, reaction, false, false)
-                    .setOnCustomEmojiSelectedListener((reactedUsersListView1, customEmojiStickerSets) -> {
-                        if (getParentActivity() == null || getContext() == null) return;
-                        EmojiPacksAlert alert = new EmojiPacksAlert(ChatActivity.this, getParentActivity(), themeDelegate, customEmojiStickerSets) {
-                            @Override
-                            public void dismiss() {
-                                super.dismiss();
-                                dimBehindView(false);
-                            }
-                        };
-                        alert.setCalcMandatoryInsets(isKeyboardVisible());
-                        alert.setDimBehind(false);
-                        closeMenu(false);
-                        showDialog(alert);
-                    })
-                    .setOnProfileSelectedListener((view1, userId, messagePeerReaction) -> {
-                        Bundle args = new Bundle();
-                        if (userId > 0) {
-                            args.putLong("user_id", userId);
-                        } else {
-                            args.putLong("chat_id", -userId);
-                        }
-                        if (!(messagePeerReaction == null || messagePeerReaction.reaction == null)) {
-                            args.putInt("report_reaction_message_id", messageObject.getId());
-                            args.putLong("report_reaction_from_dialog_id", dialog_id);
-                        }
-                        ProfileActivity fragment = new ProfileActivity(args);
-                        presentFragment(fragment);
-                        closeMenu();
-                    }).setOnProfileLongSelectedListener((view, userId, messagePeerReaction) -> {
-                        if (messagePeerReaction == null || messagePeerReaction.reaction == null || userId == getUserConfig().getClientUserId() || !canDeleteReactions) {
-                            return;
-                        }
-
-                        final ArrayList<MessageObject> arrMessages = new ArrayList<>(1);
-                        arrMessages.add(messageObject);
-
-                        final TLObject userOrChat = getMessagesController().getUserOrChat(userId);
-                        final ArrayList<TLObject> actionParticipants = new ArrayList<>(1);
-                        actionParticipants.add(userOrChat);
-
-                        final TLRPC.ChannelParticipant[] participants = new TLRPC.ChannelParticipant[1];
-                        final TLRPC.TL_channels_getParticipant req = new TLRPC.TL_channels_getParticipant();
-                        req.channel = MessagesController.getInputChannel(currentChat);
-                        req.participant = MessagesController.getInputPeer(userOrChat);
-                        getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
-                            if (res != null) {
-                                getMessagesController().putUsers(res.users, false);
-                                getMessagesController().putChats(res.chats, false);
-                                participants[0] = res.participant;
-                            }
-                            new DeleteMessagesBottomSheet(this, currentChat,
-                                arrMessages, actionParticipants, participants,
-                                mergeDialogId, (int) getTopicId(),
-                                chatMode, true, () -> {}).show();
-                        });
-                        closeMenu();
-                    }), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+                    .setOnCustomEmojiSelectedListener((reactedUsersListView1, customEmojiStickerSets) -> showEmojiPacksAlertFromScrimMenu(customEmojiStickerSets))
+                    .setOnProfileSelectedListener((view1, userId, messagePeerReaction) -> openReactionProfile(userId, messagePeerReaction, messageObject.getId(), true))
+                    .setOnProfileLongSelectedListener((view, userId, messagePeerReaction) -> deleteReactionFromMenu(userId, messagePeerReaction, messageObject, canDeleteReactions)), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
                 if (canDeleteReactions) {
                     final int bgColor = Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, themeDelegate), 0.06f);
@@ -47118,30 +46279,10 @@ public class ChatActivity extends BaseFragment implements
                     if (scrimPopupWindow != this) {
                         return;
                     }
-                    scrimPopupWindow = null;
-                    menuDeleteItem = null;
-                    scrimPopupWindowItems = null;
-                    chatLayoutManager.setCanScrollVertically(true);
-                    if (scrimPopupWindowHideDimOnDismiss) {
-                        dimBehindView(false);
-                    } else {
-                        scrimPopupWindowHideDimOnDismiss = true;
-                    }
-                    if (chatActivityEnterView != null && chatActivityEnterView.getEditField() != null) {
-                        chatActivityEnterView.getEditField().setAllowDrawCursor(true);
-                    }
+                    onScrimPopupDismissed();
                 }
             };
-            scrimPopupWindow.setPauseNotifications(true);
-            scrimPopupWindow.setDismissAnimationDuration(220);
-            scrimPopupWindow.setOutsideTouchable(true);
-            scrimPopupWindow.setClippingEnabled(true);
-            scrimPopupWindow.setAnimationStyle(R.style.PopupContextAnimation);
-            scrimPopupWindow.setFocusable(true);
-            scrimPopupContainerLayout.measure(View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST));
-            scrimPopupWindow.setInputMethodMode(ActionBarPopupWindow.INPUT_METHOD_NOT_NEEDED);
-            scrimPopupWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED);
-            scrimPopupWindow.getContentView().setFocusableInTouchMode(true);
+            configureScrimPopupWindow(R.style.PopupContextAnimation, WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED);
 
             int totalHeight = contentView.getHeight();
             int height = scrimPopupContainerLayout.getMeasuredHeight();
@@ -47188,16 +46329,7 @@ public class ChatActivity extends BaseFragment implements
             scrimViewReaction = reaction.reaction.hashCode();
             scrimViewReactionAnimated = reaction.reaction instanceof TLRPC.TL_reactionCustomEmoji && LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_KEYBOARD);
             dimBehindView(cell, true, true);
-            hideHints(false);
-            if (topUndoView != null) {
-                topUndoView.hide(true, 1);
-            }
-            if (undoView != null) {
-                undoView.hide(true, 1);
-            }
-            if (chatActivityEnterView != null && chatActivityEnterView.getEditField() != null) {
-                chatActivityEnterView.getEditField().setAllowDrawCursor(false);
-            }
+            hideOverlaysForScrimPopup();
         } else if (messageObject.areTags() && (chatMode == 0 || chatMode == MODE_SAVED)) {
             closeMenu();
             openSearchWithText("");
@@ -47207,6 +46339,108 @@ public class ChatActivity extends BaseFragment implements
         } else if (reaction != null) {
             pressedReaction(cell, reaction, x, y);
         }
+    }
+
+    private void onScrimPopupDismissed() {
+        scrimPopupWindow = null;
+        menuDeleteItem = null;
+        scrimPopupWindowItems = null;
+        chatLayoutManager.setCanScrollVertically(true);
+        if (scrimPopupWindowHideDimOnDismiss) {
+            dimBehindView(false);
+        } else {
+            scrimPopupWindowHideDimOnDismiss = true;
+        }
+        if (chatActivityEnterView != null && chatActivityEnterView.getEditField() != null) {
+            chatActivityEnterView.getEditField().setAllowDrawCursor(true);
+        }
+    }
+
+    private void configureScrimPopupWindow(int animationStyle, int softInputMode) {
+        scrimPopupWindow.setPauseNotifications(true);
+        scrimPopupWindow.setDismissAnimationDuration(220);
+        scrimPopupWindow.setOutsideTouchable(true);
+        scrimPopupWindow.setClippingEnabled(true);
+        scrimPopupWindow.setAnimationStyle(animationStyle);
+        scrimPopupWindow.setFocusable(true);
+        scrimPopupContainerLayout.measure(View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST));
+        scrimPopupWindow.setInputMethodMode(ActionBarPopupWindow.INPUT_METHOD_NOT_NEEDED);
+        scrimPopupWindow.setSoftInputMode(softInputMode);
+        scrimPopupWindow.getContentView().setFocusableInTouchMode(true);
+    }
+
+    private void hideOverlaysForScrimPopup() {
+        hideHints(false);
+        if (topUndoView != null) {
+            topUndoView.hide(true, 1);
+        }
+        if (undoView != null) {
+            undoView.hide(true, 1);
+        }
+        if (chatActivityEnterView != null && chatActivityEnterView.getEditField() != null) {
+            chatActivityEnterView.getEditField().setAllowDrawCursor(false);
+        }
+    }
+
+    private void showEmojiPacksAlertFromScrimMenu(ArrayList<TLRPC.InputStickerSet> stickerSets) {
+        if (getParentActivity() == null || getContext() == null) return;
+        final EmojiPacksAlert alert = new EmojiPacksAlert(ChatActivity.this, getParentActivity(), themeDelegate, stickerSets) {
+            @Override
+            public void dismiss() {
+                super.dismiss();
+                dimBehindView(false);
+            }
+        };
+        alert.setCalcMandatoryInsets(isKeyboardVisible());
+        alert.setDimBehind(false);
+        closeMenu(false);
+        showDialog(alert);
+    }
+
+    private void openReactionProfile(long userId, TLRPC.MessagePeerReaction messagePeerReaction, int reportMessageId, boolean checkReactionNonNull) {
+        Bundle args = new Bundle();
+        if (userId > 0) {
+            args.putLong("user_id", userId);
+        } else {
+            args.putLong("chat_id", -userId);
+        }
+        if (!checkReactionNonNull || !(messagePeerReaction == null || messagePeerReaction.reaction == null)) {
+            args.putInt("report_reaction_message_id", reportMessageId);
+            args.putLong("report_reaction_from_dialog_id", dialog_id);
+        }
+        ProfileActivity fragment = new ProfileActivity(args);
+        presentFragment(fragment);
+        closeMenu();
+    }
+
+    private void deleteReactionFromMenu(long userId, TLRPC.MessagePeerReaction messagePeerReaction, MessageObject messageObject, boolean canDeleteReactions) {
+        if (messagePeerReaction == null || messagePeerReaction.reaction == null || userId == getUserConfig().getClientUserId() || !canDeleteReactions) {
+            return;
+        }
+
+        final ArrayList<MessageObject> arrMessages = new ArrayList<>(1);
+        arrMessages.add(messageObject);
+
+        final TLObject userOrChat = getMessagesController().getUserOrChat(userId);
+        final ArrayList<TLObject> actionParticipants = new ArrayList<>(1);
+        actionParticipants.add(userOrChat);
+
+        final TLRPC.ChannelParticipant[] participants = new TLRPC.ChannelParticipant[1];
+        final TLRPC.TL_channels_getParticipant req = new TLRPC.TL_channels_getParticipant();
+        req.channel = MessagesController.getInputChannel(currentChat);
+        req.participant = MessagesController.getInputPeer(userOrChat);
+        getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
+            if (res != null) {
+                getMessagesController().putUsers(res.users, false);
+                getMessagesController().putChats(res.chats, false);
+                participants[0] = res.participant;
+            }
+            new DeleteMessagesBottomSheet(this, currentChat,
+                    arrMessages, actionParticipants, participants,
+                    mergeDialogId, (int) getTopicId(),
+                    chatMode, true, () -> {}).show();
+        });
+        closeMenu();
     }
 
     private void pressedReaction(View cell, TLRPC.ReactionCount reaction, float x, float y) {
@@ -47358,21 +46592,7 @@ public class ChatActivity extends BaseFragment implements
         return -1;
     }
 
-    public void fillMessageMenu(
-        MessageObject primaryMessage,
-
-        ArrayList<Integer> icons,
-        ArrayList<CharSequence> items,
-        ArrayList<Integer> options
-    ) {
-        final MessageObject message = selectedObject;
-        final MessageObject.GroupedMessages groupedMessages = selectedObjectGroup;
-        final int type = getMessageType(message);
-        final boolean isEphemeral = message.isEphemeral();
-        final boolean isEphemeralFromBot = isEphemeral && !message.isOut();
-
-
-        boolean allowChatActions = true;
+    private boolean computeAllowPin(MessageObject message, boolean isEphemeral) {
         boolean allowPin;
         if (chatMode == MODE_SAVED || isQuickRepliesOrWelcomeMessagesMode() || isEphemeral) {
             allowPin = false;
@@ -47394,23 +46614,45 @@ public class ChatActivity extends BaseFragment implements
         if (UserObject.isReplyUser(dialog_id) || dialog_id == UserObject.VERIFY) {
             allowPin = false;
         }
-        allowPin = allowPin && message.getId() > 0 && (message.messageOwner.action == null || message.messageOwner.action instanceof TLRPC.TL_messageActionEmpty) && !message.isExpiredStory() && message.type != MessageObject.TYPE_STORY_MENTION;
+        return allowPin && message.getId() > 0 && (message.messageOwner.action == null || message.messageOwner.action instanceof TLRPC.TL_messageActionEmpty) && !message.isExpiredStory() && message.type != MessageObject.TYPE_STORY_MENTION;
+    }
+
+    private boolean canEditGroupedCaptions(MessageObject.GroupedMessages groupedMessages) {
+        int captionsCount = 0;
+        for (int a = 0, N = groupedMessages.messages.size(); a < N; a++) {
+            MessageObject messageObject = groupedMessages.messages.get(a);
+            if (a == 0 || !TextUtils.isEmpty(messageObject.caption)) {
+                selectedObjectToEditCaption = messageObject;
+                if (!TextUtils.isEmpty(messageObject.caption)) {
+                    captionsCount++;
+                }
+            }
+        }
+        return captionsCount < 2;
+    }
+
+    public void fillMessageMenu(
+        MessageObject primaryMessage,
+
+        ArrayList<Integer> icons,
+        ArrayList<CharSequence> items,
+        ArrayList<Integer> options
+    ) {
+        final MessageObject message = selectedObject;
+        final MessageObject.GroupedMessages groupedMessages = selectedObjectGroup;
+        final int type = getMessageType(message);
+        final boolean isEphemeral = message.isEphemeral();
+        final boolean isEphemeralFromBot = isEphemeral && !message.isOut();
+
+
+        boolean allowChatActions = true;
+        boolean allowPin = computeAllowPin(message, isEphemeral);
         boolean noforwards = isPeerNoForwards() || message.messageOwner.noforwards || getDialogId() == UserObject.VERIFY;
         boolean noforwardsOrPaidMedia = noforwards || message.type == MessageObject.TYPE_PAID_MEDIA;
         boolean allowUnpin = !isEphemeral && message.getDialogId() != mergeDialogId && allowPin && (pinnedMessageObjects.containsKey(message.getId()) || groupedMessages != null && !groupedMessages.messages.isEmpty() && pinnedMessageObjects.containsKey(groupedMessages.messages.get(0).getId())) && !message.isExpiredStory();
         boolean allowEdit = !isEphemeral && message.canEditMessage(currentChat) && !chatActivityEnterView.hasAudioToSend() && message.getDialogId() != mergeDialogId && message.type != MessageObject.TYPE_STORY && message.type != MessageObject.TYPE_POLL;
         if (allowEdit && groupedMessages != null) {
-            int captionsCount = 0;
-            for (int a = 0, N = groupedMessages.messages.size(); a < N; a++) {
-                MessageObject messageObject = groupedMessages.messages.get(a);
-                if (a == 0 || !TextUtils.isEmpty(messageObject.caption)) {
-                    selectedObjectToEditCaption = messageObject;
-                    if (!TextUtils.isEmpty(messageObject.caption)) {
-                        captionsCount++;
-                    }
-                }
-            }
-            allowEdit = captionsCount < 2;
+            allowEdit = canEditGroupedCaptions(groupedMessages);
         }
         if (message.isExpiredStory() || chatMode == MODE_SCHEDULED || threadMessageObjects != null && threadMessageObjects.contains(message) ||
             message.isSponsored() || type == 1 && message.getDialogId() == mergeDialogId ||
@@ -47774,53 +47016,12 @@ public class ChatActivity extends BaseFragment implements
                         items.add(LocaleController.getString(R.string.AddToStickers));
                         options.add(OPTION_ADD_TO_STICKERS_OR_MASKS);
                         icons.add(R.drawable.msg_sticker);
-                        TLRPC.Document document = selectedObject.getDocument();
-                        if (!getMediaDataController().isStickerInFavorites(document)) {
-                            if (getMediaDataController().canAddStickerToFavorites()) {
-                                items.add(LocaleController.getString(R.string.AddToFavorites));
-                                options.add(OPTION_ADD_STICKER_TO_FAVORITES);
-                                icons.add(R.drawable.msg_fave);
-                            }
-                        } else {
-                            items.add(LocaleController.getString(R.string.DeleteFromFavorites));
-                            options.add(OPTION_DELETE_STICKER_FROM_FAVORITES);
-                            icons.add(R.drawable.msg_unfave);
-                        }
+                        addStickerFavoriteMenuItem(selectedObject, icons, items, options);
                     }
                 } else if (type == 8) {
-                    long uid = selectedObject.messageOwner.media.user_id;
-                    TLRPC.User user = null;
-                    if (uid != 0) {
-                        user = MessagesController.getInstance(currentAccount).getUser(uid);
-                    }
-                    if (user != null && user.id != getUserConfig().getClientUserId() && getContactsController().contactsDict.get(user.id) == null) {
-                        items.add(LocaleController.getString(R.string.AddContactTitle));
-                        options.add(OPTION_ADD_CONTACT);
-                        icons.add(R.drawable.msg_addcontact);
-                    }
-                    if (!TextUtils.isEmpty(selectedObject.messageOwner.media.phone_number)) {
-                        if (!noforwardsOrPaidMedia) {
-                            items.add(LocaleController.getString(R.string.Copy));
-                            options.add(OPTION_COPY_PHONE_NUMBER);
-                            icons.add(R.drawable.msg_copy);
-                        }
-                        items.add(LocaleController.getString(R.string.Call));
-                        options.add(OPTION_CALL);
-                        icons.add(R.drawable.msg_callback);
-                    }
+                    addContactMenuItems(selectedObject, noforwardsOrPaidMedia, icons, items, options);
                 } else if (type == 9) {
-                    TLRPC.Document document = selectedObject.getDocument();
-                    if (!getMediaDataController().isStickerInFavorites(document)) {
-                        if (getMediaDataController().canAddStickerToFavorites()) {
-                            items.add(LocaleController.getString(R.string.AddToFavorites));
-                            options.add(OPTION_ADD_STICKER_TO_FAVORITES);
-                            icons.add(R.drawable.msg_fave);
-                        }
-                    } else {
-                        items.add(LocaleController.getString(R.string.DeleteFromFavorites));
-                        options.add(OPTION_DELETE_STICKER_FROM_FAVORITES);
-                        icons.add(R.drawable.msg_unfave);
-                    }
+                    addStickerFavoriteMenuItem(selectedObject, icons, items, options);
                 }
 
                 if (selectedObject.messageOwner != null && selectedObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftOnchainOffer) {
@@ -47979,26 +47180,7 @@ public class ChatActivity extends BaseFragment implements
                     options.add(OPTION_ADD_TO_STICKERS_OR_MASKS);
                     icons.add(R.drawable.msg_sticker);
                 } else if (type == 8) {
-                    long uid = selectedObject.messageOwner.media.user_id;
-                    TLRPC.User user = null;
-                    if (uid != 0) {
-                        user = MessagesController.getInstance(currentAccount).getUser(uid);
-                    }
-                    if (user != null && user.id != getUserConfig().getClientUserId() && getContactsController().contactsDict.get(user.id) == null) {
-                        items.add(LocaleController.getString(R.string.AddContactTitle));
-                        options.add(OPTION_ADD_CONTACT);
-                        icons.add(R.drawable.msg_addcontact);
-                    }
-                    if (!TextUtils.isEmpty(selectedObject.messageOwner.media.phone_number)) {
-                        if (!noforwardsOrPaidMedia) {
-                            items.add(LocaleController.getString(R.string.Copy));
-                            options.add(OPTION_COPY_PHONE_NUMBER);
-                            icons.add(R.drawable.msg_copy);
-                        }
-                        items.add(LocaleController.getString(R.string.Call));
-                        options.add(OPTION_CALL);
-                        icons.add(R.drawable.msg_callback);
-                    }
+                    addContactMenuItems(selectedObject, noforwardsOrPaidMedia, icons, items, options);
                 }
                 items.add(LocaleController.getString(chatMode == MODE_SAVED && threadMessageId != getUserConfig().getClientUserId() ? R.string.Remove : R.string.Delete));
                 options.add(OPTION_DELETE);
@@ -48028,6 +47210,44 @@ public class ChatActivity extends BaseFragment implements
             items.add(getString(R.string.WelcomeMessageRevert));
             options.add(OPTION_WELCOME_REVERT);
             icons.add(R.drawable.outline_revert_24);
+        }
+    }
+
+    private void addStickerFavoriteMenuItem(MessageObject selectedObject, ArrayList<Integer> icons, ArrayList<CharSequence> items, ArrayList<Integer> options) {
+        TLRPC.Document document = selectedObject.getDocument();
+        if (!getMediaDataController().isStickerInFavorites(document)) {
+            if (getMediaDataController().canAddStickerToFavorites()) {
+                items.add(LocaleController.getString(R.string.AddToFavorites));
+                options.add(OPTION_ADD_STICKER_TO_FAVORITES);
+                icons.add(R.drawable.msg_fave);
+            }
+        } else {
+            items.add(LocaleController.getString(R.string.DeleteFromFavorites));
+            options.add(OPTION_DELETE_STICKER_FROM_FAVORITES);
+            icons.add(R.drawable.msg_unfave);
+        }
+    }
+
+    private void addContactMenuItems(MessageObject selectedObject, boolean noforwardsOrPaidMedia, ArrayList<Integer> icons, ArrayList<CharSequence> items, ArrayList<Integer> options) {
+        long uid = selectedObject.messageOwner.media.user_id;
+        TLRPC.User user = null;
+        if (uid != 0) {
+            user = MessagesController.getInstance(currentAccount).getUser(uid);
+        }
+        if (user != null && user.id != getUserConfig().getClientUserId() && getContactsController().contactsDict.get(user.id) == null) {
+            items.add(LocaleController.getString(R.string.AddContactTitle));
+            options.add(OPTION_ADD_CONTACT);
+            icons.add(R.drawable.msg_addcontact);
+        }
+        if (!TextUtils.isEmpty(selectedObject.messageOwner.media.phone_number)) {
+            if (!noforwardsOrPaidMedia) {
+                items.add(LocaleController.getString(R.string.Copy));
+                options.add(OPTION_COPY_PHONE_NUMBER);
+                icons.add(R.drawable.msg_copy);
+            }
+            items.add(LocaleController.getString(R.string.Call));
+            options.add(OPTION_CALL);
+            icons.add(R.drawable.msg_callback);
         }
     }
 
