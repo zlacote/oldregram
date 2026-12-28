@@ -343,6 +343,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/FilterChatlistActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/FilteredSearchView.java
 /TMessagesProj/src/main/java/org/telegram/ui/FiltersSetupActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/GroupCallActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/GroupCallTabletGridAdapter.java
 /TMessagesProj/src/main/java/org/telegram/ui/GroupCreateActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/GroupCreateFinalActivity.java

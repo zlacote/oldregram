@@ -25929,7 +25929,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                     } else {
                         builder.setMessage(LocaleController.getString("PinMessageAlertChat", R.string.PinMessageAlertChat));
                     }
-                    checks = new boolean[]{false, false};
+                    checks = new boolean[]{false, UserObject.isUserSelf(currentUser)};
                     if (!UserObject.isUserSelf(currentUser)) {
                         FrameLayout frameLayout = new FrameLayout(getParentActivity());
                         CheckBoxCell cell = new CheckBoxCell(getParentActivity(), 1, themeDelegate);

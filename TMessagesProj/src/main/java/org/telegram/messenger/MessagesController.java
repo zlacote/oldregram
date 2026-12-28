@@ -6084,7 +6084,7 @@ public class MessagesController extends BaseController implements NotificationCe
         req.id = id;
         req.unpin = unpin;
         req.silent = !notify;
-        req.pm_oneside = oneSide;
+        req.pm_oneside = oneSide && (user == null || !UserObject.isUserSelf(user));
         getConnectionsManager().sendRequest(req, (response, error) -> {
             if (error == null) {
                 ArrayList<Integer> ids = new ArrayList<>();
