@@ -73,6 +73,7 @@
 /TMessagesProj/src/main/java/org/telegram/messenger/SecretChatHelper.java
 /TMessagesProj/src/main/java/org/telegram/messenger/SegmentTree.java
 /TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
+/TMessagesProj/src/main/java/org/telegram/messenger/SmsReceiver.java
 /TMessagesProj/src/main/java/org/telegram/messenger/SvgHelper.java
 /TMessagesProj/src/main/java/org/telegram/messenger/TranslateController.java
 /TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java
