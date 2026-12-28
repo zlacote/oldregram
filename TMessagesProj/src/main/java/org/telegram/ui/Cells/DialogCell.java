@@ -592,8 +592,18 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     public float nameLayoutTranslateX;
     private boolean nameLayoutEllipsizeLeft;
     private boolean nameLayoutEllipsizeByGradient;
-    private Paint fadePaint;
-    private Paint fadePaintBack;
+    private static Paint fadePaint;
+    private static Paint fadePaintBack;
+    private static float fadePaintDensity;
+    private static final int[] FADE_LEFT_COLORS = new int[]{0xffffffff, 0};
+    private static final int[] FADE_RIGHT_COLORS = new int[]{0, 0xffffffff};
+    private static final float[] FADE_POSITIONS = new float[]{0f, 1f};
+    private static final PorterDuffXfermode DST_OUT_XFERMODE = new PorterDuffXfermode(PorterDuff.Mode.DST_OUT);
+    private static final String[] PRINTING_REPLACE_SOURCES = new String[]{"..."};
+    private static final String[] PRINTING_REPLACE_DESTINATIONS = new String[]{""};
+    private static final float[] REORDER_GRADIENT_POSITIONS = new float[]{0f, 1f};
+    private static final PorterDuffColorFilter WHITE_SRC_IN_FILTER = new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
+    private static final Comparator<MessageObject> MESSAGE_ID_COMPARATOR = Comparator.comparingInt(MessageObject::getId);
     private boolean drawNameLock;
     private int nameMuteLeft;
     private int nameMutedIconLeft;
@@ -659,6 +669,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private int gramTransferLeft;
     private LayerDrawable gramTransferDrawable;
     private int gramTransferColor;
+    private boolean gramTransferColorSet;
     private boolean drawCount2 = true;
     private int countTop;
     private int countLeft;
@@ -1661,7 +1672,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
                     SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder();
 
-                    printingString = TextUtils.replace(printingString, new String[]{"..."}, new String[]{""});
+                    printingString = TextUtils.replace(printingString, PRINTING_REPLACE_SOURCES, PRINTING_REPLACE_DESTINATIONS);
                     if (printingStringType == 5) {
                         printingStringReplaceIndex = printingString.toString().indexOf("**oo**");
                     }
@@ -3874,6 +3885,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     private GradientDrawable archiveFadeGradientDrawable;
     private int archiveFadeGradientDrawableColor;
+    private int[] archiveFadeColors;
 
     @SuppressLint("DrawAllocation")
     @Override
@@ -4197,14 +4209,21 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
             if (nameLayout != null) {
                 if (nameLayoutEllipsizeByGradient && !nameLayoutFits) {
-                    if (nameLayoutEllipsizeLeft && fadePaint == null) {
-                        fadePaint = new Paint();
-                        fadePaint.setShader(new LinearGradient(0, 0, dp(24), 0, new int[]{0xffffffff, 0}, new float[]{0f, 1f}, Shader.TileMode.CLAMP));
-                        fadePaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
+                    if (fadePaintDensity != AndroidUtilities.density) {
+                        fadePaint = null;
+                        fadePaintBack = null;
+                        fadePaintDensity = AndroidUtilities.density;
+                    }
+                    if (nameLayoutEllipsizeLeft) {
+                        if (fadePaint == null) {
+                            fadePaint = new Paint();
+                            fadePaint.setShader(new LinearGradient(0, 0, dp(24), 0, FADE_LEFT_COLORS, FADE_POSITIONS, Shader.TileMode.CLAMP));
+                            fadePaint.setXfermode(DST_OUT_XFERMODE);
+                        }
                     } else if (fadePaintBack == null) {
                         fadePaintBack = new Paint();
-                        fadePaintBack.setShader(new LinearGradient(0, 0, dp(24), 0, new int[]{0, 0xffffffff}, new float[]{0f, 1f}, Shader.TileMode.CLAMP));
-                        fadePaintBack.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
+                        fadePaintBack.setShader(new LinearGradient(0, 0, dp(24), 0, FADE_RIGHT_COLORS, FADE_POSITIONS, Shader.TileMode.CLAMP));
+                        fadePaintBack.setXfermode(DST_OUT_XFERMODE);
                     }
                     canvas.saveLayerAlpha(0, 0, getMeasuredWidth(), getMeasuredHeight(), 255, Canvas.ALL_SAVE_FLAG);
                     canvas.clipRect(nameLeft, 0, nameLeft + nameWidth, getMeasuredHeight());
@@ -4723,7 +4742,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
                 final int color = Theme.getColor(isCounterMuted()
                     ? Theme.key_chats_unreadCounterMuted : Theme.key_chats_unreadCounter, resourcesProvider);
-                if (gramTransferColor != color) {
+                if (gramTransferColor != color || !gramTransferColorSet) {
+                    gramTransferColorSet = true;
                     gramTransferDrawable.getDrawable(0).setColorFilter(new PorterDuffColorFilter(gramTransferColor = color, PorterDuff.Mode.SRC_IN));
                 }
                 final int top = countTop + (dp(BADGE_SIZE) - dp(28)) / 2;
@@ -4943,11 +4963,14 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (archiveFadeGradientDrawable == null) {
                 archiveFadeGradientDrawable = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, null);
             }
-            if (archiveFadeGradientDrawableColor != color) {
+            if (archiveFadeGradientDrawableColor != color || archiveFadeColors == null) {
                 archiveFadeGradientDrawableColor = color;
-                archiveFadeGradientDrawable.setColors(new int[] {
-                    color, color & 0x00FFFFFF
-                });
+                if (archiveFadeColors == null) {
+                    archiveFadeColors = new int[2];
+                }
+                archiveFadeColors[0] = color;
+                archiveFadeColors[1] = color & 0x00FFFFFF;
+                archiveFadeGradientDrawable.setColors(archiveFadeColors);
             }
 
             final float alpha = MathUtils.clamp(((1f - archivePullProgress) - 0.05f) * 10, 0, 1);
@@ -5061,17 +5084,25 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
 
     private int reorderGradientLastColor;
+    private int reorderGradientLastWidth;
+    private int[] reorderGradientColors;
     private Paint reorderGradientPaint;
     private Paint getPaintReorderGradient() {
         final int color = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
-        if (reorderGradientLastColor != color || reorderGradientPaint == null) {
+        final int width = dp(24);
+        if (reorderGradientLastColor != color || reorderGradientLastWidth != width || reorderGradientPaint == null) {
             reorderGradientLastColor = color;
+            reorderGradientLastWidth = width;
 
             if (reorderGradientPaint == null) {
                 reorderGradientPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             }
+            if (reorderGradientColors == null) {
+                reorderGradientColors = new int[2];
+            }
+            reorderGradientColors[1] = color;
 
-            LinearGradient shader = new LinearGradient(0, 0, dp(24), 0, new int[]{0, color}, new float[] {0, 1}, Shader.TileMode.CLAMP);
+            LinearGradient shader = new LinearGradient(0, 0, width, 0, reorderGradientColors, REORDER_GRADIENT_POSITIONS, Shader.TileMode.CLAMP);
             reorderGradientPaint.setShader(shader);
         }
         return reorderGradientPaint;
@@ -5081,6 +5112,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private Drawable lockDrawable;
 
     private int starBgColor;
+    private boolean starBgColorSet;
     private Drawable starFg, starBg;
 
     public boolean drawAvatarOverlays(Canvas canvas) {
@@ -5095,7 +5127,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 starBg = getContext().getResources().getDrawable(R.drawable.star_small_outline).mutate();
             }
             final int bg = Theme.getColor(Theme.key_windowBackgroundWhite);
-            if (starBgColor != bg) {
+            if (starBgColor != bg || !starBgColorSet) {
+                starBgColorSet = true;
                 starBg.setColorFilter(new PorterDuffColorFilter(starBgColor = bg, PorterDuff.Mode.SRC_IN));
             }
             if (starFg == null) {
@@ -5128,7 +5161,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             canvas.drawCircle(left, top, dp(10) * lockT, premiumGradient.paint);
             if (lockDrawable == null) {
                 lockDrawable = getContext().getResources().getDrawable(R.drawable.msg_mini_lock2).mutate();
-                lockDrawable.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+                lockDrawable.setColorFilter(WHITE_SRC_IN_FILTER);
             }
             lockDrawable.setBounds(
                     (int) (left - lockDrawable.getIntrinsicWidth() / 2f * .875f * lockT),
@@ -5790,7 +5823,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         } else if (groupMessages != null && groupMessages.size() > 1 && TextUtils.isEmpty(restrictionReason) && currentDialogFolderId == 0 && encryptedChat == null) {
             thumbsCount = 0;
             hasVideoThumb = false;
-            Collections.sort(groupMessages, Comparator.comparingInt(MessageObject::getId));
+            Collections.sort(groupMessages, MESSAGE_ID_COMPARATOR);
             for (int i = 0; i < Math.min(3, groupMessages.size()); ++i) {
                 MessageObject message = groupMessages.get(i);
                 if (message != null && !message.needDrawBluredPreview() && (message.isPhoto() || message.isNewGif() || message.isVideo() || message.isRoundVideo() || message.isStoryMedia())) {
@@ -6458,6 +6491,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     private static class ForumFormattedNames {
+        private static final Comparator<TLRPC.TL_forumTopic> TOPIC_TOP_MESSAGE_COMPARATOR = Comparator.comparingInt(o -> -o.top_message);
         private final DialogCell parent;
         int lastMessageId;
 
@@ -6500,7 +6534,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 boolean hasDivider = false;
                 if (topics != null && !topics.isEmpty()) {
                     topics = new ArrayList<>(topics);
-                    Collections.sort(topics, Comparator.comparingInt(o -> -o.top_message));
+                    Collections.sort(topics, TOPIC_TOP_MESSAGE_COMPARATOR);
                     SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder();
                     long topMessageTopicId = 0;
                     int boldLen = 0;

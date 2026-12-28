@@ -2950,8 +2950,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     }
                 };
             }
+            final int starColor = getThemedColor(Theme.key_profile_verifiedBackground);
+            if (premiumStarColorFilter == null || starColor != lastPremiumStarColor) {
+                lastPremiumStarColor = starColor;
+                premiumStarColorFilter = new PorterDuffColorFilter(starColor, PorterDuff.Mode.MULTIPLY);
+            }
             // remember the tint: the theme hook only recolors when the color differs from the last one applied
-            premiumStar.setColorFilter(new PorterDuffColorFilter(lastPremiumStarColor = getThemedColor(Theme.key_profile_verifiedBackground), PorterDuff.Mode.MULTIPLY));
+            premiumStar.setColorFilter(premiumStarColorFilter);
             statusDrawable.set(premiumStar, animated);
             statusDrawable.setParticles(false, animated);
             actionBar.setRightDrawableOnClick(e -> {
@@ -5164,7 +5169,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 ThemeBind.drawableColorFilter(this, stealthDrawable, Theme.key_actionBarDefaultSubmenuItemIcon, DialogsActivity.this.getResourceProvider(), PorterDuff.Mode.MULTIPLY);
                             }
 
-                            lockIcon.setColorFilter(new PorterDuffColorFilter(ColorUtils.blendARGB(Color.WHITE, Color.BLACK, 0.5f), PorterDuff.Mode.MULTIPLY));
+                            if (stealthLockColorFilter == null) {
+                                stealthLockColorFilter = new PorterDuffColorFilter(ColorUtils.blendARGB(Color.WHITE, Color.BLACK, 0.5f), PorterDuff.Mode.MULTIPLY);
+                            }
+                            lockIcon.setColorFilter(stealthLockColorFilter);
                             stealthModeLockedDrawable = new CombinedDrawable(stealthDrawable, lockIcon);
                         }
                     }
@@ -12269,7 +12277,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
                 ActionBarMenuItem speedItem = searchViewPager.getSpeedItem();
                 if (speedItem != null) {
-                    speedItem.getIconView().setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_actionBarActionModeDefaultIcon), PorterDuff.Mode.SRC_IN));
+                    final int iconColor = getThemedColor(Theme.key_actionBarActionModeDefaultIcon);
+                    if (speedItemColorFilter == null || iconColor != lastSpeedItemColor) {
+                        lastSpeedItemColor = iconColor;
+                        speedItemColorFilter = new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN);
+                    }
+                    speedItem.getIconView().setColorFilter(speedItemColorFilter);
                 }
             }
         }, Theme.key_actionBarActionModeDefault, Theme.key_actionBarActionModeDefaultIcon));
@@ -14427,12 +14440,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private int lastLogoDrawableColor;
     private int lastPremiumStarColor;
+    private PorterDuffColorFilter premiumStarColorFilter;
+    private int lastSpeedItemColor;
+    private PorterDuffColorFilter speedItemColorFilter;
+    private PorterDuffColorFilter stealthLockColorFilter;
 
     private void updateStatusColors() {
         final int color = getThemedColor(Theme.key_profile_verifiedBackground);
-        if (premiumStar != null && color != lastPremiumStarColor) {
+        if (premiumStar != null && (premiumStarColorFilter == null || color != lastPremiumStarColor)) {
             lastPremiumStarColor = color;
-            premiumStar.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
+            premiumStarColorFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY);
+            premiumStar.setColorFilter(premiumStarColorFilter);
         }
         if (statusDrawable != null) {
             statusDrawable.setColor(color);

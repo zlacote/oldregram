@@ -122,11 +122,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.GregorianCalendar;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.TimeZone;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -369,6 +371,53 @@ public class MessageObject {
     public static Pattern urlPattern;
     public static Pattern instagramUrlPattern;
     public static Pattern videoTimeUrlPattern;
+    private static final Pattern SLASH_REPLACE_PATTERN = Pattern.compile("∕|⁄|%E2%81%84|%E2%88%95");
+    private static final Pattern SEARCH_SPLIT_PATTERN = Pattern.compile("[^\\p{L}#$]+");
+    private static final Comparator<TLRPC.MessageEntity> ENTITY_OFFSET_COMPARATOR = (o1, o2) -> Integer.compare(o1.offset, o2.offset);
+    private static final ThreadLocal<Calendar> CALENDAR_CACHE = new ThreadLocal<Calendar>() {
+        @Override
+        protected Calendar initialValue() {
+            return new GregorianCalendar();
+        }
+    };
+    private static final ThreadLocal<StringBuilder> KEY_BUILDER_CACHE = new ThreadLocal<StringBuilder>() {
+        @Override
+        protected StringBuilder initialValue() {
+            return new StringBuilder(16);
+        }
+    };
+
+    private static String normalizeUrlSlashes(String url) {
+        if (url != null && (url.indexOf('\u2215') >= 0 || url.indexOf('\u2044') >= 0 || url.indexOf("%E2%8") >= 0)) {
+            return SLASH_REPLACE_PATTERN.matcher(url).replaceAll("/");
+        }
+        return url;
+    }
+
+    private void initDateKeys(int date, boolean isAdminLog) {
+        Calendar rightNow = CALENDAR_CACHE.get();
+        rightNow.setTimeZone(TimeZone.getDefault());
+        rightNow.setTimeInMillis((long) date * 1000);
+        int dateDay = rightNow.get(Calendar.DAY_OF_YEAR);
+        int dateYear = rightNow.get(Calendar.YEAR);
+        int dateMonth = rightNow.get(Calendar.MONTH);
+        StringBuilder sb = KEY_BUILDER_CACHE.get();
+        sb.setLength(0);
+        sb.append(dateYear).append('_');
+        if (dateMonth >= 0 && dateMonth < 10) {
+            sb.append('0');
+        }
+        sb.append(dateMonth);
+        monthKey = sb.toString();
+        sb.append('_');
+        if (dateDay >= 0 && dateDay < 10) {
+            sb.append('0');
+        }
+        sb.append(dateDay);
+        dateKey = sb.toString();
+        int mult = isAdminLog ? 1000 : 10000;
+        dateKeyInt = dateYear + mult * dateMonth + mult * 100 * dateDay;
+    }
 
     public CharSequence vCardData;
 
@@ -1206,9 +1255,11 @@ public class MessageObject {
                 .draw(canvas, x, cy, textColor, alpha);
         }
 
+        private static final Pattern LANGUAGE_STRIP_PATTERN = Pattern.compile("\\W|lang$");
+
         public static String capitalizeLanguage(String lng) {
             if (lng == null) return null;
-            String llng = lng.toLowerCase().replaceAll("\\W|lang$", "");
+            String llng = LANGUAGE_STRIP_PATTERN.matcher(lng.toLowerCase()).replaceAll("");
             switch (llng) {
                 case "js":
                 case "javascript":
@@ -1360,6 +1411,8 @@ public class MessageObject {
             }
             return pos;
         }
+
+        private static final Comparator<GroupedMessagePosition> GROUPED_POSITION_X_COMPARATOR = (p1, p2) -> Integer.compare(p1.minX, p2.minX);
 
         private int maxSizeWidth = 800;
 
@@ -1828,6 +1881,7 @@ public class MessageObject {
             final float gap = AndroidUtilities.dp(3);
             // with the topics side menu the cells are moved past it (ChatMessageCell#updateTranslation)
             final float contentWidth = listWidth - pad * 2 - (messages.get(0).sideMenuEnabled ? AndroidUtilities.dp(ChatActivity.SIDE_MENU_WIDTH) : 0);
+            final ArrayList<GroupedMessagePosition> row = new ArrayList<>(count);
             for (int a = 0; a < count; a++) {
                 final GroupedMessagePosition first = posArray.get(a);
                 if ((first.flags & POSITION_FLAG_LEFT) == 0) {
@@ -1844,14 +1898,14 @@ public class MessageObject {
                     continue;
                 }
                 final float unit = contentWidth / rowUnits;
-                final ArrayList<GroupedMessagePosition> row = new ArrayList<>();
+                row.clear();
                 for (int b = 0; b < count; b++) {
                     final GroupedMessagePosition pos = posArray.get(b);
                     if (pos.minY == first.minY) {
                         row.add(pos);
                     }
                 }
-                Collections.sort(row, (p1, p2) -> p1.minX - p2.minX);
+                Collections.sort(row, GROUPED_POSITION_X_COMPARATOR);
                 // each cell ends in the middle of the gap after its item, so it fully contains it
                 int units = 0;
                 int spanStart = 0;
@@ -2102,14 +2156,7 @@ public class MessageObject {
         }
         measureInlineBotButtons();
 
-        Calendar rightNow = new GregorianCalendar();
-        rightNow.setTimeInMillis((long) (messageOwner.date) * 1000);
-        int dateDay = rightNow.get(Calendar.DAY_OF_YEAR);
-        int dateYear = rightNow.get(Calendar.YEAR);
-        int dateMonth = rightNow.get(Calendar.MONTH);
-        dateKey = String.format("%d_%02d_%02d", dateYear, dateMonth, dateDay);
-        dateKeyInt = dateYear + 10000 * dateMonth + 10000 * 100 * dateDay;
-        monthKey = String.format("%d_%02d", dateYear, dateMonth);
+        initDateKeys(messageOwner.date, false);
 
         createMessageSendInfo();
         generateCaption();
@@ -2374,14 +2421,7 @@ public class MessageObject {
             fromUser = MessagesController.getInstance(currentAccount).getUser(event.user_id);
         }
 
-        Calendar rightNow = new GregorianCalendar();
-        rightNow.setTimeInMillis((long) (event.date) * 1000);
-        int dateDay = rightNow.get(Calendar.DAY_OF_YEAR);
-        int dateYear = rightNow.get(Calendar.YEAR);
-        int dateMonth = rightNow.get(Calendar.MONTH);
-        dateKey = String.format("%d_%02d_%02d", dateYear, dateMonth, dateDay);
-        dateKeyInt = dateYear + 1000 * dateMonth + 1000 * 100 * dateDay;
-        monthKey = String.format("%d_%02d", dateYear, dateMonth);
+        initDateKeys(event.date, true);
 
         TLRPC.Peer peer_id = new TLRPC.TL_peerChannel();
         peer_id.channel_id = chat.id;
@@ -3819,7 +3859,7 @@ public class MessageObject {
                 entity.length = username.length() + 1;
                 entities.add(entity);
             }
-            return String.format("%1$s (@%2$s)", name, username);
+            return name + " (@" + username + ")";
         }
         return name;
     }
@@ -6325,7 +6365,7 @@ public class MessageObject {
                     if (isSticker() || isAnimatedStickerDocument(getDocumentFast(), true)) {
                         String sch = getStickerChar();
                         if (sch != null && sch.length() > 0) {
-                            messageText = String.format("%s %s", sch, getString(R.string.AttachSticker));
+                            messageText = sch + " " + getString(R.string.AttachSticker);
                         } else {
                             messageText = getString(R.string.AttachSticker);
                         }
@@ -6794,7 +6834,7 @@ public class MessageObject {
             if (isStickerDocument(media.document) || isAnimatedStickerDocument(media.document, true)) {
                 String sch = getStickerChar();
                 if (sch != null && sch.length() > 0) {
-                    return String.format("%s %s", sch, getString(R.string.AttachSticker));
+                    return sch + " " + getString(R.string.AttachSticker);
                 } else {
                     return getString(R.string.AttachSticker);
                 }
@@ -7427,8 +7467,7 @@ public class MessageObject {
     private void applyDocumentThumbs(TLRPC.Document document, boolean update, boolean resetIfNull) {
         if (isDocumentHasThumb(document)) {
             if (!update || (resetIfNull && photoThumbs == null)) {
-                photoThumbs = new ArrayList<>();
-                photoThumbs.addAll(document.thumbs);
+                photoThumbs = new ArrayList<>(document.thumbs);
             } else if (photoThumbs != null && !photoThumbs.isEmpty()) {
                 updatePhotoSizeLocations(photoThumbs, document.thumbs);
             }
@@ -8011,10 +8050,7 @@ public class MessageObject {
                                 url = new URLSpanBotCommand(charSequence.subSequence(start, end).toString(), isOut ? 1 : 0);
                             }
                         } else {
-                            String uri = charSequence.subSequence(start, end).toString();
-                            if (uri != null) {
-                                uri = uri.replaceAll("∕|⁄|%E2%81%84|%E2%88%95", "/");
-                            }
+                            String uri = normalizeUrlSlashes(charSequence.subSequence(start, end).toString());
                             url = new URLSpanNoUnderline(uri);
                         }
                     }
@@ -8310,22 +8346,35 @@ public class MessageObject {
         }
 
         ArrayList<TextStyleSpan.TextStyleRun> runs = new ArrayList<>();
-        ArrayList<TLRPC.MessageEntity> entitiesCopy = new ArrayList<>(entities);
-
-        Collections.sort(entitiesCopy, (o1, o2) -> {
-            if (o1.offset > o2.offset) {
-                return 1;
-            } else if (o1.offset < o2.offset) {
-                return -1;
+        boolean sorted = true;
+        for (int a = 1, N = entities.size(); a < N; a++) {
+            if (entities.get(a - 1).offset > entities.get(a).offset) {
+                sorted = false;
+                break;
             }
-            return 0;
-        });
+        }
+        List<TLRPC.MessageEntity> entitiesCopy;
+        if (sorted) {
+            entitiesCopy = entities;
+        } else {
+            entitiesCopy = new ArrayList<>(entities);
+            Collections.sort(entitiesCopy, ENTITY_OFFSET_COMPARATOR);
+        }
+        boolean hasBlockEntities = false;
         for (int a = 0, N = entitiesCopy.size(); a < N; a++) {
             TLRPC.MessageEntity entity = entitiesCopy.get(a);
             if (entity.length <= 0 || entity.offset < 0 || entity.offset >= text.length()) {
                 continue;
             } else if (entity.offset + entity.length > text.length()) {
                 entity.length = text.length() - entity.offset;
+            }
+
+            if (
+                entity instanceof TLRPC.TL_messageEntityBlockquote ||
+                entity instanceof TLRPC.TL_messageEntityPre ||
+                entity instanceof TLRPC.TL_messageEntityDiffReplace
+            ) {
+                hasBlockEntities = true;
             }
 
             if (!useManualParse ||
@@ -8519,11 +8568,8 @@ public class MessageObject {
                 if (linksCount >= MediaDataController.MAX_LINKS_COUNT) continue;
                 linksCount++;
                 hasUrls = true;
-                String lowerCase = url.toLowerCase();
-                url = !lowerCase.contains("://") ? (BotWebViewContainer.isTonsite(url) ? "tonsite://" : "http://") + url : url;
-                if (url != null) {
-                    url = url.replaceAll("∕|⁄|%E2%81%84|%E2%88%95", "/");
-                }
+                url = !url.contains("://") ? (BotWebViewContainer.isTonsite(url) ? "tonsite://" : "http://") + url : url;
+                url = normalizeUrlSlashes(url);
                 if (Browser.isTonsitePunycode(url)) continue;
                 spannable.setSpan(new URLSpanBrowser(url, run), run.start, run.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             } else if (run.urlEntity instanceof TLRPC.TL_messageEntityFormattedDate) {
@@ -8546,16 +8592,13 @@ public class MessageObject {
             } else if (run.urlEntity instanceof TLRPC.TL_messageEntityTextUrl) {
                 if (linksCount >= MediaDataController.MAX_LINKS_COUNT) continue;
                 linksCount++;
-                url = run.urlEntity.url;
-                if (url != null) {
-                    url = url.replaceAll("∕|⁄|%E2%81%84|%E2%88%95", "/");
-                }
+                url = normalizeUrlSlashes(run.urlEntity.url);
                 if (Browser.isTonsitePunycode(url)) continue;
                 spannable.setSpan(new URLSpanReplacement(url, run), run.start, run.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             } else if (run.urlEntity instanceof TLRPC.TL_messageEntityMentionName) {
-                spannable.setSpan(new URLSpanUserMention("" + ((TLRPC.TL_messageEntityMentionName) run.urlEntity).user_id, t, run), run.start, run.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                spannable.setSpan(new URLSpanUserMention(Long.toString(((TLRPC.TL_messageEntityMentionName) run.urlEntity).user_id), t, run), run.start, run.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             } else if (run.urlEntity instanceof TLRPC.TL_inputMessageEntityMentionName) {
-                spannable.setSpan(new URLSpanUserMention("" + ((TLRPC.TL_inputMessageEntityMentionName) run.urlEntity).user_id.user_id, t, run), run.start, run.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                spannable.setSpan(new URLSpanUserMention(Long.toString(((TLRPC.TL_inputMessageEntityMentionName) run.urlEntity).user_id.user_id), t, run), run.start, run.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             } else if ((run.flags & TextStyleSpan.FLAG_STYLE_MONO) != 0) {
                 spannable.setSpan(new URLSpanMono(spannable, run.start, run.end, t, run), run.start, run.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             } else {
@@ -8568,26 +8611,28 @@ public class MessageObject {
                 spannable.setSpan(new TextStyleSpan(run), run.start, run.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
         }
-        for (int a = 0, N = entitiesCopy.size(); a < N; a++) {
-            TLRPC.MessageEntity entity = entitiesCopy.get(a);
-            if (entity.length <= 0 || entity.offset < 0 || entity.offset >= text.length()) {
-                continue;
-            } else if (entity.offset + entity.length > text.length()) {
-                entity.length = text.length() - entity.offset;
-            }
+        if (hasBlockEntities) {
+            for (int a = 0, N = entitiesCopy.size(); a < N; a++) {
+                TLRPC.MessageEntity entity = entitiesCopy.get(a);
+                if (entity.length <= 0 || entity.offset < 0 || entity.offset >= text.length()) {
+                    continue;
+                } else if (entity.offset + entity.length > text.length()) {
+                    entity.length = text.length() - entity.offset;
+                }
 
-            if (entity instanceof TLRPC.TL_messageEntityBlockquote) {
-                QuoteSpan.putQuote(spannable, entity.offset, entity.offset + entity.length, entity.collapsed);
-            } else if (entity instanceof TLRPC.TL_messageEntityPre) {
-                if (codesCount >= 50) continue;
-                codesCount++;
-                final int start = entity.offset;
-                final int end = entity.offset + entity.length;
-                spannable.setSpan(new CodeHighlighting.Span(true, 0, null, entity.language, spannable.subSequence(start, end).toString()), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            } else if (entity instanceof TLRPC.TL_messageEntityDiffReplace) {
-                final int start = entity.offset;
-                final int end = entity.offset + entity.length;
-                spannable.setSpan(new SquigglyLinesSpan(), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                if (entity instanceof TLRPC.TL_messageEntityBlockquote) {
+                    QuoteSpan.putQuote(spannable, entity.offset, entity.offset + entity.length, entity.collapsed);
+                } else if (entity instanceof TLRPC.TL_messageEntityPre) {
+                    if (codesCount >= 50) continue;
+                    codesCount++;
+                    final int start = entity.offset;
+                    final int end = entity.offset + entity.length;
+                    spannable.setSpan(new CodeHighlighting.Span(true, 0, null, entity.language, spannable.subSequence(start, end).toString()), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                } else if (entity instanceof TLRPC.TL_messageEntityDiffReplace) {
+                    final int start = entity.offset;
+                    final int end = entity.offset + entity.length;
+                    spannable.setSpan(new SquigglyLinesSpan(), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
             }
         }
         return hasUrls;
@@ -8964,14 +9009,16 @@ public class MessageObject {
         textLayoutBlocks = new ArrayList<>();
         textWidth = 0;
 
-        hasCode = messageText instanceof Spanned && ((Spanned) messageText).getSpans(0, messageText.length(), CodeHighlighting.Span.class).length > 0;
-        hasQuote = messageText instanceof Spanned && ((Spanned) messageText).getSpans(0, messageText.length(), QuoteSpan.QuoteStyleSpan.class).length > 0;
+        messageText = FormattedDateSpan.applyFormatedDateEntities(messageText);
+
+        hasCode = false;
+        hasQuote = false;
         hasSingleQuote = false;
         hasSingleCode = false;
-        messageText = FormattedDateSpan.applyFormatedDateEntities(messageText);
 
         if (messageText instanceof Spanned) {
             Spanned spanned = (Spanned) messageText;
+            hasQuote = spanned.getSpans(0, spanned.length(), QuoteSpan.QuoteStyleSpan.class).length > 0;
             QuoteSpan[] quoteSpans = spanned.getSpans(0, spanned.length(), QuoteSpan.class);
             for (int i = 0; i < quoteSpans.length; ++i) {
                 quoteSpans[i].adaptLineHeight = false;
@@ -8979,6 +9026,7 @@ public class MessageObject {
             hasSingleQuote = quoteSpans.length == 1 && spanned.getSpanStart(quoteSpans[0]) == 0 && spanned.getSpanEnd(quoteSpans[0]) == spanned.length();
 
             CodeHighlighting.Span[] codeSpans = spanned.getSpans(0, spanned.length(), CodeHighlighting.Span.class);
+            hasCode = codeSpans.length > 0;
             hasSingleCode = codeSpans.length == 1 && spanned.getSpanStart(codeSpans[0]) == 0 && spanned.getSpanEnd(codeSpans[0]) == spanned.length();
         }
 
@@ -9268,13 +9316,14 @@ public class MessageObject {
             // captions only, not poll explanations
             final boolean compactCode = messageObject != null && messageObject.isCompactMode() && !messageObject.isOutOwner() && textPaint == Theme.chat_msgTextPaint;
 
-            hasCode = text instanceof Spanned && ((Spanned) text).getSpans(0, text.length(), CodeHighlighting.Span.class).length > 0;
-            hasQuote = text instanceof Spanned && ((Spanned) text).getSpans(0, text.length(), QuoteSpan.QuoteStyleSpan.class).length > 0;
+            hasCode = false;
+            hasQuote = false;
             hasSingleQuote = false;
             hasSingleCode = false;
 
             if (text instanceof Spanned) {
                 Spanned spanned = (Spanned) text;
+                hasQuote = spanned.getSpans(0, spanned.length(), QuoteSpan.QuoteStyleSpan.class).length > 0;
                 QuoteSpan[] quoteSpans = spanned.getSpans(0, spanned.length(), QuoteSpan.class);
                 for (int i = 0; i < quoteSpans.length; ++i) {
                     quoteSpans[i].adaptLineHeight = false;
@@ -9282,6 +9331,7 @@ public class MessageObject {
                 hasSingleQuote = quoteSpans.length == 1 && spanned.getSpanStart(quoteSpans[0]) == 0 && spanned.getSpanEnd(quoteSpans[0]) == spanned.length();
 
                 CodeHighlighting.Span[] codeSpans = spanned.getSpans(0, spanned.length(), CodeHighlighting.Span.class);
+                hasCode = codeSpans.length > 0;
                 hasSingleCode = codeSpans.length == 1 && spanned.getSpanStart(codeSpans[0]) == 0 && spanned.getSpanEnd(codeSpans[0]) == spanned.length();
             }
 
@@ -12156,7 +12206,7 @@ public class MessageObject {
         }
         ArrayList<String> foundWords = new ArrayList<>();
         query = query.trim().toLowerCase();
-        String[] queryWord = query.split("[^\\p{L}#$]+");
+        String[] queryWord = SEARCH_SPLIT_PATTERN.split(query);
 
         ArrayList<String> searchForWords = new ArrayList<>();
         if (messageOwner.reply_to != null && !TextUtils.isEmpty(messageOwner.reply_to.quote_text)) {
@@ -12166,7 +12216,7 @@ public class MessageObject {
                 handleFoundWords(foundWords, queryWord, true, cut);
                 return;
             }
-            String[] words = message.split("[^\\p{L}#$]+");
+            String[] words = SEARCH_SPLIT_PATTERN.split(message);
             searchForWords.addAll(Arrays.asList(words));
         }
         if (!TextUtils.isEmpty(messageOwner.message)) {
@@ -12176,7 +12226,7 @@ public class MessageObject {
                 handleFoundWords(foundWords, queryWord, false, cut);
                 return;
             }
-            String[] words = message.split("[^\\p{L}#$]+");
+            String[] words = SEARCH_SPLIT_PATTERN.split(message);
             searchForWords.addAll(Arrays.asList(words));
         }
         if (getDocument() != null) {
@@ -12184,7 +12234,7 @@ public class MessageObject {
             if (fileName.contains(query) && !foundWords.contains(query)) {
                 foundWords.add(query);
             }
-            String[] words = fileName.split("[^\\p{L}#$]+");
+            String[] words = SEARCH_SPLIT_PATTERN.split(fileName);
             searchForWords.addAll(Arrays.asList(words));
         }
 
@@ -12199,7 +12249,7 @@ public class MessageObject {
                 if (title.contains(query) && !foundWords.contains(query)) {
                     foundWords.add(query);
                 }
-                String[] words = title.split("[^\\p{L}#$]+");
+                String[] words = SEARCH_SPLIT_PATTERN.split(title);
                 searchForWords.addAll(Arrays.asList(words));
             }
         }
@@ -12210,7 +12260,7 @@ public class MessageObject {
             if (musicAuthor.contains(query) && !foundWords.contains(query)) {
                 foundWords.add(query);
             }
-            String[] words = musicAuthor.split("[^\\p{L}#$]+");
+            String[] words = SEARCH_SPLIT_PATTERN.split(musicAuthor);
             searchForWords.addAll(Arrays.asList(words));
         }
         for (int k = 0; k < queryWord.length; k++) {
@@ -13623,8 +13673,7 @@ public class MessageObject {
             if (messageTextToTranslate == null && isPoll()) {
                 try {
                     TLRPC.Poll poll = ((TLRPC.TL_messageMediaPoll) messageOwner.media).poll;
-                    StringBuilder pollText = new StringBuilder();
-                    pollText = new StringBuilder(poll.question.text).append("\n");
+                    StringBuilder pollText = new StringBuilder(poll.question.text).append("\n");
                     for (TLRPC.PollAnswer answer : poll.answers)
                         pollText.append("\n\uD83D\uDD18 ").append(answer.text == null ? "" : answer.text.text);
                     messageTextToTranslate = pollText.toString();

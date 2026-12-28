@@ -512,8 +512,10 @@ public class ChatActivity extends BaseFragment implements
     private int bottomOverlayStartButtonColor;
     private int bottomOverlayLockColor, bottomOverlayBoostColor, titleHiddenRightIconColor;
     private Drawable bottomOverlayLockDrawable;
+    private PorterDuffColorFilter bottomOverlayLockColorFilter;
     private Drawable bottomOverlayBoostDrawable;
     private Drawable titleHiddenRightIcon;
+    private PorterDuffColorFilter titleHiddenRightIconColorFilter;
     private boolean emojiStatusSpamHintEmojiThemed;
     private int pollAddOptionColorKey = -1;
     private ActionBarMenuSubItem scrimPopupRedItem;
@@ -956,6 +958,7 @@ public class ChatActivity extends BaseFragment implements
     private Paint skeletonPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Paint skeletonServicePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private ColorMatrix skeletonColorMatrix = new ColorMatrix();
+    private ColorMatrixColorFilter skeletonServiceColorFilter;
     private MessageDrawable.PathDrawParams skeletonBackgroundCacheParams = new MessageDrawable.PathDrawParams();
     private MessageDrawable skeletonBackgroundDrawable = new MessageDrawable(MessageDrawable.TYPE_TEXT, false, false, new Theme.ResourcesProvider() {
         @Override
@@ -968,12 +971,14 @@ public class ChatActivity extends BaseFragment implements
     private int skeletonTotalTranslation;
     private Matrix skeletonMatrix = new Matrix();
     private LinearGradient skeletonGradient;
+    private final int[] skeletonGradientColors = new int[4];
     private int skeletonColor0;
     private int skeletonColor1;
 
     private Paint skeletonOutlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Matrix skeletonOutlineMatrix = new Matrix();
     private LinearGradient skeletonOutlineGradient;
+    private final int[] skeletonOutlineGradientColors = new int[4];
     public boolean forceDisallowApplyWallpeper;
     public boolean forceDisallowRedrawThemeDescriptions;
     private boolean waitingForGetDifference;
@@ -1180,6 +1185,15 @@ public class ChatActivity extends BaseFragment implements
     private static final Pattern voiceChatUrlPattern = Pattern.compile("(https://)?t.me/([0-9a-zA-Z_]+)\\?(voicechat+)");
     private static final Pattern privateMsgUrlPattern = Pattern.compile("(https://)?t.me/c/([0-9]+)/([0-9]+)/?([0-9]+)?");
     private static final Pattern addStickerSetUrlPattern = Pattern.compile("^https?\\:\\/\\/t\\.me\\/add(?:emoji|stickers)\\/(.+)$");
+    private static final Pattern TRAILING_DOT_ZERO_PATTERN = Pattern.compile("\\.0$");
+    private static final Pattern SEMICOLON_PATTERN = Pattern.compile(";");
+    private static final float[] SKELETON_GRADIENT_POSITIONS = new float[]{0.0f, 0.4f, 0.6f, 1f};
+    private final int[] tmpAnchorTop = new int[1];
+    private final int[] tmpLocation = new int[2];
+    private final ArrayList<Long> checkTranslationGroupsChecked = new ArrayList<>();
+    private final Runnable checkSavedMessagesTagHintRunnable = this::checkSavedMessagesTagHint;
+    private final Runnable checkBotMessageHintRunnable = this::checkBotMessageHint;
+    private final Runnable checkConversionDateTimeToastRunnable = this::checkConversionDateTimeToast;
     private boolean waitingForSendingMessageLoad;
     private ValueAnimator changeBoundAnimator;
     private Animator messageEditTextAnimator;
@@ -1539,7 +1553,8 @@ public class ChatActivity extends BaseFragment implements
                 public void setValue(Object object, float value) {
                     SKELETON_SATURATION = value;
                     skeletonColorMatrix.setSaturation(value);
-                    skeletonServicePaint.setColorFilter(new ColorMatrixColorFilter(skeletonColorMatrix));
+                    skeletonServiceColorFilter = new ColorMatrixColorFilter(skeletonColorMatrix);
+                    skeletonServicePaint.setColorFilter(skeletonServiceColorFilter);
                 }
 
                 @Override
@@ -3452,6 +3467,9 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onFragmentDestroy() {
         AndroidUtilities.cancelRunOnUIThread(addToChatsOfferEnd); // [NEWS-ADD-CHATS]
+        AndroidUtilities.cancelRunOnUIThread(checkSavedMessagesTagHintRunnable);
+        AndroidUtilities.cancelRunOnUIThread(checkBotMessageHintRunnable);
+        AndroidUtilities.cancelRunOnUIThread(checkConversionDateTimeToastRunnable);
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
         getMessagesController().setSkipPeerDialogOnLoad(classGuid, false);
@@ -5524,8 +5542,11 @@ public class ChatActivity extends BaseFragment implements
                     }
                     if (skeletonServicePaint.getShader() != servicePaint.getShader()) {
                         skeletonServicePaint.setShader(servicePaint.getShader());
-                        skeletonColorMatrix.setSaturation(SKELETON_SATURATION);
-                        skeletonServicePaint.setColorFilter(new ColorMatrixColorFilter(skeletonColorMatrix));
+                        if (skeletonServiceColorFilter == null) {
+                            skeletonColorMatrix.setSaturation(SKELETON_SATURATION);
+                            skeletonServiceColorFilter = new ColorMatrixColorFilter(skeletonColorMatrix);
+                        }
+                        skeletonServicePaint.setColorFilter(skeletonServiceColorFilter);
                     }
 
                     for (int i = 0; i < getChildCount(); i++) {
@@ -5696,12 +5717,20 @@ public class ChatActivity extends BaseFragment implements
                 if (skeletonColor1 != color1 || skeletonColor0 != color0) {
                     skeletonColor0 = color0;
                     skeletonColor1 = color1;
-                    skeletonGradient = new LinearGradient(0, 0, skeletonGradientWidth = AndroidUtilities.dp(200), 0, new int[]{color1, color0, color0, color1}, new float[]{0.0f, 0.4f, 0.6f, 1f}, Shader.TileMode.CLAMP);
+                    skeletonGradientColors[0] = color1;
+                    skeletonGradientColors[1] = color0;
+                    skeletonGradientColors[2] = color0;
+                    skeletonGradientColors[3] = color1;
+                    skeletonGradient = new LinearGradient(0, 0, skeletonGradientWidth = AndroidUtilities.dp(200), 0, skeletonGradientColors, SKELETON_GRADIENT_POSITIONS, Shader.TileMode.CLAMP);
                     skeletonTotalTranslation = -skeletonGradientWidth * 2;
                     skeletonPaint.setShader(skeletonGradient);
 
                     int outlineColor = Color.argb(dark ? 0x2B : 0x60, 0xFF, 0xFF, 0xFF);
-                    skeletonOutlineGradient = new LinearGradient(0, 0, skeletonGradientWidth, 0, new int[]{Color.TRANSPARENT, outlineColor, outlineColor, Color.TRANSPARENT}, new float[]{0.0f, 0.4f, 0.6f, 1f}, Shader.TileMode.CLAMP);
+                    skeletonOutlineGradientColors[0] = Color.TRANSPARENT;
+                    skeletonOutlineGradientColors[1] = outlineColor;
+                    skeletonOutlineGradientColors[2] = outlineColor;
+                    skeletonOutlineGradientColors[3] = Color.TRANSPARENT;
+                    skeletonOutlineGradient = new LinearGradient(0, 0, skeletonGradientWidth, 0, skeletonOutlineGradientColors, SKELETON_GRADIENT_POSITIONS, Shader.TileMode.CLAMP);
                     skeletonOutlinePaint.setShader(skeletonOutlineGradient);
                 }
             }
@@ -7122,8 +7151,8 @@ public class ChatActivity extends BaseFragment implements
                         savedMessagesTagHint.hide();
                     } else if (!savedMessagesTagHintShown) {
                         lastScrollTime = System.currentTimeMillis();
-                        AndroidUtilities.cancelRunOnUIThread(ChatActivity.this::checkSavedMessagesTagHint);
-                        AndroidUtilities.runOnUIThread(ChatActivity.this::checkSavedMessagesTagHint, 2000);
+                        AndroidUtilities.cancelRunOnUIThread(checkSavedMessagesTagHintRunnable);
+                        AndroidUtilities.runOnUIThread(checkSavedMessagesTagHintRunnable, 2000);
                     }
                 }
                 if (videoConversionTimeHint != null && videoConversionTimeHint.shown()) {
@@ -7132,8 +7161,8 @@ public class ChatActivity extends BaseFragment implements
                 if (botMessageHint != null && botMessageHint.shown()) {
                     botMessageHint.hide();
                 } else {
-                    AndroidUtilities.cancelRunOnUIThread(ChatActivity.this::checkBotMessageHint);
-                    AndroidUtilities.runOnUIThread(ChatActivity.this::checkBotMessageHint, 2000);
+                    AndroidUtilities.cancelRunOnUIThread(checkBotMessageHintRunnable);
+                    AndroidUtilities.runOnUIThread(checkBotMessageHintRunnable, 2000);
                 }
                 if (factCheckHint != null) {
                     factCheckHint.hide();
@@ -8466,6 +8495,8 @@ public class ChatActivity extends BaseFragment implements
 
                 private Drawable appliedBackground;
                 private int appliedColor;
+                private PorterDuffColorFilter appliedColorFilter;
+                private int appliedColorFilterColor;
 
                 @Override
                 public void updateColors() {
@@ -8478,7 +8509,11 @@ public class ChatActivity extends BaseFragment implements
                             Theme.setSelectorDrawableColor(appliedBackground, color & 0x19ffffff, true);
                         }
                         if (getImageView() != null && (color != appliedColor || getImageView().getColorFilter() == null)) {
-                            getImageView().setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
+                            if (appliedColorFilter == null || appliedColorFilterColor != color) {
+                                appliedColorFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY);
+                                appliedColorFilterColor = color;
+                            }
+                            getImageView().setColorFilter(appliedColorFilter);
                         }
                         appliedColor = color;
                         if (getTextView() != null && getTextView().getCurrentTextColor() != color) {
@@ -9369,10 +9404,9 @@ public class ChatActivity extends BaseFragment implements
         botMessageHint.setMaxWidthPx(HintView2.cutInFancyHalf(botMessageHint.getText(), botMessageHint.getTextPaint()));
         contentView.addView(botMessageHint, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 120, Gravity.TOP | Gravity.FILL_HORIZONTAL, 16, 0, 16, 0));
         contentView.post(() -> {
-            int[] loc = new int[2];
-            cell.getLocationInWindow(loc);
-            botMessageHint.setTranslationY(loc[1] - botMessageHint.getTop() - dp(120) + cell.getTimeY());
-            botMessageHint.setJointPx(0, -dp(16) + loc[0] + cell.timeX + cell.timeWidth - cell.signWidth / 2f);
+            cell.getLocationInWindow(tmpLocation);
+            botMessageHint.setTranslationY(tmpLocation[1] - botMessageHint.getTop() - dp(120) + cell.getTimeY());
+            botMessageHint.setJointPx(0, -dp(16) + tmpLocation[0] + cell.timeX + cell.timeWidth - cell.signWidth / 2f);
             botMessageHint.show();
         });
     }
@@ -14569,6 +14603,14 @@ public class ChatActivity extends BaseFragment implements
             return;
         }
 
+        final boolean needLoadBackward = totalItemCount - firstVisibleItemFinal - visibleItemCountFinal <= checkLoadCount && !loading
+            && (!endReached[0] || mergeDialogId != 0 && !endReached[1]);
+        final boolean needLoadForward = visibleItemCountFinal > 0 && !loadingForward && firstVisibleItemFinal <= 10
+            && ((mergeDialogId != 0 && !forwardEndReached[1]) || !forwardEndReached[0]);
+        if (!needLoadBackward && !needLoadForward) {
+            return;
+        }
+
         AndroidUtilities.runOnUIThread(() -> {
             if (totalItemCount - firstVisibleItemFinal - visibleItemCountFinal <= checkLoadCount && !loading) {
                 if (!endReached[0]) {
@@ -18614,6 +18656,8 @@ public class ChatActivity extends BaseFragment implements
         private float x, y;
         private long pressTime;
         private boolean pressActionBar;
+        private final int[] tmpWindowOffset = new int[2];
+        private final int[] tmpWindowPos = new int[2];
 
         @Override
         public boolean dispatchTouchEvent(MotionEvent ev) {
@@ -18678,9 +18722,7 @@ public class ChatActivity extends BaseFragment implements
             if (isInPreviewMode() && allowExpandPreviewByClick) {
                 if (ev.getAction() == MotionEvent.ACTION_DOWN) {
                     boolean pressedOnPageDownButtons = false, pressedOnAction = false;
-                    int[] off = new int[2];
-                    getLocationInWindow(off);
-                    int[] pos = new int[2];
+                    getLocationInWindow(tmpWindowOffset);
 
                     if (sideControlsButtonsLayout != null) {
                         for (int a = 0; a < 3; a++) {
@@ -18689,8 +18731,8 @@ public class ChatActivity extends BaseFragment implements
                                     ChatActivitySideControlsButtonsLayout.BUTTON_MENTION:
                                     ChatActivitySideControlsButtonsLayout.BUTTON_REACTIONS;
 
-                            if (sideControlsButtonsLayout.getButtonLocationInWindow(buttonId, pos)) {
-                                AndroidUtilities.rectTmp2.set(pos[0] - off[0], pos[1] - off[1], pos[0] - off[0] + dp(56), pos[1] - off[1] + dp(61));
+                            if (sideControlsButtonsLayout.getButtonLocationInWindow(buttonId, tmpWindowPos)) {
+                                AndroidUtilities.rectTmp2.set(tmpWindowPos[0] - tmpWindowOffset[0], tmpWindowPos[1] - tmpWindowOffset[1], tmpWindowPos[0] - tmpWindowOffset[0] + dp(56), tmpWindowPos[1] - tmpWindowOffset[1] + dp(61));
                                 if (AndroidUtilities.rectTmp2.contains((int) ev.getX(), (int) ev.getY())) {
                                     pressedOnPageDownButtons = true;
                                     break;
@@ -18700,8 +18742,8 @@ public class ChatActivity extends BaseFragment implements
                     }
 
                     if (avatarContainer != null) {
-                        avatarContainer.getLocationInWindow(pos);
-                        AndroidUtilities.rectTmp2.set(pos[0] - off[0], pos[1] - off[1], pos[0] - off[0] + avatarContainer.getMeasuredWidth(), pos[1] - off[1] + avatarContainer.getMeasuredHeight());
+                        avatarContainer.getLocationInWindow(tmpWindowPos);
+                        AndroidUtilities.rectTmp2.set(tmpWindowPos[0] - tmpWindowOffset[0], tmpWindowPos[1] - tmpWindowOffset[1], tmpWindowPos[0] - tmpWindowOffset[0] + avatarContainer.getMeasuredWidth(), tmpWindowPos[1] - tmpWindowOffset[1] + avatarContainer.getMeasuredHeight());
                         if (AndroidUtilities.rectTmp2.contains((int) ev.getX(), (int) ev.getY())) {
                             pressedOnAction = true;
                         }
@@ -20823,9 +20865,13 @@ public class ChatActivity extends BaseFragment implements
 
         if (ChatObject.isHiddenInCommunity(currentAccount, currentChat) || ChatObject.isHiddenInCommunity(currentAccount, currentUser)) {
             rightIcon = getContext().getResources().getDrawable(R.drawable.mini_ephemeral_hidden_14).mutate();
-            rightIcon.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteHintText), PorterDuff.Mode.SRC_IN));
+            final int hiddenIconColor = getThemedColor(Theme.key_windowBackgroundWhiteHintText);
+            if (titleHiddenRightIconColorFilter == null || titleHiddenRightIconColor != hiddenIconColor) {
+                titleHiddenRightIconColor = hiddenIconColor;
+                titleHiddenRightIconColorFilter = new PorterDuffColorFilter(hiddenIconColor, PorterDuff.Mode.SRC_IN);
+            }
+            rightIcon.setColorFilter(titleHiddenRightIconColorFilter);
             titleHiddenRightIcon = rightIcon;
-            titleHiddenRightIconColor = getThemedColor(Theme.key_windowBackgroundWhiteHintText);
         } else if (!UserObject.isReplyUser(currentUser) && (!isThreadChat() || isTopic) && isMuted) {
             rightIcon = getThemedDrawable(Theme.key_drawable_muteIconDrawable);
         }
@@ -21391,6 +21437,7 @@ public class ChatActivity extends BaseFragment implements
     private class ChatArticlePhotoViewerProvider extends PhotoViewer.EmptyPhotoViewerProvider {
         private final List<TL_iv.PageBlock> blocks;
         private final int[] tempCoords = new int[2];
+        private final int[] tempOffset = new int[2];
 
         ChatArticlePhotoViewerProvider(List<TL_iv.PageBlock> blocks) {
             this.blocks = blocks;
@@ -21407,12 +21454,11 @@ public class ChatActivity extends BaseFragment implements
                     final ChatMessageCell cell = (ChatMessageCell) view;
                     final MessageObject mo = cell.getMessageObject();
                     if (mo != null && mo.richLayout != null) {
-                        final int[] off = new int[2];
-                        imageReceiver = mo.richLayout.findMediaImageReceiver(targetBlock, off);
+                        imageReceiver = mo.richLayout.findMediaImageReceiver(targetBlock, tempOffset);
                         if (imageReceiver != null) {
                             view.getLocationInWindow(tempCoords);
-                            tempCoords[0] += cell.getTextX() + off[0];
-                            tempCoords[1] += cell.getTextY() + off[1];
+                            tempCoords[0] += cell.getTextX() + tempOffset[0];
+                            tempCoords[1] += cell.getTextY() + tempOffset[1];
                         }
                     }
                 }
@@ -26121,12 +26167,12 @@ public class ChatActivity extends BaseFragment implements
             }
 
             if (minId <= maxId) {
-                ArrayList<Long> groupsChecked = new ArrayList<>();
+                checkTranslationGroupsChecked.clear();
                 for (int i = 0; i < messages.size(); ++i) {
                     MessageObject messageObject = messages.get(i);
                     MessageObject.GroupedMessages group = groupedMessagesMap.get(messageObject.getGroupId());
                     if (group != null) {
-                        if (!groupsChecked.contains(group.groupId)) {
+                        if (!checkTranslationGroupsChecked.contains(group.groupId)) {
                             for (int j = 0; j < group.messages.size(); ++j) {
                                 MessageObject messageObject1 = group.messages.get(j);
                                 if (messageObject1 != null) {
@@ -26136,7 +26182,7 @@ public class ChatActivity extends BaseFragment implements
                                     );
                                 }
                             }
-                            groupsChecked.add(group.groupId);
+                            checkTranslationGroupsChecked.add(group.groupId);
                         }
                     } else {
                         final int mid = messageObject.getId();
@@ -27588,10 +27634,9 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void saveScrollPosition2() {
-        int[] anchorTop = new int[1];
-        int position = findLastVisibleNonGroupedAnchor(false, anchorTop);
+        int position = findLastVisibleNonGroupedAnchor(false, tmpAnchorTop);
         if (position >= 0) {
-            chatLayoutManager.scrollToPositionWithOffset(position, anchorTop[0]);
+            chatLayoutManager.scrollToPositionWithOffset(position, tmpAnchorTop[0]);
         }
     }
 
@@ -28402,7 +28447,6 @@ public class ChatActivity extends BaseFragment implements
     private boolean shownConversionDateTimeToast;
     private void checkConversionDateTimeToast() {
         if (shownConversionDateTimeToast || !isFullyVisible || !chatListView.isAttachedToWindow() || getContext() == null) return;
-        final int[] loc = new int[2];
         ChatMessageCell foundCell = null;
         for (int i = chatListView.getChildCount() - 1; i >= 0; --i) {
             View child = chatListView.getChildAt(i);
@@ -28412,9 +28456,9 @@ public class ChatActivity extends BaseFragment implements
                     cell.getMessageObject() != null && cell.getMessageObject().messageOwner != null && cell.getMessageObject().messageOwner.video_processing_pending &&
                     (cell.getCurrentPosition() == null || cell.getMessageObject() != null && (cell.getCurrentPosition().flags & MessageObject.POSITION_FLAG_BOTTOM) != 0 && (cell.getCurrentPosition().flags & (cell.getMessageObject().isOutOwner() ? MessageObject.POSITION_FLAG_LEFT : MessageObject.POSITION_FLAG_RIGHT)) != 0)
                 ) {
-                    cell.getLocationInWindow(loc);
+                    cell.getLocationInWindow(tmpLocation);
 
-                    final float y = loc[1] + cell.getTimeY();
+                    final float y = tmpLocation[1] + cell.getTimeY();
                     if (y >= dp(240) && y <= AndroidUtilities.displaySize.y - dp(25) - AndroidUtilities.navigationBarHeight) {
                         foundCell = cell;
                         break;
@@ -28442,14 +28486,14 @@ public class ChatActivity extends BaseFragment implements
             videoConversionTimeHint.setText(LocaleController.getString(R.string.VideoConversionTimeInfo));
             videoConversionTimeHint.setGlass(glassBackgroundDrawableFactory);
             contentView.addView(videoConversionTimeHint, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 120, Gravity.TOP | Gravity.FILL_HORIZONTAL, 16, 0, 16, 0));
-            foundCell.getLocationInWindow(loc);
-            videoConversionTimeHintY = loc[1] + foundCell.getTimeY();
+            foundCell.getLocationInWindow(tmpLocation);
+            videoConversionTimeHintY = tmpLocation[1] + foundCell.getTimeY();
             videoConversionTimeHint.setTranslationY(- videoConversionTimeHint.getTop() - dp(120) + videoConversionTimeHintY);
-            videoConversionTimeHint.setJointPx(0, -dp(16) + loc[0] + foundCell.timeX + foundCell.timeWidth / 2f);
+            videoConversionTimeHint.setJointPx(0, -dp(16) + tmpLocation[0] + foundCell.timeX + foundCell.timeWidth / 2f);
             videoConversionTimeHint.show();
         } else {
-            AndroidUtilities.cancelRunOnUIThread(ChatActivity.this::checkConversionDateTimeToast);
-            AndroidUtilities.runOnUIThread(ChatActivity.this::checkConversionDateTimeToast, 2000);
+            AndroidUtilities.cancelRunOnUIThread(checkConversionDateTimeToastRunnable);
+            AndroidUtilities.runOnUIThread(checkConversionDateTimeToastRunnable, 2000);
         }
     }
 
@@ -28484,16 +28528,15 @@ public class ChatActivity extends BaseFragment implements
             return;
         }
         if (savedMessagesTagHint != null && !isMessagesSearchListVisible() && System.currentTimeMillis() - lastScrollTime > 1800 && MessagesController.getGlobalMainSettings().getInt("savedsearchtaghint", 0) < 1) {
-            final int[] loc = new int[2];
             ChatMessageCell foundCell = null;
             for (int i = chatListView.getChildCount() - 1; i >= 0; --i) {
                 View child = chatListView.getChildAt(i);
                 if (child instanceof ChatMessageCell) {
                     ChatMessageCell cell = (ChatMessageCell) child;
                     if (cell.areTags() && !cell.reactionsLayoutInBubble.reactionButtons.isEmpty()) {
-                        cell.getLocationInWindow(loc);
+                        cell.getLocationInWindow(tmpLocation);
 
-                        final float y = loc[1] + cell.reactionsLayoutInBubble.y;
+                        final float y = tmpLocation[1] + cell.reactionsLayoutInBubble.y;
                         if (y >= dp(240) && y <= AndroidUtilities.displaySize.y - dp(25) - AndroidUtilities.navigationBarHeight) {
                             foundCell = cell;
                             break;
@@ -28505,15 +28548,15 @@ public class ChatActivity extends BaseFragment implements
             if (foundCell != null) {
                 savedMessagesTagHintShown = true;
                 ReactionsLayoutInBubble.ReactionButton btn = foundCell.reactionsLayoutInBubble.reactionButtons.get(0);
-                foundCell.getLocationInWindow(loc);
-                savedMessagesTagHint.setTranslationY(loc[1] - savedMessagesTagHint.getTop() - dp(120) + foundCell.reactionsLayoutInBubble.y);
-                savedMessagesTagHint.setJointPx(0, -dp(16) + loc[0] + foundCell.reactionsLayoutInBubble.x + btn.width / 2f);
+                foundCell.getLocationInWindow(tmpLocation);
+                savedMessagesTagHint.setTranslationY(tmpLocation[1] - savedMessagesTagHint.getTop() - dp(120) + foundCell.reactionsLayoutInBubble.y);
+                savedMessagesTagHint.setJointPx(0, -dp(16) + tmpLocation[0] + foundCell.reactionsLayoutInBubble.x + btn.width / 2f);
                 savedMessagesTagHint.show();
 
                 MessagesController.getGlobalMainSettings().edit().putInt("savedsearchtaghint", 1).apply();
             } else {
-                AndroidUtilities.cancelRunOnUIThread(ChatActivity.this::checkSavedMessagesTagHint);
-                AndroidUtilities.runOnUIThread(ChatActivity.this::checkSavedMessagesTagHint, 2000);
+                AndroidUtilities.cancelRunOnUIThread(checkSavedMessagesTagHintRunnable);
+                AndroidUtilities.runOnUIThread(checkSavedMessagesTagHintRunnable, 2000);
             }
         }
     }
@@ -29172,9 +29215,13 @@ public class ChatActivity extends BaseFragment implements
                 } else if (forumTopic != null && forumTopic.closed) {
                     if (!ChatObject.canManageTopic(currentAccount, currentChat, forumTopic)) {
                         Drawable lock = getContext().getResources().getDrawable(R.drawable.msg_mini_lock2).mutate();
-                        lock.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteGrayText), PorterDuff.Mode.MULTIPLY));
+                        final int lockColor = getThemedColor(Theme.key_windowBackgroundWhiteGrayText);
+                        if (bottomOverlayLockColorFilter == null || bottomOverlayLockColor != lockColor) {
+                            bottomOverlayLockColor = lockColor;
+                            bottomOverlayLockColorFilter = new PorterDuffColorFilter(lockColor, PorterDuff.Mode.MULTIPLY);
+                        }
+                        lock.setColorFilter(bottomOverlayLockColorFilter);
                         bottomOverlayLockDrawable = lock;
-                        bottomOverlayLockColor = getThemedColor(Theme.key_windowBackgroundWhiteGrayText);
                         bottomOverlayChatText.setTextInfo(lock, LocaleController.getString(R.string.TopicClosedByAdmin));
                         bottomOverlayChatText.setEnabled(false);
                     }
@@ -29977,7 +30024,7 @@ public class ChatActivity extends BaseFragment implements
                 CharSequence pinnedText = null;
                 pinnedMessageObject.updateTranslation(false);
                 if (pinnedMessageObject.type == MessageObject.TYPE_MUSIC) {
-                    pinnedText = String.format("%s - %s", pinnedMessageObject.getMusicAuthor(), pinnedMessageObject.getMusicTitle());
+                    pinnedText = pinnedMessageObject.getMusicAuthor() + " - " + pinnedMessageObject.getMusicTitle();
                 } else if (pinnedMessageObject.type == MessageObject.TYPE_POLL) {
                     if (pinnedMessageObject.messageOwner.media instanceof TLRPC.TL_messageMediaPoll) {
                         TLRPC.TL_messageMediaPoll poll = (TLRPC.TL_messageMediaPoll) pinnedMessageObject.messageOwner.media;
@@ -36308,9 +36355,8 @@ public class ChatActivity extends BaseFragment implements
         if (chatListView == null) {
             return;
         }
-        int[] anchorTop = new int[1];
-        int lastVisibleItem = findUnreadMessageAnchorForVisibleRows(anchorTop);
-        int top = anchorTop[0];
+        int lastVisibleItem = findUnreadMessageAnchorForVisibleRows(tmpAnchorTop);
+        int top = tmpAnchorTop[0];
         int count = chatListView.getChildCount();
         MessageObject editingMessageObject = chatActivityEnterView != null ? chatActivityEnterView.getEditingMessageObject() : null;
         long linkedChatId = chatInfo != null ? chatInfo.linked_chat_id : 0;
@@ -36396,9 +36442,8 @@ public class ChatActivity extends BaseFragment implements
         if (chatListView == null) {
             return;
         }
-        int[] anchorTop = new int[1];
-        int lastVisibleItem = findUnreadMessageAnchorForVisibleRows(anchorTop);
-        int top = anchorTop[0];
+        int lastVisibleItem = findUnreadMessageAnchorForVisibleRows(tmpAnchorTop);
+        int top = tmpAnchorTop[0];
         int count = chatListView.getChildCount();
         MessageObject editingMessageObject = chatActivityEnterView != null ? chatActivityEnterView.getEditingMessageObject() : null;
         long linkedChatId = chatInfo != null ? chatInfo.linked_chat_id : 0;
@@ -38422,9 +38467,8 @@ public class ChatActivity extends BaseFragment implements
                         MessageObject messageObject = cell.getMessageObject();
                         if (messageObject == null) return;
                         messageObject.forceUpdate = true;
-                        int[] anchorTop = new int[1];
-                        int position = findLastVisibleNonGroupedAnchor(true, anchorTop);
-                        int top = anchorTop[0];
+                        int position = findLastVisibleNonGroupedAnchor(true, tmpAnchorTop);
+                        int top = tmpAnchorTop[0];
                         updateMessageAnimatedInternal(messageObject, false);
                         if (anchorScroll && position >= 0) {
                             chatLayoutManager.scrollToPositionWithOffset(position, top);
@@ -40409,10 +40453,9 @@ public class ChatActivity extends BaseFragment implements
                 if (factCheckHint == null) {
                     return;
                 }
-                int[] loc = new int[2];
-                cell.getLocationInWindow(loc);
-                factCheckHint.setTranslationY(loc[1] - factCheckHint.getTop() - dp(520) + cy);
-                factCheckHint.setJointPx(0, -dp(16) + loc[0] + cx);
+                cell.getLocationInWindow(tmpLocation);
+                factCheckHint.setTranslationY(tmpLocation[1] - factCheckHint.getTop() - dp(520) + cy);
+                factCheckHint.setJointPx(0, -dp(16) + tmpLocation[0] + cx);
                 factCheckHint.show();
             });
         }
@@ -40424,9 +40467,8 @@ public class ChatActivity extends BaseFragment implements
             if (messageObject == null) return;
             messageObject.factCheckExpanded = !messageObject.factCheckExpanded;
             messageObject.forceUpdate = true;
-            int[] anchorTop = new int[1];
-            int position = findLastVisibleNonGroupedAnchor(true, anchorTop);
-            int top = anchorTop[0];
+            int position = findLastVisibleNonGroupedAnchor(true, tmpAnchorTop);
+            int top = tmpAnchorTop[0];
             updateMessageAnimatedInternal(messageObject, false);
             if (factCheckHint != null) {
                 factCheckHint.hide();
@@ -40461,9 +40503,8 @@ public class ChatActivity extends BaseFragment implements
             MessageObject messageObject = cell.getPrimaryMessageObject();
             if (messageObject == null) return;
             messageObject.forceUpdate = true;
-            int[] anchorTop = new int[1];
-            int position = findLastVisibleNonGroupedAnchor(true, anchorTop);
-            int top = anchorTop[0];
+            int position = findLastVisibleNonGroupedAnchor(true, tmpAnchorTop);
+            int top = tmpAnchorTop[0];
             if (anchorScroll && position >= 0 && cell.getCurrentMessagesGroup() == null) {
                 if (scrollByTop) {
                     chatLayoutManager.scrollToPositionWithOffset(chatListView.getChildAdapterPosition(cell), cell.getTop() - (int) chatListViewPaddingTop, false);
@@ -40891,8 +40932,7 @@ public class ChatActivity extends BaseFragment implements
                 return;
             }
             PremiumPreviewBottomSheet premiumPreviewBottomSheet = new PremiumPreviewBottomSheet(ChatActivity.this, currentAccount, user, themeDelegate);
-            int[] coords = new int[2];
-            cell.getLocationOnScreen(coords);
+            cell.getLocationOnScreen(tmpLocation);
             premiumPreviewBottomSheet.startEnterFromX = cell.getNameStatusX();
             premiumPreviewBottomSheet.startEnterFromY = cell.getNameStatusY();
             premiumPreviewBottomSheet.startEnterFromScale = cell.getScaleX();
@@ -45292,7 +45332,7 @@ public class ChatActivity extends BaseFragment implements
         } else {
             n = (float) MessagesController.getInstance(currentAccount).config.uploadPremiumSpeedupDownload.get();
         }
-        SpannableString boldN = new SpannableString(Double.toString(Math.round(n * 10) / 10.0).replaceAll("\\.0$", ""));
+        SpannableString boldN = new SpannableString(TRAILING_DOT_ZERO_PATTERN.matcher(Double.toString(Math.round(n * 10) / 10.0)).replaceAll(""));
         boldN.setSpan(new TypefaceSpan(AndroidUtilities.bold()), 0, boldN.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
 
         if (hasStoryViewer()) return;
@@ -45813,7 +45853,7 @@ public class ChatActivity extends BaseFragment implements
                         BufferedReader reader = new BufferedReader(new InputStreamReader(ApplicationLoader.applicationContext.getResources().getAssets().open("countries.txt")));
                         String line;
                         while ((line = reader.readLine()) != null) {
-                            String[] args = line.split(";");
+                            String[] args = SEMICOLON_PATTERN.split(line);
                             CountrySelectActivity.Country countryWithCode = new CountrySelectActivity.Country();
                             countryWithCode.name = args[2];
                             countryWithCode.code = args[0];
@@ -45984,18 +46024,16 @@ public class ChatActivity extends BaseFragment implements
 
         private void updateViews() {
             views.clear();
-            views.add(topChatPanelView);
-            views.add(chatListView);
-            views.add(chatActivityFadeView);
-            views.add(messagesSearchListContainer);
-            views.add(mentionContainer);
-            views.add(floatingDateView);
-            views.add(chatActivityEnterView);
-            views.add(sideControlsButtonsLayout);
-            views.add(chatInputViewsContainer);
-            views.add(topicsTabs);
-
-            views.removeAll(Collections.singleton(null));
+            if (topChatPanelView != null) views.add(topChatPanelView);
+            if (chatListView != null) views.add(chatListView);
+            if (chatActivityFadeView != null) views.add(chatActivityFadeView);
+            if (messagesSearchListContainer != null) views.add(messagesSearchListContainer);
+            if (mentionContainer != null) views.add(mentionContainer);
+            if (floatingDateView != null) views.add(floatingDateView);
+            if (chatActivityEnterView != null) views.add(chatActivityEnterView);
+            if (sideControlsButtonsLayout != null) views.add(sideControlsButtonsLayout);
+            if (chatInputViewsContainer != null) views.add(chatInputViewsContainer);
+            if (topicsTabs != null) views.add(topicsTabs);
         }
 
         @Override
@@ -48235,9 +48273,10 @@ public class ChatActivity extends BaseFragment implements
             }
             if (bottomOverlayLockDrawable != null) {
                 final int color = getThemedColor(Theme.key_windowBackgroundWhiteGrayText);
-                if (color != bottomOverlayLockColor) {
+                if (color != bottomOverlayLockColor || bottomOverlayLockColorFilter == null) {
                     bottomOverlayLockColor = color;
-                    bottomOverlayLockDrawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
+                    bottomOverlayLockColorFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY);
+                    bottomOverlayLockDrawable.setColorFilter(bottomOverlayLockColorFilter);
                 }
             }
             if (bottomOverlayBoostDrawable != null) {
@@ -48249,9 +48288,10 @@ public class ChatActivity extends BaseFragment implements
             }
             if (titleHiddenRightIcon != null) {
                 final int color = getThemedColor(Theme.key_windowBackgroundWhiteHintText);
-                if (color != titleHiddenRightIconColor) {
+                if (color != titleHiddenRightIconColor || titleHiddenRightIconColorFilter == null) {
                     titleHiddenRightIconColor = color;
-                    titleHiddenRightIcon.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+                    titleHiddenRightIconColorFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN);
+                    titleHiddenRightIcon.setColorFilter(titleHiddenRightIconColorFilter);
                 }
             }
             if (pollAddOptionFieldLayout != null && pollAddOptionColorKey >= 0) {

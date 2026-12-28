@@ -91,7 +91,6 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -590,9 +589,13 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 isRtl = false;
                 letterPaint.setTextSize(AndroidUtilities.dp(13));
                 letterPaint.setTypeface(AndroidUtilities.bold());
-                paint2.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+                final int background = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+                paint2.setColor(background);
                 fastScrollBackgroundDrawable = ContextCompat.getDrawable(context, R.drawable.calendar_date).mutate();
-                fastScrollBackgroundDrawable.setColorFilter(new PorterDuffColorFilter(ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider), Color.WHITE, 0.1f), PorterDuff.Mode.MULTIPLY));
+                final int color = ColorUtils.blendARGB(background, Color.WHITE, 0.1f);
+                themedDateBackgroundColor = color;
+                themedDateBackgroundColorFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY);
+                fastScrollBackgroundDrawable.setColorFilter(themedDateBackgroundColorFilter);
             }
             for (int a = 0; a < 8; a++) {
                 radii[a] = AndroidUtilities.dp(44);
@@ -610,6 +613,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         }
 
         private int themedDateBackgroundColor;
+        private PorterDuffColorFilter themedDateBackgroundColorFilter;
 
         @Override
         public void updateColors() {
@@ -620,9 +624,10 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     paint2.setColor(background);
                     if (fastScrollBackgroundDrawable != null) {
                         final int color = ColorUtils.blendARGB(background, Color.WHITE, 0.1f);
-                        if (color != themedDateBackgroundColor) {
+                        if (themedDateBackgroundColorFilter == null || color != themedDateBackgroundColor) {
                             themedDateBackgroundColor = color;
-                            fastScrollBackgroundDrawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
+                            themedDateBackgroundColorFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY);
+                            fastScrollBackgroundDrawable.setColorFilter(themedDateBackgroundColorFilter);
                         }
                     }
                 }
@@ -2143,7 +2148,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             if (selectorView != null && highlightPosition != NO_POSITION) {
                 positionSelector(highlightPosition, selectorView);
                 if (selectorDrawable != null) {
-                    selectorDrawable.setState(new int[]{});
+                    selectorDrawable.setState(StateSet.NOTHING);
                     invalidateDrawable(selectorDrawable);
                 }
                 selectorView = null;
@@ -3728,6 +3733,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         return isViewTypeSection.run(viewType);
     }
     private ArrayList<SectionsDrawer.Section> sections;
+    private ArrayList<SectionsDrawer.Section> sectionsPool;
+    private Canvas sectionsDrawCanvas;
+    private Utilities.Callback5<Float, Float, Float, Float, Float> sectionsDrawCallback;
     public boolean isInsideForcedSection(int position) {
         if (forcedSections == null || position < 0) return false;
         for (int j = 0; j < forcedSections.size(); ++j) {
@@ -3751,6 +3759,10 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             if (sections == null) {
                 sections = new ArrayList<>();
             }
+            if (sectionsPool == null) {
+                sectionsPool = new ArrayList<>();
+            }
+            int sectionPoolIndex = 0;
             for (int i = 0; i < getChildCount(); ++i) {
                 final View child = getChildAt(i);
                 if (
@@ -3787,13 +3799,30 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 } else if (isInsideForcedSection(viewHolder.getAdapterPosition())) {
                     continue;
                 }
-                sections.add(new SectionsDrawer.Section(from, to, child.getAlpha()));
+                final SectionsDrawer.Section section;
+                if (sectionPoolIndex < sectionsPool.size()) {
+                    section = sectionsPool.get(sectionPoolIndex);
+                    section.from = from;
+                    section.to = to;
+                    section.alpha = child.getAlpha();
+                } else {
+                    section = new SectionsDrawer.Section(from, to, child.getAlpha());
+                    sectionsPool.add(section);
+                }
+                sectionPoolIndex++;
+                sections.add(section);
             }
-            SectionsDrawer.draw(sections, sectionRadius, (from, to, topRoundRadius, bottomRoundRadius, alpha) -> {
-                if (to <= from) return;
-                AndroidUtilities.rectTmp.set(getPaddingLeft() + sectionsItemDecoration.padding, from, getWidth() - sectionsItemDecoration.padding - getPaddingRight(), to);
-                drawSectionBackgroundRect(canvas, AndroidUtilities.rectTmp, topRoundRadius, bottomRoundRadius, alpha);
-            });
+            if (sectionsDrawCallback == null) {
+                sectionsDrawCallback = (from, to, topRoundRadius, bottomRoundRadius, alpha) -> {
+                    if (to <= from || sectionsDrawCanvas == null) return;
+                    AndroidUtilities.rectTmp.set(getPaddingLeft() + sectionsItemDecoration.padding, from, getWidth() - sectionsItemDecoration.padding - getPaddingRight(), to);
+                    drawSectionBackgroundRect(sectionsDrawCanvas, AndroidUtilities.rectTmp, topRoundRadius, bottomRoundRadius, alpha);
+                };
+            }
+            final Canvas prevCanvas = sectionsDrawCanvas;
+            sectionsDrawCanvas = canvas;
+            SectionsDrawer.draw(sections, sectionRadius, sectionsDrawCallback);
+            sectionsDrawCanvas = prevCanvas;
             sections.clear();
         } else {
             int startIndex = -1, prevIndex = -1;
@@ -4058,6 +4087,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         }
 
         private static final ArrayList<float[]> groups = new ArrayList<>();
+        private static final ArrayList<float[]> groupsPool = new ArrayList<>();
 
         private static final float CONNECT_TOLERANCE = 1.5f;
 
@@ -4068,9 +4098,18 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         ) {
             if (sections == null || sections.isEmpty()) return;
 
-            Collections.sort(sections, (a, b) -> Float.compare(a.from, b.from));
+            for (int i = 1, n = sections.size(); i < n; i++) {
+                final Section key = sections.get(i);
+                int j = i - 1;
+                while (j >= 0 && Float.compare(sections.get(j).from, key.from) > 0) {
+                    sections.set(j + 1, sections.get(j));
+                    j--;
+                }
+                sections.set(j + 1, key);
+            }
 
             groups.clear();
+            int groupIndex = 0;
 
             int groupStart = 0;
             while (groupStart < sections.size()) {
@@ -4082,9 +4121,16 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     groupEnd++;
                 }
 
-                float[] groupData = calculateGroup(sections, groupStart, groupEnd, roundRadius);
-                if (groupData != null) {
-                    groups.add(groupData);
+                final float[] out;
+                if (groupIndex < groupsPool.size()) {
+                    out = groupsPool.get(groupIndex);
+                } else {
+                    out = new float[5];
+                    groupsPool.add(out);
+                }
+                if (calculateGroup(sections, groupStart, groupEnd, roundRadius, out)) {
+                    groups.add(out);
+                    groupIndex++;
                 }
 
                 groupStart = groupEnd;
@@ -4120,7 +4166,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             }
         }
 
-        private static float[] calculateGroup(List<Section> sections, int start, int end, float roundRadius) {
+        private static boolean calculateGroup(List<Section> sections, int start, int end, float roundRadius, float[] out) {
             float stableFrom = Float.MAX_VALUE;
             float stableTo = Float.MIN_VALUE;
             for (int i = start; i < end; i++) {
@@ -4142,7 +4188,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 maxAlpha = Math.max(maxAlpha, s.alpha);
             }
 
-            if (maxAlpha < 0.001f) return null;
+            if (maxAlpha < 0.001f) return false;
 
             float drawFrom, drawTo;
             float topRadius, bottomRadius;
@@ -4206,9 +4252,14 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 }
             }
 
-            if (drawTo <= drawFrom) return null;
+            if (drawTo <= drawFrom) return false;
 
-            return new float[]{drawFrom, drawTo, topRadius, bottomRadius, alpha};
+            out[0] = drawFrom;
+            out[1] = drawTo;
+            out[2] = topRadius;
+            out[3] = bottomRadius;
+            out[4] = alpha;
+            return true;
         }
     }
 }
