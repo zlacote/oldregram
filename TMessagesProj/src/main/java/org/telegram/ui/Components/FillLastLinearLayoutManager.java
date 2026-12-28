@@ -1,7 +1,6 @@
 package org.telegram.ui.Components;
 
 import android.content.Context;
-import android.util.SparseArray;
 import android.view.View;
 
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -9,32 +8,23 @@ import androidx.recyclerview.widget.RecyclerView;
 
 public class FillLastLinearLayoutManager extends LinearLayoutManager {
 
-    private SparseArray<RecyclerView.ViewHolder> heights = new SparseArray<>();
-    private int lastItemHeight = -1;
-    private int listHeight;
-    private int listWidth;
-    private int additionalHeight;
-    private RecyclerView listView;
+    private final FillLastLayoutHelper helper;
     private boolean skipFirstItem;
-    private boolean bind = true;
-    private boolean canScrollVertically = true;
     boolean fixedLastItemHeight;
     private int minimumHeight;
 
     public FillLastLinearLayoutManager(Context context, int h, RecyclerView recyclerView) {
         super(context);
-        listView = recyclerView;
-        additionalHeight = h;
+        helper = new FillLastLayoutHelper(this, recyclerView, h);
     }
 
     public FillLastLinearLayoutManager(Context context, int orientation, boolean reverseLayout, int h, RecyclerView recyclerView) {
         super(context, orientation, reverseLayout);
-        listView = recyclerView;
-        additionalHeight = h;
+        helper = new FillLastLayoutHelper(this, recyclerView, h);
     }
 
     public void setAdditionalHeight(int value) {
-        additionalHeight = value;
+        helper.additionalHeight = value;
         calcLastItemHeight();
     }
 
@@ -43,24 +33,23 @@ public class FillLastLinearLayoutManager extends LinearLayoutManager {
     }
 
     public void setBind(boolean value) {
-        bind = value;
+        helper.bind = value;
     }
 
     public void setCanScrollVertically(boolean value) {
-        canScrollVertically = value;
+        helper.canScrollVertically = value;
     }
 
     @Override
     public boolean canScrollVertically() {
-        return canScrollVertically;
+        return helper.canScrollVertically;
     }
 
-    @SuppressWarnings("unchecked")
     private void calcLastItemHeight() {
-        if (listHeight <= 0) {
+        if (helper.listHeight <= 0) {
             return;
         }
-        RecyclerView.Adapter adapter = listView.getAdapter();
+        RecyclerView.Adapter adapter = helper.listView.getAdapter();
         if (adapter == null) {
             return;
         }
@@ -68,50 +57,31 @@ public class FillLastLinearLayoutManager extends LinearLayoutManager {
         int allHeight = 0;
         int firstItemHeight = 0;
         for (int a = skipFirstItem ? 1 : 0; a < count; a++) {
-            int type = adapter.getItemViewType(a);
-            RecyclerView.ViewHolder holder = heights.get(type, null);
-            if (holder == null) {
-                holder = adapter.createViewHolder(listView, type);
-                heights.put(type, holder);
-                if (holder.itemView.getLayoutParams() == null) {
-                    holder.itemView.setLayoutParams(generateDefaultLayoutParams());
-                }
-            }
-            if (bind) {
-                adapter.onBindViewHolder(holder, a);
-            }
-
-            final RecyclerView.LayoutParams lp = (RecyclerView.LayoutParams) holder.itemView.getLayoutParams();
-            final int widthSpec = getChildMeasureSpec(listWidth, getWidthMode(), getPaddingLeft() + getPaddingRight() + lp.leftMargin + lp.rightMargin, lp.width, canScrollHorizontally());
-            final int heightSpec = getChildMeasureSpec(listHeight, getHeightMode(), getPaddingTop() + getPaddingBottom() + lp.topMargin + lp.bottomMargin, lp.height, canScrollVertically());
-            holder.itemView.measure(widthSpec, heightSpec);
-            allHeight += holder.itemView.getMeasuredHeight();
+            int itemHeight = helper.measureItemHeight(adapter, a);
+            allHeight += itemHeight;
             if (a == 0) {
-                firstItemHeight = holder.itemView.getMeasuredHeight();
+                firstItemHeight = itemHeight;
             }
             if (fixedLastItemHeight) {
-                if (allHeight >= listHeight + firstItemHeight) {
+                if (allHeight >= helper.listHeight + firstItemHeight) {
                     break;
                 }
             } else {
-                if (allHeight >= listHeight) {
+                if (allHeight >= helper.listHeight) {
                     break;
                 }
             }
         }
         if (fixedLastItemHeight) {
-            lastItemHeight = Math.max(minimumHeight, firstItemHeight + (listHeight - allHeight - additionalHeight - listView.getPaddingBottom()));
+            helper.lastItemHeight = Math.max(minimumHeight, firstItemHeight + (helper.listHeight - allHeight - helper.additionalHeight - helper.listView.getPaddingBottom()));
         } else {
-            lastItemHeight = Math.max(minimumHeight, listHeight - allHeight - additionalHeight - listView.getPaddingBottom());
+            helper.lastItemHeight = Math.max(minimumHeight, helper.listHeight - allHeight - helper.additionalHeight - helper.listView.getPaddingBottom());
         }
     }
 
     @Override
     public void onMeasure(RecyclerView.Recycler recycler, RecyclerView.State state, int widthSpec, int heightSpec) {
-        int lastHeight = listHeight;
-        listWidth = View.MeasureSpec.getSize(widthSpec);
-        listHeight = View.MeasureSpec.getSize(heightSpec);
-        if (lastHeight != listHeight) {
+        if (helper.onMeasure(widthSpec, heightSpec)) {
             calcLastItemHeight();
         }
         super.onMeasure(recycler, state, widthSpec, heightSpec);
@@ -119,14 +89,14 @@ public class FillLastLinearLayoutManager extends LinearLayoutManager {
 
     @Override
     public void onAdapterChanged(RecyclerView.Adapter oldAdapter, RecyclerView.Adapter newAdapter) {
-        heights.clear();
+        helper.clearHeights();
         calcLastItemHeight();
         super.onAdapterChanged(oldAdapter, newAdapter);
     }
 
     @Override
     public void onItemsChanged(RecyclerView recyclerView) {
-        heights.clear();
+        helper.clearHeights();
         calcLastItemHeight();
         super.onItemsChanged(recyclerView);
     }
@@ -163,12 +133,7 @@ public class FillLastLinearLayoutManager extends LinearLayoutManager {
 
     @Override
     public void measureChildWithMargins(View child, int widthUsed, int heightUsed) {
-        RecyclerView.ViewHolder holder = listView.findContainingViewHolder(child);
-        int pos = holder.getAdapterPosition();
-        if (pos == getItemCount() - 1) {
-            RecyclerView.LayoutParams layoutParams = (RecyclerView.LayoutParams) child.getLayoutParams();
-            layoutParams.height = Math.max(lastItemHeight, 0);
-        }
+        helper.applyLastItemHeight(child, helper.lastItemHeight);
         super.measureChildWithMargins(child, 0, 0);
     }
 

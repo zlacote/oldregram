@@ -1,7 +1,6 @@
 package org.telegram.ui.Components;
 
 import android.content.Context;
-import android.util.SparseArray;
 import android.view.View;
 
 import androidx.recyclerview.widget.GridLayoutManager;
@@ -9,42 +8,33 @@ import androidx.recyclerview.widget.RecyclerView;
 
 public class FillLastGridLayoutManager extends GridLayoutManager {
 
-    private SparseArray<RecyclerView.ViewHolder> heights = new SparseArray<>();
+    private final FillLastLayoutHelper helper;
     protected int lastItemHeight = -1;
-    private int listHeight;
-    private int listWidth;
-    private int additionalHeight;
-    private RecyclerView listView;
-    private boolean bind = true;
-    private boolean canScrollVertically = true;
 
     public void setBind(boolean bind) {
-        this.bind = bind;
+        helper.bind = bind;
     }
 
     public FillLastGridLayoutManager(Context context, int spanCount, int h, RecyclerView recyclerView) {
         super(context, spanCount);
-        listView = recyclerView;
-        additionalHeight = h;
+        helper = new FillLastLayoutHelper(this, recyclerView, h);
     }
 
     public FillLastGridLayoutManager(Context context, int spanCount, int orientation, boolean reverseLayout, int h, RecyclerView recyclerView) {
         super(context, spanCount, orientation, reverseLayout);
-        listView = recyclerView;
-        additionalHeight = h;
+        helper = new FillLastLayoutHelper(this, recyclerView, h);
     }
 
     public void setAdditionalHeight(int value) {
-        additionalHeight = value;
+        helper.additionalHeight = value;
         calcLastItemHeight();
     }
 
-    @SuppressWarnings("unchecked")
     protected void calcLastItemHeight() {
-        if (listHeight <= 0 || !shouldCalcLastItemHeight()) {
+        if (helper.listHeight <= 0 || !shouldCalcLastItemHeight()) {
             return;
         }
-        RecyclerView.Adapter adapter = listView.getAdapter();
+        RecyclerView.Adapter adapter = helper.listView.getAdapter();
         if (adapter == null) {
             return;
         }
@@ -66,38 +56,18 @@ public class FillLastGridLayoutManager extends GridLayoutManager {
             }
             add = false;
 
-            int type = adapter.getItemViewType(a);
-            RecyclerView.ViewHolder holder = heights.get(type, null);
-            if (holder == null) {
-                holder = adapter.createViewHolder(listView, type);
-                heights.put(type, holder);
-                if (holder.itemView.getLayoutParams() == null) {
-                    holder.itemView.setLayoutParams(generateDefaultLayoutParams());
-                }
-            }
-
-            if (bind) {
-                adapter.onBindViewHolder(holder, a);
-            }
-
-            final RecyclerView.LayoutParams lp = (RecyclerView.LayoutParams) holder.itemView.getLayoutParams();
-            final int widthSpec = getChildMeasureSpec(listWidth, getWidthMode(), getPaddingLeft() + getPaddingRight() + lp.leftMargin + lp.rightMargin, lp.width, canScrollHorizontally());
-            final int heightSpec = getChildMeasureSpec(listHeight, getHeightMode(), getPaddingTop() + getPaddingBottom() + lp.topMargin + lp.bottomMargin, lp.height, canScrollVertically());
-            holder.itemView.measure(widthSpec, heightSpec);
-            allHeight += holder.itemView.getMeasuredHeight();
-            if (allHeight >= (listHeight - additionalHeight - listView.getPaddingBottom())) {
+            allHeight += helper.measureItemHeight(adapter, a);
+            if (allHeight >= (helper.listHeight - helper.additionalHeight - helper.listView.getPaddingBottom())) {
                 break;
             }
         }
-        lastItemHeight = Math.max(0, listHeight - allHeight - additionalHeight - listView.getPaddingBottom());
+        lastItemHeight = Math.max(0, helper.listHeight - allHeight - helper.additionalHeight - helper.listView.getPaddingBottom());
+        helper.lastItemHeight = lastItemHeight;
     }
 
     @Override
     public void onMeasure(RecyclerView.Recycler recycler, RecyclerView.State state, int widthSpec, int heightSpec) {
-        int lastHeight = listHeight;
-        listWidth = View.MeasureSpec.getSize(widthSpec);
-        listHeight = View.MeasureSpec.getSize(heightSpec);
-        if (lastHeight != listHeight) {
+        if (helper.onMeasure(widthSpec, heightSpec)) {
             calcLastItemHeight();
         }
         super.onMeasure(recycler, state, widthSpec, heightSpec);
@@ -105,14 +75,14 @@ public class FillLastGridLayoutManager extends GridLayoutManager {
 
     @Override
     public void onAdapterChanged(RecyclerView.Adapter oldAdapter, RecyclerView.Adapter newAdapter) {
-        heights.clear();
+        helper.clearHeights();
         calcLastItemHeight();
         super.onAdapterChanged(oldAdapter, newAdapter);
     }
 
     @Override
     public void onItemsChanged(RecyclerView recyclerView) {
-        heights.clear();
+        helper.clearHeights();
         calcLastItemHeight();
         super.onItemsChanged(recyclerView);
     }
@@ -149,12 +119,7 @@ public class FillLastGridLayoutManager extends GridLayoutManager {
 
     @Override
     protected void measureChild(View view, int otherDirParentSpecMode, boolean alreadyMeasured) {
-        RecyclerView.ViewHolder holder = listView.findContainingViewHolder(view);
-        int pos = holder.getAdapterPosition();
-        if (pos == getItemCount() - 1) {
-            RecyclerView.LayoutParams layoutParams = (RecyclerView.LayoutParams) view.getLayoutParams();
-            layoutParams.height = Math.max(lastItemHeight, 0);
-        }
+        helper.applyLastItemHeight(view, lastItemHeight);
         super.measureChild(view, otherDirParentSpecMode, alreadyMeasured);
     }
 
@@ -163,11 +128,11 @@ public class FillLastGridLayoutManager extends GridLayoutManager {
     }
 
     public void setCanScrollVertically(boolean value) {
-        canScrollVertically = value;
+        helper.canScrollVertically = value;
     }
 
     @Override
     public boolean canScrollVertically() {
-        return canScrollVertically;
+        return helper.canScrollVertically;
     }
 }
