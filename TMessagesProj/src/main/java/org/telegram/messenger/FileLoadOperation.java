@@ -234,9 +234,9 @@ public class FileLoadOperation {
 
     private void updateParams() {
         if (ExteraConfig.downloadSpeedBoost == 2) {
-            downloadChunkSizeBig = 1024 * 1024;
-            maxDownloadRequests = 16;
-            maxDownloadRequestsBig = 16;
+            downloadChunkSizeBig = 1024 * 512;
+            maxDownloadRequests = 12;
+            maxDownloadRequestsBig = 12;
         } else if (ExteraConfig.downloadSpeedBoost == 1 || MessagesController.getInstance(currentAccount).getfileExperimentalParams) {
             downloadChunkSizeBig = 1024 * 512;
             maxDownloadRequests = 8;
@@ -2031,7 +2031,7 @@ public class FileLoadOperation {
                         if (downloadOffset > totalBytesCount) {
                             break;
                         }
-                        if (moovFound == 2 && downloadOffset == currentDownloadChunkSize * 8) {
+                        if (moovFound == 2 && downloadOffset >= preloadMaxBytes / 2) {
                             downloadOffset = (totalBytesCount - preloadMaxBytes / 2) / currentDownloadChunkSize * currentDownloadChunkSize;
                         }
                         tries--;

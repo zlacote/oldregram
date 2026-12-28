@@ -56,6 +56,7 @@
 /TMessagesProj/src/main/java/org/telegram/messenger/EmuInputDevicesDetector.java
 /TMessagesProj/src/main/java/org/telegram/messenger/FeedWidgetProvider.java
 /TMessagesProj/src/main/java/org/telegram/messenger/FeedWidgetService.java
+/TMessagesProj/src/main/java/org/telegram/messenger/FileLoadOperation.java
 /TMessagesProj/src/main/java/org/telegram/messenger/FileLoader.java
 /TMessagesProj/src/main/java/org/telegram/messenger/FileLog.java
 /TMessagesProj/src/main/java/org/telegram/messenger/GroupedMediaLayout.java
