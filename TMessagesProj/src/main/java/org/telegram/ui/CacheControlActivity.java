@@ -949,6 +949,12 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                     }
                     cleanDirJava(fileName + "/" + name, docType, p, onProgress);
                 } else {
+                    String lname = name.toLowerCase();
+                    boolean partial = lname.endsWith(".temp") || lname.endsWith(".tmp") || lname.endsWith(".preload") || lname.endsWith(".iv") || lname.endsWith(".pt") || lname.endsWith(".part");
+                    if (partial && System.currentTimeMillis() - entry.lastModified() < 30 * 60 * 1000L) {
+                        // likely an in-progress download; deleting it would reset the download to zero
+                        continue;
+                    }
                     entry.delete();
 
                     p[0]++;
