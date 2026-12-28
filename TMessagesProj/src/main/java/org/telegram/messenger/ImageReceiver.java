@@ -1215,8 +1215,10 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             }
             int bitmapW;
             int bitmapH;
+            int orient = orientation % 360;
+            boolean rotated = orient == 90 || orient == 270;
             if (bitmapDrawable instanceof AnimatedFileDrawable || bitmapDrawable instanceof RLottieDrawable) {
-                if (orientation % 360 == 90 || orientation % 360 == 270) {
+                if (rotated) {
                     bitmapW = bitmapDrawable.getIntrinsicHeight();
                     bitmapH = bitmapDrawable.getIntrinsicWidth();
                 } else {
@@ -1228,7 +1230,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                 if (bitmap != null && bitmap.isRecycled()) {
                     return;
                 }
-                if (orientation % 360 == 90 || orientation % 360 == 270) {
+                if (rotated) {
                     bitmapW = bitmap.getHeight();
                     bitmapH = bitmap.getWidth();
                 } else {
@@ -1257,7 +1259,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                         shaderMatrix.reset();
                         shaderMatrix.setTranslate((int) drawRegion.left, (int) drawRegion.top);
                         float toScale = 1.0f / scale;
-                        shaderMatrix.preScale(1.0f / scale, 1.0f / scale);
+                        shaderMatrix.preScale(toScale, toScale);
 
                         shader.setLocalMatrix(shaderMatrix);
                         roundPaint.setShader(shader);
@@ -1460,7 +1462,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                             } else if (invert == 2) {
                                 canvas.scale(1, -1, imageW / 2, imageH / 2);
                             }
-                            if (orientation % 360 != 0) {
+                            if (orient != 0) {
                                 if (centerRotation) {
                                     canvas.rotate(orientation, imageW / 2, imageH / 2);
                                 } else {
@@ -1479,7 +1481,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                                 ((AnimatedFileDrawable) bitmapDrawable).setActualDrawRect(imageX, imageY, imageW, imageH);
                             }
                             if (backgroundThreadDrawHolder == null) {
-                                if (orientation % 360 == 90 || orientation % 360 == 270) {
+                                if (rotated) {
                                     float width = drawRegion.width() / 2;
                                     float height = drawRegion.height() / 2;
                                     float centerX = drawRegion.centerX();
@@ -1491,12 +1493,8 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                             }
                             if (isVisible) {
                                 try {
-                                    if (Build.VERSION.SDK_INT >= 29) {
-                                        if (blendMode != null) {
-                                            bitmapDrawable.getPaint().setBlendMode((BlendMode) blendMode);
-                                        } else {
-                                            bitmapDrawable.getPaint().setBlendMode(null);
-                                        }
+                                    if (Build.VERSION.SDK_INT >= 29 && gradientShader != null && blendMode != null) {
+                                        paint.setBlendMode((BlendMode) blendMode);
                                     }
                                     drawBitmapDrawable(canvas, bitmapDrawable, backgroundThreadDrawHolder, alpha);
                                 } catch (Exception e) {
@@ -1515,7 +1513,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                             } else if (invert == 2) {
                                 canvas.scale(1, -1, imageW / 2, imageH / 2);
                             }
-                            if (orientation % 360 != 0) {
+                            if (orient != 0) {
                                 if (centerRotation) {
                                     canvas.rotate(orientation, imageW / 2, imageH / 2);
                                 } else {
@@ -1530,7 +1528,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                                 ((AnimatedFileDrawable) bitmapDrawable).setActualDrawRect(imageX, imageY, imageW, imageH);
                             }
                             if (backgroundThreadDrawHolder == null) {
-                                if (orientation % 360 == 90 || orientation % 360 == 270) {
+                                if (rotated) {
                                     float width = drawRegion.width() / 2;
                                     float height = drawRegion.height() / 2;
                                     float centerX = drawRegion.centerX();
@@ -1542,12 +1540,8 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                             }
                             if (isVisible) {
                                 try {
-                                    if (Build.VERSION.SDK_INT >= 29) {
-                                        if (blendMode != null) {
-                                            bitmapDrawable.getPaint().setBlendMode((BlendMode) blendMode);
-                                        } else {
-                                            bitmapDrawable.getPaint().setBlendMode(null);
-                                        }
+                                    if (Build.VERSION.SDK_INT >= 29 && gradientShader != null && blendMode != null) {
+                                        paint.setBlendMode((BlendMode) blendMode);
                                     }
 
                                     drawBitmapDrawable(canvas, bitmapDrawable, backgroundThreadDrawHolder, alpha);

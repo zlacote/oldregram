@@ -176,6 +176,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/BaseEmojiInputView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/BaseEmojiPreviewDelegate.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/BaseItemAnimator.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/BaseProgressStatusDrawable.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/BaseSeekBar.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/BotWebViewMenuContainer.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/BotWebViewSheet.java
@@ -266,12 +267,14 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/RadialProgress.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/RadialProgress2.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/Reactions/ReactionsLayoutInBubble.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/RecordStatusDrawable.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ReorderTouchHelperCallback.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ReportAlert.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ScrollSlidingTextTabStrip.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SeekBar.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SeekBarView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SeekbarTimestamps.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/SendingFileDrawable.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SharedLinkCellDelegateHelper.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SideMenultItemAnimator.java
