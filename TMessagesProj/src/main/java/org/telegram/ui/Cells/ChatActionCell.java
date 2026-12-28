@@ -170,6 +170,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import me.vkryl.core.BitwiseUtils;
 
+import com.exteragram.messenger.ExteraConfig;
+
 public class ChatActionCell extends BaseCell implements DownloadController.FileDownloadProgressListener, NotificationCenter.NotificationCenterDelegate, IMessageCell {
     private final static boolean USE_PREMIUM_GIFT_LOCAL_STICKER = false;
     private final static boolean USE_PREMIUM_GIFT_MONTHS_AS_EMOJI_NUMBERS = false;
@@ -546,7 +548,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         this.canDrawInParent = canDrawInParent;
         this.themeDelegate = resourcesProvider;
         imageReceiver = new ImageReceiver(this);
-        imageReceiver.setRoundRadius(AndroidUtilities.roundMessageSize / 2);
+        imageReceiver.setRoundRadius(ExteraConfig.getAvatarCorners(AndroidUtilities.roundMessageSize, true));
         avatarDrawable = new AvatarDrawable();
         TAG = DownloadController.getInstance(currentAccount).generateObserverTag();
 
@@ -814,7 +816,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             } else {
                 wallpaperPreviewDrawable = null;
             }
-            imageReceiver.setRoundRadius((int) (stickerSize / 2f));
+            imageReceiver.setRoundRadius(ExteraConfig.getAvatarCorners(stickerSize * 0.7f, true));
 
             float uploadingInfoProgress = getUploadingInfoProgress(messageObject);
             if (uploadingInfoProgress == 1f) {
@@ -1113,7 +1115,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         } else if (messageObject.type == MessageObject.TYPE_ACTION_PHOTO) {
             imageReceiver.setAllowStartLottieAnimation(true);
             imageReceiver.setDelegate(null);
-            imageReceiver.setRoundRadius(AndroidUtilities.roundMessageSize / 2);
+            imageReceiver.setRoundRadius(ExteraConfig.getAvatarCorners(AndroidUtilities.roundMessageSize, true));
             imageReceiver.setAutoRepeatCount(1);
             long id = messageObject.getDialogId();
             avatarDrawable.setInfo(id, null, null);
@@ -1999,6 +2001,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             if (messageObject.type == MessageObject.TYPE_COMMUNITY_CHANGED) {
                 stickerSize = dp(52);
                 imageReceiver.setRoundRadius(dp(14));
+            } else if (messageObject.type == MessageObject.TYPE_SUGGEST_PHOTO || messageObject.type == MessageObject.TYPE_ACTION_WALLPAPER) {
+                imageReceiver.setRoundRadius(ExteraConfig.getAvatarCorners(stickerSize * 0.7f, true));
             } else if (isNewStyleButtonLayout()) {
                 imageReceiver.setRoundRadius(stickerSize / 2);
             } else {
@@ -2318,6 +2322,18 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                     }
                 } else {
                     text = AnimatedEmojiSpan.cloneSpans(messageObject.messageText);
+                    if (currentMessageObject.messageOwner != null && ExteraConfig.showActionTimestamps) {
+                        if (currentMessageObject.currentEvent != null || currentMessageObject.messageOwner.action != null) {
+                            boolean d = text.length() > 0 && text.charAt(text.length() - 1) == ':';
+                            long date = currentMessageObject.messageOwner.date;
+                            SpannableStringBuilder ssb = new SpannableStringBuilder(text);
+                            if (d) {
+                                ssb.delete(text.length() - 1, text.length());
+                            }
+                            ssb.append(" ").append(LocaleController.formatString(R.string.TodayAtFormatted, LocaleController.getInstance().getFormatterDay().format(date * 1000)));
+                            text = ssb + (d ? ":" : "");
+                        }
+                    }
                 }
             }
         } else {

@@ -31,6 +31,8 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.exteragram.messenger.ExteraConfig;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLoader;
@@ -689,7 +691,7 @@ public class CachedMediaLayout extends FrameLayout implements Theme.Colorable, N
                         title = DialogObject.setDialogPhotoTitle(userCell.getImageView(), object);
                     }
                     userCell.dialogFileEntities = dialogFileEntities;
-                    userCell.getImageView().setRoundRadius(dp(object instanceof TLRPC.Chat && ((TLRPC.Chat) object).forum ? 12 : 19));
+                    userCell.getImageView().setRoundRadius(ExteraConfig.getAvatarCorners(object instanceof TLRPC.Chat && ((TLRPC.Chat) object).forum ? 28.5f : 38));
                     userCell.setTextAndValue(title, AndroidUtilities.formatFileSize(dialogFileEntities.totalSize), position < getItemCount() - 1);
                     userCell.setChecked(cacheModel.isSelected(dialogFileEntities.dialogId), animated);
                     break;
@@ -1178,7 +1180,7 @@ public class CachedMediaLayout extends FrameLayout implements Theme.Colorable, N
         @Override
         protected void dispatchDraw(Canvas canvas) {
             super.dispatchDraw(canvas);
-            if (drawDivider) {
+            if (drawDivider && !ExteraConfig.disableDividers) {
                 if (LocaleController.isRTL) {
                     canvas.drawLine(0, getMeasuredHeight() - 1, getMeasuredWidth() - dp(48), getMeasuredHeight() - 1, Theme.dividerPaint);
                 } else {
