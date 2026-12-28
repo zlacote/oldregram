@@ -43,6 +43,9 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
+
+import com.exteragram.messenger.preferences.MainPreferencesActivity;
+import com.radolyn.ayugram.ui.preferences.AyuGramPreferencesActivity;
 import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.widget.EditText;
@@ -912,6 +915,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 break;
             case 2:
                 presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC));
+                break;
+            case 101:
+                presentSettingFragment(new MainPreferencesActivity());
+                break;
+            case 102:
+                presentSettingFragment(new AyuGramPreferencesActivity());
                 break;
             case 3:
                 presentSettingFragment(new PrivacySettingsActivity());
