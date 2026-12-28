@@ -79,12 +79,12 @@ jobs:
           chmod +x gradlew
 
       - name: Build arm64 release APK
-        run: gradle assembleArm64Release --no-daemon --stacktrace --warning-mode summary
+        run: ./gradlew :TMessagesProj_App:assembleAfatRelease --no-daemon --stacktrace --warning-mode summary
 
       - name: Collect APK
         run: |
           mkdir -p build_out/apk
-          APK=$(find TMessagesProj/build/outputs/apk/arm64/release -name '*.apk' -print -quit)
+          APK=$(find TMessagesProj_App/build/outputs/apk/afat/release -name '*.apk' -print -quit)
           test -n "$APK"
           cp "$APK" build_out/apk/Regram-arm64-release.apk
           ls -lh build_out/apk/
