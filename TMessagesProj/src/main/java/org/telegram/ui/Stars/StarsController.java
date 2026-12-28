@@ -307,36 +307,44 @@ public class StarsController {
         return balanceLoaded;
     }
 
-    private boolean optionsLoading, optionsLoaded;
-    private ArrayList<TL_stars.TL_starsTopupOption> options;
-    public ArrayList<TL_stars.TL_starsTopupOption> getOptionsCached() {
-        return options;
+    private interface StarOptionAdapter<T> {
+        String getStoreProduct(T option);
+        boolean isLoadingStorePrice(T option);
+        void setLoadingStorePrice(T option, boolean loading);
+        void setMissingStorePrice(T option, boolean missing);
+        void setPrice(T option, String currency, long amount);
     }
 
-    public ArrayList<TL_stars.TL_starsTopupOption> getOptions() {
-        if (optionsLoading || optionsLoaded) {
-            return options;
-        }
-        optionsLoading = true;
-        ConnectionsManager.getInstance(currentAccount).sendRequest(new TL_stars.TL_payments_getStarsTopupOptions(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-            ArrayList<TL_stars.TL_starsTopupOption> loadedOptions = new ArrayList<>();
-            ArrayList<TL_stars.TL_starsTopupOption> toLoadStorePrice = new ArrayList<>();
+    private static long calcOfferPriceAmount(ProductDetails.OneTimePurchaseOfferDetails offerDetails, String currency) {
+        return (long) ((offerDetails.getPriceAmountMicros() / Math.pow(10, 6)) * Math.pow(10, BillingController.getInstance().getCurrencyExp(currency)));
+    }
+
+    private <T> void loadStarOptions(
+        TLObject req,
+        Class<T> optionClass,
+        int notificationId,
+        StarOptionAdapter<T> adapter,
+        Utilities.Callback<ArrayList<T>> onLoaded,
+        Runnable onVectorReceived
+    ) {
+        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            ArrayList<T> loadedOptions = new ArrayList<>();
+            ArrayList<T> toLoadStorePrice = new ArrayList<>();
             if (res instanceof Vector) {
                 for (Object object : ((Vector) res).objects) {
-                    if (object instanceof TL_stars.TL_starsTopupOption) {
-                        TL_stars.TL_starsTopupOption option = (TL_stars.TL_starsTopupOption) object;
+                    if (optionClass.isInstance(object)) {
+                        T option = optionClass.cast(object);
                         loadedOptions.add(option);
-                        if (option.store_product != null && !BuildVars.useInvoiceBilling()) {
+                        if (adapter.getStoreProduct(option) != null && !BuildVars.useInvoiceBilling()) {
                             toLoadStorePrice.add(option);
-                            option.loadingStorePrice = true;
+                            adapter.setLoadingStorePrice(option, true);
                         }
                     }
                 }
-                optionsLoaded = true;
+                onVectorReceived.run();
             }
-            options = loadedOptions;
-            optionsLoading = false;
-            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.starOptionsLoaded);
+            onLoaded.run(loadedOptions);
+            NotificationCenter.getInstance(currentAccount).postNotificationName(notificationId);
             if (!toLoadStorePrice.isEmpty()) {
                 Runnable fetchStorePrices = () -> {
                     ArrayList<QueryProductDetailsParams.Product> productQueries = new ArrayList<>();
@@ -344,7 +352,7 @@ public class StarsController {
                         productQueries.add(
                             QueryProductDetailsParams.Product.newBuilder()
                                 .setProductType(BillingClient.ProductType.INAPP)
-                                .setProductId(toLoadStorePrice.get(i).store_product)
+                                .setProductId(adapter.getStoreProduct(toLoadStorePrice.get(i)))
                                 .build()
                         );
                     }
@@ -356,9 +364,9 @@ public class StarsController {
                         if (list != null) {
                             for (int i = 0; i < list.size(); ++i) {
                                 ProductDetails productDetails = list.get(i);
-                                TL_stars.TL_starsTopupOption option = null;
+                                T option = null;
                                 for (int j = 0; j < toLoadStorePrice.size(); ++j) {
-                                    if (toLoadStorePrice.get(j).store_product.equals(productDetails.getProductId())) {
+                                    if (adapter.getStoreProduct(toLoadStorePrice.get(j)).equals(productDetails.getProductId())) {
                                         option = toLoadStorePrice.get(j);
                                         break;
                                     }
@@ -367,21 +375,19 @@ public class StarsController {
 
                                 ProductDetails.OneTimePurchaseOfferDetails offerDetails = productDetails.getOneTimePurchaseOfferDetails();
                                 if (offerDetails != null) {
-                                    option.currency = offerDetails.getPriceCurrencyCode();
-                                    option.amount = (long) ((offerDetails.getPriceAmountMicros() / Math.pow(10, 6)) * Math.pow(10, BillingController.getInstance().getCurrencyExp(option.currency)));
-                                    option.loadingStorePrice = false;
+                                    String currency = offerDetails.getPriceCurrencyCode();
+                                    adapter.setPrice(option, currency, calcOfferPriceAmount(offerDetails, currency));
+                                    adapter.setLoadingStorePrice(option, false);
                                 }
                             }
                         }
-                        if (options != null) {
-                            for (int i = 0; i < options.size(); ++i) {
-                                TL_stars.TL_starsTopupOption option = options.get(i);
-                                if (option != null && option.loadingStorePrice) {
-                                    option.missingStorePrice = true;
-                                }
+                        for (int i = 0; i < loadedOptions.size(); ++i) {
+                            T option = loadedOptions.get(i);
+                            if (option != null && adapter.isLoadingStorePrice(option)) {
+                                adapter.setMissingStorePrice(option, true);
                             }
                         }
-                        NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.starOptionsLoaded);
+                        NotificationCenter.getInstance(currentAccount).postNotificationName(notificationId);
                     }));
                 };
                 if (!BillingController.getInstance().isReady()) {
@@ -391,6 +397,39 @@ public class StarsController {
                 }
             }
         }));
+    }
+
+    private boolean optionsLoading, optionsLoaded;
+    private ArrayList<TL_stars.TL_starsTopupOption> options;
+    public ArrayList<TL_stars.TL_starsTopupOption> getOptionsCached() {
+        return options;
+    }
+
+    public ArrayList<TL_stars.TL_starsTopupOption> getOptions() {
+        if (optionsLoading || optionsLoaded) {
+            return options;
+        }
+        optionsLoading = true;
+        loadStarOptions(
+            new TL_stars.TL_payments_getStarsTopupOptions(),
+            TL_stars.TL_starsTopupOption.class,
+            NotificationCenter.starOptionsLoaded,
+            new StarOptionAdapter<TL_stars.TL_starsTopupOption>() {
+                @Override public String getStoreProduct(TL_stars.TL_starsTopupOption option) { return option.store_product; }
+                @Override public boolean isLoadingStorePrice(TL_stars.TL_starsTopupOption option) { return option.loadingStorePrice; }
+                @Override public void setLoadingStorePrice(TL_stars.TL_starsTopupOption option, boolean loading) { option.loadingStorePrice = loading; }
+                @Override public void setMissingStorePrice(TL_stars.TL_starsTopupOption option, boolean missing) { option.missingStorePrice = missing; }
+                @Override public void setPrice(TL_stars.TL_starsTopupOption option, String currency, long amount) {
+                    option.currency = currency;
+                    option.amount = amount;
+                }
+            },
+            loadedOptions -> {
+                options = loadedOptions;
+                optionsLoading = false;
+            },
+            () -> optionsLoaded = true
+        );
         return options;
     }
 
@@ -404,80 +443,26 @@ public class StarsController {
             return giftOptions;
         }
         giftOptionsLoading = true;
-        TL_stars.TL_payments_getStarsGiftOptions req = new TL_stars.TL_payments_getStarsGiftOptions();
-        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-            ArrayList<TL_stars.TL_starsGiftOption> loadedOptions = new ArrayList<>();
-            ArrayList<TL_stars.TL_starsGiftOption> toLoadStorePrice = new ArrayList<>();
-            if (res instanceof Vector) {
-                for (Object object : ((Vector) res).objects) {
-                    if (object instanceof TL_stars.TL_starsGiftOption) {
-                        TL_stars.TL_starsGiftOption option = (TL_stars.TL_starsGiftOption) object;
-                        loadedOptions.add(option);
-                        if (option.store_product != null && !BuildVars.useInvoiceBilling()) {
-                            toLoadStorePrice.add(option);
-                            option.loadingStorePrice = true;
-                        }
-                    }
+        loadStarOptions(
+            new TL_stars.TL_payments_getStarsGiftOptions(),
+            TL_stars.TL_starsGiftOption.class,
+            NotificationCenter.starGiftOptionsLoaded,
+            new StarOptionAdapter<TL_stars.TL_starsGiftOption>() {
+                @Override public String getStoreProduct(TL_stars.TL_starsGiftOption option) { return option.store_product; }
+                @Override public boolean isLoadingStorePrice(TL_stars.TL_starsGiftOption option) { return option.loadingStorePrice; }
+                @Override public void setLoadingStorePrice(TL_stars.TL_starsGiftOption option, boolean loading) { option.loadingStorePrice = loading; }
+                @Override public void setMissingStorePrice(TL_stars.TL_starsGiftOption option, boolean missing) { option.missingStorePrice = missing; }
+                @Override public void setPrice(TL_stars.TL_starsGiftOption option, String currency, long amount) {
+                    option.currency = currency;
+                    option.amount = amount;
                 }
-                giftOptionsLoaded = true;
-            }
-            giftOptions = loadedOptions;
-            giftOptionsLoading = false;
-            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.starGiftOptionsLoaded);
-            if (!toLoadStorePrice.isEmpty()) {
-                Runnable fetchStorePrices = () -> {
-                    ArrayList<QueryProductDetailsParams.Product> productQueries = new ArrayList<>();
-                    for (int i = 0; i < toLoadStorePrice.size(); ++i) {
-                        productQueries.add(
-                                QueryProductDetailsParams.Product.newBuilder()
-                                        .setProductType(BillingClient.ProductType.INAPP)
-                                        .setProductId(toLoadStorePrice.get(i).store_product)
-                                        .build()
-                        );
-                    }
-                    BillingController.getInstance().queryProductDetails(productQueries, (result, list) -> AndroidUtilities.runOnUIThread(() -> {
-                        if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) {
-                            bulletinError("BILLING_" + BillingController.getResponseCodeString(result.getResponseCode()));
-                            return;
-                        }
-                        if (list != null) {
-                            for (int i = 0; i < list.size(); ++i) {
-                                ProductDetails productDetails = list.get(i);
-                                TL_stars.TL_starsGiftOption option = null;
-                                for (int j = 0; j < toLoadStorePrice.size(); ++j) {
-                                    if (toLoadStorePrice.get(j).store_product.equals(productDetails.getProductId())) {
-                                        option = toLoadStorePrice.get(j);
-                                        break;
-                                    }
-                                }
-                                if (option == null) continue;
-
-                                ProductDetails.OneTimePurchaseOfferDetails offerDetails = productDetails.getOneTimePurchaseOfferDetails();
-                                if (offerDetails != null) {
-                                    option.currency = offerDetails.getPriceCurrencyCode();
-                                    option.amount = (long) ((offerDetails.getPriceAmountMicros() / Math.pow(10, 6)) * Math.pow(10, BillingController.getInstance().getCurrencyExp(option.currency)));
-                                    option.loadingStorePrice = false;
-                                }
-                            }
-                        }
-                        if (giftOptions != null) {
-                            for (int i = 0; i < giftOptions.size(); ++i) {
-                                TL_stars.TL_starsGiftOption option = giftOptions.get(i);
-                                if (option != null && option.loadingStorePrice) {
-                                    option.missingStorePrice = true;
-                                }
-                            }
-                        }
-                        NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.starGiftOptionsLoaded);
-                    }));
-                };
-                if (!BillingController.getInstance().isReady()) {
-                    BillingController.getInstance().whenSetuped(fetchStorePrices);
-                } else {
-                    fetchStorePrices.run();
-                }
-            }
-        }));
+            },
+            loadedOptions -> {
+                giftOptions = loadedOptions;
+                giftOptionsLoading = false;
+            },
+            () -> giftOptionsLoaded = true
+        );
         return giftOptions;
     }
 
@@ -491,90 +476,38 @@ public class StarsController {
             return giveawayOptions;
         }
         giveawayOptionsLoading = true;
-        TL_stars.TL_payments_getStarsGiveawayOptions req = new TL_stars.TL_payments_getStarsGiveawayOptions();
-        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-            ArrayList<TL_stars.TL_starsGiveawayOption> loadedOptions = new ArrayList<>();
-            ArrayList<TL_stars.TL_starsGiveawayOption> toLoadStorePrice = new ArrayList<>();
-            if (res instanceof Vector) {
-                for (Object object : ((Vector) res).objects) {
-                    if (object instanceof TL_stars.TL_starsGiveawayOption) {
-                        TL_stars.TL_starsGiveawayOption option = (TL_stars.TL_starsGiveawayOption) object;
-                        loadedOptions.add(option);
-                        if (option.store_product != null && !BuildVars.useInvoiceBilling()) {
-                            toLoadStorePrice.add(option);
-                            option.loadingStorePrice = true;
-                        }
-                    }
+        loadStarOptions(
+            new TL_stars.TL_payments_getStarsGiveawayOptions(),
+            TL_stars.TL_starsGiveawayOption.class,
+            NotificationCenter.starGiveawayOptionsLoaded,
+            new StarOptionAdapter<TL_stars.TL_starsGiveawayOption>() {
+                @Override public String getStoreProduct(TL_stars.TL_starsGiveawayOption option) { return option.store_product; }
+                @Override public boolean isLoadingStorePrice(TL_stars.TL_starsGiveawayOption option) { return option.loadingStorePrice; }
+                @Override public void setLoadingStorePrice(TL_stars.TL_starsGiveawayOption option, boolean loading) { option.loadingStorePrice = loading; }
+                @Override public void setMissingStorePrice(TL_stars.TL_starsGiveawayOption option, boolean missing) { option.missingStorePrice = missing; }
+                @Override public void setPrice(TL_stars.TL_starsGiveawayOption option, String currency, long amount) {
+                    option.currency = currency;
+                    option.amount = amount;
                 }
-                giveawayOptionsLoaded = true;
-            }
-            giveawayOptions = loadedOptions;
-            giveawayOptionsLoading = false;
-            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.starGiveawayOptionsLoaded);
-            if (!toLoadStorePrice.isEmpty()) {
-                Runnable fetchStorePrices = () -> {
-                    ArrayList<QueryProductDetailsParams.Product> productQueries = new ArrayList<>();
-                    for (int i = 0; i < toLoadStorePrice.size(); ++i) {
-                        productQueries.add(
-                            QueryProductDetailsParams.Product.newBuilder()
-                                .setProductType(BillingClient.ProductType.INAPP)
-                                .setProductId(toLoadStorePrice.get(i).store_product)
-                                .build()
-                        );
-                    }
-                    BillingController.getInstance().queryProductDetails(productQueries, (result, list) -> AndroidUtilities.runOnUIThread(() -> {
-                        if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) {
-                            bulletinError("BILLING_" + BillingController.getResponseCodeString(result.getResponseCode()));
-                            return;
-                        }
-                        if (list != null) {
-                            for (int i = 0; i < list.size(); ++i) {
-                                ProductDetails productDetails = list.get(i);
-                                TL_stars.TL_starsGiveawayOption option = null;
-                                for (int j = 0; j < toLoadStorePrice.size(); ++j) {
-                                    if (toLoadStorePrice.get(j).store_product.equals(productDetails.getProductId())) {
-                                        option = toLoadStorePrice.get(j);
-                                        break;
-                                    }
-                                }
-                                if (option == null) continue;
-
-                                ProductDetails.OneTimePurchaseOfferDetails offerDetails = productDetails.getOneTimePurchaseOfferDetails();
-                                if (offerDetails != null) {
-                                    option.currency = offerDetails.getPriceCurrencyCode();
-                                    option.amount = (long) ((offerDetails.getPriceAmountMicros() / Math.pow(10, 6)) * Math.pow(10, BillingController.getInstance().getCurrencyExp(option.currency)));
-                                    option.loadingStorePrice = false;
-                                }
-                            }
-                        }
-                        if (giveawayOptions != null) {
-                            for (int i = 0; i < giveawayOptions.size(); ++i) {
-                                TL_stars.TL_starsGiveawayOption option = giveawayOptions.get(i);
-                                if (option != null && option.loadingStorePrice) {
-                                    option.missingStorePrice = true;
-                                }
-                            }
-                        }
-                        NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.starGiveawayOptionsLoaded);
-                    }));
-                };
-                if (!BillingController.getInstance().isReady()) {
-                    BillingController.getInstance().whenSetuped(fetchStorePrices);
-                } else {
-                    fetchStorePrices.run();
-                }
-            }
-        }));
+            },
+            loadedOptions -> {
+                giveawayOptions = loadedOptions;
+                giveawayOptionsLoading = false;
+            },
+            () -> giveawayOptionsLoaded = true
+        );
         return giveawayOptions;
+    }
+
+    private BulletinFactory getBulletinFactory(BaseFragment fragment) {
+        return fragment != null && fragment.visibleDialog == null ? BulletinFactory.of(fragment) : BulletinFactory.global();
     }
 
     private void bulletinError(TLRPC.TL_error err, String str) {
         bulletinError(err == null ? str : err.text);
     }
     private void bulletinError(String err) {
-        BaseFragment fragment = LaunchActivity.getLastFragment();
-        BulletinFactory b = fragment != null && fragment.visibleDialog == null ? BulletinFactory.of(fragment) : BulletinFactory.global();
-        b.createSimpleBulletin(R.raw.error, BulletinFactory.errorText(err)).show();
+        getBulletinFactory(LaunchActivity.getLastFragment()).createSimpleBulletin(R.raw.error, BulletinFactory.errorText(err)).show();
     }
 
 
@@ -786,16 +719,7 @@ public class StarsController {
         return true;
     }
 
-    public void buy(
-        Activity activity,
-        TL_stars.TL_starsTopupOption option,
-        Utilities.Callback2<Boolean, String> whenDone,
-        TLRPC.InputPeer purposePeer
-    ) {
-        if (activity == null) {
-            return;
-        }
-
+    private boolean checkStarsPurchaseAvailable(Activity activity) {
         if (!MessagesController.getInstance(currentAccount).starsPurchaseAvailable()) {
             BaseFragment lastFragment = LaunchActivity.getLastFragment();
             if (lastFragment != null && lastFragment.getContext() != null) {
@@ -803,6 +727,140 @@ public class StarsController {
             } else {
                 showNoSupportDialog(activity, null);
             }
+            return false;
+        }
+        return true;
+    }
+
+    private TLRPC.TL_payments_getPaymentForm createGetPaymentFormRequest(TLRPC.InputInvoice invoice, Theme.ResourcesProvider resourcesProvider) {
+        TLRPC.TL_payments_getPaymentForm req = new TLRPC.TL_payments_getPaymentForm();
+        final JSONObject themeParams = BotWebViewSheet.makeThemeParams(resourcesProvider);
+        if (themeParams != null) {
+            req.theme_params = new TLRPC.TL_dataJSON();
+            req.theme_params.data = themeParams.toString();
+            req.flags |= 1;
+        }
+        req.invoice = invoice;
+        return req;
+    }
+
+    private void openInvoicePaymentForm(TLRPC.InputStorePaymentPurpose purpose, Utilities.Callback2<Boolean, String> whenDone) {
+        TLRPC.TL_inputInvoiceStars invoice = new TLRPC.TL_inputInvoiceStars();
+        invoice.purpose = purpose;
+
+        TLRPC.TL_payments_getPaymentForm req = createGetPaymentFormRequest(invoice, getResourceProvider());
+        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (error != null) {
+                if (whenDone != null) {
+                    whenDone.run(false, error.text);
+                }
+                return;
+            }
+            PaymentFormActivity paymentFormActivity = null;
+            if (response instanceof TLRPC.PaymentForm) {
+                TLRPC.PaymentForm form = (TLRPC.PaymentForm) response;
+                form.invoice.recurring = true;
+                MessagesController.getInstance(currentAccount).putUsers(form.users, false);
+                paymentFormActivity = new PaymentFormActivity(form, invoice, null);
+            } else if (response instanceof TLRPC.PaymentReceipt) {
+                paymentFormActivity = new PaymentFormActivity((TLRPC.PaymentReceipt) response);
+            }
+            if (paymentFormActivity != null) {
+                paymentFormActivity.setPaymentFormCallback(status -> {
+                    if (status == PaymentFormActivity.InvoiceStatus.PAID) {
+                        if (whenDone != null) {
+                            whenDone.run(true, null);
+                        }
+                    } else if (status != PaymentFormActivity.InvoiceStatus.PENDING) {
+                        if (whenDone != null) {
+                            whenDone.run(false, null);
+                        }
+                    }
+                });
+                BaseFragment lastFragment = LaunchActivity.getLastFragment();
+                if (lastFragment == null) return;
+                if (AndroidUtilities.hasDialogOnTop(lastFragment)) {
+                    BaseFragment.BottomSheetParams bottomSheetParams = new BaseFragment.BottomSheetParams();
+                    bottomSheetParams.transitionFromLeft = true;
+                    bottomSheetParams.allowNestedScroll = false;
+                    lastFragment.showAsSheet(paymentFormActivity, bottomSheetParams);
+                } else {
+                    lastFragment.presentFragment(paymentFormActivity);
+                }
+            } else {
+                if (whenDone != null) {
+                    whenDone.run(false, "UNKNOWN_RESPONSE");
+                }
+            }
+        }));
+    }
+
+    private void queryAndLaunchStorePurchase(
+        Activity activity,
+        String storeProduct,
+        TLRPC.InputStorePaymentPurpose payload,
+        Utilities.Callback<ProductDetails.OneTimePurchaseOfferDetails> onOfferDetails,
+        Utilities.Callback2<Boolean, String> whenDone
+    ) {
+        QueryProductDetailsParams.Product product = QueryProductDetailsParams.Product.newBuilder()
+                .setProductType(BillingClient.ProductType.INAPP)
+                .setProductId(storeProduct)
+                .build();
+        BillingController.getInstance().queryProductDetails(Arrays.asList(product), (billingResult, list) -> AndroidUtilities.runOnUIThread(() -> {
+            if (list.isEmpty()) {
+                AndroidUtilities.runOnUIThread(() -> whenDone.run(false, "PRODUCT_NOT_FOUND"));
+                return;
+            }
+
+            ProductDetails productDetails = list.get(0);
+            ProductDetails.OneTimePurchaseOfferDetails offerDetails = productDetails.getOneTimePurchaseOfferDetails();
+            if (offerDetails == null) {
+                AndroidUtilities.runOnUIThread(() -> whenDone.run(false, "PRODUCT_NO_ONETIME_OFFER_DETAILS"));
+                return;
+            }
+
+            if (onOfferDetails != null) {
+                onOfferDetails.run(offerDetails);
+            }
+
+            TLRPC.TL_payments_canPurchaseStore checkReq = new TLRPC.TL_payments_canPurchaseStore();
+            checkReq.purpose = payload;
+            ConnectionsManager.getInstance(currentAccount).sendRequest(checkReq, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                if (res instanceof TLRPC.TL_boolTrue) {
+                    BillingController.getInstance().addResultListener(productDetails.getProductId(), billingResult1 -> {
+                        final boolean success = billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK;
+                        final String error = success ? null : BillingController.getResponseCodeString(billingResult.getResponseCode());
+                        AndroidUtilities.runOnUIThread(() -> whenDone.run(success, error));
+                    });
+                    BillingController.getInstance().setOnCanceled(() -> {
+                        AndroidUtilities.runOnUIThread(() -> whenDone.run(false, null));
+                    });
+                    BillingController.getInstance().launchBillingFlow(
+                            activity, AccountInstance.getInstance(UserConfig.selectedAccount), payload,
+                            Collections.singletonList(BillingFlowParams.ProductDetailsParams.newBuilder()
+                                    .setProductDetails(list.get(0))
+                                    .build())
+                    );
+                } else if (res instanceof TLRPC.TL_boolFalse) {
+                    if (whenDone != null) {
+                        whenDone.run(false, "PURCHASE_FORBIDDEN");
+                    }
+                } else {
+                    if (whenDone != null) {
+                        whenDone.run(false, err != null ? err.text : "SERVER_ERROR");
+                    }
+                }
+            }));
+        }));
+    }
+
+    public void buy(
+        Activity activity,
+        TL_stars.TL_starsTopupOption option,
+        Utilities.Callback2<Boolean, String> whenDone,
+        TLRPC.InputPeer purposePeer
+    ) {
+        if (activity == null || !checkStarsPurchaseAvailable(activity)) {
             return;
         }
 
@@ -813,64 +871,7 @@ public class StarsController {
             purpose.amount = option.amount;
             purpose.currency = option.currency;
             purpose.spend_purpose_peer = purposePeer;
-
-            TLRPC.TL_inputInvoiceStars invoice = new TLRPC.TL_inputInvoiceStars();
-            invoice.purpose = purpose;
-
-            TLRPC.TL_payments_getPaymentForm req = new TLRPC.TL_payments_getPaymentForm();
-            final JSONObject themeParams = BotWebViewSheet.makeThemeParams(getResourceProvider());
-            if (themeParams != null) {
-                req.theme_params = new TLRPC.TL_dataJSON();
-                req.theme_params.data = themeParams.toString();
-                req.flags |= 1;
-            }
-            req.invoice = invoice;
-
-            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (error != null) {
-                    if (whenDone != null) {
-                        whenDone.run(false, error.text);
-                    }
-                    return;
-                }
-                PaymentFormActivity paymentFormActivity = null;
-                if (response instanceof TLRPC.PaymentForm) {
-                    TLRPC.PaymentForm form = (TLRPC.PaymentForm) response;
-                    form.invoice.recurring = true;
-                    MessagesController.getInstance(currentAccount).putUsers(form.users, false);
-                    paymentFormActivity = new PaymentFormActivity(form, invoice, null);
-                } else if (response instanceof TLRPC.PaymentReceipt) {
-                    paymentFormActivity = new PaymentFormActivity((TLRPC.PaymentReceipt) response);
-                }
-                if (paymentFormActivity != null) {
-                    paymentFormActivity.setPaymentFormCallback(status -> {
-                        if (status == PaymentFormActivity.InvoiceStatus.PAID) {
-                            if (whenDone != null) {
-                                whenDone.run(true, null);
-                            }
-                        } else if (status != PaymentFormActivity.InvoiceStatus.PENDING) {
-                            if (whenDone != null) {
-                                whenDone.run(false, null);
-                            }
-                        }
-                    });
-                    BaseFragment lastFragment = LaunchActivity.getLastFragment();
-                    if (lastFragment == null) return;
-                    if (AndroidUtilities.hasDialogOnTop(lastFragment)) {
-                        BaseFragment.BottomSheetParams bottomSheetParams = new BaseFragment.BottomSheetParams();
-                        bottomSheetParams.transitionFromLeft = true;
-                        bottomSheetParams.allowNestedScroll = false;
-                        lastFragment.showAsSheet(paymentFormActivity, bottomSheetParams);
-                    } else {
-                        lastFragment.presentFragment(paymentFormActivity);
-                    }
-                } else {
-                    if (whenDone != null) {
-                        whenDone.run(false, "UNKNOWN_RESPONSE");
-                    }
-                }
-            }));
-
+            openInvoicePaymentForm(purpose, whenDone);
             return;
         }
 
@@ -906,7 +907,7 @@ public class StarsController {
             }
 
             payload.currency = offerDetails.getPriceCurrencyCode();
-            payload.amount = (long) ((offerDetails.getPriceAmountMicros() / Math.pow(10, 6)) * Math.pow(10, BillingController.getInstance().getCurrencyExp(option.currency)));
+            payload.amount = calcOfferPriceAmount(offerDetails, option.currency);
 
             BillingController.getInstance().addResultListener(productDetails.getProductId(), billingResult1 -> {
                 final boolean success = billingResult1.getResponseCode() == BillingClient.BillingResponseCode.OK;
@@ -929,142 +930,25 @@ public class StarsController {
     }
 
     public void buyGift(Activity activity, TL_stars.TL_starsGiftOption option, long user_id, Utilities.Callback2<Boolean, String> whenDone) {
-        if (activity == null) {
-            return;
-        }
-
-        if (!MessagesController.getInstance(currentAccount).starsPurchaseAvailable()) {
-            BaseFragment lastFragment = LaunchActivity.getLastFragment();
-            if (lastFragment != null && lastFragment.getContext() != null) {
-                showNoSupportDialog(lastFragment.getContext(), lastFragment.getResourceProvider());
-            } else {
-                showNoSupportDialog(activity, null);
-            }
-            return;
-        }
-
-        if (BuildVars.useInvoiceBilling() || !BillingController.getInstance().isReady()) {
-            TLRPC.TL_inputStorePaymentStarsGift purpose = new TLRPC.TL_inputStorePaymentStarsGift();
-            purpose.stars = option.stars;
-            purpose.amount = option.amount;
-            purpose.currency = option.currency;
-            purpose.user_id = MessagesController.getInstance(currentAccount).getInputUser(user_id);
-
-            TLRPC.TL_inputInvoiceStars invoice = new TLRPC.TL_inputInvoiceStars();
-            invoice.purpose = purpose;
-
-            TLRPC.TL_payments_getPaymentForm req = new TLRPC.TL_payments_getPaymentForm();
-            final JSONObject themeParams = BotWebViewSheet.makeThemeParams(getResourceProvider());
-            if (themeParams != null) {
-                req.theme_params = new TLRPC.TL_dataJSON();
-                req.theme_params.data = themeParams.toString();
-                req.flags |= 1;
-            }
-            req.invoice = invoice;
-
-            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (error != null) {
-                    if (whenDone != null) {
-                        whenDone.run(false, error.text);
-                    }
-                    return;
-                }
-                PaymentFormActivity paymentFormActivity = null;
-                if (response instanceof TLRPC.PaymentForm) {
-                    TLRPC.PaymentForm form = (TLRPC.PaymentForm) response;
-                    form.invoice.recurring = true;
-                    MessagesController.getInstance(currentAccount).putUsers(form.users, false);
-                    paymentFormActivity = new PaymentFormActivity(form, invoice, null);
-                } else if (response instanceof TLRPC.PaymentReceipt) {
-                    paymentFormActivity = new PaymentFormActivity((TLRPC.PaymentReceipt) response);
-                }
-                if (paymentFormActivity != null) {
-                    paymentFormActivity.setPaymentFormCallback(status -> {
-                        if (status == PaymentFormActivity.InvoiceStatus.PAID) {
-                            if (whenDone != null) {
-                                whenDone.run(true, null);
-                            }
-                        } else if (status != PaymentFormActivity.InvoiceStatus.PENDING) {
-                            if (whenDone != null) {
-                                whenDone.run(false, null);
-                            }
-                        }
-                    });
-                    BaseFragment lastFragment = LaunchActivity.getLastFragment();
-                    if (lastFragment == null) return;
-                    if (AndroidUtilities.hasDialogOnTop(lastFragment)) {
-                        BaseFragment.BottomSheetParams bottomSheetParams = new BaseFragment.BottomSheetParams();
-                        bottomSheetParams.transitionFromLeft = true;
-                        bottomSheetParams.allowNestedScroll = false;
-                        lastFragment.showAsSheet(paymentFormActivity, bottomSheetParams);
-                    } else {
-                        lastFragment.presentFragment(paymentFormActivity);
-                    }
-                } else {
-                    if (whenDone != null) {
-                        whenDone.run(false, "UNKNOWN_RESPONSE");
-                    }
-                }
-            }));
-
+        if (activity == null || !checkStarsPurchaseAvailable(activity)) {
             return;
         }
 
         TLRPC.TL_inputStorePaymentStarsGift payload = new TLRPC.TL_inputStorePaymentStarsGift();
         payload.stars = option.stars;
-        payload.currency = option.currency;
         payload.amount = option.amount;
+        payload.currency = option.currency;
         payload.user_id = MessagesController.getInstance(currentAccount).getInputUser(user_id);
 
-        QueryProductDetailsParams.Product product = QueryProductDetailsParams.Product.newBuilder()
-                .setProductType(BillingClient.ProductType.INAPP)
-                .setProductId(option.store_product)
-                .build();
-        BillingController.getInstance().queryProductDetails(Arrays.asList(product), (billingResult, list) -> AndroidUtilities.runOnUIThread(() -> {
-            if (list.isEmpty()) {
-                AndroidUtilities.runOnUIThread(() -> whenDone.run(false, "PRODUCT_NOT_FOUND"));
-                return;
-            }
+        if (BuildVars.useInvoiceBilling() || !BillingController.getInstance().isReady()) {
+            openInvoicePaymentForm(payload, whenDone);
+            return;
+        }
 
-            ProductDetails productDetails = list.get(0);
-            ProductDetails.OneTimePurchaseOfferDetails offerDetails = productDetails.getOneTimePurchaseOfferDetails();
-            if (offerDetails == null) {
-                AndroidUtilities.runOnUIThread(() -> whenDone.run(false, "PRODUCT_NO_ONETIME_OFFER_DETAILS"));
-                return;
-            }
-
+        queryAndLaunchStorePurchase(activity, option.store_product, payload, offerDetails -> {
             payload.currency = offerDetails.getPriceCurrencyCode();
-            payload.amount = (long) ((offerDetails.getPriceAmountMicros() / Math.pow(10, 6)) * Math.pow(10, BillingController.getInstance().getCurrencyExp(option.currency)));
-
-            TLRPC.TL_payments_canPurchaseStore checkReq = new TLRPC.TL_payments_canPurchaseStore();
-            checkReq.purpose = payload;
-            ConnectionsManager.getInstance(currentAccount).sendRequest(checkReq, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res instanceof TLRPC.TL_boolTrue) {
-                    BillingController.getInstance().addResultListener(productDetails.getProductId(), billingResult1 -> {
-                        final boolean success = billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK;
-                        final String error = success ? null : BillingController.getResponseCodeString(billingResult.getResponseCode());
-                        AndroidUtilities.runOnUIThread(() -> whenDone.run(success, error));
-                    });
-                    BillingController.getInstance().setOnCanceled(() -> {
-                        AndroidUtilities.runOnUIThread(() -> whenDone.run(false, null));
-                    });
-                    BillingController.getInstance().launchBillingFlow(
-                            activity, AccountInstance.getInstance(UserConfig.selectedAccount), payload,
-                            Collections.singletonList(BillingFlowParams.ProductDetailsParams.newBuilder()
-                                    .setProductDetails(list.get(0))
-                                    .build())
-                    );
-                } else if (res instanceof TLRPC.TL_boolFalse) {
-                    if (whenDone != null) {
-                        whenDone.run(false, "PURCHASE_FORBIDDEN");
-                    }
-                } else {
-                    if (whenDone != null) {
-                        whenDone.run(false, err != null ? err.text : "SERVER_ERROR");
-                    }
-                }
-            }));
-        }));
+            payload.amount = calcOfferPriceAmount(offerDetails, option.currency);
+        }, whenDone);
     }
 
     public void buyGiveaway(
@@ -1078,17 +962,7 @@ public class StarsController {
             boolean withAdditionPrize, String prizeDescription,
             Utilities.Callback2<Boolean, String> whenDone
     ) {
-        if (activity == null) {
-            return;
-        }
-
-        if (!MessagesController.getInstance(currentAccount).starsPurchaseAvailable()) {
-            BaseFragment lastFragment = LaunchActivity.getLastFragment();
-            if (lastFragment != null && lastFragment.getContext() != null) {
-                showNoSupportDialog(lastFragment.getContext(), lastFragment.getResourceProvider());
-            } else {
-                showNoSupportDialog(activity, null);
-            }
+        if (activity == null || !checkStarsPurchaseAvailable(activity)) {
             return;
         }
 
@@ -1121,113 +995,11 @@ public class StarsController {
         payload.users = users;
 
         if (BuildVars.useInvoiceBilling() || !BillingController.getInstance().isReady() || option.store_product == null) {
-
-            TLRPC.TL_inputInvoiceStars invoice = new TLRPC.TL_inputInvoiceStars();
-            invoice.purpose = payload;
-
-            TLRPC.TL_payments_getPaymentForm req = new TLRPC.TL_payments_getPaymentForm();
-            final JSONObject themeParams = BotWebViewSheet.makeThemeParams(getResourceProvider());
-            if (themeParams != null) {
-                req.theme_params = new TLRPC.TL_dataJSON();
-                req.theme_params.data = themeParams.toString();
-                req.flags |= 1;
-            }
-            req.invoice = invoice;
-
-            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (error != null) {
-                    if (whenDone != null) {
-                        whenDone.run(false, error.text);
-                    }
-                    return;
-                }
-                PaymentFormActivity paymentFormActivity = null;
-                if (response instanceof TLRPC.PaymentForm) {
-                    TLRPC.PaymentForm form = (TLRPC.PaymentForm) response;
-                    form.invoice.recurring = true;
-                    MessagesController.getInstance(currentAccount).putUsers(form.users, false);
-                    paymentFormActivity = new PaymentFormActivity(form, invoice, null);
-                } else if (response instanceof TLRPC.PaymentReceipt) {
-                    paymentFormActivity = new PaymentFormActivity((TLRPC.PaymentReceipt) response);
-                }
-                if (paymentFormActivity != null) {
-                    paymentFormActivity.setPaymentFormCallback(status -> {
-                        if (status == PaymentFormActivity.InvoiceStatus.PAID) {
-                            if (whenDone != null) {
-                                whenDone.run(true, null);
-                            }
-                        } else if (status != PaymentFormActivity.InvoiceStatus.PENDING) {
-                            if (whenDone != null) {
-                                whenDone.run(false, null);
-                            }
-                        }
-                    });
-                    BaseFragment lastFragment = LaunchActivity.getLastFragment();
-                    if (lastFragment == null) return;
-                    if (AndroidUtilities.hasDialogOnTop(lastFragment)) {
-                        BaseFragment.BottomSheetParams bottomSheetParams = new BaseFragment.BottomSheetParams();
-                        bottomSheetParams.transitionFromLeft = true;
-                        bottomSheetParams.allowNestedScroll = false;
-                        lastFragment.showAsSheet(paymentFormActivity, bottomSheetParams);
-                    } else {
-                        lastFragment.presentFragment(paymentFormActivity);
-                    }
-                } else {
-                    if (whenDone != null) {
-                        whenDone.run(false, "UNKNOWN_RESPONSE");
-                    }
-                }
-            }));
-
+            openInvoicePaymentForm(payload, whenDone);
             return;
         }
 
-        QueryProductDetailsParams.Product product = QueryProductDetailsParams.Product.newBuilder()
-                .setProductType(BillingClient.ProductType.INAPP)
-                .setProductId(option.store_product)
-                .build();
-        BillingController.getInstance().queryProductDetails(Arrays.asList(product), (billingResult, list) -> AndroidUtilities.runOnUIThread(() -> {
-            if (list.isEmpty()) {
-                AndroidUtilities.runOnUIThread(() -> whenDone.run(false, "PRODUCT_NOT_FOUND"));
-                return;
-            }
-
-            ProductDetails productDetails = list.get(0);
-            ProductDetails.OneTimePurchaseOfferDetails offerDetails = productDetails.getOneTimePurchaseOfferDetails();
-            if (offerDetails == null) {
-                AndroidUtilities.runOnUIThread(() -> whenDone.run(false, "PRODUCT_NO_ONETIME_OFFER_DETAILS"));
-                return;
-            }
-
-            TLRPC.TL_payments_canPurchaseStore checkReq = new TLRPC.TL_payments_canPurchaseStore();
-            checkReq.purpose = payload;
-            ConnectionsManager.getInstance(currentAccount).sendRequest(checkReq, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res instanceof TLRPC.TL_boolTrue) {
-                    BillingController.getInstance().addResultListener(productDetails.getProductId(), billingResult1 -> {
-                        final boolean success = billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK;
-                        final String error = success ? null : BillingController.getResponseCodeString(billingResult.getResponseCode());
-                        AndroidUtilities.runOnUIThread(() -> whenDone.run(success, error));
-                    });
-                    BillingController.getInstance().setOnCanceled(() -> {
-                        AndroidUtilities.runOnUIThread(() -> whenDone.run(false, null));
-                    });
-                    BillingController.getInstance().launchBillingFlow(
-                            activity, AccountInstance.getInstance(UserConfig.selectedAccount), payload,
-                            Collections.singletonList(BillingFlowParams.ProductDetailsParams.newBuilder()
-                                    .setProductDetails(list.get(0))
-                                    .build())
-                    );
-                } else if (res instanceof TLRPC.TL_boolFalse) {
-                    if (whenDone != null) {
-                        whenDone.run(false, "PURCHASE_FORBIDDEN");
-                    }
-                } else {
-                    if (whenDone != null) {
-                        whenDone.run(false, err != null ? err.text : "SERVER_ERROR");
-                    }
-                }
-            }));
-        }));
+        queryAndLaunchStorePurchase(activity, option.store_product, payload, null, whenDone);
     }
 
     public Runnable pay(MessageObject messageObject, Runnable whenShown) {
@@ -1252,15 +1024,7 @@ public class StarsController {
         inputInvoice.peer = MessagesController.getInstance(currentAccount).getInputPeer(did);
         inputInvoice.msg_id = msg_id;
 
-        TLRPC.TL_payments_getPaymentForm req = new TLRPC.TL_payments_getPaymentForm();
-        final JSONObject themeParams = BotWebViewSheet.makeThemeParams(resourcesProvider);
-        if (themeParams != null) {
-            req.theme_params = new TLRPC.TL_dataJSON();
-            req.theme_params.data = themeParams.toString();
-            req.flags |= 1;
-        }
-        req.invoice = inputInvoice;
-
+        TLRPC.TL_payments_getPaymentForm req = createGetPaymentFormRequest(inputInvoice, resourcesProvider);
         final int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             if (res instanceof TLRPC.TL_payments_paymentFormStars) {
                 openPaymentForm(messageObject, inputInvoice, (TLRPC.TL_payments_paymentFormStars) res, whenShown, null);
@@ -1275,10 +1039,71 @@ public class StarsController {
         return () -> ConnectionsManager.getInstance(currentAccount).cancelRequest(reqId, true);
     }
 
-    private boolean paymentFormOpened;
+    private boolean ensureBalanceAvailable(Runnable onAvailable, Runnable onUnavailable) {
+        if (balanceAvailable()) {
+            return true;
+        }
+        getBalance(() -> {
+            if (!balanceAvailable()) {
+                bulletinError("NO_BALANCE");
+                if (onUnavailable != null) {
+                    onUnavailable.run();
+                }
+                return;
+            }
+            onAvailable.run();
+        });
+        return false;
+    }
+
+    private void showStarsNeededSheet(
+        int account,
+        Context context,
+        Theme.ResourcesProvider resourcesProvider,
+        long stars,
+        int type,
+        String name,
+        long dialogId,
+        Runnable onPurchased,
+        Runnable onCancel
+    ) {
+        showStarsNeededSheet(account, context, resourcesProvider, stars, type, name, dialogId, onCancel, onPurchased, onCancel);
+    }
+
+    private void showStarsNeededSheet(
+        int account,
+        Context context,
+        Theme.ResourcesProvider resourcesProvider,
+        long stars,
+        int type,
+        String name,
+        long dialogId,
+        Runnable onUnavailable,
+        Runnable onPurchased,
+        Runnable onDismissWithoutPurchase
+    ) {
+        if (!MessagesController.getInstance(account).starsPurchaseAvailable()) {
+            if (onUnavailable != null) {
+                onUnavailable.run();
+            }
+            showNoSupportDialog(context, resourcesProvider);
+            return;
+        }
+        final boolean[] purchased = new boolean[] { false };
+        StarsIntroActivity.StarsNeededSheet sheet = new StarsIntroActivity.StarsNeededSheet(context, resourcesProvider, stars, type, name, () -> {
+            purchased[0] = true;
+            onPurchased.run();
+        }, dialogId);
+        sheet.setOnDismissListener(d -> {
+            if (!purchased[0] && onDismissWithoutPurchase != null) {
+                onDismissWithoutPurchase.run();
+            }
+        });
+        sheet.show();
+    }
 
     public void openPaymentForm(MessageObject messageObject, TLRPC.InputInvoice inputInvoice, TLRPC.TL_payments_paymentFormStars form, Runnable whenShown, Utilities.Callback<String> whenAllDone) {
-        if (form == null || form.invoice == null || paymentFormOpened) return;
+        if (form == null || form.invoice == null) return;
         MessagesController.getInstance(currentAccount).putUsers(form.users, false);
 
         final Context context = LaunchActivity.instance != null ? LaunchActivity.instance : ApplicationLoader.applicationContext;
@@ -1286,41 +1111,28 @@ public class StarsController {
 
         if (context == null) return;
 
-        if (!balanceAvailable()) {
-            getBalance(() -> {
-                if (!balanceAvailable()) {
-                    bulletinError("NO_BALANCE");
-                    if (whenShown != null) {
-                        whenShown.run();
-                    }
-                    return;
-                }
-                openPaymentForm(messageObject, inputInvoice, form, whenShown, whenAllDone);
-            });
+        if (!ensureBalanceAvailable(
+            () -> openPaymentForm(messageObject, inputInvoice, form, whenShown, whenAllDone),
+            whenShown
+        )) {
             return;
         }
 
-        long _stars = 0;
-        for (TLRPC.TL_labeledPrice price : form.invoice.prices) {
-            _stars += price.amount;
-        }
-        final long stars = _stars;
+        final long stars = getFormStarsPrice(form);
         final long dialogId = messageObject != null && messageObject.type == MessageObject.TYPE_PAID_MEDIA ? (
             (messageObject.messageOwner.fwd_from != null && messageObject.messageOwner.fwd_from.from_id != null) ?
                 DialogObject.getPeerDialogId(messageObject.messageOwner.fwd_from.from_id) :
                 messageObject.getDialogId()
         ) : form.bot_id;
         final String bot;
-        final boolean isBot, isBiz;
+        final boolean isBiz;
         if (dialogId >= 0) {
             TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
             bot = UserObject.getUserName(user);
-            isBot = UserObject.isBot(user);
             isBiz = !UserObject.isBot(user);
         } else {
             TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
             bot = chat == null ? "" : chat.title;
-            isBot = false;
             isBiz = false;
         }
         final String product = form.title;
@@ -1333,22 +1145,24 @@ public class StarsController {
         final boolean[] allDone = new boolean[] { false };
         StarsIntroActivity.openConfirmPurchaseSheet(context, resourcesProvider, currentAccount, messageObject, dialogId, product, stars, form.photo, subscription_period, whenDone -> {
             if (balance.amount < stars) {
-                if (!MessagesController.getInstance(currentAccount).starsPurchaseAvailable()) {
-                    paymentFormOpened = false;
-                    if (whenDone != null) {
-                        whenDone.run(false);
-                    }
-                    if (!allDone[0] && whenAllDone != null) {
-                        whenAllDone.run("cancelled");
-                        allDone[0] = true;
-                    }
-                    showNoSupportDialog(context, resourcesProvider);
-                    return;
-                }
-                final boolean[] purchased = new boolean[] { false };
-                StarsIntroActivity.StarsNeededSheet sheet = new StarsIntroActivity.StarsNeededSheet(context, resourcesProvider, stars, isBiz ? StarsIntroActivity.StarsNeededSheet.TYPE_BIZ : StarsIntroActivity.StarsNeededSheet.TYPE_BOT, bot, () -> {
-                    purchased[0] = true;
-                    payAfterConfirmed(messageObject, inputInvoice, form, success -> {
+                showStarsNeededSheet(
+                    currentAccount,
+                    context,
+                    resourcesProvider,
+                    stars,
+                    isBiz ? StarsIntroActivity.StarsNeededSheet.TYPE_BIZ : StarsIntroActivity.StarsNeededSheet.TYPE_BOT,
+                    bot,
+                    dialogId,
+                    () -> {
+                        if (whenDone != null) {
+                            whenDone.run(false);
+                        }
+                        if (!allDone[0] && whenAllDone != null) {
+                            whenAllDone.run("cancelled");
+                            allDone[0] = true;
+                        }
+                    },
+                    () -> payAfterConfirmed(messageObject, inputInvoice, form, success -> {
                         allDone[0] = true;
                         if (subscription_period > 0) {
                             invalidateSubscriptions(true);
@@ -1359,19 +1173,17 @@ public class StarsController {
                         if (whenDone != null) {
                             whenDone.run(true);
                         }
-                    });
-                }, dialogId);
-                sheet.setOnDismissListener(d -> {
-                    if (whenDone != null && !purchased[0]) {
-                        whenDone.run(false);
-                        paymentFormOpened = false;
-                        if (!allDone[0] && whenAllDone != null) {
-                            whenAllDone.run("cancelled");
-                            allDone[0] = true;
+                    }),
+                    () -> {
+                        if (whenDone != null) {
+                            whenDone.run(false);
+                            if (!allDone[0] && whenAllDone != null) {
+                                whenAllDone.run("cancelled");
+                                allDone[0] = true;
+                            }
                         }
                     }
-                });
-                sheet.show();
+                );
             } else {
                 payAfterConfirmed(messageObject, inputInvoice, form, success -> {
                     if (subscription_period > 0) {
@@ -1387,7 +1199,6 @@ public class StarsController {
                 });
             }
         }, () -> {
-            paymentFormOpened = false;
             if (!allDone[0] && whenAllDone != null) {
                 whenAllDone.run("cancelled");
                 allDone[0] = true;
@@ -1409,22 +1220,24 @@ public class StarsController {
         final boolean[] allDone = new boolean[] { false };
         StarsIntroActivity.openStarsChannelInviteSheet(context, resourcesProvider, currentAccount, chatInvite, whenDone -> {
             if (balance.amount < stars) {
-                if (!MessagesController.getInstance(currentAccount).starsPurchaseAvailable()) {
-                    paymentFormOpened = false;
-                    if (whenDone != null) {
-                        whenDone.run(false);
-                    }
-                    if (!allDone[0] && whenAllDone != null) {
-                        whenAllDone.run("cancelled", 0L);
-                        allDone[0] = true;
-                    }
-                    showNoSupportDialog(context, resourcesProvider);
-                    return;
-                }
-                final boolean[] purchased = new boolean[] { false };
-                StarsIntroActivity.StarsNeededSheet sheet = new StarsIntroActivity.StarsNeededSheet(context, resourcesProvider, stars, StarsIntroActivity.StarsNeededSheet.TYPE_SUBSCRIPTION_BUY, chatInvite.title, () -> {
-                    purchased[0] = true;
-                    payAfterConfirmed(hash, chatInvite, (did, success) -> {
+                showStarsNeededSheet(
+                    currentAccount,
+                    context,
+                    resourcesProvider,
+                    stars,
+                    StarsIntroActivity.StarsNeededSheet.TYPE_SUBSCRIPTION_BUY,
+                    chatInvite.title,
+                    0, // TODO: purpose peer for chat invite?
+                    () -> {
+                        if (whenDone != null) {
+                            whenDone.run(false);
+                        }
+                        if (!allDone[0] && whenAllDone != null) {
+                            whenAllDone.run("cancelled", 0L);
+                            allDone[0] = true;
+                        }
+                    },
+                    () -> payAfterConfirmed(hash, chatInvite, (did, success) -> {
                         allDone[0] = true;
                         if (whenAllDone != null) {
                             whenAllDone.run(success ? "paid" : "failed", did);
@@ -1432,19 +1245,17 @@ public class StarsController {
                         if (whenDone != null) {
                             whenDone.run(true);
                         }
-                    });
-                }, 0); // TODO: purpose peer for chat invite?
-                sheet.setOnDismissListener(d -> {
-                    if (whenDone != null && !purchased[0]) {
-                        whenDone.run(false);
-                        paymentFormOpened = false;
-                        if (!allDone[0] && whenAllDone != null) {
-                            whenAllDone.run("cancelled", 0L);
-                            allDone[0] = true;
+                    }),
+                    () -> {
+                        if (whenDone != null) {
+                            whenDone.run(false);
+                            if (!allDone[0] && whenAllDone != null) {
+                                whenAllDone.run("cancelled", 0L);
+                                allDone[0] = true;
+                            }
                         }
                     }
-                });
-                sheet.show();
+                );
             } else {
                 payAfterConfirmed(hash, chatInvite, (did, success) -> {
                     if (whenDone != null) {
@@ -1457,7 +1268,6 @@ public class StarsController {
                 });
             }
         }, () -> {
-            paymentFormOpened = false;
             if (!allDone[0] && whenAllDone != null) {
                 whenAllDone.run("cancelled", 0L);
                 allDone[0] = true;
@@ -1485,11 +1295,7 @@ public class StarsController {
             return;
         }
 
-        long _stars = 0;
-        for (TLRPC.TL_labeledPrice price : form.invoice.prices) {
-            _stars += price.amount;
-        }
-        final long stars = _stars;
+        final long stars = getFormStarsPrice(form);
         final long dialogId;
         if (messageObject != null) {
             long did;
@@ -1522,9 +1328,7 @@ public class StarsController {
         req2.form_id = form.form_id;
         req2.invoice = inputInvoice;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (res2, err2) -> AndroidUtilities.runOnUIThread(() -> {
-            paymentFormOpened = false;
-            BaseFragment fragment = LaunchActivity.getLastFragment();
-            BulletinFactory b = fragment != null && fragment.visibleDialog == null ? BulletinFactory.of(fragment) : BulletinFactory.global();
+            BulletinFactory b = getBulletinFactory(LaunchActivity.getLastFragment());
             if (res2 instanceof TLRPC.TL_payments_paymentResult) {
                 if (whenDone != null) {
                     whenDone.run(true);
@@ -1560,37 +1364,27 @@ public class StarsController {
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
                 }
             } else if (err2 != null && "BALANCE_TOO_LOW".equals(err2.text)) {
-                if (!MessagesController.getInstance(currentAccount).starsPurchaseAvailable()) {
-                    if (whenDone != null) {
-                        whenDone.run(false);
-                    }
-                    showNoSupportDialog(context, resourcesProvider);
-                    return;
-                }
-                final boolean[] purchased = new boolean[] { false };
-                StarsIntroActivity.StarsNeededSheet sheet = new StarsIntroActivity.StarsNeededSheet(context, resourcesProvider, stars, StarsIntroActivity.StarsNeededSheet.TYPE_BOT, bot, () -> {
-                    purchased[0] = true;
-                    payAfterConfirmed(messageObject, inputInvoice, form, success -> {
+                showStarsNeededSheet(
+                    currentAccount,
+                    context,
+                    resourcesProvider,
+                    stars,
+                    StarsIntroActivity.StarsNeededSheet.TYPE_BOT,
+                    bot,
+                    dialogId,
+                    () -> payAfterConfirmed(messageObject, inputInvoice, form, success -> {
                         if (whenDone != null) {
                             whenDone.run(success);
                         }
-                    });
-                }, dialogId);
-                sheet.setOnDismissListener(d -> {
-                    if (whenDone != null && !purchased[0]) {
-                        whenDone.run(false);
+                    }),
+                    () -> {
+                        if (whenDone != null) {
+                            whenDone.run(false);
+                        }
                     }
-                });
-                sheet.show();
+                );
             } else if (err2 != null && "FORM_EXPIRED".equals(err2.text)) {
-                TLRPC.TL_payments_getPaymentForm req = new TLRPC.TL_payments_getPaymentForm();
-                final JSONObject themeParams = BotWebViewSheet.makeThemeParams(resourcesProvider);
-                if (themeParams != null) {
-                    req.theme_params = new TLRPC.TL_dataJSON();
-                    req.theme_params.data = themeParams.toString();
-                    req.flags |= 1;
-                }
-                req.invoice = inputInvoice;
+                TLRPC.TL_payments_getPaymentForm req = createGetPaymentFormRequest(inputInvoice, resourcesProvider);
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res3, err3) -> AndroidUtilities.runOnUIThread(() -> {
                     if (res3 instanceof TLRPC.TL_payments_paymentFormStars) {
                         payAfterConfirmed(messageObject, inputInvoice, (TLRPC.TL_payments_paymentFormStars) res3, whenDone);
@@ -1639,7 +1433,6 @@ public class StarsController {
         req2.form_id = chatInvite.subscription_form_id;
         req2.invoice = inputInvoice;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (res2, err2) -> AndroidUtilities.runOnUIThread(() -> {
-            paymentFormOpened = false;
             BaseFragment fragment = LaunchActivity.getLastFragment();
             BulletinFactory b = !AndroidUtilities.hasDialogOnTop(fragment) ? BulletinFactory.of(fragment) : BulletinFactory.global();
             if (res2 instanceof TLRPC.TL_payments_paymentResult) {
@@ -1676,28 +1469,25 @@ public class StarsController {
                 invalidateTransactions(true);
                 invalidateSubscriptions(true);
             } else if (err2 != null && "BALANCE_TOO_LOW".equals(err2.text)) {
-                if (!MessagesController.getInstance(currentAccount).starsPurchaseAvailable()) {
-                    if (whenDone != null) {
-                        whenDone.run(0L, false);
-                    }
-                    showNoSupportDialog(context, resourcesProvider);
-                    return;
-                }
-                final boolean[] purchased = new boolean[] { false };
-                StarsIntroActivity.StarsNeededSheet sheet = new StarsIntroActivity.StarsNeededSheet(context, resourcesProvider, stars, StarsIntroActivity.StarsNeededSheet.TYPE_SUBSCRIPTION_BUY, chatInvite.title, () -> {
-                    purchased[0] = true;
-                    payAfterConfirmed(hash, chatInvite, (did, success) -> {
+                showStarsNeededSheet(
+                    currentAccount,
+                    context,
+                    resourcesProvider,
+                    stars,
+                    StarsIntroActivity.StarsNeededSheet.TYPE_SUBSCRIPTION_BUY,
+                    chatInvite.title,
+                    0, // TODO: purpose peer for chat invite?
+                    () -> payAfterConfirmed(hash, chatInvite, (did, success) -> {
                         if (whenDone != null) {
                             whenDone.run(did, success);
                         }
-                    });
-                }, 0); // TODO: purpose peer for chat invite?
-                sheet.setOnDismissListener(d -> {
-                    if (whenDone != null && !purchased[0]) {
-                        whenDone.run(0L, false);
+                    }),
+                    () -> {
+                        if (whenDone != null) {
+                            whenDone.run(0L, false);
+                        }
                     }
-                });
-                sheet.show();
+                );
             } else {
                 if (whenDone != null) {
                     whenDone.run(0L, false);
@@ -1832,11 +1622,10 @@ public class StarsController {
         }
     }
 
-    public long getPaidReactionsDialogId(MessageObject messageObject) {
-        if (currentPendingReactions != null && currentPendingReactions.message.equals(MessageId.from(messageObject)) && currentPendingReactions.peer != null) {
+    private long getPaidReactionsDialogId(MessageId id, Long messageSettings) {
+        if (currentPendingReactions != null && currentPendingReactions.message.equals(id) && currentPendingReactions.peer != null) {
             return currentPendingReactions.peer;
         }
-        Long messageSettings = messageObject == null ? null : messageObject.getMyPaidReactionPeer();
         if (messageSettings != null) {
             return messageSettings;
         }
@@ -1845,17 +1634,41 @@ public class StarsController {
         return peer != null ? peer : 0;
     }
 
+    public long getPaidReactionsDialogId(MessageObject messageObject) {
+        return getPaidReactionsDialogId(
+            MessageId.from(messageObject),
+            messageObject == null ? null : messageObject.getMyPaidReactionPeer()
+        );
+    }
+
     public long getPaidReactionsDialogId(MessageId id, TLRPC.MessageReactions reactions) {
-        if (currentPendingReactions != null && currentPendingReactions.message.equals(id) && currentPendingReactions.peer != null) {
-            return currentPendingReactions.peer;
+        return getPaidReactionsDialogId(id, MessageObject.getMyPaidReactionPeer(reactions));
+    }
+
+    private void showReactionsStarsNeededSheet(
+        Context context,
+        ChatActivity chatActivity,
+        long dialogId,
+        long totalStars,
+        MessageObject messageObject,
+        Long peer
+    ) {
+        String name;
+        if (dialogId >= 0) {
+            TLRPC.User user = chatActivity.getMessagesController().getUser(dialogId);
+            name = UserObject.getForcedFirstName(user);
+        } else {
+            TLRPC.Chat chat = chatActivity.getMessagesController().getChat(-dialogId);
+            name = chat == null ? "" : chat.title;
         }
-        Long messageSettings = MessageObject.getMyPaidReactionPeer(reactions);
-        if (messageSettings != null) {
-            return messageSettings;
+        if (context == null) {
+            context = chatActivity.getContext();
+            if (context == null) context = LaunchActivity.instance;
+            if (context == null) context = ApplicationLoader.applicationContext;
         }
-        final MessagesController messagesController = MessagesController.getInstance(currentAccount);
-        Long peer = messagesController.getPaidReactionsDialogId();
-        return peer != null ? peer : 0;
+        new StarsIntroActivity.StarsNeededSheet(context, chatActivity.getResourceProvider(), totalStars, StarsIntroActivity.StarsNeededSheet.TYPE_REACTIONS, name, () -> {
+            sendPaidReaction(messageObject, chatActivity, totalStars, true, true, peer);
+        }, 0).show();
     }
 
     public class PendingPaidReactions {
@@ -2063,20 +1876,7 @@ public class StarsController {
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.starBalanceUpdated);
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.didUpdateReactions, messageObject.getDialogId(), messageObject.getId(), messageObject.messageOwner.reactions);
 
-                String name;
-                if (message.did >= 0) {
-                    TLRPC.User user = chatActivity.getMessagesController().getUser(message.did);
-                    name = UserObject.getForcedFirstName(user);
-                } else {
-                    TLRPC.Chat chat = chatActivity.getMessagesController().getChat(-message.did);
-                    name = chat == null ? "" : chat.title;
-                }
-                Context context = chatActivity.getContext();
-                if (context == null) context = LaunchActivity.instance;
-                if (context == null) context = ApplicationLoader.applicationContext;
-                new StarsIntroActivity.StarsNeededSheet(context, chatActivity.getResourceProvider(), totalStars, StarsIntroActivity.StarsNeededSheet.TYPE_REACTIONS, name, () -> {
-                    sendPaidReaction(messageObject, chatActivity, totalStars, true, true, peer);
-                }, 0).show();
+                showReactionsStarsNeededSheet(null, chatActivity, message.did, totalStars, messageObject, peer);
 
                 return;
             }
@@ -2111,20 +1911,7 @@ public class StarsController {
                     NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.didUpdateReactions, messageObject.getDialogId(), messageObject.getId(), messageObject.messageOwner.reactions);
 
                     if ("BALANCE_TOO_LOW".equals(error.text)) {
-                        String name;
-                        if (message.did >= 0) {
-                            TLRPC.User user = chatActivity.getMessagesController().getUser(message.did);
-                            name = UserObject.getForcedFirstName(user);
-                        } else {
-                            TLRPC.Chat chat = chatActivity.getMessagesController().getChat(-message.did);
-                            name = chat == null ? "" : chat.title;
-                        }
-                        Context context = chatActivity.getContext();
-                        if (context == null) context = LaunchActivity.instance;
-                        if (context == null) context = ApplicationLoader.applicationContext;
-                        new StarsIntroActivity.StarsNeededSheet(context, chatActivity.getResourceProvider(), totalStars, StarsIntroActivity.StarsNeededSheet.TYPE_REACTIONS, name, () -> {
-                            sendPaidReaction(messageObject, chatActivity, totalStars, true, true, peer);
-                        }, 0).show();
+                        showReactionsStarsNeededSheet(null, chatActivity, message.did, totalStars, messageObject, peer);
                     }
 
                     invalidateTransactions(false);
@@ -2162,19 +1949,7 @@ public class StarsController {
         final Context context = getContext(chatActivity);
         if (context == null) return null;
         if (checkBalance && s.balanceAvailable() && s.getBalance(false) <= 0) {
-            final long dialogId = chatActivity.getDialogId();
-            String name;
-            if (dialogId >= 0) {
-                TLRPC.User user = chatActivity.getMessagesController().getUser(dialogId);
-                name = UserObject.getForcedFirstName(user);
-            } else {
-                TLRPC.Chat chat = chatActivity.getMessagesController().getChat(-dialogId);
-                name = chat == null ? "" : chat.title;
-            }
-            if (context == null) return null;
-            new StarsIntroActivity.StarsNeededSheet(context, chatActivity.getResourceProvider(), totalStars, StarsIntroActivity.StarsNeededSheet.TYPE_REACTIONS, name, () -> {
-                sendPaidReaction(messageObject, chatActivity, totalStars, true, true, peer);
-            }, 0).show();
+            showReactionsStarsNeededSheet(context, chatActivity, chatActivity.getDialogId(), totalStars, messageObject, peer);
             return null;
         }
         if (currentPendingReactions == null || !currentPendingReactions.message.equals(key)) {
@@ -2191,18 +1966,7 @@ public class StarsController {
         final long totalStars2 = currentPendingReactions.amount + amount;
         if (checkBalance && s.balanceAvailable() && s.getBalance(false) < totalStars2) {
             currentPendingReactions.cancel();
-            final long dialogId = chatActivity.getDialogId();
-            String name;
-            if (dialogId >= 0) {
-                TLRPC.User user = chatActivity.getMessagesController().getUser(dialogId);
-                name = UserObject.getForcedFirstName(user);
-            } else {
-                TLRPC.Chat chat = chatActivity.getMessagesController().getChat(-dialogId);
-                name = chat == null ? "" : chat.title;
-            }
-            new StarsIntroActivity.StarsNeededSheet(context, chatActivity.getResourceProvider(), totalStars2, StarsIntroActivity.StarsNeededSheet.TYPE_REACTIONS, name, () -> {
-                sendPaidReaction(messageObject, chatActivity, totalStars2, true, true, peer);
-            }, 0).show();
+            showReactionsStarsNeededSheet(context, chatActivity, chatActivity.getDialogId(), totalStars2, messageObject, peer);
             return null;
         }
         currentPendingReactions.add(amount, (messageObject != null && !messageObject.doesPaidReactionExist()) || affect);
@@ -2265,6 +2029,17 @@ public class StarsController {
         loadStarGifts();
     }
 
+    private void updateSortedStarGifts(ArrayList<TL_stars.StarGift> newGifts) {
+        gifts.clear();
+        gifts.addAll(newGifts);
+        birthdaySortedGifts.clear();
+        birthdaySortedGifts.addAll(gifts);
+        Collections.sort(birthdaySortedGifts, Comparator.comparingInt((TL_stars.StarGift a) -> (a.sold_out ? 1 : 0)).thenComparingInt((TL_stars.StarGift a) -> (a.birthday ? -1 : 0)));
+        sortedGifts.clear();
+        sortedGifts.addAll(gifts);
+        Collections.sort(sortedGifts, Comparator.comparingInt((TL_stars.StarGift a) -> (a.sold_out ? 1 : 0)));
+    }
+
     public void loadStarGifts() {
         if (giftsLoading || giftsLoaded && (System.currentTimeMillis() - giftsRemoteTime) < 1000 * 60) return;
         giftsLoading = true;
@@ -2275,14 +2050,7 @@ public class StarsController {
                 MessagesController.getInstance(currentAccount).putChats(chats, true);
 
                 giftsCacheLoaded = true;
-                gifts.clear();
-                gifts.addAll(giftsCached);
-                birthdaySortedGifts.clear();
-                birthdaySortedGifts.addAll(gifts);
-                Collections.sort(birthdaySortedGifts, Comparator.comparingInt((TL_stars.StarGift a) -> (a.sold_out ? 1 : 0)).thenComparingInt((TL_stars.StarGift a) -> (a.birthday ? -1 : 0)));
-                sortedGifts.clear();
-                sortedGifts.addAll(gifts);
-                Collections.sort(sortedGifts, Comparator.comparingInt((TL_stars.StarGift a) -> (a.sold_out ? 1 : 0)));
+                updateSortedStarGifts(giftsCached);
                 giftsHash = hash;
                 giftsRemoteTime = time;
                 giftsLoading = false;
@@ -2299,14 +2067,7 @@ public class StarsController {
                     MessagesController.getInstance(currentAccount).putUsers(res.users, false);
                     MessagesController.getInstance(currentAccount).putChats(res.chats, false);
                     MessagesStorage.getInstance(currentAccount).putUsersAndChats(res.users, res.chats, true, true);
-                    gifts.clear();
-                    gifts.addAll(res.gifts);
-                    birthdaySortedGifts.clear();
-                    birthdaySortedGifts.addAll(gifts);
-                    Collections.sort(birthdaySortedGifts, Comparator.comparingInt((TL_stars.StarGift a) -> (a.sold_out ? 1 : 0)).thenComparingInt((TL_stars.StarGift a) -> (a.birthday ? -1 : 0)));
-                    sortedGifts.clear();
-                    sortedGifts.addAll(gifts);
-                    Collections.sort(sortedGifts, Comparator.comparingInt((TL_stars.StarGift a) -> (a.sold_out ? 1 : 0)));
+                    updateSortedStarGifts(res.gifts);
                     giftsHash = res.hash;
                     giftsRemoteTime = System.currentTimeMillis();
                     NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.starGiftsLoaded);
@@ -2474,6 +2235,29 @@ public class StarsController {
         };
     }
 
+    private void onGiftPurchased(long dialogId) {
+        if (BirthdayController.getInstance(currentAccount).contains(dialogId)) {
+            MessagesController.getInstance(currentAccount).getMainSettings().edit().putBoolean(Calendar.getInstance().get(Calendar.YEAR) + "bdayhint_" + dialogId, false).apply();
+        }
+        MessagesController.getInstance(currentAccount).getMainSettings().edit()
+            .putBoolean("show_gift_for_" + dialogId, true)
+            .putBoolean(Calendar.getInstance().get(Calendar.YEAR) + "show_gift_for_" + dialogId, true)
+            .apply();
+        if (LaunchActivity.instance != null && LaunchActivity.instance.getFireworksOverlay() != null) {
+            LaunchActivity.instance.getFireworksOverlay().start(true);
+        }
+    }
+
+    private TLRPC.TL_inputInvoiceStarGiftResale createResaleInvoice(TL_stars.StarGift gift, long dialogId, TLRPC.TL_textWithEntities message, boolean hideMyName) {
+        final TLRPC.TL_inputInvoiceStarGiftResale inputInvoice = new TLRPC.TL_inputInvoiceStarGiftResale();
+        inputInvoice.slug = gift.slug;
+        inputInvoice.to_id = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
+        inputInvoice.ton = ton;
+        inputInvoice.message = message;
+        inputInvoice.show_name = !hideMyName;
+        return inputInvoice;
+    }
+
     public void buyPremiumGift(long dialogId, Object option, TLRPC.TL_textWithEntities text, Utilities.Callback2<Boolean, String> whenDone) {
         final Context context = LaunchActivity.instance != null ? LaunchActivity.instance : ApplicationLoader.applicationContext;
         final Theme.ResourcesProvider resourcesProvider = getResourceProvider();
@@ -2482,17 +2266,14 @@ public class StarsController {
             return;
         }
 
-        if (!balanceAvailable()) {
-            getBalance(() -> {
-                if (!balanceAvailable()) {
-                    bulletinError("NO_BALANCE");
-                    if (whenDone != null) {
-                        whenDone.run(false, null);
-                    }
-                    return;
+        if (!ensureBalanceAvailable(
+            () -> buyPremiumGift(dialogId, option, text, whenDone),
+            () -> {
+                if (whenDone != null) {
+                    whenDone.run(false, null);
                 }
-                buyPremiumGift(dialogId, option, text, whenDone);
-            });
+            }
+        )) {
             return;
         }
 
@@ -2516,16 +2297,8 @@ public class StarsController {
             inputInvoice.message = text;
         }
 
-        final TLRPC.TL_payments_getPaymentForm req = new TLRPC.TL_payments_getPaymentForm();
-        final JSONObject themeParams = BotWebViewSheet.makeThemeParams(resourcesProvider);
-        if (themeParams != null) {
-            req.theme_params = new TLRPC.TL_dataJSON();
-            req.theme_params.data = themeParams.toString();
-            req.flags |= 1;
-        }
-        req.invoice = inputInvoice;
-
-        final int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+        final TLRPC.TL_payments_getPaymentForm req = createGetPaymentFormRequest(inputInvoice, resourcesProvider);
+        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             if (!(res instanceof TLRPC.TL_payments_paymentFormStars)) {
                 bulletinError(err, "NO_PAYMENT_FORM");
                 whenDone.run(false, null);
@@ -2536,35 +2309,27 @@ public class StarsController {
             TL_stars.TL_payments_sendStarsForm req2 = new TL_stars.TL_payments_sendStarsForm();
             req2.form_id = form.form_id;
             req2.invoice = inputInvoice;
-            long _stars = 0;
-            for (TLRPC.TL_labeledPrice price : form.invoice.prices) {
-                _stars += price.amount;
-            }
-            final long stars = _stars;
+            final long stars = getFormStarsPrice(form);
             ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (res2, err2) -> AndroidUtilities.runOnUIThread(() -> {
-                final BaseFragment fragment = LaunchActivity.getLastFragment();
-                BulletinFactory b = fragment != null && fragment.visibleDialog == null ? BulletinFactory.of(fragment) : BulletinFactory.global();
+                BulletinFactory b = getBulletinFactory(LaunchActivity.getLastFragment());
 
                 if (!(res2 instanceof TLRPC.TL_payments_paymentResult)) {
                     if (err2 != null && "BALANCE_TOO_LOW".equals(err2.text)) {
-                        if (!MessagesController.getInstance(currentAccount).starsPurchaseAvailable()) {
-                            if (whenDone != null) {
-                                whenDone.run(false, null);
+                        showStarsNeededSheet(
+                            currentAccount,
+                            context,
+                            resourcesProvider,
+                            stars,
+                            StarsIntroActivity.StarsNeededSheet.TYPE_STAR_GIFT_BUY,
+                            name,
+                            0,
+                            () -> buyPremiumGift(dialogId, option, text, whenDone),
+                            () -> {
+                                if (whenDone != null) {
+                                    whenDone.run(false, null);
+                                }
                             }
-                            showNoSupportDialog(context, resourcesProvider);
-                            return;
-                        }
-                        final boolean[] purchased = new boolean[] { false };
-                        StarsIntroActivity.StarsNeededSheet sheet = new StarsIntroActivity.StarsNeededSheet(context, resourcesProvider, stars, StarsIntroActivity.StarsNeededSheet.TYPE_STAR_GIFT_BUY, name, () -> {
-                            purchased[0] = true;
-                            buyPremiumGift(dialogId, option, text, whenDone);
-                        }, 0);
-                        sheet.setOnDismissListener(d -> {
-                            if (whenDone != null && !purchased[0]) {
-                                whenDone.run(false, null);
-                            }
-                        });
-                        sheet.show();
+                        );
                     } else if (err2 != null && "STARGIFT_USAGE_LIMITED".equals(err2.text)) {
                         if (whenDone != null) {
                             whenDone.run(false, "STARGIFT_USAGE_LIMITED");
@@ -2587,10 +2352,6 @@ public class StarsController {
 
                 if (whenDone != null) {
                     whenDone.run(true, null);
-                }
-
-                if (BirthdayController.getInstance(currentAccount).contains(dialogId)) {
-                    MessagesController.getInstance(currentAccount).getMainSettings().edit().putBoolean(Calendar.getInstance().get(Calendar.YEAR) + "bdayhint_" + dialogId, false).apply();
                 }
 
                 if (dialogId < 0) {
@@ -2635,13 +2396,7 @@ public class StarsController {
 //                    }
                 }
 
-                MessagesController.getInstance(currentAccount).getMainSettings().edit()
-                    .putBoolean("show_gift_for_" + dialogId, true)
-                    .putBoolean(Calendar.getInstance().get(Calendar.YEAR) + "show_gift_for_" + dialogId, true)
-                    .apply();
-                if (LaunchActivity.instance != null && LaunchActivity.instance.getFireworksOverlay() != null) {
-                    LaunchActivity.instance.getFireworksOverlay().start(true);
-                }
+                onGiftPurchased(dialogId);
             }));
         }));
     }
@@ -2654,17 +2409,14 @@ public class StarsController {
             return;
         }
 
-        if (!balanceAvailable()) {
-            getBalance(() -> {
-                if (!balanceAvailable()) {
-                    bulletinError("NO_BALANCE");
-                    if (whenDone != null) {
-                        whenDone.run(false, null);
-                    }
-                    return;
+        if (!ensureBalanceAvailable(
+            () -> buyStarGift(gift, anonymous, upgraded, dialogId, text, whenDone),
+            () -> {
+                if (whenDone != null) {
+                    whenDone.run(false, null);
                 }
-                buyStarGift(gift, anonymous, upgraded, dialogId, text, whenDone);
-            });
+            }
+        )) {
             return;
         }
 
@@ -2680,16 +2432,8 @@ public class StarsController {
             inputInvoice.message = text;
         }
 
-        final TLRPC.TL_payments_getPaymentForm req = new TLRPC.TL_payments_getPaymentForm();
-        final JSONObject themeParams = BotWebViewSheet.makeThemeParams(resourcesProvider);
-        if (themeParams != null) {
-            req.theme_params = new TLRPC.TL_dataJSON();
-            req.theme_params.data = themeParams.toString();
-            req.flags |= 1;
-        }
-        req.invoice = inputInvoice;
-
-        final int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+        final TLRPC.TL_payments_getPaymentForm req = createGetPaymentFormRequest(inputInvoice, resourcesProvider);
+        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             if (!(res instanceof TLRPC.TL_payments_paymentFormStarGift)) {
                 bulletinError(err, "NO_PAYMENT_FORM");
                 whenDone.run(false, null);
@@ -2700,35 +2444,28 @@ public class StarsController {
             TL_stars.TL_payments_sendStarsForm req2 = new TL_stars.TL_payments_sendStarsForm();
             req2.form_id = form.form_id;
             req2.invoice = inputInvoice;
-            long _stars = 0;
-            for (TLRPC.TL_labeledPrice price : form.invoice.prices) {
-                _stars += price.amount;
-            }
-            final long stars = _stars;
+            final long stars = getFormStarsPrice(form);
             ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (res2, err2) -> AndroidUtilities.runOnUIThread(() -> {
                 final BaseFragment fragment = LaunchActivity.getLastFragment();
-                BulletinFactory b = fragment != null && fragment.visibleDialog == null ? BulletinFactory.of(fragment) : BulletinFactory.global();
+                BulletinFactory b = getBulletinFactory(fragment);
 
                 if (!(res2 instanceof TLRPC.TL_payments_paymentResult)) {
                     if (err2 != null && "BALANCE_TOO_LOW".equals(err2.text)) {
-                        if (!MessagesController.getInstance(currentAccount).starsPurchaseAvailable()) {
-                            if (whenDone != null) {
-                                whenDone.run(false, null);
+                        showStarsNeededSheet(
+                            currentAccount,
+                            context,
+                            resourcesProvider,
+                            stars,
+                            StarsIntroActivity.StarsNeededSheet.TYPE_STAR_GIFT_BUY,
+                            name,
+                            0,
+                            () -> buyStarGift(gift, anonymous, upgraded, dialogId, text, whenDone),
+                            () -> {
+                                if (whenDone != null) {
+                                    whenDone.run(false, null);
+                                }
                             }
-                            showNoSupportDialog(context, resourcesProvider);
-                            return;
-                        }
-                        final boolean[] purchased = new boolean[] { false };
-                        StarsIntroActivity.StarsNeededSheet sheet = new StarsIntroActivity.StarsNeededSheet(context, resourcesProvider, stars, StarsIntroActivity.StarsNeededSheet.TYPE_STAR_GIFT_BUY, name, () -> {
-                            purchased[0] = true;
-                            buyStarGift(gift, anonymous, upgraded, dialogId, text, whenDone);
-                        }, 0);
-                        sheet.setOnDismissListener(d -> {
-                            if (whenDone != null && !purchased[0]) {
-                                whenDone.run(false, null);
-                            }
-                        });
-                        sheet.show();
+                        );
                     } else if (err2 != null && "STARGIFT_USAGE_LIMITED".equals(err2.text)) {
                         if (whenDone != null) {
                             whenDone.run(false, "STARGIFT_USAGE_LIMITED");
@@ -2759,12 +2496,8 @@ public class StarsController {
                     whenDone.run(true, null);
                 }
 
-                if (BirthdayController.getInstance(currentAccount).contains(dialogId)) {
-                    MessagesController.getInstance(currentAccount).getMainSettings().edit().putBoolean(Calendar.getInstance().get(Calendar.YEAR) + "bdayhint_" + dialogId, false).apply();
-                }
-
                 CharSequence _overrideToastSubtitle = null;
-                if (gift != null && gift.limited_per_user) {
+                if (gift.limited_per_user) {
                     gift.per_user_remains--;
                     _overrideToastSubtitle = AndroidUtilities.replaceTags(formatPluralStringComma("Gift2SentRemainsLimit", Math.max(0, gift.per_user_remains)));
                 }
@@ -2814,13 +2547,7 @@ public class StarsController {
                     }
                 }
 
-                MessagesController.getInstance(currentAccount).getMainSettings().edit()
-                    .putBoolean("show_gift_for_" + dialogId, true)
-                    .putBoolean(Calendar.getInstance().get(Calendar.YEAR) + "show_gift_for_" + dialogId, true)
-                    .apply();
-                if (LaunchActivity.instance != null && LaunchActivity.instance.getFireworksOverlay() != null) {
-                    LaunchActivity.instance.getFireworksOverlay().start(true);
-                }
+                onGiftPurchased(dialogId);
             }));
         }));
     }
@@ -2838,38 +2565,21 @@ public class StarsController {
             return;
         }
 
-        if (!balanceAvailable()) {
-            getBalance(() -> {
-                if (!balanceAvailable()) {
-                    bulletinError("NO_BALANCE");
-                    if (whenDone != null) {
-                        whenDone.run(null);
-                    }
-                    return;
+        if (!ensureBalanceAvailable(
+            // with the same message and name choice: the short overload would drop them
+            () -> getResellingGiftForm(gift, dialogId, message, hideMyName, whenDone),
+            () -> {
+                if (whenDone != null) {
+                    whenDone.run(null);
                 }
-                // with the same message and name choice: the short overload would drop them
-                getResellingGiftForm(gift, dialogId, message, hideMyName, whenDone);
-            });
+            }
+        )) {
             return;
         }
 
-        final TLRPC.TL_inputInvoiceStarGiftResale inputInvoice = new TLRPC.TL_inputInvoiceStarGiftResale();
-        inputInvoice.slug = gift.slug;
-        inputInvoice.to_id = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
-        inputInvoice.ton = ton;
-        inputInvoice.message = message;
-        inputInvoice.show_name = !hideMyName;
-
-        final TLRPC.TL_payments_getPaymentForm req = new TLRPC.TL_payments_getPaymentForm();
-        final JSONObject themeParams = BotWebViewSheet.makeThemeParams(resourcesProvider);
-        if (themeParams != null) {
-            req.theme_params = new TLRPC.TL_dataJSON();
-            req.theme_params.data = themeParams.toString();
-            req.flags |= 1;
-        }
-        req.invoice = inputInvoice;
-
-        final int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+        final TLRPC.TL_inputInvoiceStarGiftResale inputInvoice = createResaleInvoice(gift, dialogId, message, hideMyName);
+        final TLRPC.TL_payments_getPaymentForm req = createGetPaymentFormRequest(inputInvoice, resourcesProvider);
+        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             if (!(res instanceof TLRPC.TL_payments_paymentFormStarGift)) {
                 bulletinError(err, "NO_PAYMENT_FORM");
                 whenDone.run(null);
@@ -2902,71 +2612,45 @@ public class StarsController {
             return;
         }
 
-        if (!balanceAvailable()) {
-            getBalance(() -> {
-                if (!balanceAvailable()) {
-                    bulletinError("NO_BALANCE");
-                    if (whenDone != null) {
-                        whenDone.run(false, null);
-                    }
-                    return;
+        if (!ensureBalanceAvailable(
+            () -> buyResellingGift(form, gift, dialogId, message, hideMyName, whenDone),
+            () -> {
+                if (whenDone != null) {
+                    whenDone.run(false, null);
                 }
-                buyResellingGift(form, gift, dialogId, message, hideMyName, whenDone);
-            });
+            }
+        )) {
             return;
         }
 
         final String name = DialogObject.getName(currentAccount, dialogId);
-
-        final TLRPC.TL_inputInvoiceStarGiftResale inputInvoice = new TLRPC.TL_inputInvoiceStarGiftResale();
-        inputInvoice.slug = gift.slug;
-        inputInvoice.to_id = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
-        inputInvoice.ton = ton;
-        inputInvoice.message = message;
-        inputInvoice.show_name = !hideMyName;
-
-        final TLRPC.TL_payments_getPaymentForm req = new TLRPC.TL_payments_getPaymentForm();
-        final JSONObject themeParams = BotWebViewSheet.makeThemeParams(resourcesProvider);
-        if (themeParams != null) {
-            req.theme_params = new TLRPC.TL_dataJSON();
-            req.theme_params.data = themeParams.toString();
-            req.flags |= 1;
-        }
-        req.invoice = inputInvoice;
+        final TLRPC.TL_inputInvoiceStarGiftResale inputInvoice = createResaleInvoice(gift, dialogId, message, hideMyName);
 
         TL_stars.TL_payments_sendStarsForm req2 = new TL_stars.TL_payments_sendStarsForm();
         req2.form_id = form.form_id;
         req2.invoice = inputInvoice;
-        long _stars = 0;
-        for (TLRPC.TL_labeledPrice price : form.invoice.prices) {
-            _stars += price.amount;
-        }
-        final long stars = _stars;
+        final long stars = getFormStarsPrice(form);
         ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (res2, err2) -> AndroidUtilities.runOnUIThread(() -> {
-            final BaseFragment fragment = LaunchActivity.getLastFragment();
-            BulletinFactory b = fragment != null && fragment.visibleDialog == null ? BulletinFactory.of(fragment) : BulletinFactory.global();
+            BulletinFactory b = getBulletinFactory(LaunchActivity.getLastFragment());
 
             if (!(res2 instanceof TLRPC.TL_payments_paymentResult)) {
                 if (err2 != null && "BALANCE_TOO_LOW".equals(err2.text)) {
-                    if (!MessagesController.getInstance(currentAccount).starsPurchaseAvailable()) {
-                        if (whenDone != null) {
-                            whenDone.run(false, null);
-                        }
-                        showNoSupportDialog(context, resourcesProvider);
-                        return;
-                    }
-                    final boolean[] purchased = new boolean[] { false };
-                    StarsIntroActivity.StarsNeededSheet sheet = new StarsIntroActivity.StarsNeededSheet(context, resourcesProvider, stars, StarsIntroActivity.StarsNeededSheet.TYPE_STAR_GIFT_BUY, name, () -> {
-                        purchased[0] = true;
+                    showStarsNeededSheet(
+                        currentAccount,
+                        context,
+                        resourcesProvider,
+                        stars,
+                        StarsIntroActivity.StarsNeededSheet.TYPE_STAR_GIFT_BUY,
+                        name,
+                        0,
                         // after the top-up, with the same message and name choice
-                        buyResellingGift(form, gift, dialogId, message, hideMyName, whenDone);
-                    }, 0);
-                    sheet.setOnDismissListener(d -> {
-                        if (whenDone != null && !purchased[0]) {
-                            whenDone.run(false, null);
+                        () -> buyResellingGift(form, gift, dialogId, message, hideMyName, whenDone),
+                        () -> {
+                            if (whenDone != null) {
+                                whenDone.run(false, null);
+                            }
                         }
-                    });
-                    sheet.show();
+                    );
                 } else if (err2 != null && "STARGIFT_USAGE_LIMITED".equals(err2.text)) {
                     if (whenDone != null) {
                         whenDone.run(false, "STARGIFT_USAGE_LIMITED");
@@ -2993,17 +2677,7 @@ public class StarsController {
                 whenDone.run(true, null);
             }
 
-            if (BirthdayController.getInstance(currentAccount).contains(dialogId)) {
-                MessagesController.getInstance(currentAccount).getMainSettings().edit().putBoolean(Calendar.getInstance().get(Calendar.YEAR) + "bdayhint_" + dialogId, false).apply();
-            }
-
-            MessagesController.getInstance(currentAccount).getMainSettings().edit()
-                .putBoolean("show_gift_for_" + dialogId, true)
-                .putBoolean(Calendar.getInstance().get(Calendar.YEAR) + "show_gift_for_" + dialogId, true)
-                .apply();
-            if (LaunchActivity.instance != null && LaunchActivity.instance.getFireworksOverlay() != null) {
-                LaunchActivity.instance.getFireworksOverlay().start(true);
-            }
+            onGiftPurchased(dialogId);
         }));
     }
 
@@ -3370,6 +3044,34 @@ public class StarsController {
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
         }
 
+        private TL_stars.InputSavedStarGift toCollectionInputGift(TL_stars.SavedStarGift gift) {
+            if (gift.msg_id > 0) {
+                final TL_stars.TL_inputSavedStarGiftUser inputGift = new TL_stars.TL_inputSavedStarGiftUser();
+                inputGift.msg_id = gift.msg_id;
+                return inputGift;
+            } else if (gift.saved_id != 0) {
+                final TL_stars.TL_inputSavedStarGiftChat inputGift = new TL_stars.TL_inputSavedStarGiftChat();
+                inputGift.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
+                inputGift.saved_id = gift.saved_id;
+                return inputGift;
+            } else {
+                FileLog.w("can't convert gift to inputgift to add into the collection");
+                return null;
+            }
+        }
+
+        private void sendCollectionUpdate(TL_stars.updateStarGiftCollection req) {
+            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                if (res instanceof TL_stars.TL_starGiftCollection) {
+                    final TL_stars.TL_starGiftCollection loaded = (TL_stars.TL_starGiftCollection) res;
+                    int index = indexOf(loaded.collection_id);
+                    if (index >= 0) {
+                        collections.set(index, loaded);
+                    }
+                }
+            }));
+        }
+
         public void addGift(int id, TL_stars.SavedStarGift gift, boolean insert) {
             final ArrayList<TL_stars.SavedStarGift> gifts = new ArrayList<>();
             gifts.add(gift);
@@ -3391,28 +3093,12 @@ public class StarsController {
             req.flags |= 4;
             for (TL_stars.SavedStarGift gift : gifts) {
                 updateGiftsCollections(gift, id, true);
-                if (gift.msg_id > 0) {
-                    final TL_stars.TL_inputSavedStarGiftUser inputGift = new TL_stars.TL_inputSavedStarGiftUser();
-                    inputGift.msg_id = gift.msg_id;
+                final TL_stars.InputSavedStarGift inputGift = toCollectionInputGift(gift);
+                if (inputGift != null) {
                     req.add_stargift.add(inputGift);
-                } else if (gift.saved_id != 0) {
-                    final TL_stars.TL_inputSavedStarGiftChat inputGift = new TL_stars.TL_inputSavedStarGiftChat();
-                    inputGift.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
-                    inputGift.saved_id = gift.saved_id;
-                    req.add_stargift.add(inputGift);
-                } else {
-                    FileLog.w("can't convert gift to inputgift to add into the collection");
                 }
             }
-            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res instanceof TL_stars.TL_starGiftCollection) {
-                    final TL_stars.TL_starGiftCollection loaded = (TL_stars.TL_starGiftCollection) res;
-                    int index = indexOf(loaded.collection_id);
-                    if (index >= 0) {
-                        collections.set(index, loaded);
-                    }
-                }
-            }));
+            sendCollectionUpdate(req);
         }
 
         public void removeGift(int id, final TL_stars.SavedStarGift gift) {
@@ -3448,29 +3134,12 @@ public class StarsController {
             req.flags |= 2;
             for (TL_stars.SavedStarGift gift : gifts) {
                 updateGiftsCollections(gift, id, false);
-                if (gift.msg_id > 0) {
-                    final TL_stars.TL_inputSavedStarGiftUser inputGift = new TL_stars.TL_inputSavedStarGiftUser();
-                    inputGift.msg_id = gift.msg_id;
+                final TL_stars.InputSavedStarGift inputGift = toCollectionInputGift(gift);
+                if (inputGift != null) {
                     req.delete_stargift.add(inputGift);
-                } else if (gift.saved_id != 0) {
-                    final TL_stars.TL_inputSavedStarGiftChat inputGift = new TL_stars.TL_inputSavedStarGiftChat();
-                    inputGift.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
-                    inputGift.saved_id = gift.saved_id;
-                    req.delete_stargift.add(inputGift);
-                } else {
-                    FileLog.w("can't convert gift to inputgift to add into the collection");
                 }
             }
-            final int count = req.delete_stargift.size();
-            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res instanceof TL_stars.TL_starGiftCollection) {
-                    final TL_stars.TL_starGiftCollection loaded = (TL_stars.TL_starGiftCollection) res;
-                    int index = indexOf(loaded.collection_id);
-                    if (index >= 0) {
-                        collections.set(index, loaded);
-                    }
-                }
-            }));
+            sendCollectionUpdate(req);
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.starUserGiftsLoaded, dialogId, list);
         }
 
@@ -3959,13 +3628,7 @@ public class StarsController {
                 pinned.add(gift);
             }
             gift.pinned_to_top = pin;
-            gifts.removeAll(pinned);
-            if (sort_by_date && !isCollection) {
-                Collections.sort(gifts, (a, b) -> b.date - a.date);
-            }
-            gifts.addAll(0, pinned);
-            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.starUserGiftsLoaded, dialogId, GiftsList.this);
-            sendPinnedOrder();
+            setPinned(pinned);
             return hitLimit;
         }
 
