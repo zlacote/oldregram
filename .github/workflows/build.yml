@@ -1,0 +1,98 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JAVA_VERSION: '21'
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false"
+
+jobs:
+  build-apk:
+    name: build-arm64-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+
+      - name: Install SDK components
+        run: |
+          sdkmanager --install \
+            "platforms;android-37.0" \
+            "build-tools;36.0.0" \
+            "platform-tools" \
+            "ndk;28.2.13676358" \
+            "cmake;3.22.1"
+          df -h
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '9.6.1'
+          validate-wrappers: false
+
+      - name: Prepare local build config
+        env:
+          REGRAM_KEYSTORE_BASE64: ${{ secrets.REGRAM_KEYSTORE_BASE64 }}
+          REGRAM_KEYSTORE_PASSWORD: ${{ secrets.REGRAM_KEYSTORE_PASSWORD }}
+          REGRAM_KEY_ALIAS: ${{ secrets.REGRAM_KEY_ALIAS }}
+          REGRAM_KEY_PASSWORD: ${{ secrets.REGRAM_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$REGRAM_KEYSTORE_BASE64" ]; then
+            echo "Missing REGRAM_KEYSTORE_BASE64 repository secret" >&2
+            exit 1
+          fi
+          rm -f TMessagesProj/config/extera.jks API_KEYS
+          echo "$REGRAM_KEYSTORE_BASE64" | base64 -d > TMessagesProj/config/extera.jks
+          cat > API_KEYS <<EOF
+          APP_ID = 6
+          APP_HASH = "eb06d4abfb49dc3eeb1aeb98ae0f581e"
+          MAPS_V2_API = regram-maps-placeholder
+          SIGNING_KEY_PASSWORD = ${REGRAM_KEY_PASSWORD}
+          SIGNING_KEY_ALIAS = ${REGRAM_KEY_ALIAS}
+          SIGNING_KEY_STORE_PASSWORD = ${REGRAM_KEYSTORE_PASSWORD}
+          EOF
+          chmod +x gradlew
+
+      - name: Build arm64 release APK
+        run: gradle assembleArm64Release --no-daemon --stacktrace --warning-mode summary
+
+      - name: Collect APK
+        run: |
+          mkdir -p build_out/apk
+          APK=$(find TMessagesProj/build/outputs/apk/arm64/release -name '*.apk' -print -quit)
+          test -n "$APK"
+          cp "$APK" build_out/apk/Regram-arm64-release.apk
+          ls -lh build_out/apk/
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: Regram-arm64-release-apk
+          path: build_out/apk/Regram-arm64-release.apk
+          if-no-files-found: error
+          compression-level: 0
