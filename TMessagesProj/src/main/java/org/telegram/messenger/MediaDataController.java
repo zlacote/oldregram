@@ -899,13 +899,7 @@ public class MediaDataController extends BaseController {
             if (type == TYPE_IMAGE && remove) {
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_STICKER, document, StickerSetBulletinLayout.TYPE_REMOVED_FROM_RECENT);
                 TLRPC.TL_messages_saveRecentSticker req = new TLRPC.TL_messages_saveRecentSticker();
-                req.id = new TLRPC.TL_inputDocument();
-                req.id.id = document.id;
-                req.id.access_hash = document.access_hash;
-                req.id.file_reference = document.file_reference;
-                if (req.id.file_reference == null) {
-                    req.id.file_reference = new byte[0];
-                }
+                req.id = createInputDocument(document);
                 req.unsave = true;
                 getConnectionsManager().sendRequest(req, (response, error) -> {
                     if (error != null && FileRefController.isFileRefError(error.text) && parentObject != null) {
@@ -945,6 +939,14 @@ public class MediaDataController extends BaseController {
         }
     }
 
+    private static TLRPC.TL_inputDocument createInputDocument(TLRPC.Document document) {
+        TLRPC.TL_inputDocument inputDocument = new TLRPC.TL_inputDocument();
+        inputDocument.id = document.id;
+        inputDocument.access_hash = document.access_hash;
+        inputDocument.file_reference = document.file_reference != null ? document.file_reference : new byte[0];
+        return inputDocument;
+    }
+
     public ArrayList<TLRPC.Document> getRecentGifs() {
         return new ArrayList<>(recentGifs);
     }
@@ -957,13 +959,7 @@ public class MediaDataController extends BaseController {
             }
         }
         TLRPC.TL_messages_saveGif req = new TLRPC.TL_messages_saveGif();
-        req.id = new TLRPC.TL_inputDocument();
-        req.id.id = document.id;
-        req.id.access_hash = document.access_hash;
-        req.id.file_reference = document.file_reference;
-        if (req.id.file_reference == null) {
-            req.id.file_reference = new byte[0];
-        }
+        req.id = createInputDocument(document);
         req.unsave = true;
         getConnectionsManager().sendRequest(req, (response, error) -> {
             if (error != null && FileRefController.isFileRefError(error.text)) {
@@ -5584,31 +5580,11 @@ public class MediaDataController extends BaseController {
                                                     messagesRes.messages.addAll(messagesRes2.messages);
                                                     messagesRes.users.addAll(messagesRes2.users);
                                                     messagesRes.chats.addAll(messagesRes2.chats);
-                                                    for (int i = 0; i < messagesRes.messages.size(); i++) {
-                                                        TLRPC.Message message = messagesRes.messages.get(i);
-                                                        if (message.dialog_id == 0) {
-                                                            message.dialog_id = dialogId;
-                                                        }
-                                                    }
-                                                    MessageObject.fixMessagePeer(messagesRes.messages, channelId);
-                                                    ImageLoader.saveMessagesThumbs(messagesRes.messages);
-                                                    broadcastReplyMessages(messagesRes.messages, replyMessageOwners, messagesRes.users, messagesRes.chats, dialogId, false);
-                                                    getMessagesStorage().putUsersAndChats(messagesRes.users, messagesRes.chats, true, true);
-                                                    saveReplyMessages(replyMessageOwners, messagesRes.messages, scheduled);
+                                                    finishLoadedReplyMessages(messagesRes, dialogId, channelId, replyMessageOwners, scheduled);
                                                 }
                                             });
                                         } else {
-                                            for (int i = 0; i < messagesRes.messages.size(); i++) {
-                                                TLRPC.Message message = messagesRes.messages.get(i);
-                                                if (message.dialog_id == 0) {
-                                                    message.dialog_id = dialogId;
-                                                }
-                                            }
-                                            MessageObject.fixMessagePeer(messagesRes.messages, channelId);
-                                            ImageLoader.saveMessagesThumbs(messagesRes.messages);
-                                            broadcastReplyMessages(messagesRes.messages, replyMessageOwners, messagesRes.users, messagesRes.chats, dialogId, false);
-                                            getMessagesStorage().putUsersAndChats(messagesRes.users, messagesRes.chats, true, true);
-                                            saveReplyMessages(replyMessageOwners, messagesRes.messages, scheduled);
+                                            finishLoadedReplyMessages(messagesRes, dialogId, channelId, replyMessageOwners, scheduled);
                                         }
                                     }
                                     if (callback != null) {
@@ -5622,17 +5598,7 @@ public class MediaDataController extends BaseController {
                                 getConnectionsManager().sendRequest(req, (response, error) -> {
                                     if (error == null) {
                                         TLRPC.messages_Messages messagesRes = (TLRPC.messages_Messages) response;
-                                        for (int i = 0; i < messagesRes.messages.size(); i++) {
-                                            TLRPC.Message message = messagesRes.messages.get(i);
-                                            if (message.dialog_id == 0) {
-                                                message.dialog_id = dialogId;
-                                            }
-                                        }
-                                        MessageObject.fixMessagePeer(messagesRes.messages, channelId);
-                                        ImageLoader.saveMessagesThumbs(messagesRes.messages);
-                                        broadcastReplyMessages(messagesRes.messages, replyMessageOwners, messagesRes.users, messagesRes.chats, dialogId, false);
-                                        getMessagesStorage().putUsersAndChats(messagesRes.users, messagesRes.chats, true, true);
-                                        saveReplyMessages(replyMessageOwners, messagesRes.messages, scheduled);
+                                        finishLoadedReplyMessages(messagesRes, dialogId, channelId, replyMessageOwners, scheduled);
                                     }
                                     if (callback != null) {
                                         AndroidUtilities.runOnUIThread(callback);
@@ -5671,6 +5637,20 @@ public class MediaDataController extends BaseController {
                 }
             });
         }
+    }
+
+    private void finishLoadedReplyMessages(TLRPC.messages_Messages messagesRes, long dialogId, long channelId, LongSparseArray<SparseArray<ArrayList<MessageObject>>> replyMessageOwners, boolean scheduled) {
+        for (int i = 0; i < messagesRes.messages.size(); i++) {
+            TLRPC.Message message = messagesRes.messages.get(i);
+            if (message.dialog_id == 0) {
+                message.dialog_id = dialogId;
+            }
+        }
+        MessageObject.fixMessagePeer(messagesRes.messages, channelId);
+        ImageLoader.saveMessagesThumbs(messagesRes.messages);
+        broadcastReplyMessages(messagesRes.messages, replyMessageOwners, messagesRes.users, messagesRes.chats, dialogId, false);
+        getMessagesStorage().putUsersAndChats(messagesRes.users, messagesRes.chats, true, true);
+        saveReplyMessages(replyMessageOwners, messagesRes.messages, scheduled);
     }
 
     private void saveReplyMessages(LongSparseArray<SparseArray<ArrayList<MessageObject>>> replyMessageOwners, ArrayList<TLRPC.Message> result, boolean scheduled) {

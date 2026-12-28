@@ -2876,37 +2876,29 @@ public class NotificationsController extends BaseController {
                 if (topicId != 0) {
                     key += ".topic" + topicId;
                 }
-                String channelId = preferences.getString(key, null);
-                if (channelId != null) {
-                    editor.remove(key).remove(key + "_s");
-                    try {
-                        systemNotificationManager.deleteNotificationChannel(channelId);
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
-                    if (BuildVars.LOGS_ENABLED) {
-                        FileLog.d("delete channel internal " + channelId);
-                    }
-                }
+                deleteNotificationChannelByKey(preferences, editor, key, "delete channel internal ");
             }
             if (what == 1 || what == -1) {
-                String key = "org.telegram.keyia" + dialogId;
-                String channelId = preferences.getString(key, null);
-                if (channelId != null) {
-                    editor.remove(key).remove(key + "_s");
-                    try {
-                        systemNotificationManager.deleteNotificationChannel(channelId);
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
-                    if (BuildVars.LOGS_ENABLED) {
-                        FileLog.d("delete channel internal " + channelId);
-                    }
-                }
+                deleteNotificationChannelByKey(preferences, editor, "org.telegram.keyia" + dialogId, "delete channel internal ");
             }
             editor.apply();
         } catch (Exception e) {
             FileLog.e(e);
+        }
+    }
+
+    private void deleteNotificationChannelByKey(SharedPreferences preferences, SharedPreferences.Editor editor, String key, String logPrefix) {
+        String channelId = preferences.getString(key, null);
+        if (channelId != null) {
+            editor.remove(key).remove(key + "_s");
+            try {
+                systemNotificationManager.deleteNotificationChannel(channelId);
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+            if (BuildVars.LOGS_ENABLED) {
+                FileLog.d(logPrefix + channelId);
+            }
         }
     }
 
@@ -2937,18 +2929,7 @@ public class NotificationsController extends BaseController {
                 } else {
                     key = "private";
                 }
-                String channelId = preferences.getString(key, null);
-                if (channelId != null) {
-                    editor.remove(key).remove(key + "_s");
-                    try {
-                        systemNotificationManager.deleteNotificationChannel(channelId);
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
-                    if (BuildVars.LOGS_ENABLED) {
-                        FileLog.d("delete channel global internal " + channelId);
-                    }
-                }
+                deleteNotificationChannelByKey(preferences, editor, key, "delete channel global internal ");
             }
 
             if (what == 1 || what == -1) {
@@ -2960,18 +2941,7 @@ public class NotificationsController extends BaseController {
                 } else {
                     key = "private_ia";
                 }
-                String channelId = preferences.getString(key, null);
-                if (channelId != null) {
-                    editor.remove(key).remove(key + "_s");
-                    try {
-                        systemNotificationManager.deleteNotificationChannel(channelId);
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
-                    if (BuildVars.LOGS_ENABLED) {
-                        FileLog.d("delete channel global internal " + channelId);
-                    }
-                }
+                deleteNotificationChannelByKey(preferences, editor, key, "delete channel global internal ");
             }
             String overwriteKey;
             if (type == TYPE_CHANNEL) {
