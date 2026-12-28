@@ -43,6 +43,8 @@ public class DrawerActionCell extends FrameLayout {
     private ImageView imageView;
     private TextView textView;
     private int currentId;
+    private RectF counterPathRect;
+    private Path counterPath;
     private RectF rect = new RectF();
 
     public DrawerActionCell(Context context) {
@@ -110,8 +112,6 @@ public class DrawerActionCell extends FrameLayout {
             int x = countLeft - AndroidUtilities.dp(5.5f);
             rect.set(x, countTop, x + countWidth + AndroidUtilities.dp(14), countTop + AndroidUtilities.dp(23));
 
-            @SuppressLint("DrawAllocation") RectF counterPathRect = new RectF();
-            @SuppressLint("DrawAllocation") Path counterPath = new Path();
             if (counterPath == null || counterPathRect == null || !counterPathRect.equals(rect)) {
                 if (counterPathRect == null) {
                     counterPathRect = new RectF(rect);
@@ -120,6 +120,8 @@ public class DrawerActionCell extends FrameLayout {
                 }
                 if (counterPath == null) {
                     counterPath = new Path();
+                } else {
+                    counterPath.rewind();
                 }
                 BubbleCounterPath.addBubbleRect(counterPath, counterPathRect, AndroidUtilities.dp(11.5f));
             }

@@ -132,6 +132,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
 /TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java
 /TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogRadioCell.java
+/TMessagesProj/src/main/java/org/telegram/ui/Cells/DrawerActionCell.java
 /TMessagesProj/src/main/java/org/telegram/ui/Cells/EmojiReplacementCell.java
 /TMessagesProj/src/main/java/org/telegram/ui/Cells/FeaturedStickerSetCell2.java
 /TMessagesProj/src/main/java/org/telegram/ui/Cells/FeaturedStickerSetInfoCell.java
@@ -283,6 +284,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SendingFileDrawable.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SharedLinkCellDelegateHelper.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/ShutterButton.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SideMenultItemAnimator.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SlideView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SlidingTabView.java

@@ -50,6 +50,7 @@ public class ShutterButton extends View {
     private long lastUpdateTime;
     private long totalTime;
     private boolean processRelease;
+    private final RectF recordBlockRect = new RectF();
 
     private Runnable longPressed = new Runnable() {
         public void run() {
@@ -159,9 +160,8 @@ public class ShutterButton extends View {
                 int blockW = Math.round(getMeasuredWidth() * 0.2f * redProgress);
                 int xBlock = cx - (blockW >> 1);
                 int yBlock = cy - (blockW >> 1);
-                @SuppressLint("DrawAllocation")
-                RectF rectF = new RectF(xBlock, yBlock, xBlock + blockW, yBlock + blockW);
-                canvas.drawRoundRect(rectF, blockW * 0.2f, blockW * 0.2f, whitePaint);
+                recordBlockRect.set(xBlock, yBlock, xBlock + blockW, yBlock + blockW);
+                canvas.drawRoundRect(recordBlockRect, blockW * 0.2f, blockW * 0.2f, whitePaint);
             } else if (redProgress != 0) {
                 canvas.drawCircle(cx, cy, AndroidUtilities.dp(26.5f) * scale, redPaint);
             }
