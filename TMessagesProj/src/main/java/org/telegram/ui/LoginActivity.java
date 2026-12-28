@@ -1695,37 +1695,15 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         fillNextCodeParams(params, res, true);
     }
 
-    private void resendCodeFromSafetyNet(Bundle params, TLRPC.auth_SentCode res) {
-        if (!isRequestingFirebaseSms) {
-            return;
+    private void showFloodWaitAlert(String errorText) {
+        int time = Utilities.parseInt(errorText);
+        String timeString;
+        if (time < 60) {
+            timeString = LocaleController.formatPluralString("Seconds", time);
+        } else {
+            timeString = LocaleController.formatPluralString("Minutes", time / 60);
         }
-        needHideProgress(false);
-        isRequestingFirebaseSms = false;
-
-        TLRPC.TL_auth_resendCode req = new TLRPC.TL_auth_resendCode();
-        req.phone_number = params.getString("phoneFormated");
-        req.phone_code_hash = res.phone_code_hash;
-        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
-            if (response != null) {
-                AndroidUtilities.runOnUIThread(() -> fillNextCodeParams(params, (TLRPC.auth_SentCode) response));
-            } else {
-                AndroidUtilities.runOnUIThread(() -> {
-                    if (getParentActivity() == null || getParentActivity().isFinishing() || getContext() == null) {
-                        return;
-                    }
-                    new AlertDialog.Builder(getContext())
-                            .setTitle(LocaleController.getString(R.string.RestorePasswordNoEmailTitle))
-                            .setMessage(LocaleController.getString(R.string.SafetyNetErrorOccurred))
-                            .setPositiveButton(LocaleController.getString(R.string.OK), (dialog, which) -> {
-                                forceDisableSafetyNet = true;
-                                if (currentViewNum != VIEW_PHONE_INPUT) {
-                                    setPage(VIEW_PHONE_INPUT, true, null, true);
-                                }
-                            })
-                            .show();
-                });
-            }
-        }, ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
+        needShowAlert(LocaleController.getString(R.string.RestorePasswordNoEmailTitle), LocaleController.formatString("FloodWaitTime", R.string.FloodWaitTime, timeString));
     }
 
     private boolean isRequestingFirebaseSms;
@@ -1794,6 +1772,78 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     private TLRPC.TL_help_termsOfService currentTermsOfService;
 
     public class PhoneView extends SlideView implements AdapterView.OnItemSelectedListener, NotificationCenter.NotificationCenterDelegate {
+        private CountrySelectActivity.Country resolveCountryByCode(String code) {
+            List<CountrySelectActivity.Country> list = codesMap.get(code);
+            if (list == null) {
+                return null;
+            }
+            if (list.size() > 1) {
+                SharedPreferences preferences = MessagesController.getGlobalMainSettings();
+                String lastMatched = preferences.getString("phone_code_last_matched_" + code, null);
+
+                CountrySelectActivity.Country country = list.get(list.size() - 1);
+                if (lastMatched != null) {
+                    for (CountrySelectActivity.Country c : countriesArray) {
+                        if (Objects.equals(c.shortname, lastMatched)) {
+                            return c;
+                        }
+                    }
+                }
+                return country;
+            }
+            return list.get(0);
+        }
+
+        private boolean checkPhonePermissions(boolean allowCall, boolean allowCancelCall, boolean allowReadCallLog, boolean allowReadPhoneNumbers, boolean checkCallLogRationale) {
+            permissionsItems.clear();
+            if (!allowCall) {
+                permissionsItems.add(Manifest.permission.READ_PHONE_STATE);
+            }
+            if (!allowCancelCall) {
+                permissionsItems.add(Manifest.permission.CALL_PHONE);
+            }
+            if (!allowReadCallLog) {
+                permissionsItems.add(Manifest.permission.READ_CALL_LOG);
+            }
+            if (!allowReadPhoneNumbers) {
+                permissionsItems.add(Manifest.permission.READ_PHONE_NUMBERS);
+            }
+            if (permissionsItems.isEmpty()) {
+                return false;
+            }
+            SharedPreferences preferences = MessagesController.getGlobalMainSettings();
+            boolean shouldShowRationale = preferences.getBoolean("firstlogin", true)
+                    || getParentActivity().shouldShowRequestPermissionRationale(Manifest.permission.READ_PHONE_STATE)
+                    || (checkCallLogRationale && getParentActivity().shouldShowRequestPermissionRationale(Manifest.permission.READ_CALL_LOG));
+            if (shouldShowRationale) {
+                preferences.edit().putBoolean("firstlogin", false).apply();
+                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+
+                builder.setPositiveButton(LocaleController.getString("Continue", R.string.Continue), null);
+                int resId;
+                if (!allowCall && (!allowCancelCall || !allowReadCallLog)) {
+                    builder.setMessage(LocaleController.getString("AllowReadCallAndLog", R.string.AllowReadCallAndLog));
+                    resId = R.raw.calls_log;
+                } else if (!allowCancelCall || !allowReadCallLog) {
+                    builder.setMessage(LocaleController.getString("AllowReadCallLog", R.string.AllowReadCallLog));
+                    resId = R.raw.calls_log;
+                } else {
+                    builder.setMessage(LocaleController.getString("AllowReadCall", R.string.AllowReadCall));
+                    resId = R.raw.incoming_calls;
+                }
+                builder.setTopAnimation(resId, 46, false, Theme.getColor(Theme.key_dialogTopBackground));
+                permissionsDialog = showDialog(builder.create());
+                confirmedNumber = true;
+            } else {
+                try {
+                    getParentActivity().requestPermissions(permissionsItems.toArray(new String[0]), 6);
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+            }
+            return true;
+        }
+
         private AnimatedPhoneNumberEditText codeField;
         private AnimatedPhoneNumberEditText phoneField;
         private TextView titleView;
@@ -1958,25 +2008,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                             for (int a = 4; a >= 1; a--) {
                                 String sub = text.substring(0, a);
 
-                                List<CountrySelectActivity.Country> list = codesMap.get(sub);
-                                if (list == null) {
-                                    country = null;
-                                } else if (list.size() > 1) {
-                                    SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-                                    String lastMatched = preferences.getString("phone_code_last_matched_" + sub, null);
-
-                                    country = list.get(list.size() - 1);
-                                    if (lastMatched != null) {
-                                        for (CountrySelectActivity.Country c : countriesArray) {
-                                            if (Objects.equals(c.shortname, lastMatched)) {
-                                                country = c;
-                                                break;
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    country = list.get(0);
-                                }
+                                country = resolveCountryByCode(sub);
 
                                 if (country != null) {
                                     ok = true;
@@ -2009,25 +2041,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                             codeField.setText(text = lastMatchedCountry.code);
                         }
 
-                        List<CountrySelectActivity.Country> list = codesMap.get(text);
-                        if (list == null) {
-                            country = null;
-                        } else if (list.size() > 1) {
-                            SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-                            String lastMatched = preferences.getString("phone_code_last_matched_" + text, null);
-
-                            country = list.get(list.size() - 1);
-                            if (lastMatched != null) {
-                                for (CountrySelectActivity.Country c : countriesArray) {
-                                    if (Objects.equals(c.shortname, lastMatched)) {
-                                        country = c;
-                                        break;
-                                    }
-                                }
-                            }
-                        } else {
-                            country = list.get(0);
-                        }
+                        country = resolveCountryByCode(text);
 
                         if (country != null) {
                             ignoreSelection = true;
@@ -2668,50 +2682,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                             boolean allowCancelCall = getParentActivity().checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED;
                             boolean allowReadCallLog = Build.VERSION.SDK_INT < Build.VERSION_CODES.P || getParentActivity().checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED;
                             boolean allowReadPhoneNumbers = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || getParentActivity().checkSelfPermission(Manifest.permission.READ_PHONE_NUMBERS) == PackageManager.PERMISSION_GRANTED;;
-                            if (checkPermissions) {
-                                permissionsItems.clear();
-                                if (!allowCall) {
-                                    permissionsItems.add(Manifest.permission.READ_PHONE_STATE);
-                                }
-                                if (!allowCancelCall) {
-                                    permissionsItems.add(Manifest.permission.CALL_PHONE);
-                                }
-                                if (!allowReadCallLog) {
-                                    permissionsItems.add(Manifest.permission.READ_CALL_LOG);
-                                }
-                                if (!allowReadPhoneNumbers) {
-                                    permissionsItems.add(Manifest.permission.READ_PHONE_NUMBERS);
-                                }
-                                if (!permissionsItems.isEmpty()) {
-                                    SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-                                    if (preferences.getBoolean("firstlogin", true) || getParentActivity().shouldShowRequestPermissionRationale(Manifest.permission.READ_PHONE_STATE)) {
-                                        preferences.edit().putBoolean("firstlogin", false).apply();
-                                        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-
-                                        builder.setPositiveButton(LocaleController.getString("Continue", R.string.Continue), null);
-                                        int resId;
-                                        if (!allowCall && (!allowCancelCall || !allowReadCallLog)) {
-                                            builder.setMessage(LocaleController.getString("AllowReadCallAndLog", R.string.AllowReadCallAndLog));
-                                            resId = R.raw.calls_log;
-                                        } else if (!allowCancelCall || !allowReadCallLog) {
-                                            builder.setMessage(LocaleController.getString("AllowReadCallLog", R.string.AllowReadCallLog));
-                                            resId = R.raw.calls_log;
-                                        } else {
-                                            builder.setMessage(LocaleController.getString("AllowReadCall", R.string.AllowReadCall));
-                                            resId = R.raw.incoming_calls;
-                                        }
-                                        builder.setTopAnimation(resId, 46, false, Theme.getColor(Theme.key_dialogTopBackground));
-                                        permissionsDialog = showDialog(builder.create());
-                                        confirmedNumber = true;
-                                    } else {
-                                        try {
-                                            getParentActivity().requestPermissions(permissionsItems.toArray(new String[0]), 6);
-                                        } catch (Exception e) {
-                                            FileLog.e(e);
-                                        }
-                                    }
-                                    return;
-                                }
+                            if (checkPermissions && checkPhonePermissions(allowCall, allowCancelCall, allowReadCallLog, allowReadPhoneNumbers, false)) {
+                                return;
                             }
                         }
 
@@ -2745,50 +2717,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     allowReadPhoneNumbers = getParentActivity().checkSelfPermission(Manifest.permission.READ_PHONE_NUMBERS) == PackageManager.PERMISSION_GRANTED;
                 }
-                if (checkPermissions) {
-                    permissionsItems.clear();
-                    if (!allowCall) {
-                        permissionsItems.add(Manifest.permission.READ_PHONE_STATE);
-                    }
-                    if (!allowCancelCall) {
-                        permissionsItems.add(Manifest.permission.CALL_PHONE);
-                    }
-                    if (!allowReadCallLog) {
-                        permissionsItems.add(Manifest.permission.READ_CALL_LOG);
-                    }
-                    if (!allowReadPhoneNumbers) {
-                        permissionsItems.add(Manifest.permission.READ_PHONE_NUMBERS);
-                    }
-                    if (!permissionsItems.isEmpty()) {
-                        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-                        if (preferences.getBoolean("firstlogin", true) || getParentActivity().shouldShowRequestPermissionRationale(Manifest.permission.READ_PHONE_STATE) || getParentActivity().shouldShowRequestPermissionRationale(Manifest.permission.READ_CALL_LOG)) {
-                            preferences.edit().putBoolean("firstlogin", false).apply();
-                            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-
-                            builder.setPositiveButton(LocaleController.getString("Continue", R.string.Continue), null);
-                            int resId;
-                            if (!allowCall && (!allowCancelCall || !allowReadCallLog)) {
-                                builder.setMessage(LocaleController.getString("AllowReadCallAndLog", R.string.AllowReadCallAndLog));
-                                resId = R.raw.calls_log;
-                            } else if (!allowCancelCall || !allowReadCallLog) {
-                                builder.setMessage(LocaleController.getString("AllowReadCallLog", R.string.AllowReadCallLog));
-                                resId = R.raw.calls_log;
-                            } else {
-                                builder.setMessage(LocaleController.getString("AllowReadCall", R.string.AllowReadCall));
-                                resId = R.raw.incoming_calls;
-                            }
-                            builder.setTopAnimation(resId, 46, false, Theme.getColor(Theme.key_dialogTopBackground));
-                            permissionsDialog = showDialog(builder.create());
-                            confirmedNumber = true;
-                        } else {
-                            try {
-                                getParentActivity().requestPermissions(permissionsItems.toArray(new String[0]), 6);
-                            } catch (Exception e) {
-                                FileLog.e(e);
-                            }
-                        }
-                        return;
-                    }
+                if (checkPermissions && checkPhonePermissions(allowCall, allowCancelCall, allowReadCallLog, allowReadPhoneNumbers, true)) {
+                    return;
                 }
             }
 
@@ -3072,26 +3002,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                                 for (int a = 4; a >= 1; a--) {
                                     String sub = number.substring(0, a);
 
-                                    CountrySelectActivity.Country country;
-                                    List<CountrySelectActivity.Country> list = codesMap.get(sub);
-                                    if (list == null) {
-                                        country = null;
-                                    } else if (list.size() > 1) {
-                                        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-                                        String lastMatched = preferences.getString("phone_code_last_matched_" + sub, null);
-
-                                        country = list.get(list.size() - 1);
-                                        if (lastMatched != null) {
-                                            for (CountrySelectActivity.Country c : countriesArray) {
-                                                if (Objects.equals(c.shortname, lastMatched)) {
-                                                    country = c;
-                                                    break;
-                                                }
-                                            }
-                                        }
-                                    } else {
-                                        country = list.get(0);
-                                    }
+                                    CountrySelectActivity.Country country = resolveCountryByCode(sub);
 
                                     if (country != null) {
                                         ok = true;
@@ -4992,14 +4903,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                         if (error.text.equals("PASSWORD_HASH_INVALID")) {
                             onPasscodeError(true);
                         } else if (error.text.startsWith("FLOOD_WAIT")) {
-                            int time = Utilities.parseInt(error.text);
-                            String timeString;
-                            if (time < 60) {
-                                timeString = LocaleController.formatPluralString("Seconds", time);
-                            } else {
-                                timeString = LocaleController.formatPluralString("Minutes", time / 60);
-                            }
-                            needShowAlert(LocaleController.getString(R.string.RestorePasswordNoEmailTitle), LocaleController.formatString("FloodWaitTime", R.string.FloodWaitTime, timeString));
+                            showFloodWaitAlert(error.text);
                         } else {
                             needShowAlert(LocaleController.getString(R.string.RestorePasswordNoEmailTitle), error.text);
                         }
@@ -6602,14 +6506,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     if (error == null || error.text.startsWith("CODE_INVALID")) {
                         onPasscodeError(true);
                     } else if (error.text.startsWith("FLOOD_WAIT")) {
-                        int time = Utilities.parseInt(error.text);
-                        String timeString;
-                        if (time < 60) {
-                            timeString = LocaleController.formatPluralString("Seconds", time);
-                        } else {
-                            timeString = LocaleController.formatPluralString("Minutes", time / 60);
-                        }
-                        needShowAlert(LocaleController.getString(R.string.RestorePasswordNoEmailTitle), LocaleController.formatString("FloodWaitTime", R.string.FloodWaitTime, timeString));
+                        showFloodWaitAlert(error.text);
                     } else {
                         needShowAlert(LocaleController.getString(R.string.RestorePasswordNoEmailTitle), error.text);
                     }
@@ -6954,14 +6851,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     } else if (error != null) {
                         nextPressed = false;
                         if (error.text.startsWith("FLOOD_WAIT")) {
-                            int time = Utilities.parseInt(error.text);
-                            String timeString;
-                            if (time < 60) {
-                                timeString = LocaleController.formatPluralString("Seconds", time);
-                            } else {
-                                timeString = LocaleController.formatPluralString("Minutes", time / 60);
-                            }
-                            needShowAlert(LocaleController.getString(R.string.RestorePasswordNoEmailTitle), LocaleController.formatString("FloodWaitTime", R.string.FloodWaitTime, timeString));
+                            showFloodWaitAlert(error.text);
                         } else {
                             needShowAlert(LocaleController.getString(R.string.RestorePasswordNoEmailTitle), error.text);
                         }

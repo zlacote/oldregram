@@ -6196,21 +6196,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
                     radialProgress.draw(canvas);
                 }
             }
-            int count = 0;
-            if (captionLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(canvas, this, count++);
-                captionLayout.draw(canvas, this);
-                canvas.restore();
-            }
-            if (creditLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY + creditOffset);
-                drawTextSelection(canvas, this, count);
-                creditLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawCaptionAndCredit(canvas, this, captionLayout, creditLayout, textX, textY, creditOffset, 0);
             if (currentBlock.level > 0) {
                 canvas.drawRect(AndroidUtilities.dp(18), 0, AndroidUtilities.dp(20), getMeasuredHeight() - (currentBlock.bottom ? AndroidUtilities.dp(6) : 0), quoteLinePaint);
             }
@@ -6905,20 +6891,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
                 }
                 canvas.drawRect(AndroidUtilities.dp(18), AndroidUtilities.dp(6), AndroidUtilities.dp(20), lineHeight - (currentBlock.level != 0 ? 0 : AndroidUtilities.dp(6)), quoteLinePaint);
             }
-            if (captionLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(canvas, this, count++);
-                captionLayout.draw(canvas, this);
-                canvas.restore();
-            }
-            if (creditLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY + creditOffset);
-                drawTextSelection(canvas, this, count);
-                creditLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawCaptionAndCredit(canvas, this, captionLayout, creditLayout, textX, textY, creditOffset, count);
         }
 
         @Override
@@ -7431,21 +7404,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
             if (currentBlock == null) {
                 return;
             }
-            int count = 0;
-            if (captionLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(canvas, this, count++);
-                captionLayout.draw(canvas, this);
-                canvas.restore();
-            }
-            if (creditLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY + creditOffset);
-                drawTextSelection(canvas, this, count);
-                creditLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawCaptionAndCredit(canvas, this, captionLayout, creditLayout, textX, textY, creditOffset, 0);
             if (currentBlock.level > 0) {
                 canvas.drawRect(AndroidUtilities.dp(18), 0, AndroidUtilities.dp(20), getMeasuredHeight() - (currentBlock.bottom ? AndroidUtilities.dp(6) : 0), quoteLinePaint);
             }
@@ -8053,21 +8012,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
             if (currentBlock == null) {
                 return;
             }
-            int count = 0;
-            if (captionLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(canvas, this, count++);
-                captionLayout.draw(canvas, this);
-                canvas.restore();
-            }
-            if (creditLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY + creditOffset);
-                drawTextSelection(canvas, this, count);
-                creditLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawCaptionAndCredit(canvas, this, captionLayout, creditLayout, textX, textY, creditOffset, 0);
             if (currentBlock.level > 0) {
                 canvas.drawRect(AndroidUtilities.dp(18), 0, AndroidUtilities.dp(20), getMeasuredHeight() - (currentBlock.bottom ? AndroidUtilities.dp(6) : 0), quoteLinePaint);
             }
@@ -8313,21 +8258,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
             if (currentBlock == null) {
                 return;
             }
-            int count = 0;
-            if (captionLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(canvas, this, count++);
-                captionLayout.draw(canvas, this);
-                canvas.restore();
-            }
-            if (creditLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY + creditOffset);
-                drawTextSelection(canvas, this, count);
-                creditLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawCaptionAndCredit(canvas, this, captionLayout, creditLayout, textX, textY, creditOffset, 0);
         }
 
         @Override
@@ -9952,21 +9883,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
                 Theme.chat_redLocationIcon.setBounds(x, y, x + w, y + h);
                 Theme.chat_redLocationIcon.draw(canvas);
             }
-            int count = 0;
-            if (captionLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY);
-                drawTextSelection(canvas, this, count++);
-                captionLayout.draw(canvas, this);
-                canvas.restore();
-            }
-            if (creditLayout != null) {
-                canvas.save();
-                canvas.translate(textX, textY + creditOffset);
-                drawTextSelection(canvas, this, count);
-                creditLayout.draw(canvas, this);
-                canvas.restore();
-            }
+            drawCaptionAndCredit(canvas, this, captionLayout, creditLayout, textX, textY, creditOffset, 0);
             if (currentBlock.level > 0) {
                 canvas.drawRect(AndroidUtilities.dp(18), 0, AndroidUtilities.dp(20), getMeasuredHeight() - (currentBlock.bottom ? AndroidUtilities.dp(6) : 0), quoteLinePaint);
             }
@@ -10605,6 +10522,23 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
             textSelectionHelperBottomSheet.draw(canvas, view, i);
         } else {
             textSelectionHelper.draw(canvas, view, i);
+        }
+    }
+
+    private <T extends View & TextSelectionHelper.ArticleSelectableView> void drawCaptionAndCredit(Canvas canvas, T view, DrawingText captionLayout, DrawingText creditLayout, int textX, int textY, int creditOffset, int selectionIndex) {
+        if (captionLayout != null) {
+            canvas.save();
+            canvas.translate(textX, textY);
+            drawTextSelection(canvas, view, selectionIndex++);
+            captionLayout.draw(canvas, view);
+            canvas.restore();
+        }
+        if (creditLayout != null) {
+            canvas.save();
+            canvas.translate(textX, textY + creditOffset);
+            drawTextSelection(canvas, view, selectionIndex);
+            creditLayout.draw(canvas, view);
+            canvas.restore();
         }
     }
 

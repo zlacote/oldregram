@@ -721,17 +721,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                     if (messageObject.getDialogId() == dialogId) {
                         ((ChatActivity) fragment).scrollToMessageId(messageObject.getId(), 0, false, 0, true, 0);
                     } else {
-                        dialogId = messageObject.getDialogId();
-                        Bundle args = new Bundle();
-                        if (DialogObject.isEncryptedDialog(dialogId)) {
-                            args.putInt("enc_id", DialogObject.getEncryptedChatId(dialogId));
-                        } else if (DialogObject.isUserDialog(dialogId)) {
-                            args.putLong("user_id", dialogId);
-                        } else {
-                            args.putLong("chat_id", -dialogId);
-                        }
-                        args.putInt("message_id", messageObject.getId());
-                        fragment.presentFragment(new ChatActivity(args), fragment instanceof ChatActivity);
+                        openPlayingMessage(messageObject);
                     }
                     return true;
                 }
@@ -776,17 +766,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                         if (messageObject.getDialogId() == dialogId) {
                             chatActivity.scrollToMessageId(messageObject.getId(), 0, false, 0, true, 0);
                         } else {
-                            dialogId = messageObject.getDialogId();
-                            Bundle args = new Bundle();
-                            if (DialogObject.isEncryptedDialog(dialogId)) {
-                                args.putInt("enc_id", DialogObject.getEncryptedChatId(dialogId));
-                            } else if (DialogObject.isUserDialog(dialogId)) {
-                                args.putLong("user_id", dialogId);
-                            } else {
-                                args.putLong("chat_id", -dialogId);
-                            }
-                            args.putInt("message_id", messageObject.getId());
-                            fragment.presentFragment(new ChatActivity(args), fragment instanceof ChatActivity);
+                            openPlayingMessage(messageObject);
                         }
                     }
                 }
@@ -1816,16 +1796,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                                     delegate.onAnimation(false, false);
                                 }
                                 animatorSet = null;
-                                if (checkCallAfterAnimation) {
-                                    checkCall(false);
-                                } else if (checkPlayerAfterAnimation) {
-                                    checkPlayer(false);
-                                } else if (checkImportAfterAnimation) {
-                                    checkImport(false);
-                                }
-                                checkCallAfterAnimation = false;
-                                checkPlayerAfterAnimation = false;
-                                checkImportAfterAnimation = false;
+                                runPendingChecksAfterAnimation();
                             }
                         }
                     });
@@ -1878,16 +1849,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                                     delegate.onAnimation(false, true);
                                 }
                                 animatorSet = null;
-                                if (checkCallAfterAnimation) {
-                                    checkCall(false);
-                                } else if (checkPlayerAfterAnimation) {
-                                    checkPlayer(false);
-                                } else if (checkImportAfterAnimation) {
-                                    checkImport(false);
-                                }
-                                checkCallAfterAnimation = false;
-                                checkPlayerAfterAnimation = false;
-                                checkImportAfterAnimation = false;
+                                runPendingChecksAfterAnimation();
                             }
                         }
                     });
@@ -2012,16 +1974,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                             if (animatorSet != null && animatorSet.equals(animation)) {
                                 setVisibility(GONE);
                                 animatorSet = null;
-                                if (checkCallAfterAnimation) {
-                                    checkCall(false);
-                                } else if (checkPlayerAfterAnimation) {
-                                    checkPlayer(false);
-                                } else if (checkImportAfterAnimation) {
-                                    checkImport(false);
-                                }
-                                checkCallAfterAnimation = false;
-                                checkPlayerAfterAnimation = false;
-                                checkImportAfterAnimation = false;
+                                runPendingChecksAfterAnimation();
                             }
                         }
                     });
@@ -2072,16 +2025,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                                     delegate.onAnimation(false, true);
                                 }
                                 animatorSet = null;
-                                if (checkCallAfterAnimation) {
-                                    checkCall(false);
-                                } else if (checkPlayerAfterAnimation) {
-                                    checkPlayer(false);
-                                } else if (checkImportAfterAnimation) {
-                                    checkImport(false);
-                                }
-                                checkCallAfterAnimation = false;
-                                checkPlayerAfterAnimation = false;
-                                checkImportAfterAnimation = false;
+                                runPendingChecksAfterAnimation();
                             }
                         }
                     });
@@ -2164,16 +2108,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                             if (animatorSet != null && animatorSet.equals(animation)) {
                                 setVisibility(GONE);
                                 animatorSet = null;
-                                if (checkCallAfterAnimation) {
-                                    checkCall(false);
-                                } else if (checkPlayerAfterAnimation) {
-                                    checkPlayer(false);
-                                } else if (checkImportAfterAnimation) {
-                                    checkImport(false);
-                                }
-                                checkCallAfterAnimation = false;
-                                checkPlayerAfterAnimation = false;
-                                checkImportAfterAnimation = false;
+                                runPendingChecksAfterAnimation();
                             }
                         }
                     });
@@ -2313,16 +2248,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                             if (animatorSet != null && animatorSet.equals(animation)) {
                                 animatorSet = null;
                             }
-                            if (checkCallAfterAnimation) {
-                                checkCall(false);
-                            } else if (checkPlayerAfterAnimation) {
-                                checkPlayer(false);
-                            } else if (checkImportAfterAnimation) {
-                                checkImport(false);
-                            }
-                            checkCallAfterAnimation = false;
-                            checkPlayerAfterAnimation = false;
-                            checkImportAfterAnimation = false;
+                            runPendingChecksAfterAnimation();
 
                             startJoinFlickerAnimation();
                         }
@@ -2606,13 +2532,31 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
         }
     }
 
-    private int getTitleTextColor() {
-        if (currentStyle == STYLE_INACTIVE_GROUP_CALL) {
-            return getThemedColor(Theme.key_inappPlayerPerformer);
-        } else if (currentStyle == STYLE_CONNECTING_GROUP_CALL || currentStyle == STYLE_ACTIVE_GROUP_CALL) {
-            return getThemedColor(Theme.key_returnToCallText);
+    private void openPlayingMessage(MessageObject messageObject) {
+        long dialogId = messageObject.getDialogId();
+        Bundle args = new Bundle();
+        if (DialogObject.isEncryptedDialog(dialogId)) {
+            args.putInt("enc_id", DialogObject.getEncryptedChatId(dialogId));
+        } else if (DialogObject.isUserDialog(dialogId)) {
+            args.putLong("user_id", dialogId);
+        } else {
+            args.putLong("chat_id", -dialogId);
         }
-        return getThemedColor(Theme.key_inappPlayerTitle);
+        args.putInt("message_id", messageObject.getId());
+        fragment.presentFragment(new ChatActivity(args), fragment instanceof ChatActivity);
+    }
+
+    private void runPendingChecksAfterAnimation() {
+        if (checkCallAfterAnimation) {
+            checkCall(false);
+        } else if (checkPlayerAfterAnimation) {
+            checkPlayer(false);
+        } else if (checkImportAfterAnimation) {
+            checkImport(false);
+        }
+        checkCallAfterAnimation = false;
+        checkPlayerAfterAnimation = false;
+        checkImportAfterAnimation = false;
     }
 
     private int getThemedColor(int key) {
