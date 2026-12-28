@@ -50,6 +50,9 @@ import androidx.annotation.NonNull;
 import androidx.collection.LongSparseArray;
 import androidx.core.graphics.ColorUtils;
 
+import com.radolyn.ayugram.AyuConfig;
+import com.radolyn.ayugram.AyuConstants;
+
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.ringtone.RingtoneDataStore;
@@ -6315,7 +6318,7 @@ public class MessageObject {
                 } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaInvoice) {
                     messageText = getMedia(messageOwner).description;
                 } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaUnsupported) {
-                    messageText = getString(R.string.UnsupportedMedia2);
+                    messageText = getString(R.string.UnsupportedMedia2).replace("https://telegram.org/update", "https://github.com/" + AyuConstants.APP_GITHUB + "/releases/latest").replace("Telegram", AyuConstants.APP_NAME);
                 } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWidget) {
                     messageText = TextUtils.isEmpty(messageOwner.message) ? getString(R.string.AttachWidget) : messageOwner.message;
                 } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaDocument) {
@@ -6784,7 +6787,7 @@ public class MessageObject {
         } else if (media instanceof TLRPC.TL_messageMediaInvoice) {
             return media.description;
         } else if (media instanceof TLRPC.TL_messageMediaUnsupported) {
-            return getString(R.string.UnsupportedMedia2);
+            return getString(R.string.UnsupportedMedia2).replace("https://telegram.org/update", "https://github.com/" + AyuConstants.APP_GITHUB + "/releases/latest").replace("Telegram", AyuConstants.APP_NAME);
         } else if (media instanceof TLRPC.TL_messageMediaWidget) {
             return TextUtils.isEmpty(messageOwner.message) ? getString(R.string.AttachWidget) : messageOwner.message;
         } else if (media instanceof TLRPC.TL_messageMediaDocument) {
@@ -10325,6 +10328,10 @@ public class MessageObject {
     }
 
     public static boolean shouldEncryptPhotoOrVideo(int currentAccount, TLRPC.Message message) {
+        // AyuGram: disable encryption
+        if (true) {
+            return false;
+        }
         if (message != null && message.media != null && (isVoiceDocument(getDocument(message)) || isRoundVideoMessage(message)) && message.media.ttl_seconds == 0x7FFFFFFF) {
             return true;
         }
@@ -10364,7 +10371,11 @@ public class MessageObject {
     }
 
     public boolean needDrawBluredPreview() {
-        if (isRepostPreview) {
+        return needDrawBluredPreview(!AyuConfig.saveDeletedMessages);
+    }
+
+    public boolean needDrawBluredPreview(boolean really) {
+        if (!really || isRepostPreview) {
             return false;
         }
         if (hasExtendedMediaPreview()) {

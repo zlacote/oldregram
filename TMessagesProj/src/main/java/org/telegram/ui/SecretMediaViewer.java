@@ -39,6 +39,8 @@ import androidx.dynamicanimation.animation.FloatValueHolder;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 
+import com.radolyn.ayugram.AyuConfig;
+
 import android.text.Layout;
 import android.text.Spannable;
 import android.text.SpannableString;
@@ -474,6 +476,11 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
             if (scheduled) {
                 return;
             }
+            // --- AyuGram hook
+            if (AyuConfig.saveDeletedMessages) {
+                return;
+            }
+            // --- AyuGram hook
             if (currentMessageObject == null) {
                 return;
             }
