@@ -22,6 +22,7 @@ import org.telegram.ui.Components.BulletinFactory;
 
 public class AyuMessageCell extends ChatMessageCell {
     private EditedMessage editedMessage;
+    private String lastHqThumbPath;
 
     public AyuMessageCell(Context context, Activity activity, BaseFragment fragment) {
         super(context);
@@ -51,6 +52,7 @@ public class AyuMessageCell extends ChatMessageCell {
 
     public void setEditedMessage(EditedMessage editedMessage) {
         this.editedMessage = editedMessage;
+        this.lastHqThumbPath = null;
     }
 
     private void copyText(BaseFragment fragment) {
@@ -64,7 +66,8 @@ public class AyuMessageCell extends ChatMessageCell {
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
 
-        if (!TextUtils.isEmpty(editedMessage.hqThumbPath)) {
+        if (editedMessage != null && !TextUtils.isEmpty(editedMessage.hqThumbPath) && !TextUtils.equals(lastHqThumbPath, editedMessage.hqThumbPath)) {
+            lastHqThumbPath = editedMessage.hqThumbPath;
             getPhotoImage().setImage(editedMessage.hqThumbPath, null, null, null, 0);
         }
     }

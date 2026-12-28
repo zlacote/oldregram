@@ -60,7 +60,7 @@ public class NotificationsService extends Service {
 
         if (AyuConfig.keepAliveService && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             String CHANNEL_ID = "ayugram_push";
-            NotificationChannelCompat channel = new NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+            NotificationChannelCompat channel = new NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW)
                     .setName("AyuGram Push Service")
                     .setLightsEnabled(false)
                     .setVibrationEnabled(false)
@@ -77,7 +77,7 @@ public class NotificationsService extends Service {
             // todo: remove try catch
             try {
                 var startIntent = new Intent(this, LaunchActivity.class);
-                var pendingIntent = PendingIntent.getActivity(this, 0, startIntent, PendingIntent.FLAG_MUTABLE);
+                var pendingIntent = PendingIntent.getActivity(this, 0, startIntent, PendingIntent.FLAG_IMMUTABLE);
 
                 notification = new NotificationCompat.Builder(this, CHANNEL_ID)
                         .setContentIntent(pendingIntent)

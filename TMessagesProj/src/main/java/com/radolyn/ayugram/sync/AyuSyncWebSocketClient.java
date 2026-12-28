@@ -22,6 +22,7 @@ import java.net.URISyntaxException;
 
 public class AyuSyncWebSocketClient extends WebSocketClient {
 
+    private static final Gson GSON = new Gson();
     private static AyuSyncWebSocketClient instance;
 
     private AyuSyncWebSocketClient(URI uri) {
@@ -93,6 +94,7 @@ public class AyuSyncWebSocketClient extends WebSocketClient {
 
     @Override
     public void onOpen() {
+        AyuSyncController.resetRetryBackoff();
         AyuSyncState.setConnectionState(AyuSyncConnectionState.Connected);
 
         Log.d("AyuSync", "Connected to the origin");
@@ -103,7 +105,7 @@ public class AyuSyncWebSocketClient extends WebSocketClient {
         AyuSyncState.setLastReceived((int) (System.currentTimeMillis() / 1000));
 
         try {
-            var response = new Gson().fromJson(message, JsonObject.class);
+            var response = GSON.fromJson(message, JsonObject.class);
             AyuSyncController.getInstance().invokeHandler(response);
         } catch (Exception e) {
             Log.e("AyuSync", "Error while invoking handler", e);
@@ -132,20 +134,13 @@ public class AyuSyncWebSocketClient extends WebSocketClient {
         Log.e("AyuSync", e.toString());
 
         if ((e instanceof InvalidServerHandshakeException) && AyuConfig.syncEnabled && instance == this) {
-            // this fucking library doesn't support any other exception except `IOException`
+            // this library doesn't support any other exception except `IOException`
             // so we have to reinitialize instance
 
             // using reflection call doesn't work
 
             AyuSyncController.nullifyInstance();
-
-            try {
-                Thread.sleep(1500);
-            } catch (Exception e2) {
-                Log.d("AyuSync", "jaBBa", e2);
-            }
-
-            AyuSyncController.create();
+            AyuSyncController.scheduleReconnect();
         }
     }
 

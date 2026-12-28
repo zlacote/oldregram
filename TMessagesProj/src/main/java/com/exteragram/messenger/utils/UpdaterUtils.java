@@ -177,7 +177,7 @@ public class UpdaterUtils {
             var intentFilter = new IntentFilter();
             intentFilter.addAction("android.intent.action.DOWNLOAD_COMPLETE");
             intentFilter.addAction("android.intent.action.DOWNLOAD_NOTIFICATION_CLICKED");
-            context.registerReceiver(downloadBroadcastReceiver, intentFilter);
+            ApplicationLoader.applicationContext.registerReceiver(downloadBroadcastReceiver, intentFilter);
         } else {
             installApk(context, apkFile.getAbsolutePath());
         }
@@ -329,6 +329,10 @@ public class UpdaterUtils {
                     }
                 }
                 cursor.close();
+                try {
+                    context.unregisterReceiver(this);
+                } catch (IllegalArgumentException ignore) {
+                }
             } else if (DownloadManager.ACTION_NOTIFICATION_CLICKED.equals(action)) {
                 try {
                     Intent viewDownloadIntent = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);

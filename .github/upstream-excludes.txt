@@ -37,9 +37,13 @@
 /TMessagesProj/src/main/java/com/radolyn/ayugram/AyuConstants.java
 /TMessagesProj/src/main/java/com/radolyn/ayugram/AyuFilter.java
 /TMessagesProj/src/main/java/com/radolyn/ayugram/AyuUtils.java
+/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/DummyMessageWaiter.java
 /TMessagesProj/src/main/java/com/radolyn/ayugram/proprietary
+/TMessagesProj/src/main/java/com/radolyn/ayugram/sync/AyuSyncController.java
+/TMessagesProj/src/main/java/com/radolyn/ayugram/sync/AyuSyncWebSocketClient.java
 /TMessagesProj/src/main/java/com/radolyn/ayugram/sync/models/SyncMessageEntity.java
 /TMessagesProj/src/main/java/com/radolyn/ayugram/sync/models/SyncType.java
+/TMessagesProj/src/main/java/com/radolyn/ayugram/ui/AyuMessageCell.java
 /TMessagesProj/src/main/java/org/telegram/PhoneFormat/RuleSet.java
 /TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
 /TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
@@ -59,6 +63,7 @@
 /TMessagesProj/src/main/java/org/telegram/messenger/FileLoadOperation.java
 /TMessagesProj/src/main/java/org/telegram/messenger/FileLoader.java
 /TMessagesProj/src/main/java/org/telegram/messenger/FileLog.java
+/TMessagesProj/src/main/java/org/telegram/messenger/GoogleLocationProvider.java
 /TMessagesProj/src/main/java/org/telegram/messenger/GroupedMediaLayout.java
 /TMessagesProj/src/main/java/org/telegram/messenger/ImageLoader.java
 /TMessagesProj/src/main/java/org/telegram/messenger/ImageReceiver.java

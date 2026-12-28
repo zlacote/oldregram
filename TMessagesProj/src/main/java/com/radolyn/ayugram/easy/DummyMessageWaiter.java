@@ -39,14 +39,25 @@ public class DummyMessageWaiter extends EasyWaiter {
             try {
                 sendingId = helper.getSendingMessageId(dialogId);
             } catch (Exception e) {
-                // похуй. телеграм для даунов. пусть крашится.
+                // Ignore ClassCastException from SendMessagesHelper:
                 // java.lang.ClassCastException: java.lang.Object cannot be cast to org.telegram.tgnet.TLRPC$Message
+            }
+
+            if (sendingId < 0) {
+                break;
             }
 
             if (System.currentTimeMillis() - time > 3500) {
                 Log.w("Regram", "Failed to get sending message id, possibly sent already");
 
                 unsubscribe();
+                break;
+            }
+
+            try {
+                Thread.sleep(25);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
                 break;
             }
         }

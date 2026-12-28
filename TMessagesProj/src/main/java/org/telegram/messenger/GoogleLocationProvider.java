@@ -21,10 +21,13 @@ import com.google.android.gms.location.LocationSettingsRequest;
 import com.google.android.gms.location.LocationSettingsStatusCodes;
 import com.google.android.gms.location.SettingsClient;
 
+import java.util.concurrent.ConcurrentHashMap;
+
 @SuppressLint("MissingPermission")
 public class GoogleLocationProvider implements ILocationServiceProvider {
     private FusedLocationProviderClient locationProviderClient;
     private SettingsClient settingsClient;
+    private final ConcurrentHashMap<ILocationListener, LocationCallback> locationCallbacks = new ConcurrentHashMap<>();
 
     @Override
     public void init(Context context) {
@@ -49,22 +52,26 @@ public class GoogleLocationProvider implements ILocationServiceProvider {
 
     @Override
     public void requestLocationUpdates(ILocationRequest request, ILocationListener locationListener) {
-        locationProviderClient.requestLocationUpdates(((GoogleLocationRequest) request).request, new LocationCallback() {
+        LocationCallback oldCallback = locationCallbacks.remove(locationListener);
+        if (oldCallback != null) {
+            locationProviderClient.removeLocationUpdates(oldCallback);
+        }
+        LocationCallback callback = new LocationCallback() {
             @Override
             public void onLocationResult(@NonNull LocationResult locationResult) {
                 locationListener.onLocationChanged(locationResult.getLastLocation());
             }
-        }, Looper.getMainLooper());
+        };
+        locationCallbacks.put(locationListener, callback);
+        locationProviderClient.requestLocationUpdates(((GoogleLocationRequest) request).request, callback, Looper.getMainLooper());
     }
 
     @Override
     public void removeLocationUpdates(ILocationListener locationListener) {
-        locationProviderClient.removeLocationUpdates(new LocationCallback() {
-            @Override
-            public void onLocationResult(@NonNull LocationResult locationResult) {
-                locationListener.onLocationChanged(locationResult.getLastLocation());
-            }
-        });
+        LocationCallback callback = locationCallbacks.remove(locationListener);
+        if (callback != null) {
+            locationProviderClient.removeLocationUpdates(callback);
+        }
     }
 
     @Override

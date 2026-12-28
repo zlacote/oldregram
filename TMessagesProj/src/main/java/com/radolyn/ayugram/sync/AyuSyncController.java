@@ -32,6 +32,14 @@ import java.util.HashMap;
 public class AyuSyncController {
 
     private static final DispatchQueue queue = new DispatchQueue("AyuSyncController");
+    private static final Gson GSON = new Gson();
+    private static final Gson GSON_WITH_DATE = new GsonBuilder()
+            .setDateFormat("yyyy-MM-dd'T'HH:mm:ssz")
+            .create();
+    private static final long INITIAL_RETRY_DELAY_MS = 1500L;
+    private static final long MAX_RETRY_DELAY_MS = 60000L;
+    private static long retryDelayMs = INITIAL_RETRY_DELAY_MS;
+    private static final Runnable retryRunnable = AyuSyncController::create;
     private static AyuSyncController instance;
     private final HashMap<Long, Integer> accounts;
     private final OkHttpClient client;
@@ -83,16 +91,20 @@ public class AyuSyncController {
         instance = new AyuSyncControllerEmpty();
     }
 
-    private static void enqueueRetry() {
-        queue.postRunnable(() -> {
-            try {
-                Thread.sleep(1500);
-            } catch (InterruptedException e) {
-                throw new RuntimeException(e);
-            }
+    public static void resetRetryBackoff() {
+        retryDelayMs = INITIAL_RETRY_DELAY_MS;
+        queue.cancelRunnable(retryRunnable);
+    }
 
-            create();
-        });
+    public static void scheduleReconnect() {
+        enqueueRetry();
+    }
+
+    private static void enqueueRetry() {
+        long delay = retryDelayMs;
+        retryDelayMs = Math.min(retryDelayMs * 2, MAX_RETRY_DELAY_MS);
+        queue.cancelRunnable(retryRunnable);
+        queue.postRunnable(retryRunnable, delay);
     }
 
     private void loadAccounts() {
@@ -130,7 +142,6 @@ public class AyuSyncController {
         if (!self.isMVP) {
             nullifyInstance();
             AyuSyncState.setConnectionState(AyuSyncConnectionState.NoMVP);
-            enqueueRetry();
             return;
         }
 
@@ -183,15 +194,10 @@ public class AyuSyncController {
                 .get()
                 .build();
 
-        try {
-            var response = client.newCall(request).execute();
-
+        try (var response = client.newCall(request).execute()) {
             Log.d("AyuSync", "Get self status: " + response.code());
 
-            return new GsonBuilder()
-                    .setDateFormat("yyyy-MM-dd'T'HH:mm:ssz")
-                    .create()
-                    .fromJson(response.body().string(), AyuUser.class);
+            return GSON_WITH_DATE.fromJson(response.body().string(), AyuUser.class);
         } catch (Exception e) {
             Log.d("AyuSync", "Failed to get self: " + e.getMessage());
             enqueueRetry();
@@ -221,8 +227,7 @@ public class AyuSyncController {
                 .build();
 
         boolean success;
-        try {
-            var response = client.newCall(request).execute();
+        try (var response = client.newCall(request).execute()) {
             success = response.isSuccessful();
             Log.d("AyuSync", "Force sync status: " + response.code());
         } catch (IOException e) {
@@ -260,7 +265,7 @@ public class AyuSyncController {
             readsBatchEvent.args.events.add(readEv);
         }
 
-        var readEventsMessage = new Gson().toJson(readsBatchEvent);
+        var readEventsMessage = GSON.toJson(readsBatchEvent);
         AyuSyncWebSocketClient.getInstance().send(readEventsMessage);
 
         // ~ sync edits history
@@ -275,7 +280,7 @@ public class AyuSyncController {
 //            AyuSyncWebSocketClient.getInstance().send(editsMessage);
 //        }
 
-        var finishEvent = new Gson().toJson(new SyncForceFinish());
+        var finishEvent = GSON.toJson(new SyncForceFinish());
         AyuSyncWebSocketClient.getInstance().send(finishEvent);
     }
 
@@ -300,7 +305,7 @@ public class AyuSyncController {
 
         Log.d("AyuSync", "count: " + unread);
 
-        var message = new Gson().toJson(req);
+        var message = GSON.toJson(req);
 
         Log.d("AyuSync", "Sending sync_read: " + message);
         AyuSyncWebSocketClient.getInstance().send(message);
@@ -334,13 +339,13 @@ public class AyuSyncController {
 
         switch (type) {
             case "sync_force":
-                onForceSync(new Gson().fromJson(req, SyncForce.class));
+                onForceSync(GSON.fromJson(req, SyncForce.class));
                 break;
             case "sync_batch":
                 onBatchSync(req);
                 break;
             case "sync_read":
-                onSyncRead(new Gson().fromJson(req, SyncRead.class));
+                onSyncRead(GSON.fromJson(req, SyncRead.class));
                 break;
             default:
                 Log.d("AyuSync", "Unknown sync type: " + type);
