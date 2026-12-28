@@ -4545,7 +4545,7 @@ public class MessagesStorage extends BaseController {
         });
     }
 
-    private void writeMessageCustomParams(TLRPC.Message message, int messageId, long dialogId, boolean updateTopics) {
+    private void writeMessageCustomParams(TLRPC.Message message, int messageId, long dialogId, boolean updateTopics) throws SQLiteException {
         SQLitePreparedStatement state = null;
         try {
             int tables = updateTopics ? 2 : 1;
@@ -14477,7 +14477,7 @@ public class MessagesStorage extends BaseController {
         });
     }
 
-    private boolean updateDialogFolderId(SQLitePreparedStatement state, long did, int folderId) {
+    private boolean updateDialogFolderId(SQLitePreparedStatement state, long did, int folderId) throws SQLiteException {
         state.requery();
         state.bindInteger(1, folderId);
         state.bindInteger(2, 0);
