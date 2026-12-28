@@ -141,6 +141,14 @@ import androidx.viewpager.widget.PagerAdapter;
 import androidx.viewpager.widget.ViewPager;
 
 import com.google.zxing.common.detector.MathUtils;
+import com.radolyn.ayugram.AyuConfig;
+import com.radolyn.ayugram.AyuConstants;
+import com.radolyn.ayugram.AyuFilter;
+import com.radolyn.ayugram.messages.AyuMessagesController;
+import com.radolyn.ayugram.ui.AyuMessageHistory;
+import com.radolyn.ayugram.ui.DummyView;
+import com.radolyn.ayugram.utils.AyuGhostUtils;
+import com.radolyn.ayugram.utils.AyuState;
 
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.AccountInstance;
@@ -1304,6 +1312,7 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_GIFT_ONCHAIN_OFFER_DECLINE = 119;
 
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
+            AyuConstants.MESSAGES_DELETED_NOTIFICATION,
             NotificationCenter.messagesRead,
             NotificationCenter.threadMessagesRead,
             NotificationCenter.monoForumMessagesRead,
@@ -3012,6 +3021,7 @@ public class ChatActivity extends BaseFragment implements
             .add(NotificationCenter.dialogIsTranslatable)
             .add(NotificationCenter.messageTranslated)
             .add(NotificationCenter.messageTranslating)
+            .add(AyuConstants.MESSAGES_DELETED_NOTIFICATION)
             .add(NotificationCenter.onReceivedChannelDifference)
             .add(NotificationCenter.storiesUpdated)
             .add(NotificationCenter.channelRecommendationsLoaded)
@@ -13672,6 +13682,9 @@ public class ChatActivity extends BaseFragment implements
         openScheduledMessages(0, false);
     }
     private void openScheduledMessages(int fromMessageId, boolean showConvertToast) {
+        if (AyuState.getAutomaticallyScheduled()) {
+            return;
+        }
         if (parentLayout == null || parentLayout.getLastFragment() != this) {
             return;
         }
@@ -15181,7 +15194,7 @@ public class ChatActivity extends BaseFragment implements
         }
         int result = getSendMessagesHelper().sendMessage(arrayList, dialog_id, fromMyName, hideCaption, notify, scheduleDate, 0, getThreadMessage(), -1, payStars, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
         AlertsCreator.showSendMediaAlert(result, this, themeDelegate);
-        if (result != 0) {
+        if (result != 0 || AyuState.getAutomaticallyScheduled()) {
             AndroidUtilities.runOnUIThread(() -> {
                 waitingForSendingMessageLoad = false;
                 hideFieldPanel(true);
@@ -25740,6 +25753,26 @@ public class ChatActivity extends BaseFragment implements
 
             updateTopPanel(true);
             updateTranslateItemVisibility();
+        } else if (id == AyuConstants.MESSAGES_DELETED_NOTIFICATION) {
+            long dialogId = (Long) args[0];
+            if (getDialogId() != dialogId && (ChatObject.isChannel(currentChat) || dialogId != 0)) {
+                return;
+            }
+            if (chatAdapter == null) {
+                return;
+            }
+            ArrayList<Integer> messageIds = (ArrayList<Integer>) args[1];
+            for (int a = 0, N = messageIds.size(); a < N; a++) {
+                int mid = messageIds.get(a);
+                MessageObject currentMessage = messagesDict[0].get(mid);
+                if (currentMessage != null) {
+                    currentMessage.messageOwner.ayuDeleted = true;
+                    chatAdapter.updateRowWithMessageObject(currentMessage, false);
+                }
+            }
+            if (AyuState.getHideSelection()) {
+                startMessageUnselect();
+            }
         } else if (id == NotificationCenter.onReceivedChannelDifference) {
             final long channelId = (long) args[0];
             if (-channelId == dialog_id) {
@@ -27763,14 +27796,17 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private int getSponsoredMessagesCount() {
-        int sponsoredMessagesCount = 0;
-        while (sponsoredMessagesCount < messages.size()) {
-            if (!messages.get(sponsoredMessagesCount).isSponsored()) {
-                break;
+        if (!AyuConfig.disableAds) {
+            int sponsoredMessagesCount = 0;
+            while (sponsoredMessagesCount < messages.size()) {
+                if (!messages.get(sponsoredMessagesCount).isSponsored()) {
+                    break;
+                }
+                sponsoredMessagesCount++;
             }
-            sponsoredMessagesCount++;
+            return sponsoredMessagesCount;
         }
-        return sponsoredMessagesCount;
+        return 0;
     }
 
     private void processDeletedMessages(ArrayList<Integer> markAsDeletedMessages, long channelId, boolean sent) {
@@ -27824,6 +27860,11 @@ public class ChatActivity extends BaseFragment implements
         int commentsDeleted = 0;
         for (int a = 0; a < size; a++) {
             Integer mid = markAsDeletedMessages.get(a);
+            if (!AyuConfig.saveDeletedMessageFor(currentAccount, getDialogId()) || AyuState.isDeletePermitted(getDialogId(), mid)) {
+                AyuState.messageDeleted(getDialogId(), mid);
+            } else {
+                continue;
+            }
             MessageObject obj = chatAdapter != null && chatAdapter.isFiltered ? filteredMessagesDict.get(mid) :  messagesDict[loadIndex].get(mid);
             if (selectedObject != null && obj == selectedObject || obj != null && selectedObjectGroup != null && selectedObjectGroup == groupedMessagesMap.get(obj.getGroupId())) {
                 closeMenu();
@@ -32490,6 +32531,13 @@ public class ChatActivity extends BaseFragment implements
             groupedMessages = null;
         }
 
+        // --- AyuGram hack
+        boolean isAyuDeleted =
+                message != null &&
+                message.messageOwner != null &&
+                message.messageOwner.ayuDeleted;
+        // --- AyuGram hack
+
         boolean allowChatActions = true;
         boolean allowPin;
         if (chatMode == MODE_SAVED || isQuickRepliesOrWelcomeMessagesMode()) {
@@ -32656,6 +32704,36 @@ public class ChatActivity extends BaseFragment implements
                 options.add(OPTION_SUGGESTION_EDIT_TIME);
                 icons.add(R.drawable.msg_calendar2);
             }
+
+            // --- AyuGram menu
+            if (message != null
+                    && message.messageOwner != null
+                    && message.messageOwner.from_id != null
+                    && message.messageOwner.from_id.user_id != getAccountInstance().getUserConfig().getClientUserId()
+                    && AyuMessagesController.getInstance().hasAnyRevisions(getAccountInstance().getUserConfig().getClientUserId(), dialog_id, message.messageOwner.id)
+            ) {
+                int idx = options.size() - 1;
+                if (options.contains(OPTION_DETAILS)) {
+                    idx = options.indexOf(OPTION_DETAILS);
+                }
+                addMenuItem(items, options, icons, idx, LocaleController.getString(R.string.EditsHistoryMenuText), AyuConstants.OPTION_HISTORY, R.drawable.msg_log);
+            }
+            if (message != null && message.messageOwner != null && message.messageOwner.ttl > 0 && !isAyuDeleted) {
+                int idx = options.size() - 1;
+                if (options.contains(OPTION_DETAILS)) {
+                    idx = options.indexOf(OPTION_DETAILS);
+                }
+                addMenuItem(items, options, icons, idx, "TTL: " + LocaleController.formatTTLString(message.messageOwner.ttl), AyuConstants.OPTION_TTL, R.drawable.msg_autodelete);
+            }
+            if (!AyuConfig.sendReadPackets && !isAyuDeleted
+                    && message != null
+                    && message.messageOwner != null
+                    && message.messageOwner.from_id != null
+                    && message.messageOwner.from_id.user_id != getAccountInstance().getUserConfig().getClientUserId()
+            ) {
+                addMenuItem(items, options, icons, LocaleController.getString(R.string.ReadUntilMenuText), AyuConstants.OPTION_READ_UNTIL, R.drawable.msg_view_file);
+            }
+            // --- AyuGram menu
 
             if (options.isEmpty() && optionsView == null) {
                 return false;
@@ -34993,6 +35071,16 @@ public class ChatActivity extends BaseFragment implements
         }
         boolean preserveDim = false;
         switch (option) {
+            case AyuConstants.OPTION_HISTORY:
+                presentFragment(new AyuMessageHistory(selectedObject));
+                break;
+            case AyuConstants.OPTION_TTL:
+                AyuState.setAllowReadPacket(true, 1);
+                sendSecretMessageRead(selectedObject, true);
+                break;
+            case AyuConstants.OPTION_READ_UNTIL:
+                AyuGhostUtils.markReadOnServer(currentAccount, selectedObject.messageOwner.id, getMessagesController().getInputPeer(selectedObject.messageOwner.peer_id));
+                break;
             case OPTION_RETRY: {
                 final MessageObject object = selectedObject;
                 final MessageObject.GroupedMessages group = selectedObjectGroup;
@@ -39172,6 +39260,8 @@ public class ChatActivity extends BaseFragment implements
                 });
             } else if (viewType == 4) {
                 view = new ChatLoadingCell(mContext, contentView, themeDelegate);
+            } else if (viewType == -1000) {
+                view = new DummyView(mContext);
             } else if (viewType == 6) {
                 view = new UserInfoCell(mContext, currentAccount, themeDelegate);
             } else if (viewType == 7) {
@@ -39792,6 +39882,9 @@ public class ChatActivity extends BaseFragment implements
                     if (createUnreadMessageAfterId != 0) {
                         createUnreadMessageAfterId = 0;
                     }
+                } else if (view instanceof DummyView) {
+                    DummyView dummyView = (DummyView) view;
+                    dummyView.setMessageObject(message);
                 }
             }
         }
@@ -39815,7 +39908,17 @@ public class ChatActivity extends BaseFragment implements
                 } else {
                     messages = ChatActivity.this.messages;
                 }
-                return messages.get(position - messagesStartRow).contentType;
+                MessageObject msg = messages.get(position - messagesStartRow);
+                // --- AyuGram hook
+                if (AyuConfig.regexFiltersEnabled && (AyuConfig.regexFiltersInChats || ChatObject.isChannel(currentChat))) {
+                    MessageObject.GroupedMessages group = getGroup(msg.getGroupId());
+                    MessageObject msgToCheck = group == null ? msg : group.findPrimaryMessageObject();
+                    if (AyuFilter.isFiltered(msgToCheck, group)) {
+                        return -1000;
+                    }
+                }
+                // --- AyuGram hook
+                return msg.contentType;
             } else if (position == botInfoRow) {
                 return 3;
             } else if (position == userInfoRow) {
