@@ -10465,7 +10465,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         return;
                     }
                     FileLog.e(e);
-                    if (!menuItem.isSubItemVisible(gallery_menu_openin)) {
+                    if (parentActivity == null) {
                         return;
                     }
                     AlertDialog.Builder builder = new AlertDialog.Builder(parentActivity, resourcesProvider);

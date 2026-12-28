@@ -2292,7 +2292,17 @@ public class FileLoadOperation {
             FileLog.d("debug_loading: " + cacheFileFinal.getName() + " file reference expired ");
         }
         FileRefController.getInstance(currentAccount).requestReference(parentObject, location, this, requestInfo);
+        final int attempt = ++referenceAttempt;
+        // Watchdog: if the reference request never answers, fail the operation instead of stalling forever.
+        Utilities.stageQueue.postRunnable(() -> {
+            if (requestingReference && attempt == referenceAttempt && state == stateDownloading) {
+                requestingReference = false;
+                onFail(false, 0);
+            }
+        }, 45000);
     }
+
+    private int referenceAttempt;
 
     protected void startDownloadRequest(int useConnectionType) {
         Utilities.stageQueue.cancelRunnable(pacedDownloadRequest);
