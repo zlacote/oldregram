@@ -1123,7 +1123,10 @@ public class FileLoader extends BaseController {
             if (attach instanceof TLRPC.Document) {
                 TLRPC.Document document = (TLRPC.Document) attach;
                 if (!TextUtils.isEmpty(document.localPath)) {
-                    return new File(document.localPath);
+                    File localFile = new File(document.localPath);
+                    if (localFile.exists()) {
+                        return localFile;
+                    }
                 }
                 if (document.key != null) {
                     type = MEDIA_DIR_CACHE;
@@ -1218,7 +1221,7 @@ public class FileLoader extends BaseController {
             return new File("");
         }
         if (documentId != 0) {
-            String path = getInstance(UserConfig.selectedAccount).getFileDatabase().getPath(documentId, dcId, type, useFileDatabaseQueue);
+            String path = getFileDatabase().getPath(documentId, dcId, type, useFileDatabaseQueue);
             if (path != null) {
                 return new File(path);
             }
