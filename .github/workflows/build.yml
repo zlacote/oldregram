@@ -27,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: false
+          submodules: recursive
 
       - uses: actions/setup-java@v5
         with:
