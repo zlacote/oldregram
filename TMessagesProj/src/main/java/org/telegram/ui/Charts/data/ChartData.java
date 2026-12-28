@@ -20,6 +20,8 @@ import java.util.regex.Pattern;
 
 public class ChartData {
 
+    private static final Pattern COLOR_PATTERN = Pattern.compile("(.*)(#.*)");
+
     public long[] x;
     public float[] xPercentage;
     public String[] daysLookup;
@@ -70,12 +72,11 @@ public class ChartData {
         JSONObject colors = jsonObject.optJSONObject("colors");
         JSONObject names = jsonObject.optJSONObject("names");
 
-        Pattern colorPattern = Pattern.compile("(.*)(#.*)");
         for (int i = 0; i < lines.size(); i++) {
             ChartData.Line line = lines.get(i);
 
             if (colors != null) {
-                Matcher matcher = colorPattern.matcher(colors.getString(line.id));
+                Matcher matcher = COLOR_PATTERN.matcher(colors.getString(line.id));
                 if (matcher.matches()) {
                     String key = matcher.group(1);
                     if (!TextUtils.isEmpty(key)) {

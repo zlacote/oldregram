@@ -1202,6 +1202,8 @@ public class AvatarConstructorFragment extends BaseFragment {
 
         GradientTools gradientTools = new GradientTools();
         Drawable addIcon;
+        PorterDuffColorFilter addIconColorFilter;
+        int lastAddIconColor;
         Paint optionsPaint;
         Paint defaultPaint;
 
@@ -1248,7 +1250,12 @@ public class AvatarConstructorFragment extends BaseFragment {
                 if (backgroundGradient == null) {
                     if (addIcon == null) {
                         addIcon = ContextCompat.getDrawable(getContext(), R.drawable.msg_filled_plus);
-                        addIcon.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_chat_emojiSearchIcon), PorterDuff.Mode.MULTIPLY));
+                    }
+                    int color = Theme.getColor(Theme.key_chat_emojiSearchIcon);
+                    if (addIconColorFilter == null || color != lastAddIconColor) {
+                        lastAddIconColor = color;
+                        addIconColorFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY);
+                        addIcon.setColorFilter(addIconColorFilter);
                     }
                     addIcon.setBounds((int) (cx - addIcon.getIntrinsicWidth() / 2f), (int) (cy - addIcon.getIntrinsicHeight() / 2f),
                             (int) (cx + addIcon.getIntrinsicWidth() / 2f), (int) (cy + addIcon.getIntrinsicHeight() / 2f));

@@ -115,6 +115,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Adapters/BaseStickersSearchAdapter.java
 /TMessagesProj/src/main/java/org/telegram/ui/Adapters/ContactsAdapter.java
 /TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java
+/TMessagesProj/src/main/java/org/telegram/ui/Adapters/FiltersView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Adapters/StickersAdapter.java
 /TMessagesProj/src/main/java/org/telegram/ui/Adapters/StickersSearchAdapter.java
 /TMessagesProj/src/main/java/org/telegram/ui/ArticleViewer.java
@@ -166,6 +167,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Charts/DoubleLinearChartView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Charts/LinearChartView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Charts/StackBarChartView.java
+/TMessagesProj/src/main/java/org/telegram/ui/Charts/data/ChartData.java
 /TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/ChatEditActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/ChatEditTypeActivity.java
@@ -176,6 +178,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/AlertsCreator.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/AnimatedFileDrawable.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/AvatarConstructorFragment.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/AvatarProgressController.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/BaseAnimatedDrawable.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/BaseDrawingInBackgroundLine.java
@@ -202,6 +205,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPhotoLayoutPreview.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPollLayout.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ChatThemeBottomSheet.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/CheckBox2.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ChevronView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ClearHistoryAlert.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ClipRoundedDrawable.java
@@ -288,6 +292,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ShutterButton.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SideMenultItemAnimator.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/SlideChooseView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SlideView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SlidingTabView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SpannableStringLight.java

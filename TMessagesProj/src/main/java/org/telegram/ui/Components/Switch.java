@@ -67,6 +67,7 @@ public class Switch extends View {
 
     private Drawable iconDrawable;
     private int lastIconColor;
+    private PorterDuffColorFilter iconColorFilter;
 
     private boolean drawRipple;
     private RippleDrawable rippleDrawable;
@@ -433,8 +434,11 @@ public class Switch extends View {
 
             color1 = Theme.getColor(trackColorKey, resourcesProvider);
             color2 = Theme.getColor(trackCheckedColorKey, resourcesProvider);
-            if (a == 0 && iconDrawable != null && lastIconColor != (isChecked ? color2 : color1)) {
-                iconDrawable.setColorFilter(new PorterDuffColorFilter(lastIconColor = (isChecked ? color2 : color1), PorterDuff.Mode.MULTIPLY));
+            int iconColor = isChecked ? color2 : color1;
+            if (a == 0 && iconDrawable != null && (iconColorFilter == null || lastIconColor != iconColor)) {
+                lastIconColor = iconColor;
+                iconColorFilter = new PorterDuffColorFilter(iconColor, PorterDuff.Mode.MULTIPLY);
+                iconDrawable.setColorFilter(iconColorFilter);
             }
 
             r1 = Color.red(color1);

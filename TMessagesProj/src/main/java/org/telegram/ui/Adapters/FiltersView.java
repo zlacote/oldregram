@@ -520,12 +520,19 @@ public class FiltersView extends RecyclerListView {
         return false;
     }
 
+    private static final ThreadLocal<SimpleDateFormat> DAY_OF_WEEK_FORMAT = new ThreadLocal<SimpleDateFormat>() {
+        @Override
+        protected SimpleDateFormat initialValue() {
+            return new SimpleDateFormat("EEEE", Locale.ENGLISH);
+        }
+    };
+
     public static int getDayOfWeek(String q) {
         Calendar c = Calendar.getInstance();
         if (q.length() <= 3) {
             return -1;
         }
-        SimpleDateFormat dateFormat = new SimpleDateFormat("EEEE", Locale.ENGLISH);
+        SimpleDateFormat dateFormat = DAY_OF_WEEK_FORMAT.get();
         for (int i = 0; i < 7; i++) {
             c.set(Calendar.DAY_OF_WEEK, i);
             if (LocaleController.getInstance().formatterWeekLong.format(c.getTime()).toLowerCase().startsWith(q)) {

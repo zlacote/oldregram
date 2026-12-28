@@ -20,6 +20,8 @@ public class CheckBox2 extends View {
     private CheckBoxBase checkBoxBase;
     Drawable iconDrawable;
     int currentIcon;
+    private Paint iconPaint;
+    private int lastIconColor;
 
     public CheckBox2(Context context, int sz) {
         this(context, sz, null);
@@ -109,11 +111,18 @@ public class CheckBox2 extends View {
             int cy = getMeasuredHeight() >> 1;
             iconDrawable.setBounds(cx - iconDrawable.getIntrinsicWidth() / 2, cy - iconDrawable.getIntrinsicHeight() / 2, cx + iconDrawable.getIntrinsicWidth() / 2, cy + iconDrawable.getIntrinsicHeight() / 2);
             iconDrawable.draw(canvas);
-            Paint paint = new Paint();
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(AndroidUtilities.dp(1.2f));
-            paint.setColor(Theme.getColor(Theme.key_switch2Track));
-            canvas.drawCircle(cx, cy, cx - AndroidUtilities.dp(1.5f), paint);
+            int color = Theme.getColor(Theme.key_switch2Track);
+            if (iconPaint == null) {
+                iconPaint = new Paint();
+                iconPaint.setStyle(Paint.Style.STROKE);
+                iconPaint.setStrokeWidth(AndroidUtilities.dp(1.2f));
+                iconPaint.setColor(color);
+                lastIconColor = color;
+            } else if (color != lastIconColor) {
+                lastIconColor = color;
+                iconPaint.setColor(color);
+            }
+            canvas.drawCircle(cx, cy, cx - AndroidUtilities.dp(1.5f), iconPaint);
         } else {
             checkBoxBase.draw(canvas);
         }

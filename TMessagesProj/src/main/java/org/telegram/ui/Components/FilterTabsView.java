@@ -587,9 +587,10 @@ public class FilterTabsView extends FrameLayout {
                 if (aUnactiveTextColorKey >= 0) {
                     unactiveColor = ColorUtils.blendARGB(unactiveColor, Theme.getColor(aUnactiveTextColorKey), animationValue);
                 }
-                if (lockDrawableColor != unactiveColor) {
+                if (lockDrawableColorFilter == null || lockDrawableColor != unactiveColor) {
                     lockDrawableColor = unactiveColor;
-                    lockDrawable.setColorFilter(new PorterDuffColorFilter(unactiveColor, PorterDuff.Mode.MULTIPLY));
+                    lockDrawableColorFilter = new PorterDuffColorFilter(unactiveColor, PorterDuff.Mode.MULTIPLY);
+                    lockDrawable.setColorFilter(lockDrawableColorFilter);
                 }
                 iconX = (int) ((getMeasuredWidth() - lockDrawable.getIntrinsicWidth()) / 2f + locIconXOffset);
                 int iconY = getMeasuredHeight() - AndroidUtilities.dp(12);
@@ -866,6 +867,7 @@ public class FilterTabsView extends FrameLayout {
     DefaultItemAnimator itemAnimator;
     private Drawable lockDrawable;
     private int lockDrawableColor;
+    private PorterDuffColorFilter lockDrawableColorFilter;
 
     private final TabIndicatorRunnable animationRunnable = new TabIndicatorRunnable(
             () -> animatingIndicator,
