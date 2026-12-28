@@ -18,7 +18,6 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
-import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -41,7 +40,6 @@ import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.text.method.PasswordTransformationMethod;
 import android.text.style.ClickableSpan;
-import android.text.style.ForegroundColorSpan;
 import android.util.Base64;
 import android.util.TypedValue;
 import android.view.ActionMode;
@@ -135,7 +133,6 @@ import java.security.spec.X509EncodedKeySpec;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Arrays;
-import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -307,7 +304,6 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
     private static final int done_button = 2;
 
     private final static int attach_photo = 0;
-    private final static int attach_document = 4;
 
     private long secureSecretId;
     private byte[] secureSecret;
@@ -406,14 +402,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 key = "files" + hash;
             }
 
-            if (key != null) {
-                if (documentsErrors != null) {
-                    documentsErrors.remove(key);
-                }
-                if (errorsValues != null) {
-                    errorsValues.remove(key);
-                }
-            }
+            clearDocumentError(key);
 
             updateUploadText(uploadingFileType);
             currentPhotoViewerLayout.removeView(cell);
@@ -604,33 +593,22 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 return;
             }
 
-            if (currentSecureDocument.path != null) {
-                if (currentSecureDocument.inputFile != null) {
-                    DownloadController.getInstance(currentAccount).removeLoadingFileObserver(this);
-                    radialProgress.setBackground(null, false, animated);
-                    buttonState = -1;
-                } else {
-                    DownloadController.getInstance(currentAccount).addLoadingFileObserver(currentSecureDocument.path, this);
-                    buttonState = 1;
-                    Float progress = ImageLoader.getInstance().getFileProgress(currentSecureDocument.path);
-                    radialProgress.setBackground(getResources().getDrawable(R.drawable.circle), true, animated);
-                    radialProgress.setProgress(progress != null ? progress : 0, false);
+            boolean isReady = currentSecureDocument.path != null ? currentSecureDocument.inputFile != null : fileExists;
+            if (isReady) {
+                DownloadController.getInstance(currentAccount).removeLoadingFileObserver(this);
+                buttonState = -1;
+                radialProgress.setBackground(null, false, animated);
+                if (currentSecureDocument.path == null) {
                     invalidate();
                 }
             } else {
-                if (fileExists) {
-                    DownloadController.getInstance(currentAccount).removeLoadingFileObserver(this);
-                    buttonState = -1;
-                    radialProgress.setBackground(null, false, animated);
-                    invalidate();
-                } else {
-                    DownloadController.getInstance(currentAccount).addLoadingFileObserver(fileName, this);
-                    buttonState = 1;
-                    Float progress = ImageLoader.getInstance().getFileProgress(fileName);
-                    radialProgress.setBackground(getResources().getDrawable(R.drawable.circle), true, animated);
-                    radialProgress.setProgress(progress != null ? progress : 0, animated);
-                    invalidate();
-                }
+                String target = currentSecureDocument.path != null ? currentSecureDocument.path : fileName;
+                DownloadController.getInstance(currentAccount).addLoadingFileObserver(target, this);
+                buttonState = 1;
+                Float progress = ImageLoader.getInstance().getFileProgress(target);
+                radialProgress.setBackground(getResources().getDrawable(R.drawable.circle), true, animated);
+                radialProgress.setProgress(progress != null ? progress : 0, currentSecureDocument.path == null && animated);
+                invalidate();
             }
         }
 
@@ -1048,22 +1026,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                         valuesToSave.put("country_code", currentCitizeship);
                         valuesToSave.put("residence_country_code", currentResidence);
 
-                        json = new JSONObject();
-                        ArrayList<String> keys = new ArrayList<>(valuesToSave.keySet());
-                        Collections.sort(keys, (key1, key2) -> {
-                            int val1 = getFieldCost(key1);
-                            int val2 = getFieldCost(key2);
-                            if (val1 < val2) {
-                                return -1;
-                            } else if (val1 > val2) {
-                                return 1;
-                            }
-                            return 0;
-                        });
-                        for (int a = 0, size = keys.size(); a < size; a++) {
-                            String key = keys.get(a);
-                            json.put(key, valuesToSave.get(key));
-                        }
+                        json = buildSortedJson(valuesToSave);
                     }
 
                     if (currentDocumentsType != null) {
@@ -1075,22 +1038,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                             valuesToSave.put("expiry_date", "");
                         }
 
-                        documentsJson = new JSONObject();
-                        ArrayList<String> keys = new ArrayList<>(valuesToSave.keySet());
-                        Collections.sort(keys, (key1, key2) -> {
-                            int val1 = getFieldCost(key1);
-                            int val2 = getFieldCost(key2);
-                            if (val1 < val2) {
-                                return -1;
-                            } else if (val1 > val2) {
-                                return 1;
-                            }
-                            return 0;
-                        });
-                        for (int a = 0, size = keys.size(); a < size; a++) {
-                            String key = keys.get(a);
-                            documentsJson.put(key, valuesToSave.get(key));
-                        }
+                        documentsJson = buildSortedJson(valuesToSave);
                     }
                 } catch (Exception ignore) {
 
@@ -1103,6 +1051,26 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 }
                 delegate.saveValue(currentType, null, json != null ? json.toString() : null, currentDocumentsType, documentsJson != null ? documentsJson.toString() : null, null, selfieDocument, translationDocuments, frontDocument, reverseLayout != null && reverseLayout.getVisibility() == View.VISIBLE ? reverseDocument : null, finishRunnable, errorRunnable);
                 return true;
+            }
+
+            private JSONObject buildSortedJson(HashMap<String, String> valuesToSave) throws Exception {
+                JSONObject jsonObject = new JSONObject();
+                ArrayList<String> keys = new ArrayList<>(valuesToSave.keySet());
+                Collections.sort(keys, (key1, key2) -> {
+                    int val1 = getFieldCost(key1);
+                    int val2 = getFieldCost(key2);
+                    if (val1 < val2) {
+                        return -1;
+                    } else if (val1 > val2) {
+                        return 1;
+                    }
+                    return 0;
+                });
+                for (int a = 0, size = keys.size(); a < size; a++) {
+                    String key = keys.get(a);
+                    jsonObject.put(key, valuesToSave.get(key));
+                }
+                return jsonObject;
             }
 
             @Override
@@ -1161,7 +1129,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                             @Override
                             public void onError(String error, String text) {
                                 if ("PHONE_VERIFICATION_NEEDED".equals(error)) {
-                                    startPhoneVerification(true, text, finishRunnable, this, delegate);
+                                    startPhoneVerification(true, text, delegate);
                                 } else {
                                     showEditDoneProgress(true, false);
                                 }
@@ -1446,59 +1414,32 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         actionBar.setTitle(LocaleController.getString(R.string.PassportEmail));
 
         inputFields = new EditTextBoldCursor[1];
-        for (int a = 0; a < 1; a++) {
-            ViewGroup container = new FrameLayout(context);
-            linearLayout2.addView(container, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50));
-            ThemeBind.backgroundColor(container, Theme.key_windowBackgroundWhite);
+        ViewGroup container = new FrameLayout(context);
+        inputFields[0] = new EditTextBoldCursor(context);
+        createSimpleInputField(context, container, inputFields[0], 0, InputType.TYPE_CLASS_PHONE);
+        inputFields[0].setHint(LocaleController.getString(R.string.PassportEmailCode));
+        inputFields[0].setSelection(inputFields[0].length());
+        inputFields[0].addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
 
-            inputFields[a] = new EditTextBoldCursor(context);
-            inputFields[a].setTag(a);
-            inputFields[a].setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            ThemeBind.hintTextColor(inputFields[a], Theme.key_windowBackgroundWhiteHintText);
-            ThemeBind.textColor(inputFields[a], Theme.key_windowBackgroundWhiteBlackText);
-            inputFields[a].setBackgroundDrawable(null);
-            ThemeBind.cursorColor(inputFields[a], Theme.key_windowBackgroundWhiteBlackText);
-            inputFields[a].setCursorSize(AndroidUtilities.dp(20));
-            inputFields[a].setCursorWidth(1.5f);
-            inputFields[a].setInputType(InputType.TYPE_CLASS_PHONE);
+            }
 
-            inputFields[a].setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-            inputFields[a].setHint(LocaleController.getString(R.string.PassportEmailCode));
-            inputFields[a].setSelection(inputFields[a].length());
-            inputFields[a].setPadding(0, 0, 0, AndroidUtilities.dp(6));
-            inputFields[a].setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
-            container.addView(inputFields[a], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 21, 12, 21, 6));
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
 
-            inputFields[a].setOnEditorActionListener((textView, i, keyEvent) -> {
-                if (i == EditorInfo.IME_ACTION_DONE || i == EditorInfo.IME_ACTION_NEXT) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (ignoreOnTextChange) {
+                    return;
+                }
+                if (emailCodeLength != 0 && inputFields[FIELD_EMAIL].length() == emailCodeLength) {
                     doneItem.callOnClick();
-                    return true;
                 }
-                return false;
-            });
-
-            inputFields[a].addTextChangedListener(new TextWatcher() {
-                @Override
-                public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-
-                }
-
-                @Override
-                public void onTextChanged(CharSequence s, int start, int before, int count) {
-
-                }
-
-                @Override
-                public void afterTextChanged(Editable s) {
-                    if (ignoreOnTextChange) {
-                        return;
-                    }
-                    if (emailCodeLength != 0 && inputFields[FIELD_EMAIL].length() == emailCodeLength) {
-                        doneItem.callOnClick();
-                    }
-                }
-            });
-        }
+            }
+        });
 
         bottomCell = new TextInfoPrivacyCell(context);
         ThemeBind.themedBackground(bottomCell, context, R.drawable.greydivider_bottom, Theme.key_windowBackgroundGrayShadow);
@@ -1576,55 +1517,30 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
 
         inputFields = new EditTextBoldCursor[1];
         inputFieldContainers = new ViewGroup[1];
-        for (int a = 0; a < 1; a++) {
-            inputFieldContainers[a] = new FrameLayout(context);
-            linearLayout2.addView(inputFieldContainers[a], LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50));
-            ThemeBind.backgroundColor(inputFieldContainers[a], Theme.key_windowBackgroundWhite);
-
-            inputFields[a] = new EditTextBoldCursor(context);
-            inputFields[a].setTag(a);
-            inputFields[a].setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            ThemeBind.hintTextColor(inputFields[a], Theme.key_windowBackgroundWhiteHintText);
-            ThemeBind.textColor(inputFields[a], Theme.key_windowBackgroundWhiteBlackText);
-            inputFields[a].setBackgroundDrawable(null);
-            ThemeBind.cursorColor(inputFields[a], Theme.key_windowBackgroundWhiteBlackText);
-            inputFields[a].setCursorSize(AndroidUtilities.dp(20));
-            inputFields[a].setCursorWidth(1.5f);
-            inputFields[a].setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-            inputFields[a].setMaxLines(1);
-            inputFields[a].setLines(1);
-            inputFields[a].setSingleLine(true);
-            inputFields[a].setTransformationMethod(PasswordTransformationMethod.getInstance());
-            inputFields[a].setTypeface(Typeface.DEFAULT);
-            inputFields[a].setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-            inputFields[a].setPadding(0, 0, 0, AndroidUtilities.dp(6));
-            inputFields[a].setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
-            inputFieldContainers[a].addView(inputFields[a], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 21, 12, 21, 6));
-
-            inputFields[a].setOnEditorActionListener((textView, i, keyEvent) -> {
-                if (i == EditorInfo.IME_ACTION_NEXT || i == EditorInfo.IME_ACTION_DONE) {
-                    doneItem.callOnClick();
-                    return true;
-                }
+        inputFieldContainers[0] = new FrameLayout(context);
+        inputFields[0] = new EditTextBoldCursor(context);
+        createSimpleInputField(context, inputFieldContainers[0], inputFields[0], 0, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        inputFields[0].setMaxLines(1);
+        inputFields[0].setLines(1);
+        inputFields[0].setSingleLine(true);
+        inputFields[0].setTransformationMethod(PasswordTransformationMethod.getInstance());
+        inputFields[0].setTypeface(Typeface.DEFAULT);
+        inputFields[0].setCustomSelectionActionModeCallback(new ActionMode.Callback() {
+            public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
                 return false;
-            });
-            inputFields[a].setCustomSelectionActionModeCallback(new ActionMode.Callback() {
-                public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
-                    return false;
-                }
+            }
 
-                public void onDestroyActionMode(ActionMode mode) {
-                }
+            public void onDestroyActionMode(ActionMode mode) {
+            }
 
-                public boolean onCreateActionMode(ActionMode mode, Menu menu) {
-                    return false;
-                }
+            public boolean onCreateActionMode(ActionMode mode, Menu menu) {
+                return false;
+            }
 
-                public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
-                    return false;
-                }
-            });
-        }
+            public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
+                return false;
+            }
+        });
 
         passwordInfoRequestTextView = new TextInfoPrivacyCell(context);
         ThemeBind.themedBackground(passwordInfoRequestTextView, context, R.drawable.greydivider_bottom, Theme.key_windowBackgroundGrayShadow);
@@ -1659,18 +1575,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                             dialog.setCancelable(false);
                         }
                     } else {
-                        if (error.text.startsWith("FLOOD_WAIT")) {
-                            int time = Utilities.parseInt(error.text);
-                            String timeString;
-                            if (time < 60) {
-                                timeString = LocaleController.formatPluralString("Seconds", time);
-                            } else {
-                                timeString = LocaleController.formatPluralString("Minutes", time / 60);
-                            }
-                            showAlertWithText(LocaleController.getString(R.string.AppName), LocaleController.formatString("FloodWaitTime", R.string.FloodWaitTime, timeString));
-                        } else {
-                            showAlertWithText(LocaleController.getString(R.string.AppName), error.text);
-                        }
+                        showErrorAlert(error.text);
                     }
                 }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
                 ConnectionsManager.getInstance(currentAccount).bindRequestToGuid(reqId, classGuid);
@@ -1688,6 +1593,17 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         });
 
         updatePasswordInterface();
+    }
+
+    private void reloadPasswordAndRetry(Runnable retryAction) {
+        TL_account.getPassword getPasswordReq = new TL_account.getPassword();
+        ConnectionsManager.getInstance(currentAccount).sendRequest(getPasswordReq, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (error == null) {
+                currentPassword = (TL_account.Password) response;
+                TwoStepVerificationActivity.initPasswordNewAlgo(currentPassword);
+                retryAction.run();
+            }
+        }), ConnectionsManager.RequestFlagWithoutLogin);
     }
 
     private void onPasswordDone(final boolean saved) {
@@ -1763,14 +1679,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                     req2.new_settings.flags |= 4;
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                         if (error != null && "SRP_ID_INVALID".equals(error.text)) {
-                            TL_account.getPassword getPasswordReq = new TL_account.getPassword();
-                            ConnectionsManager.getInstance(currentAccount).sendRequest(getPasswordReq, (response2, error2) -> AndroidUtilities.runOnUIThread(() -> {
-                                if (error2 == null) {
-                                    currentPassword = (TL_account.Password) response2;
-                                    TwoStepVerificationActivity.initPasswordNewAlgo(currentPassword);
-                                    resetSecret();
-                                }
-                            }), ConnectionsManager.RequestFlagWithoutLogin);
+                            reloadPasswordAndRetry(this::resetSecret);
                             return;
                         }
                         generateNewSecret();
@@ -1794,12 +1703,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                             TLRPC.TL_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000 newAlgo = (TLRPC.TL_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000) currentPassword.new_secure_algo;
 
                             saltedPassword = Utilities.computePBKDF2(AndroidUtilities.getStringBytes(textPassword), newAlgo.salt);
-                            byte[] key = new byte[32];
-                            System.arraycopy(saltedPassword, 0, key, 0, 32);
-                            byte[] iv = new byte[16];
-                            System.arraycopy(saltedPassword, 32, iv, 0, 16);
-
-                            Utilities.aesCbcEncryptionByteArraySafe(secureSecret, key, iv, 0, secureSecret.length, 0, 1);
+                            aesCbcCrypt(secureSecret, saltedPassword, 1);
 
                             req1.new_settings.new_secure_settings = new TLRPC.TL_secureSecretSettings();
                             req1.new_settings.new_secure_settings.secure_algo = newAlgo;
@@ -1809,14 +1713,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                         }
                         ConnectionsManager.getInstance(currentAccount).sendRequest(req1, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                             if (error != null && "SRP_ID_INVALID".equals(error.text)) {
-                                TL_account.getPassword getPasswordReq = new TL_account.getPassword();
-                                ConnectionsManager.getInstance(currentAccount).sendRequest(getPasswordReq, (response2, error2) -> AndroidUtilities.runOnUIThread(() -> {
-                                    if (error2 == null) {
-                                        currentPassword = (TL_account.Password) response2;
-                                        TwoStepVerificationActivity.initPasswordNewAlgo(currentPassword);
-                                        generateNewSecret();
-                                    }
-                                }), ConnectionsManager.RequestFlagWithoutLogin);
+                                reloadPasswordAndRetry(this::generateNewSecret);
                                 return;
                             }
                             if (currentForm == null) {
@@ -1830,14 +1727,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 @Override
                 public void run(final TLObject response, final TLRPC.TL_error error) {
                     if (error != null && "SRP_ID_INVALID".equals(error.text)) {
-                        TL_account.getPassword getPasswordReq = new TL_account.getPassword();
-                        ConnectionsManager.getInstance(currentAccount).sendRequest(getPasswordReq, (response2, error2) -> AndroidUtilities.runOnUIThread(() -> {
-                            if (error2 == null) {
-                                currentPassword = (TL_account.Password) response2;
-                                TwoStepVerificationActivity.initPasswordNewAlgo(currentPassword);
-                                onPasswordDone(saved);
-                            }
-                        }), ConnectionsManager.RequestFlagWithoutLogin);
+                        reloadPasswordAndRetry(() -> onPasswordDone(saved));
                         return;
                     }
                     if (error == null) {
@@ -1932,17 +1822,8 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                                 showEditDoneProgress(true, false);
                                 if (error.text.equals("PASSWORD_HASH_INVALID")) {
                                     onPasscodeError(true);
-                                } else if (error.text.startsWith("FLOOD_WAIT")) {
-                                    int time = Utilities.parseInt(error.text);
-                                    String timeString;
-                                    if (time < 60) {
-                                        timeString = LocaleController.formatPluralString("Seconds", time);
-                                    } else {
-                                        timeString = LocaleController.formatPluralString("Minutes", time / 60);
-                                    }
-                                    showAlertWithText(LocaleController.getString(R.string.AppName), LocaleController.formatString("FloodWaitTime", R.string.FloodWaitTime, timeString));
                                 } else {
-                                    showAlertWithText(LocaleController.getString(R.string.AppName), error.text);
+                                    showErrorAlert(error.text);
                                 }
                             }
                         });
@@ -2237,22 +2118,9 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 }
 
                 TLRPC.TL_secureValue value = getValueByType(requiredType, true);
-                if (value == null) {
-                    Vibrator v = (Vibrator) getParentActivity().getSystemService(Context.VIBRATOR_SERVICE);
-                    if (v != null) {
-                        v.vibrate(200);
-                    }
-                    AndroidUtilities.shakeView(getViewByType(requiredType));
-                    return;
-                }
-                String key = getNameForType(requiredType.type);
-                HashMap<String, String> errors = errorsMap.get(key);
-                if (errors != null && !errors.isEmpty()) {
-                    Vibrator v = (Vibrator) getParentActivity().getSystemService(Context.VIBRATOR_SERVICE);
-                    if (v != null) {
-                        v.vibrate(200);
-                    }
-                    AndroidUtilities.shakeView(getViewByType(requiredType));
+                HashMap<String, String> errors = errorsMap.get(getNameForType(requiredType.type));
+                if (value == null || (errors != null && !errors.isEmpty())) {
+                    vibrateAndShake(getViewByType(requiredType));
                     return;
                 }
                 valuesToSend.add(new ValueToSend(value, requiredType.selfie_required, requiredType.translation_required));
@@ -2267,77 +2135,32 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 ValueToSend valueToSend = valuesToSend.get(a);
                 TLRPC.TL_secureValue secureValue = valueToSend.value;
 
-                JSONObject data = new JSONObject();
-
-                if (secureValue.plain_data != null) {
-                    if (secureValue.plain_data instanceof TLRPC.TL_securePlainEmail) {
-                        TLRPC.TL_securePlainEmail securePlainEmail = (TLRPC.TL_securePlainEmail) secureValue.plain_data;
-                    } else if (secureValue.plain_data instanceof TLRPC.TL_securePlainPhone) {
-                        TLRPC.TL_securePlainPhone securePlainPhone = (TLRPC.TL_securePlainPhone) secureValue.plain_data;
-                    }
-                } else {
+                if (secureValue.plain_data == null) {
                     try {
                         JSONObject result = new JSONObject();
                         if (secureValue.data != null) {
                             byte[] decryptedSecret = decryptValueSecret(secureValue.data.secret, secureValue.data.data_hash);
 
+                            JSONObject data = new JSONObject();
                             data.put("data_hash", Base64.encodeToString(secureValue.data.data_hash, Base64.NO_WRAP));
                             data.put("secret", Base64.encodeToString(decryptedSecret, Base64.NO_WRAP));
 
                             result.put("data", data);
                         }
                         if (!secureValue.files.isEmpty()) {
-                            JSONArray files = new JSONArray();
-                            for (int b = 0, size2 = secureValue.files.size(); b < size2; b++) {
-                                TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) secureValue.files.get(b);
-                                byte[] decryptedSecret = decryptValueSecret(secureFile.secret, secureFile.file_hash);
-
-                                JSONObject file = new JSONObject();
-                                file.put("file_hash", Base64.encodeToString(secureFile.file_hash, Base64.NO_WRAP));
-                                file.put("secret", Base64.encodeToString(decryptedSecret, Base64.NO_WRAP));
-                                files.put(file);
-                            }
-                            result.put("files", files);
+                            result.put("files", createSecureFilesJsonArray(secureValue.files));
                         }
                         if (secureValue.front_side instanceof TLRPC.TL_secureFile) {
-                            TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) secureValue.front_side;
-                            byte[] decryptedSecret = decryptValueSecret(secureFile.secret, secureFile.file_hash);
-
-                            JSONObject front = new JSONObject();
-                            front.put("file_hash", Base64.encodeToString(secureFile.file_hash, Base64.NO_WRAP));
-                            front.put("secret", Base64.encodeToString(decryptedSecret, Base64.NO_WRAP));
-                            result.put("front_side", front);
+                            result.put("front_side", createSecureFileJson((TLRPC.TL_secureFile) secureValue.front_side));
                         }
                         if (secureValue.reverse_side instanceof TLRPC.TL_secureFile) {
-                            TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) secureValue.reverse_side;
-                            byte[] decryptedSecret = decryptValueSecret(secureFile.secret, secureFile.file_hash);
-
-                            JSONObject reverse = new JSONObject();
-                            reverse.put("file_hash", Base64.encodeToString(secureFile.file_hash, Base64.NO_WRAP));
-                            reverse.put("secret", Base64.encodeToString(decryptedSecret, Base64.NO_WRAP));
-                            result.put("reverse_side", reverse);
+                            result.put("reverse_side", createSecureFileJson((TLRPC.TL_secureFile) secureValue.reverse_side));
                         }
                         if (valueToSend.selfie_required && secureValue.selfie instanceof TLRPC.TL_secureFile) {
-                            TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) secureValue.selfie;
-                            byte[] decryptedSecret = decryptValueSecret(secureFile.secret, secureFile.file_hash);
-
-                            JSONObject selfie = new JSONObject();
-                            selfie.put("file_hash", Base64.encodeToString(secureFile.file_hash, Base64.NO_WRAP));
-                            selfie.put("secret", Base64.encodeToString(decryptedSecret, Base64.NO_WRAP));
-                            result.put("selfie", selfie);
+                            result.put("selfie", createSecureFileJson((TLRPC.TL_secureFile) secureValue.selfie));
                         }
                         if (valueToSend.translation_required && !secureValue.translation.isEmpty()) {
-                            JSONArray translation = new JSONArray();
-                            for (int b = 0, size2 = secureValue.translation.size(); b < size2; b++) {
-                                TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) secureValue.translation.get(b);
-                                byte[] decryptedSecret = decryptValueSecret(secureFile.secret, secureFile.file_hash);
-
-                                JSONObject file = new JSONObject();
-                                file.put("file_hash", Base64.encodeToString(secureFile.file_hash, Base64.NO_WRAP));
-                                file.put("secret", Base64.encodeToString(decryptedSecret, Base64.NO_WRAP));
-                                translation.put(file);
-                            }
-                            result.put("translation", translation);
+                            result.put("translation", createSecureFilesJsonArray(secureValue.translation));
                         }
                         jsonObject.put(getNameForType(secureValue.type), result);
                     } catch (Exception ignore) {
@@ -2425,9 +2248,23 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         frameLayout.addView(shadow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 3, Gravity.LEFT | Gravity.BOTTOM, 0, 0, 0, 48));
     }
 
-    private void createManageInterface(Context context) {
-        FrameLayout frameLayout = (FrameLayout) fragmentView;
+    private JSONObject createSecureFileJson(TLRPC.TL_secureFile secureFile) throws Exception {
+        byte[] decryptedSecret = decryptValueSecret(secureFile.secret, secureFile.file_hash);
+        JSONObject file = new JSONObject();
+        file.put("file_hash", Base64.encodeToString(secureFile.file_hash, Base64.NO_WRAP));
+        file.put("secret", Base64.encodeToString(decryptedSecret, Base64.NO_WRAP));
+        return file;
+    }
 
+    private JSONArray createSecureFilesJsonArray(ArrayList<TLRPC.SecureFile> files) throws Exception {
+        JSONArray array = new JSONArray();
+        for (int a = 0, size = files.size(); a < size; a++) {
+            array.put(createSecureFileJson((TLRPC.TL_secureFile) files.get(a)));
+        }
+        return array;
+    }
+
+    private void createManageInterface(Context context) {
         actionBar.setTitle(LocaleController.getString(R.string.TelegramPassport));
 
         actionBar.createMenu().addItem(info_item, R.drawable.msg_info);
@@ -2724,64 +2561,74 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         }
     }
 
+    private void addUseSameCell(Context context, String text, String info) {
+        TextSettingsCell settingsCell1 = new TextSettingsCell(context);
+        ThemeBind.textColor(settingsCell1.getTextView(), Theme.key_windowBackgroundWhiteBlueText4);
+        ThemeBind.selectorBackground(settingsCell1, Theme.getSelectorDrawable(true), ThemeBind.of(Theme.key_windowBackgroundWhite), ThemeBind.of(Theme.key_listSelector));
+        settingsCell1.setText(text, false);
+        linearLayout2.addView(settingsCell1, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        settingsCell1.setOnClickListener(v -> {
+            useCurrentValue = true;
+            doneItem.callOnClick();
+            useCurrentValue = false;
+        });
+
+        bottomCell = new TextInfoPrivacyCell(context);
+        ThemeBind.themedBackground(bottomCell, context, R.drawable.greydivider_bottom, Theme.key_windowBackgroundGrayShadow);
+        bottomCell.setText(info);
+        linearLayout2.addView(bottomCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+    }
+
+    private void configureBaseInputField(EditTextBoldCursor field, int tag) {
+        field.setTag(tag);
+        field.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        ThemeBind.hintTextColor(field, Theme.key_windowBackgroundWhiteHintText);
+        ThemeBind.textColor(field, Theme.key_windowBackgroundWhiteBlackText);
+        field.setBackgroundDrawable(null);
+        ThemeBind.cursorColor(field, Theme.key_windowBackgroundWhiteBlackText);
+        field.setCursorSize(AndroidUtilities.dp(20));
+        field.setCursorWidth(1.5f);
+    }
+
+    private void createSimpleInputField(Context context, ViewGroup container, EditTextBoldCursor field, int tag, int inputType) {
+        linearLayout2.addView(container, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50));
+        ThemeBind.backgroundColor(container, Theme.key_windowBackgroundWhite);
+
+        configureBaseInputField(field, tag);
+        field.setInputType(inputType);
+        field.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        field.setPadding(0, 0, 0, AndroidUtilities.dp(6));
+        field.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
+        container.addView(field, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 21, 12, 21, 6));
+
+        field.setOnEditorActionListener((textView, i, keyEvent) -> {
+            if (i == EditorInfo.IME_ACTION_DONE || i == EditorInfo.IME_ACTION_NEXT) {
+                doneItem.callOnClick();
+                return true;
+            }
+            return false;
+        });
+    }
+
     private void createEmailInterface(Context context) {
         actionBar.setTitle(LocaleController.getString(R.string.PassportEmail));
 
         if (!TextUtils.isEmpty(currentEmail)) {
-            TextSettingsCell settingsCell1 = new TextSettingsCell(context);
-            ThemeBind.textColor(settingsCell1.getTextView(), Theme.key_windowBackgroundWhiteBlueText4);
-            ThemeBind.selectorBackground(settingsCell1, Theme.getSelectorDrawable(true), ThemeBind.of(Theme.key_windowBackgroundWhite), ThemeBind.of(Theme.key_listSelector));
-            settingsCell1.setText(LocaleController.formatString("PassportPhoneUseSame", R.string.PassportPhoneUseSame, currentEmail), false);
-            linearLayout2.addView(settingsCell1, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-            settingsCell1.setOnClickListener(v -> {
-                useCurrentValue = true;
-                doneItem.callOnClick();
-                useCurrentValue = false;
-            });
-
-            bottomCell = new TextInfoPrivacyCell(context);
-            ThemeBind.themedBackground(bottomCell, context, R.drawable.greydivider_bottom, Theme.key_windowBackgroundGrayShadow);
-            bottomCell.setText(LocaleController.getString(R.string.PassportPhoneUseSameEmailInfo));
-            linearLayout2.addView(bottomCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            addUseSameCell(context, LocaleController.formatString("PassportPhoneUseSame", R.string.PassportPhoneUseSame, currentEmail), LocaleController.getString(R.string.PassportPhoneUseSameEmailInfo));
         }
 
         inputFields = new EditTextBoldCursor[1];
-        for (int a = 0; a < 1; a++) {
-            ViewGroup container = new FrameLayout(context);
-            linearLayout2.addView(container, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50));
-            ThemeBind.backgroundColor(container, Theme.key_windowBackgroundWhite);
-
-            inputFields[a] = new EditTextBoldCursor(context);
-            inputFields[a].setTag(a);
-            inputFields[a].setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            ThemeBind.hintTextColor(inputFields[a], Theme.key_windowBackgroundWhiteHintText);
-            ThemeBind.textColor(inputFields[a], Theme.key_windowBackgroundWhiteBlackText);
-            inputFields[a].setBackgroundDrawable(null);
-            ThemeBind.cursorColor(inputFields[a], Theme.key_windowBackgroundWhiteBlackText);
-            inputFields[a].setCursorSize(AndroidUtilities.dp(20));
-            inputFields[a].setCursorWidth(1.5f);
-            inputFields[a].setInputType(EditorInfo.TYPE_CLASS_TEXT | EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-            inputFields[a].setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-            inputFields[a].setHint(LocaleController.getString(R.string.PaymentShippingEmailPlaceholder));
-            if (currentTypeValue != null && currentTypeValue.plain_data instanceof TLRPC.TL_securePlainEmail) {
-                TLRPC.TL_securePlainEmail securePlainEmail = (TLRPC.TL_securePlainEmail) currentTypeValue.plain_data;
-                if (!TextUtils.isEmpty(securePlainEmail.email)) {
-                    inputFields[a].setText(securePlainEmail.email);
-                }
+        ViewGroup container = new FrameLayout(context);
+        inputFields[0] = new EditTextBoldCursor(context);
+        createSimpleInputField(context, container, inputFields[0], 0, EditorInfo.TYPE_CLASS_TEXT | EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        inputFields[0].setHint(LocaleController.getString(R.string.PaymentShippingEmailPlaceholder));
+        if (currentTypeValue != null && currentTypeValue.plain_data instanceof TLRPC.TL_securePlainEmail) {
+            TLRPC.TL_securePlainEmail securePlainEmail = (TLRPC.TL_securePlainEmail) currentTypeValue.plain_data;
+            if (!TextUtils.isEmpty(securePlainEmail.email)) {
+                inputFields[0].setText(securePlainEmail.email);
             }
-            inputFields[a].setSelection(inputFields[a].length());
-            inputFields[a].setPadding(0, 0, 0, AndroidUtilities.dp(6));
-            inputFields[a].setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
-            container.addView(inputFields[a], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 21, 12, 21, 6));
-
-            inputFields[a].setOnEditorActionListener((textView, i, keyEvent) -> {
-                if (i == EditorInfo.IME_ACTION_DONE || i == EditorInfo.IME_ACTION_NEXT) {
-                    doneItem.callOnClick();
-                    return true;
-                }
-                return false;
-            });
         }
+        inputFields[0].setSelection(inputFields[0].length());
 
         bottomCell = new TextInfoPrivacyCell(context);
         ThemeBind.themedBackground(bottomCell, context, R.drawable.greydivider_bottom, Theme.key_windowBackgroundGrayShadow);
@@ -2792,43 +2639,12 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
     private void createPhoneInterface(Context context) {
         actionBar.setTitle(LocaleController.getString(R.string.PassportPhone));
 
-        languageMap = new HashMap<>();
-        try {
-            BufferedReader reader = new BufferedReader(new InputStreamReader(context.getResources().getAssets().open("countries.txt")));
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String[] args = line.split(";");
-                countriesArray.add(0, args[2]);
-                countriesMap.put(args[2], args[0]);
-                codesMap.put(args[0], args[2]);
-                if (args.length > 3) {
-                    phoneFormatMap.put(args[0], args[3]);
-                }
-                languageMap.put(args[1], args[2]);
-            }
-            reader.close();
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
+        loadCountries(context, true);
 
         Collections.sort(countriesArray, String::compareTo);
 
         String currentPhone = UserConfig.getInstance(currentAccount).getCurrentUser().phone;
-        TextSettingsCell settingsCell1 = new TextSettingsCell(context);
-        ThemeBind.textColor(settingsCell1.getTextView(), Theme.key_windowBackgroundWhiteBlueText4);
-        ThemeBind.selectorBackground(settingsCell1, Theme.getSelectorDrawable(true), ThemeBind.of(Theme.key_windowBackgroundWhite), ThemeBind.of(Theme.key_listSelector));
-        settingsCell1.setText(LocaleController.formatString("PassportPhoneUseSame", R.string.PassportPhoneUseSame, PhoneFormat.getInstance().format("+" + currentPhone)), false);
-        linearLayout2.addView(settingsCell1, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        settingsCell1.setOnClickListener(v -> {
-            useCurrentValue = true;
-            doneItem.callOnClick();
-            useCurrentValue = false;
-        });
-
-        bottomCell = new TextInfoPrivacyCell(context);
-        ThemeBind.themedBackground(bottomCell, context, R.drawable.greydivider_bottom, Theme.key_windowBackgroundGrayShadow);
-        bottomCell.setText(LocaleController.getString(R.string.PassportPhoneUseSameInfo));
-        linearLayout2.addView(bottomCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        addUseSameCell(context, LocaleController.formatString("PassportPhoneUseSame", R.string.PassportPhoneUseSame, PhoneFormat.getInstance().format("+" + currentPhone)), LocaleController.getString(R.string.PassportPhoneUseSameInfo));
 
         headerCell = new HeaderCell(context);
         headerCell.setText(LocaleController.getString(R.string.PassportPhoneUseOther));
@@ -2858,14 +2674,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 ThemeBind.backgroundColor(container, Theme.key_windowBackgroundWhite);
             }
 
-            inputFields[a].setTag(a);
-            inputFields[a].setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            ThemeBind.hintTextColor(inputFields[a], Theme.key_windowBackgroundWhiteHintText);
-            ThemeBind.textColor(inputFields[a], Theme.key_windowBackgroundWhiteBlackText);
-            inputFields[a].setBackgroundDrawable(null);
-            ThemeBind.cursorColor(inputFields[a], Theme.key_windowBackgroundWhiteBlackText);
-            inputFields[a].setCursorSize(AndroidUtilities.dp(20));
-            inputFields[a].setCursorWidth(1.5f);
+            configureBaseInputField(inputFields[a], a);
             if (a == FIELD_PHONECOUNTRY) {
                 inputFields[a].setOnTouchListener((v, event) -> {
                     if (getParentActivity() == null) {
@@ -3136,18 +2945,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
     }
 
     private void createAddressInterface(Context context) {
-        languageMap = new HashMap<>();
-        try {
-            BufferedReader reader = new BufferedReader(new InputStreamReader(context.getResources().getAssets().open("countries.txt")));
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String[] args = line.split(";");
-                languageMap.put(args[1], args[2]);
-            }
-            reader.close();
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
+        loadCountries(context, false);
 
         topErrorCell = new TextInfoPrivacyCell(context);
         ThemeBind.themedBackground(topErrorCell, context, R.drawable.greydivider_top, Theme.key_windowBackgroundGrayShadow);
@@ -3191,89 +2989,31 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             if (currentBotId != 0) {
                 noAllDocumentsErrorText = LocaleController.getString(R.string.PassportAddAddressUploadInfo);
             } else {
-                if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeRentalAgreement) {
-                    noAllDocumentsErrorText = LocaleController.getString(R.string.PassportAddAgreementInfo);
-                } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeUtilityBill) {
-                    noAllDocumentsErrorText = LocaleController.getString(R.string.PassportAddBillInfo);
-                } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypePassportRegistration) {
-                    noAllDocumentsErrorText = LocaleController.getString(R.string.PassportAddPassportRegistrationInfo);
-                } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeTemporaryRegistration) {
-                    noAllDocumentsErrorText = LocaleController.getString(R.string.PassportAddTemporaryRegistrationInfo);
-                } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeBankStatement) {
-                    noAllDocumentsErrorText = LocaleController.getString(R.string.PassportAddBankInfo);
-                } else {
-                    noAllDocumentsErrorText = "";
-                }
+                String info = getAddressDocumentInfoText(currentDocumentsType.type);
+                noAllDocumentsErrorText = info != null ? info : "";
             }
 
-            CharSequence text = noAllDocumentsErrorText;
-            if (documentsErrors != null) {
-                String errorText;
-                if ((errorText = documentsErrors.get("files_all")) != null) {
-                    SpannableStringBuilder stringBuilder = new SpannableStringBuilder(errorText);
-                    stringBuilder.append("\n\n");
-                    stringBuilder.append(noAllDocumentsErrorText);
-                    text = stringBuilder;
-                    stringBuilder.setSpan(new ForegroundColorSpanThemable(Theme.key_text_RedRegular), 0, errorText.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    errorsValues.put("files_all", "");
-                }
-            }
-            bottomCell.setText(text);
+            bottomCell.setText(getDocumentsBottomText(noAllDocumentsErrorText, "files_all"));
             linearLayout2.addView(bottomCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             if (currentDocumentsType.translation_required) {
-                headerCell = new HeaderCell(context);
-                headerCell.setText(LocaleController.getString(R.string.PassportTranslation));
-                ThemeBind.backgroundColor(headerCell, Theme.key_windowBackgroundWhite);
-                linearLayout2.addView(headerCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-
-                translationLayout = new LinearLayout(context);
-                translationLayout.setOrientation(LinearLayout.VERTICAL);
-                linearLayout2.addView(translationLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-
-                uploadTranslationCell = new TextSettingsCell(context);
-                ThemeBind.selectorBackground(uploadTranslationCell, Theme.getSelectorDrawable(true), ThemeBind.of(Theme.key_windowBackgroundWhite), ThemeBind.of(Theme.key_listSelector));
-                linearLayout2.addView(uploadTranslationCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-                uploadTranslationCell.setOnClickListener(v -> {
-                    uploadingFileType = UPLOADING_TYPE_TRANSLATION;
-                    openAttachMenu();
-                });
-
-                bottomCellTranslation = new TextInfoPrivacyCell(context);
-                ThemeBind.themedBackground(bottomCellTranslation, context, R.drawable.greydivider, Theme.key_windowBackgroundGrayShadow);
-
+                String translationInfo;
                 if (currentBotId != 0) {
-                    noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddTranslationUploadInfo);
+                    translationInfo = LocaleController.getString(R.string.PassportAddTranslationUploadInfo);
+                } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeRentalAgreement) {
+                    translationInfo = LocaleController.getString(R.string.PassportAddTranslationAgreementInfo);
+                } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeUtilityBill) {
+                    translationInfo = LocaleController.getString(R.string.PassportAddTranslationBillInfo);
+                } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypePassportRegistration) {
+                    translationInfo = LocaleController.getString(R.string.PassportAddTranslationPassportRegistrationInfo);
+                } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeTemporaryRegistration) {
+                    translationInfo = LocaleController.getString(R.string.PassportAddTranslationTemporaryRegistrationInfo);
+                } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeBankStatement) {
+                    translationInfo = LocaleController.getString(R.string.PassportAddTranslationBankInfo);
                 } else {
-                    if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeRentalAgreement) {
-                        noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddTranslationAgreementInfo);
-                    } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeUtilityBill) {
-                        noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddTranslationBillInfo);
-                    } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypePassportRegistration) {
-                        noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddTranslationPassportRegistrationInfo);
-                    } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeTemporaryRegistration) {
-                        noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddTranslationTemporaryRegistrationInfo);
-                    } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeBankStatement) {
-                        noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddTranslationBankInfo);
-                    } else {
-                        noAllTranslationErrorText = "";
-                    }
+                    translationInfo = "";
                 }
-
-                text = noAllTranslationErrorText;
-                if (documentsErrors != null) {
-                    String errorText;
-                    if ((errorText = documentsErrors.get("translation_all")) != null) {
-                        SpannableStringBuilder stringBuilder = new SpannableStringBuilder(errorText);
-                        stringBuilder.append("\n\n");
-                        stringBuilder.append(noAllTranslationErrorText);
-                        text = stringBuilder;
-                        stringBuilder.setSpan(new ForegroundColorSpanThemable(Theme.key_text_RedRegular), 0, errorText.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-                        errorsValues.put("translation_all", "");
-                    }
-                }
-                bottomCellTranslation.setText(text);
-                linearLayout2.addView(bottomCellTranslation, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+                createTranslationSection(context, translationInfo);
             }
         } else {
             actionBar.setTitle(LocaleController.getString(R.string.PassportAddress));
@@ -3289,52 +3029,8 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             final EditTextBoldCursor field = new EditTextBoldCursor(context);
             inputFields[a] = field;
 
-            ViewGroup container = new FrameLayout(context) {
-
-                private StaticLayout errorLayout;
-                float offsetX;
-
-                @Override
-                protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                    int width = MeasureSpec.getSize(widthMeasureSpec) - AndroidUtilities.dp(34);
-                    errorLayout = field.getErrorLayout(width);
-                    if (errorLayout != null) {
-                        int lineCount = errorLayout.getLineCount();
-                        if (lineCount > 1) {
-                            int height = AndroidUtilities.dp(64) + (errorLayout.getLineBottom(lineCount - 1) - errorLayout.getLineBottom(0));
-                            heightMeasureSpec = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
-                        }
-                        if (LocaleController.isRTL) {
-                            float maxW = 0;
-                            for (int a = 0; a < lineCount; a++) {
-                                float l = errorLayout.getLineLeft(a);
-                                if (l != 0) {
-                                    offsetX = 0;
-                                    break;
-                                }
-                                maxW = Math.max(maxW, errorLayout.getLineWidth(a));
-                                if (a == lineCount - 1) {
-                                    offsetX = width - maxW;
-                                }
-                            }
-                        }
-                    }
-                    super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-                }
-
-                @Override
-                protected void onDraw(Canvas canvas) {
-                    if (errorLayout != null) {
-                        canvas.save();
-                        canvas.translate(AndroidUtilities.dp(21) + offsetX, field.getLineY() + AndroidUtilities.dp(3));
-                        errorLayout.draw(canvas);
-                        canvas.restore();
-                    }
-                }
-            };
-            container.setWillNotDraw(false);
+            ViewGroup container = createErrorFieldContainer(context, field);
             linearLayout2.addView(container, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-            ThemeBind.backgroundColor(container, Theme.key_windowBackgroundWhite);
 
             if (a == FIELD_ADDRESS_COUNT - 1) {
                 extraBackgroundView = new View(context);
@@ -3349,18 +3045,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 }
             }
 
-            inputFields[a].setTag(a);
-            inputFields[a].setSupportRtlHint(true);
-            inputFields[a].setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            ThemeBind.editHintColor(inputFields[a], Theme.key_windowBackgroundWhiteHintText);
-            ThemeBind.editHeaderHintColor(inputFields[a], Theme.key_windowBackgroundWhiteBlueHeader);
-            inputFields[a].setTransformHintToHeader(true);
-            ThemeBind.textColor(inputFields[a], Theme.key_windowBackgroundWhiteBlackText);
-            inputFields[a].setBackgroundDrawable(null);
-            ThemeBind.cursorColor(inputFields[a], Theme.key_windowBackgroundWhiteBlackText);
-            inputFields[a].setCursorSize(AndroidUtilities.dp(20));
-            inputFields[a].setCursorWidth(1.5f);
-            ThemeBind.lineColors(inputFields[a], Theme.key_windowBackgroundWhiteInputField, Theme.key_windowBackgroundWhiteInputFieldActivated, Theme.key_text_RedRegular);
+            configureHeaderInputField(field, a, inputFields);
             if (a == FIELD_COUNTRY) {
                 inputFields[a].setOnTouchListener((v, event) -> {
                     if (getParentActivity() == null) {
@@ -3382,7 +3067,6 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 inputFields[a].setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
                 inputFields[a].setImeOptions(EditorInfo.IME_ACTION_NEXT | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
             }
-            String value;
             final String key;
             switch (a) {
                 case FIELD_STREET1:
@@ -3473,27 +3157,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             }
 
             inputFields[a].setSelection(inputFields[a].length());
-            inputFields[a].setPadding(0, 0, 0, 0);
-            inputFields[a].setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
             container.addView(inputFields[a], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 64, Gravity.LEFT | Gravity.TOP, 21, 0, 21, 0));
-
-            inputFields[a].setOnEditorActionListener((textView, i, keyEvent) -> {
-                if (i == EditorInfo.IME_ACTION_NEXT) {
-                    int num = (Integer) textView.getTag();
-                    num++;
-                    if (num < inputFields.length) {
-                        if (inputFields[num].isFocusable()) {
-                            inputFields[num].requestFocus();
-                        } else {
-                            inputFields[num].dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, 0, 0, 0));
-                            textView.clearFocus();
-                            AndroidUtilities.hideKeyboard(textView);
-                        }
-                    }
-                    return true;
-                }
-                return false;
-            });
         }
 
         sectionCell = new ShadowSectionCell(context);
@@ -3506,21 +3170,12 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
 
         if ((currentBotId != 0 || currentDocumentsType == null) && currentTypeValue != null && !documentOnly || currentDocumentsTypeValue != null) {
             if (currentDocumentsTypeValue != null) {
-                addDocumentViews(currentDocumentsTypeValue.files);
-                addTranslationDocumentViews(currentDocumentsTypeValue.translation);
+                addDocumentViews(currentDocumentsTypeValue.files, UPLOADING_TYPE_DOCUMENTS);
+                addDocumentViews(currentDocumentsTypeValue.translation, UPLOADING_TYPE_TRANSLATION);
             }
             ThemeBind.themedBackground(sectionCell, context, R.drawable.greydivider, Theme.key_windowBackgroundGrayShadow);
 
-            TextSettingsCell settingsCell1 = new TextSettingsCell(context);
-            ThemeBind.textColor(settingsCell1.getTextView(), Theme.key_text_RedRegular);
-            ThemeBind.selectorBackground(settingsCell1, Theme.getSelectorDrawable(true), ThemeBind.of(Theme.key_windowBackgroundWhite), ThemeBind.of(Theme.key_listSelector));
-            if (currentDocumentsType == null) {
-                settingsCell1.setText(LocaleController.getString(R.string.PassportDeleteInfo), false);
-            } else {
-                settingsCell1.setText(LocaleController.getString(R.string.PassportDeleteDocument), false);
-            }
-            linearLayout2.addView(settingsCell1, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-            settingsCell1.setOnClickListener(v -> createDocumentDeleteAlert());
+            addDeleteDocumentCell(context);
 
             sectionCell = new ShadowSectionCell(context);
             ThemeBind.themedBackground(sectionCell, context, R.drawable.greydivider_bottom, Theme.key_windowBackgroundGrayShadow);
@@ -3586,11 +3241,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         if (field == null) {
             return;
         }
-        Vibrator v = (Vibrator) getParentActivity().getSystemService(Context.VIBRATOR_SERVICE);
-        if (v != null) {
-            v.vibrate(200);
-        }
-        AndroidUtilities.shakeView(field);
+        vibrateAndShake(field);
         scrollToField(field);
     }
 
@@ -3877,18 +3528,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
     }
 
     private void createIdentityInterface(final Context context) {
-        languageMap = new HashMap<>();
-        try {
-            BufferedReader reader = new BufferedReader(new InputStreamReader(context.getResources().getAssets().open("countries.txt")));
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String[] args = line.split(";");
-                languageMap.put(args[1], args[2]);
-            }
-            reader.close();
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
+        loadCountries(context, false);
 
         topErrorCell = new TextInfoPrivacyCell(context);
         ThemeBind.themedBackground(topErrorCell, context, R.drawable.greydivider_top, Theme.key_windowBackgroundGrayShadow);
@@ -3954,56 +3594,21 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             linearLayout2.addView(bottomCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             if (currentDocumentsType.translation_required) {
-                headerCell = new HeaderCell(context);
-                headerCell.setText(LocaleController.getString(R.string.PassportTranslation));
-                ThemeBind.backgroundColor(headerCell, Theme.key_windowBackgroundWhite);
-                linearLayout2.addView(headerCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-
-                translationLayout = new LinearLayout(context);
-                translationLayout.setOrientation(LinearLayout.VERTICAL);
-                linearLayout2.addView(translationLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-
-                uploadTranslationCell = new TextSettingsCell(context);
-                ThemeBind.selectorBackground(uploadTranslationCell, Theme.getSelectorDrawable(true), ThemeBind.of(Theme.key_windowBackgroundWhite), ThemeBind.of(Theme.key_listSelector));
-                linearLayout2.addView(uploadTranslationCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-                uploadTranslationCell.setOnClickListener(v -> {
-                    uploadingFileType = UPLOADING_TYPE_TRANSLATION;
-                    openAttachMenu();
-                });
-
-                bottomCellTranslation = new TextInfoPrivacyCell(context);
-                ThemeBind.themedBackground(bottomCellTranslation, context, R.drawable.greydivider, Theme.key_windowBackgroundGrayShadow);
-
+                String translationInfo;
                 if (currentBotId != 0) {
-                    noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddTranslationUploadInfo);
+                    translationInfo = LocaleController.getString(R.string.PassportAddTranslationUploadInfo);
+                } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypePassport) {
+                    translationInfo = LocaleController.getString(R.string.PassportAddPassportInfo);
+                } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeInternalPassport) {
+                    translationInfo = LocaleController.getString(R.string.PassportAddInternalPassportInfo);
+                } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeIdentityCard) {
+                    translationInfo = LocaleController.getString(R.string.PassportAddIdentityCardInfo);
+                } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeDriverLicense) {
+                    translationInfo = LocaleController.getString(R.string.PassportAddDriverLicenceInfo);
                 } else {
-                    if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypePassport) {
-                        noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddPassportInfo);
-                    } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeInternalPassport) {
-                        noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddInternalPassportInfo);
-                    } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeIdentityCard) {
-                        noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddIdentityCardInfo);
-                    } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeDriverLicense) {
-                        noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddDriverLicenceInfo);
-                    } else {
-                        noAllTranslationErrorText = "";
-                    }
+                    translationInfo = "";
                 }
-
-                CharSequence text = noAllTranslationErrorText;
-                if (documentsErrors != null) {
-                    String errorText;
-                    if ((errorText = documentsErrors.get("translation_all")) != null) {
-                        SpannableStringBuilder stringBuilder = new SpannableStringBuilder(errorText);
-                        stringBuilder.append("\n\n");
-                        stringBuilder.append(noAllTranslationErrorText);
-                        text = stringBuilder;
-                        stringBuilder.setSpan(new ForegroundColorSpanThemable(Theme.key_text_RedRegular), 0, errorText.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-                        errorsValues.put("translation_all", "");
-                    }
-                }
-                bottomCellTranslation.setText(text);
-                linearLayout2.addView(bottomCellTranslation, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+                createTranslationSection(context, translationInfo);
             }
         } else if (Build.VERSION.SDK_INT >= 18) {
             scanDocumentCell = new TextSettingsCell(context);
@@ -4019,44 +3624,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 fragment.setDelegate(new CameraScanActivity.CameraScanActivityDelegate() {
                     @Override
                     public void didFindMrzInfo(MrzRecognizer.Result result) {
-                        if (!TextUtils.isEmpty(result.firstName)) {
-                            inputFields[FIELD_NAME].setText(result.firstName);
-                        }
-                        if (!TextUtils.isEmpty(result.middleName)) {
-                            inputFields[FIELD_MIDNAME].setText(result.middleName);
-                        }
-                        if (!TextUtils.isEmpty(result.lastName)) {
-                            inputFields[FIELD_SURNAME].setText(result.lastName);
-                        }
-                        if (result.gender != MrzRecognizer.Result.GENDER_UNKNOWN) {
-                            switch (result.gender) {
-                                case MrzRecognizer.Result.GENDER_MALE:
-                                    currentGender = "male";
-                                    inputFields[FIELD_GENDER].setText(LocaleController.getString(R.string.PassportMale));
-                                    break;
-                                case MrzRecognizer.Result.GENDER_FEMALE:
-                                    currentGender = "female";
-                                    inputFields[FIELD_GENDER].setText(LocaleController.getString(R.string.PassportFemale));
-                                    break;
-                            }
-                        }
-                        if (!TextUtils.isEmpty(result.nationality)) {
-                            currentCitizeship = result.nationality;
-                            String country = languageMap.get(currentCitizeship);
-                            if (country != null) {
-                                inputFields[FIELD_CITIZENSHIP].setText(country);
-                            }
-                        }
-                        if (!TextUtils.isEmpty(result.issuingCountry)) {
-                            currentResidence = result.issuingCountry;
-                            String country = languageMap.get(currentResidence);
-                            if (country != null) {
-                                inputFields[FIELD_RESIDENCE].setText(country);
-                            }
-                        }
-                        if (result.birthDay > 0 && result.birthMonth > 0 && result.birthYear > 0) {
-                            inputFields[FIELD_BIRTHDAY].setText(String.format(Locale.US, "%02d.%02d.%d", result.birthDay, result.birthMonth, result.birthYear));
-                        }
+                        applyMrzResult(result, false);
                     }
                 });
                 presentFragment(fragment);
@@ -4084,52 +3652,8 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             final EditTextBoldCursor field = new EditTextBoldCursor(context);
             inputFields[a] = field;
 
-            ViewGroup container = new FrameLayout(context) {
-
-                private StaticLayout errorLayout;
-                private float offsetX;
-
-                @Override
-                protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                    int width = MeasureSpec.getSize(widthMeasureSpec) - AndroidUtilities.dp(34);
-                    errorLayout = field.getErrorLayout(width);
-                    if (errorLayout != null) {
-                        int lineCount = errorLayout.getLineCount();
-                        if (lineCount > 1) {
-                            int height = AndroidUtilities.dp(64) + (errorLayout.getLineBottom(lineCount - 1) - errorLayout.getLineBottom(0));
-                            heightMeasureSpec = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
-                        }
-                        if (LocaleController.isRTL) {
-                            float maxW = 0;
-                            for (int a = 0; a < lineCount; a++) {
-                                float l = errorLayout.getLineLeft(a);
-                                if (l != 0) {
-                                    offsetX = 0;
-                                    break;
-                                }
-                                maxW = Math.max(maxW, errorLayout.getLineWidth(a));
-                                if (a == lineCount - 1) {
-                                    offsetX = width - maxW;
-                                }
-                            }
-                        }
-                    }
-                    super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-                }
-
-                @Override
-                protected void onDraw(Canvas canvas) {
-                    if (errorLayout != null) {
-                        canvas.save();
-                        canvas.translate(AndroidUtilities.dp(21) + offsetX, field.getLineY() + AndroidUtilities.dp(3));
-                        errorLayout.draw(canvas);
-                        canvas.restore();
-                    }
-                }
-            };
-            container.setWillNotDraw(false);
+            ViewGroup container = createErrorFieldContainer(context, field);
             linearLayout2.addView(container, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 64));
-            ThemeBind.backgroundColor(container, Theme.key_windowBackgroundWhite);
 
             if (a == count - 1) {
                 extraBackgroundView = new View(context);
@@ -4144,18 +3668,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 }
             }
 
-            inputFields[a].setTag(a);
-            inputFields[a].setSupportRtlHint(true);
-            inputFields[a].setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            ThemeBind.editHintColor(inputFields[a], Theme.key_windowBackgroundWhiteHintText);
-            ThemeBind.textColor(inputFields[a], Theme.key_windowBackgroundWhiteBlackText);
-            ThemeBind.editHeaderHintColor(inputFields[a], Theme.key_windowBackgroundWhiteBlueHeader);
-            inputFields[a].setTransformHintToHeader(true);
-            inputFields[a].setBackgroundDrawable(null);
-            ThemeBind.cursorColor(inputFields[a], Theme.key_windowBackgroundWhiteBlackText);
-            inputFields[a].setCursorSize(AndroidUtilities.dp(20));
-            inputFields[a].setCursorWidth(1.5f);
-            ThemeBind.lineColors(inputFields[a], Theme.key_windowBackgroundWhiteInputField, Theme.key_windowBackgroundWhiteInputFieldActivated, Theme.key_text_RedRegular);
+            configureHeaderInputField(field, a, inputFields);
             if (a == FIELD_CITIZENSHIP || a == FIELD_RESIDENCE) {
                 inputFields[a].setOnTouchListener((v, event) -> {
                     if (getParentActivity() == null) {
@@ -4184,10 +3697,6 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                         return false;
                     }
                     if (event.getAction() == MotionEvent.ACTION_UP) {
-                        Calendar calendar = Calendar.getInstance();
-                        int year = calendar.get(Calendar.YEAR);
-                        int monthOfYear = calendar.get(Calendar.MONTH);
-                        int dayOfMonth = calendar.get(Calendar.DAY_OF_MONTH);
                         try {
                             final EditTextBoldCursor field1 = (EditTextBoldCursor) v;
                             int num = (Integer) field1.getTag();
@@ -4269,7 +3778,6 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 inputFields[a].setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
                 inputFields[a].setImeOptions(EditorInfo.IME_ACTION_NEXT | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
             }
-            String value;
             final String key;
             HashMap<String, String> values;
             switch (a) {
@@ -4337,9 +3845,6 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             inputFields[a].setSelection(inputFields[a].length());
             if (a == FIELD_NAME || a == FIELD_SURNAME || a == FIELD_MIDNAME) {
                 inputFields[a].addTextChangedListener(new TextWatcher() {
-
-                    private boolean ignore;
-
                     @Override
                     public void beforeTextChanged(CharSequence s, int start, int count, int after) {
 
@@ -4352,9 +3857,6 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
 
                     @Override
                     public void afterTextChanged(Editable s) {
-                        if (ignore) {
-                            return;
-                        }
                         int num = (Integer) field.getTag();
                         boolean error = false;
                         for (int a = 0; a < s.length(); a++) {
@@ -4388,7 +3890,6 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                     public void afterTextChanged(Editable s) {
                         checkFieldForError(field, key, s, values == currentDocumentValues);
                         int field12 = (Integer) field.getTag();
-                        final EditTextBoldCursor editText = inputFields[field12];
                         if (field12 == FIELD_RESIDENCE) {
                             checkNativeFields(true);
                         }
@@ -4396,27 +3897,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 });
             }
 
-            inputFields[a].setPadding(0, 0, 0, 0);
-            inputFields[a].setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
             container.addView(inputFields[a], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP, 21, 0, 21, 0));
-
-            inputFields[a].setOnEditorActionListener((textView, i, keyEvent) -> {
-                if (i == EditorInfo.IME_ACTION_NEXT) {
-                    int num = (Integer) textView.getTag();
-                    num++;
-                    if (num < inputFields.length) {
-                        if (inputFields[num].isFocusable()) {
-                            inputFields[num].requestFocus();
-                        } else {
-                            inputFields[num].dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, 0, 0, 0));
-                            textView.clearFocus();
-                            AndroidUtilities.hideKeyboard(textView);
-                        }
-                    }
-                    return true;
-                }
-                return false;
-            });
         }
 
         sectionCell2 = new ShadowSectionCell(context);
@@ -4431,52 +3912,8 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             final EditTextBoldCursor field = new EditTextBoldCursor(context);
             inputExtraFields[a] = field;
 
-            ViewGroup container = new FrameLayout(context) {
-
-                private StaticLayout errorLayout;
-                private float offsetX;
-
-                @Override
-                protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                    int width = MeasureSpec.getSize(widthMeasureSpec) - AndroidUtilities.dp(34);
-                    errorLayout = field.getErrorLayout(width);
-                    if (errorLayout != null) {
-                        int lineCount = errorLayout.getLineCount();
-                        if (lineCount > 1) {
-                            int height = AndroidUtilities.dp(64) + (errorLayout.getLineBottom(lineCount - 1) - errorLayout.getLineBottom(0));
-                            heightMeasureSpec = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
-                        }
-                        if (LocaleController.isRTL) {
-                            float maxW = 0;
-                            for (int a = 0; a < lineCount; a++) {
-                                float l = errorLayout.getLineLeft(a);
-                                if (l != 0) {
-                                    offsetX = 0;
-                                    break;
-                                }
-                                maxW = Math.max(maxW, errorLayout.getLineWidth(a));
-                                if (a == lineCount - 1) {
-                                    offsetX = width - maxW;
-                                }
-                            }
-                        }
-                    }
-                    super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-                }
-
-                @Override
-                protected void onDraw(Canvas canvas) {
-                    if (errorLayout != null) {
-                        canvas.save();
-                        canvas.translate(AndroidUtilities.dp(21) + offsetX, field.getLineY() + AndroidUtilities.dp(3));
-                        errorLayout.draw(canvas);
-                        canvas.restore();
-                    }
-                }
-            };
-            container.setWillNotDraw(false);
+            ViewGroup container = createErrorFieldContainer(context, field);
             linearLayout2.addView(container, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 64));
-            ThemeBind.backgroundColor(container, Theme.key_windowBackgroundWhite);
 
             if (a == FIELD_NATIVE_COUNT - 1) {
                 extraBackgroundView2 = new View(context);
@@ -4484,22 +3921,10 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 linearLayout2.addView(extraBackgroundView2, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 6));
             }
 
-            inputExtraFields[a].setTag(a);
-            inputExtraFields[a].setSupportRtlHint(true);
-            inputExtraFields[a].setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            ThemeBind.editHintColor(inputExtraFields[a], Theme.key_windowBackgroundWhiteHintText);
-            ThemeBind.textColor(inputExtraFields[a], Theme.key_windowBackgroundWhiteBlackText);
-            ThemeBind.editHeaderHintColor(inputExtraFields[a], Theme.key_windowBackgroundWhiteBlueHeader);
-            inputExtraFields[a].setTransformHintToHeader(true);
-            inputExtraFields[a].setBackgroundDrawable(null);
-            ThemeBind.cursorColor(inputExtraFields[a], Theme.key_windowBackgroundWhiteBlackText);
-            inputExtraFields[a].setCursorSize(AndroidUtilities.dp(20));
-            inputExtraFields[a].setCursorWidth(1.5f);
-            ThemeBind.lineColors(inputExtraFields[a], Theme.key_windowBackgroundWhiteInputField, Theme.key_windowBackgroundWhiteInputFieldActivated, Theme.key_text_RedRegular);
+            configureHeaderInputField(field, a, inputExtraFields);
             inputExtraFields[a].setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
             inputExtraFields[a].setImeOptions(EditorInfo.IME_ACTION_NEXT | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
 
-            String value;
             final String key;
             HashMap<String, String> values;
             switch (a) {
@@ -4520,52 +3945,24 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             }
             setFieldValues(values, inputExtraFields[a], key);
             inputExtraFields[a].setSelection(inputExtraFields[a].length());
-            if (a == FIELD_NATIVE_NAME || a == FIELD_NATIVE_SURNAME || a == FIELD_NATIVE_MIDNAME) {
-                inputExtraFields[a].addTextChangedListener(new TextWatcher() {
+            inputExtraFields[a].addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {
 
-                    private boolean ignore;
-
-                    @Override
-                    public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-
-                    }
-
-                    @Override
-                    public void onTextChanged(CharSequence s, int start, int before, int count) {
-
-                    }
-
-                    @Override
-                    public void afterTextChanged(Editable s) {
-                        if (ignore) {
-                            return;
-                        }
-                        checkFieldForError(field, key, s, false);
-                    }
-                });
-            }
-
-            inputExtraFields[a].setPadding(0, 0, 0, 0);
-            inputExtraFields[a].setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
-            container.addView(inputExtraFields[a], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP, 21, 0, 21, 0));
-
-            inputExtraFields[a].setOnEditorActionListener((textView, i, keyEvent) -> {
-                if (i == EditorInfo.IME_ACTION_NEXT) {
-                    int num = (Integer) textView.getTag();
-                    num++;
-                    if (num < inputExtraFields.length) {
-                        if (inputExtraFields[num].isFocusable()) {
-                            inputExtraFields[num].requestFocus();
-                        } else {
-                            inputExtraFields[num].dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, 0, 0, 0));
-                            textView.clearFocus();
-                            AndroidUtilities.hideKeyboard(textView);
-                        }
-                    }
-                    return true;
                 }
-                return false;
+
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {
+
+                }
+
+                @Override
+                public void afterTextChanged(Editable s) {
+                    checkFieldForError(field, key, s, false);
+                }
             });
+
+            container.addView(inputExtraFields[a], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP, 21, 0, 21, 0));
         }
 
         nativeInfoCell = new TextInfoPrivacyCell(context);
@@ -4573,7 +3970,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
 
         if ((currentBotId != 0 || currentDocumentsType == null) && currentTypeValue != null && !documentOnly || currentDocumentsTypeValue != null) {
             if (currentDocumentsTypeValue != null) {
-                addDocumentViews(currentDocumentsTypeValue.files);
+                addDocumentViews(currentDocumentsTypeValue.files, UPLOADING_TYPE_DOCUMENTS);
                 if (currentDocumentsTypeValue.front_side instanceof TLRPC.TL_secureFile) {
                     addDocumentViewInternal((TLRPC.TL_secureFile) currentDocumentsTypeValue.front_side, UPLOADING_TYPE_FRONT);
                 }
@@ -4583,19 +3980,10 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 if (currentDocumentsTypeValue.selfie instanceof TLRPC.TL_secureFile) {
                     addDocumentViewInternal((TLRPC.TL_secureFile) currentDocumentsTypeValue.selfie, UPLOADING_TYPE_SELFIE);
                 }
-                addTranslationDocumentViews(currentDocumentsTypeValue.translation);
+                addDocumentViews(currentDocumentsTypeValue.translation, UPLOADING_TYPE_TRANSLATION);
             }
 
-            TextSettingsCell settingsCell1 = new TextSettingsCell(context);
-            ThemeBind.textColor(settingsCell1.getTextView(), Theme.key_text_RedRegular);
-            ThemeBind.selectorBackground(settingsCell1, Theme.getSelectorDrawable(true), ThemeBind.of(Theme.key_windowBackgroundWhite), ThemeBind.of(Theme.key_listSelector));
-            if (currentDocumentsType == null) {
-                settingsCell1.setText(LocaleController.getString(R.string.PassportDeleteInfo), false);
-            } else {
-                settingsCell1.setText(LocaleController.getString(R.string.PassportDeleteDocument), false);
-            }
-            linearLayout2.addView(settingsCell1, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-            settingsCell1.setOnClickListener(v -> createDocumentDeleteAlert());
+            addDeleteDocumentCell(context);
 
             ThemeBind.themedBackground(nativeInfoCell, context, R.drawable.greydivider, Theme.key_windowBackgroundGrayShadow);
 
@@ -4608,6 +3996,143 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
 
         updateInterfaceStringsForDocumentType();
         checkNativeFields(false);
+    }
+
+    private CharSequence getDocumentsBottomText(CharSequence defaultText, String errorKey) {
+        CharSequence text = defaultText;
+        if (documentsErrors != null) {
+            String errorText;
+            if ((errorText = documentsErrors.get(errorKey)) != null) {
+                SpannableStringBuilder stringBuilder = new SpannableStringBuilder(errorText);
+                stringBuilder.append("\n\n");
+                stringBuilder.append(defaultText);
+                text = stringBuilder;
+                stringBuilder.setSpan(new ForegroundColorSpanThemable(Theme.key_text_RedRegular), 0, errorText.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                errorsValues.put(errorKey, "");
+            }
+        }
+        return text;
+    }
+
+    private void createTranslationSection(Context context, String defaultTranslationInfo) {
+        headerCell = new HeaderCell(context);
+        headerCell.setText(LocaleController.getString(R.string.PassportTranslation));
+        ThemeBind.backgroundColor(headerCell, Theme.key_windowBackgroundWhite);
+        linearLayout2.addView(headerCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        translationLayout = new LinearLayout(context);
+        translationLayout.setOrientation(LinearLayout.VERTICAL);
+        linearLayout2.addView(translationLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        uploadTranslationCell = new TextSettingsCell(context);
+        ThemeBind.selectorBackground(uploadTranslationCell, Theme.getSelectorDrawable(true), ThemeBind.of(Theme.key_windowBackgroundWhite), ThemeBind.of(Theme.key_listSelector));
+        linearLayout2.addView(uploadTranslationCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        uploadTranslationCell.setOnClickListener(v -> {
+            uploadingFileType = UPLOADING_TYPE_TRANSLATION;
+            openAttachMenu();
+        });
+
+        bottomCellTranslation = new TextInfoPrivacyCell(context);
+        ThemeBind.themedBackground(bottomCellTranslation, context, R.drawable.greydivider, Theme.key_windowBackgroundGrayShadow);
+        noAllTranslationErrorText = defaultTranslationInfo;
+        bottomCellTranslation.setText(getDocumentsBottomText(noAllTranslationErrorText, "translation_all"));
+        linearLayout2.addView(bottomCellTranslation, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+    }
+
+    private void addDeleteDocumentCell(Context context) {
+        TextSettingsCell settingsCell1 = new TextSettingsCell(context);
+        ThemeBind.textColor(settingsCell1.getTextView(), Theme.key_text_RedRegular);
+        ThemeBind.selectorBackground(settingsCell1, Theme.getSelectorDrawable(true), ThemeBind.of(Theme.key_windowBackgroundWhite), ThemeBind.of(Theme.key_listSelector));
+        if (currentDocumentsType == null) {
+            settingsCell1.setText(LocaleController.getString(R.string.PassportDeleteInfo), false);
+        } else {
+            settingsCell1.setText(LocaleController.getString(R.string.PassportDeleteDocument), false);
+        }
+        linearLayout2.addView(settingsCell1, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        settingsCell1.setOnClickListener(v -> createDocumentDeleteAlert());
+    }
+
+    private FrameLayout createErrorFieldContainer(Context context, EditTextBoldCursor field) {
+        FrameLayout container = new FrameLayout(context) {
+
+            private StaticLayout errorLayout;
+            private float offsetX;
+
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                int width = MeasureSpec.getSize(widthMeasureSpec) - AndroidUtilities.dp(34);
+                errorLayout = field.getErrorLayout(width);
+                if (errorLayout != null) {
+                    int lineCount = errorLayout.getLineCount();
+                    if (lineCount > 1) {
+                        int height = AndroidUtilities.dp(64) + (errorLayout.getLineBottom(lineCount - 1) - errorLayout.getLineBottom(0));
+                        heightMeasureSpec = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
+                    }
+                    if (LocaleController.isRTL) {
+                        float maxW = 0;
+                        for (int a = 0; a < lineCount; a++) {
+                            float l = errorLayout.getLineLeft(a);
+                            if (l != 0) {
+                                offsetX = 0;
+                                break;
+                            }
+                            maxW = Math.max(maxW, errorLayout.getLineWidth(a));
+                            if (a == lineCount - 1) {
+                                offsetX = width - maxW;
+                            }
+                        }
+                    }
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            }
+
+            @Override
+            protected void onDraw(Canvas canvas) {
+                if (errorLayout != null) {
+                    canvas.save();
+                    canvas.translate(AndroidUtilities.dp(21) + offsetX, field.getLineY() + AndroidUtilities.dp(3));
+                    errorLayout.draw(canvas);
+                    canvas.restore();
+                }
+            }
+        };
+        container.setWillNotDraw(false);
+        ThemeBind.backgroundColor(container, Theme.key_windowBackgroundWhite);
+        return container;
+    }
+
+    private void configureHeaderInputField(EditTextBoldCursor field, int tag, EditTextBoldCursor[] fields) {
+        field.setTag(tag);
+        field.setSupportRtlHint(true);
+        field.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        ThemeBind.editHintColor(field, Theme.key_windowBackgroundWhiteHintText);
+        ThemeBind.textColor(field, Theme.key_windowBackgroundWhiteBlackText);
+        ThemeBind.editHeaderHintColor(field, Theme.key_windowBackgroundWhiteBlueHeader);
+        field.setTransformHintToHeader(true);
+        field.setBackgroundDrawable(null);
+        ThemeBind.cursorColor(field, Theme.key_windowBackgroundWhiteBlackText);
+        field.setCursorSize(AndroidUtilities.dp(20));
+        field.setCursorWidth(1.5f);
+        ThemeBind.lineColors(field, Theme.key_windowBackgroundWhiteInputField, Theme.key_windowBackgroundWhiteInputFieldActivated, Theme.key_text_RedRegular);
+        field.setPadding(0, 0, 0, 0);
+        field.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        field.setOnEditorActionListener((textView, i, keyEvent) -> {
+            if (i == EditorInfo.IME_ACTION_NEXT) {
+                int num = (Integer) textView.getTag();
+                num++;
+                if (num < fields.length) {
+                    if (fields[num].isFocusable()) {
+                        fields[num].requestFocus();
+                    } else {
+                        fields[num].dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, 0, 0, 0));
+                        textView.clearFocus();
+                        AndroidUtilities.hideKeyboard(textView);
+                    }
+                }
+                return true;
+            }
+            return false;
+        });
     }
 
     private void updateInterfaceStringsForDocumentType() {
@@ -4716,22 +4241,27 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         addDocumentView(secureDocument, uploadingType);
     }
 
-    private void addDocumentViews(ArrayList<TLRPC.SecureFile> files) {
-        documents.clear();
+    private void addDocumentViews(ArrayList<TLRPC.SecureFile> files, int uploadingType) {
+        if (uploadingType == UPLOADING_TYPE_TRANSLATION) {
+            translationDocuments.clear();
+        } else {
+            documents.clear();
+        }
         for (int a = 0, size = files.size(); a < size; a++) {
             TLRPC.SecureFile secureFile = files.get(a);
             if (secureFile instanceof TLRPC.TL_secureFile) {
-                addDocumentViewInternal((TLRPC.TL_secureFile) secureFile, UPLOADING_TYPE_DOCUMENTS);
+                addDocumentViewInternal((TLRPC.TL_secureFile) secureFile, uploadingType);
             }
         }
     }
 
-    private void addTranslationDocumentViews(ArrayList<TLRPC.SecureFile> files) {
-        translationDocuments.clear();
-        for (int a = 0, size = files.size(); a < size; a++) {
-            TLRPC.SecureFile secureFile = files.get(a);
-            if (secureFile instanceof TLRPC.TL_secureFile) {
-                addDocumentViewInternal((TLRPC.TL_secureFile) secureFile, UPLOADING_TYPE_TRANSLATION);
+    private void clearDocumentError(String key) {
+        if (key != null) {
+            if (documentsErrors != null) {
+                documentsErrors.remove(key);
+            }
+            if (errorsValues != null) {
+                errorsValues.remove(key);
             }
         }
     }
@@ -4862,7 +4392,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             key = "files" + hash;
         }
 
-        if (key == null || documentsErrors == null || (value = documentsErrors.get(key)) == null) {
+        if (documentsErrors == null || (value = documentsErrors.get(key)) == null) {
             value = LocaleController.formatDateForBan(document.secureFile.date);
         } else {
             ThemeBind.textColor(cell.valueTextView, Theme.key_text_RedRegular);
@@ -4931,14 +4461,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                     documentsLayout.removeView(cell);
                 }
 
-                if (key != null) {
-                    if (documentsErrors != null) {
-                        documentsErrors.remove(key);
-                    }
-                    if (errorsValues != null) {
-                        errorsValues.remove(key);
-                    }
-                }
+                clearDocumentError(key);
 
                 updateUploadText(type);
                 if (document.path != null && uploadingDocuments.remove(document.path) != null) {
@@ -5047,18 +4570,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         TLRPC.TL_secureValue documentRequiredTypeValue = getValueByType(documentRequiredType, true);
 
         if (json != null && languageMap == null) {
-            languageMap = new HashMap<>();
-            try {
-                BufferedReader reader = new BufferedReader(new InputStreamReader(ApplicationLoader.applicationContext.getResources().getAssets().open("countries.txt")));
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    String[] args = line.split(";");
-                    languageMap.put(args[1], args[2]);
-                }
-                reader.close();
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
+            loadCountries(ApplicationLoader.applicationContext, false);
         } else {
             languageMap = null;
         }
@@ -5073,9 +4585,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         } else {
             StringBuilder stringBuilder = null;
             if (currentActivityType != TYPE_MANAGE && documentRequiredType != null && (!TextUtils.isEmpty(documentsJson) || documentRequiredTypeValue != null)) {
-                if (stringBuilder == null) {
-                    stringBuilder = new StringBuilder();
-                }
+                stringBuilder = new StringBuilder();
                 if (availableDocumentTypesCount > 1) {
                     stringBuilder.append(getTextForType(documentRequiredType.type));
                 } else if (TextUtils.isEmpty(documentsJson)) {
@@ -5258,17 +4768,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                             value = LocaleController.getString(R.string.PassportDocuments);
                         } else {
                             if (availableDocumentTypesCount == 1) {
-                                if (documentRequiredType.type instanceof TLRPC.TL_secureValueTypeRentalAgreement) {
-                                    value = LocaleController.getString(R.string.PassportAddAgreementInfo);
-                                } else if (documentRequiredType.type instanceof TLRPC.TL_secureValueTypeUtilityBill) {
-                                    value = LocaleController.getString(R.string.PassportAddBillInfo);
-                                } else if (documentRequiredType.type instanceof TLRPC.TL_secureValueTypePassportRegistration) {
-                                    value = LocaleController.getString(R.string.PassportAddPassportRegistrationInfo);
-                                } else if (documentRequiredType.type instanceof TLRPC.TL_secureValueTypeTemporaryRegistration) {
-                                    value = LocaleController.getString(R.string.PassportAddTemporaryRegistrationInfo);
-                                } else if (documentRequiredType.type instanceof TLRPC.TL_secureValueTypeBankStatement) {
-                                    value = LocaleController.getString(R.string.PassportAddBankInfo);
-                                }
+                                value = getAddressDocumentInfoText(documentRequiredType.type);
                             } else {
                                 value = LocaleController.getString(R.string.PassportAddressInfo);
                             }
@@ -5288,6 +4788,48 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         view.setValue(value);
         ThemeBind.textColor(view.valueTextView, isError ? Theme.key_text_RedRegular : Theme.key_windowBackgroundWhiteGrayText2);
         view.setChecked(!isError && currentActivityType != TYPE_MANAGE && (documentOnly && documentRequiredType != null || !documentOnly && requiredTypeValue != null) && (documentRequiredType == null || documentRequiredTypeValue != null));
+    }
+
+    private void loadCountries(Context context, boolean withPhoneInfo) {
+        languageMap = new HashMap<>();
+        try {
+            BufferedReader reader = new BufferedReader(new InputStreamReader(context.getResources().getAssets().open("countries.txt")));
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String[] args = line.split(";");
+                if (withPhoneInfo) {
+                    countriesArray.add(0, args[2]);
+                    countriesMap.put(args[2], args[0]);
+                    codesMap.put(args[0], args[2]);
+                    if (args.length > 3) {
+                        phoneFormatMap.put(args[0], args[3]);
+                    }
+                }
+                languageMap.put(args[1], args[2]);
+            }
+            reader.close();
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    private String getAddressDocumentInfoText(TLRPC.SecureValueType type) {
+        if (type instanceof TLRPC.TL_secureValueTypeRentalAgreement) {
+            return LocaleController.getString(R.string.PassportAddAgreementInfo);
+        } else if (type instanceof TLRPC.TL_secureValueTypeUtilityBill) {
+            return LocaleController.getString(R.string.PassportAddBillInfo);
+        } else if (type instanceof TLRPC.TL_secureValueTypePassportRegistration) {
+            return LocaleController.getString(R.string.PassportAddPassportRegistrationInfo);
+        } else if (type instanceof TLRPC.TL_secureValueTypeTemporaryRegistration) {
+            return LocaleController.getString(R.string.PassportAddTemporaryRegistrationInfo);
+        } else if (type instanceof TLRPC.TL_secureValueTypeBankStatement) {
+            return LocaleController.getString(R.string.PassportAddBankInfo);
+        }
+        return null;
+    }
+
+    private String decryptSecureData(TLRPC.TL_secureData data) {
+        return decryptData(data.data, decryptValueSecret(data.secret, data.data_hash), data.data_hash);
     }
 
     private void checkNativeFields(boolean byEdit) {
@@ -5380,36 +4922,6 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         }
     }
 
-    private String getErrorsString(HashMap<String, String> errors, HashMap<String, String> documentErrors) {
-        StringBuilder stringBuilder = new StringBuilder();
-        for (int a = 0; a < 2; a++) {
-            HashMap<String, String> hashMap;
-            if (a == 0) {
-                hashMap = errors;
-            } else {
-                hashMap = documentErrors;
-            }
-            if (hashMap == null) {
-                continue;
-            }
-            for (HashMap.Entry<String, String> entry : hashMap.entrySet()) {
-                String value = entry.getValue();
-                if (stringBuilder.length() > 0) {
-                    stringBuilder.append(", ");
-                    value = value.toLowerCase();
-                }
-                if (value.endsWith(".")) {
-                    value = value.substring(0, value.length() - 1);
-                }
-                stringBuilder.append(value);
-            }
-        }
-        if (stringBuilder.length() > 0) {
-            stringBuilder.append('.');
-        }
-        return stringBuilder.toString();
-    }
-
     private TLRPC.TL_secureValue getValueByType(TLRPC.TL_secureRequiredType requiredType, boolean check) {
         if (requiredType == null) {
             return null;
@@ -5476,7 +4988,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                             };
                         }
                         try {
-                            JSONObject jsonObject = new JSONObject(decryptData(secureValue.data.data, decryptValueSecret(secureValue.data.secret, secureValue.data.data_hash), secureValue.data.data_hash));
+                            JSONObject jsonObject = new JSONObject(decryptSecureData(secureValue.data));
                             for (int b = 0; b < keys.length; b++) {
                                 if (!jsonObject.has(keys[b]) || TextUtils.isEmpty(jsonObject.getString(keys[b]))) {
                                     return null;
@@ -5540,6 +5052,36 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                     String newKey = newSecureFile.dc_id + "_" + newSecureFile.id;
                     oldFile.renameTo(newFile);
                     ImageLoader.getInstance().replaceImageInCache(oldKey, newKey, null, false);
+                }
+
+                private void renameFileIfMatches(SecureDocument document, TLRPC.SecureFile remoteFile) {
+                    if (document != null && document.inputFile != null && remoteFile instanceof TLRPC.TL_secureFile) {
+                        TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) remoteFile;
+                        if (Utilities.arraysEquals(document.fileSecret, 0, secureFile.secret, 0)) {
+                            renameFile(document, secureFile);
+                        }
+                    }
+                }
+
+                private void renameFiles(ArrayList<SecureDocument> localDocuments, ArrayList<TLRPC.SecureFile> remoteFiles) {
+                    if (localDocuments == null || localDocuments.isEmpty()) {
+                        return;
+                    }
+                    for (int a = 0, size = localDocuments.size(); a < size; a++) {
+                        SecureDocument document = localDocuments.get(a);
+                        if (document.inputFile != null) {
+                            for (int b = 0, size2 = remoteFiles.size(); b < size2; b++) {
+                                TLRPC.SecureFile file = remoteFiles.get(b);
+                                if (file instanceof TLRPC.TL_secureFile) {
+                                    TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) file;
+                                    if (Utilities.arraysEquals(document.fileSecret, 0, secureFile.secret, 0)) {
+                                        renameFile(document, secureFile);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 @Override
@@ -5663,58 +5205,11 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                                     if (newPendingValue != null) {
                                         currentForm.values.add(newPendingValue);
                                     }
-                                    if (documents != null && !documents.isEmpty()) {
-                                        for (int a = 0, size = documents.size(); a < size; a++) {
-                                            SecureDocument document = documents.get(a);
-                                            if (document.inputFile != null) {
-                                                for (int b = 0, size2 = newValue.files.size(); b < size2; b++) {
-                                                    TLRPC.SecureFile file = newValue.files.get(b);
-                                                    if (file instanceof TLRPC.TL_secureFile) {
-                                                        TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) file;
-                                                        if (Utilities.arraysEquals(document.fileSecret, 0, secureFile.secret, 0)) {
-                                                            renameFile(document, secureFile);
-                                                            break;
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    if (selfie != null && selfie.inputFile != null && newValue.selfie instanceof TLRPC.TL_secureFile) {
-                                        TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) newValue.selfie;
-                                        if (Utilities.arraysEquals(selfie.fileSecret, 0, secureFile.secret, 0)) {
-                                            renameFile(selfie, secureFile);
-                                        }
-                                    }
-                                    if (front != null && front.inputFile != null && newValue.front_side instanceof TLRPC.TL_secureFile) {
-                                        TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) newValue.front_side;
-                                        if (Utilities.arraysEquals(front.fileSecret, 0, secureFile.secret, 0)) {
-                                            renameFile(front, secureFile);
-                                        }
-                                    }
-                                    if (reverse != null && reverse.inputFile != null && newValue.reverse_side instanceof TLRPC.TL_secureFile) {
-                                        TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) newValue.reverse_side;
-                                        if (Utilities.arraysEquals(reverse.fileSecret, 0, secureFile.secret, 0)) {
-                                            renameFile(reverse, secureFile);
-                                        }
-                                    }
-                                    if (translationDocuments != null && !translationDocuments.isEmpty()) {
-                                        for (int a = 0, size = translationDocuments.size(); a < size; a++) {
-                                            SecureDocument document = translationDocuments.get(a);
-                                            if (document.inputFile != null) {
-                                                for (int b = 0, size2 = newValue.translation.size(); b < size2; b++) {
-                                                    TLRPC.SecureFile file = newValue.translation.get(b);
-                                                    if (file instanceof TLRPC.TL_secureFile) {
-                                                        TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) file;
-                                                        if (Utilities.arraysEquals(document.fileSecret, 0, secureFile.secret, 0)) {
-                                                            renameFile(document, secureFile);
-                                                            break;
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+                                    renameFiles(documents, newValue.files);
+                                    renameFileIfMatches(selfie, newValue.selfie);
+                                    renameFileIfMatches(front, newValue.front_side);
+                                    renameFileIfMatches(reverse, newValue.reverse_side);
+                                    renameFiles(translationDocuments, newValue.translation);
 
                                     setTypeValue(requiredType, text, json, documentRequiredType, documentsJson, documentOnly, availableDocumentTypesCount);
                                     if (finishRunnable != null) {
@@ -5864,7 +5359,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                             TLRPC.TL_secureValue documentValue = getValueByType(documentType, false);
                             if (documentValue != null) {
                                 if (documentValue.data != null) {
-                                    documentJson = decryptData(documentValue.data.data, decryptValueSecret(documentValue.data.secret, documentValue.data.data_hash), documentValue.data.data_hash);
+                                    documentJson = decryptSecureData(documentValue.data);
                                 }
                                 documentsType = documentType;
                                 break;
@@ -5881,7 +5376,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                         String json = null;
                         TLRPC.TL_secureValue value = getValueByType(requiredType, false);
                         if (value != null && value.data != null) {
-                            json = decryptData(value.data.data, decryptValueSecret(value.data.secret, value.data.data_hash), value.data.data_hash);
+                            json = decryptSecureData(value.data);
                         }
                         setTypeValue(requiredType, null, json, documentsType, documentJson, documentOnly, documentRequiredTypes != null ? documentRequiredTypes.size() : 0);
                     }
@@ -5893,34 +5388,26 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         }));
     }
 
+    private String getFieldTitle(ArrayList<TLRPC.TL_secureRequiredType> documentRequiredTypes, boolean documentOnly, int emptyRes, int defaultRes) {
+        if (documentRequiredTypes == null || documentRequiredTypes.isEmpty()) {
+            return LocaleController.getString(emptyRes);
+        } else if (documentOnly && documentRequiredTypes.size() == 1) {
+            return getTextForType(documentRequiredTypes.get(0).type);
+        } else if (documentOnly && documentRequiredTypes.size() == 2) {
+            return LocaleController.formatString("PassportTwoDocuments", R.string.PassportTwoDocuments, getTextForType(documentRequiredTypes.get(0).type), getTextForType(documentRequiredTypes.get(1).type));
+        } else {
+            return LocaleController.getString(defaultRes);
+        }
+    }
+
     private TextDetailSecureCell addField(Context context, final TLRPC.TL_secureRequiredType requiredType, final ArrayList<TLRPC.TL_secureRequiredType> documentRequiredTypes, boolean documentOnly, boolean last) {
         final int availableDocumentTypesCount = documentRequiredTypes != null ? documentRequiredTypes.size() : 0;
         TextDetailSecureCell view = new TextDetailSecureCell(context);
         ThemeBind.selectorBackground(view, Theme.getSelectorDrawable(true), ThemeBind.of(Theme.key_windowBackgroundWhite), ThemeBind.of(Theme.key_listSelector));
         if (requiredType.type instanceof TLRPC.TL_secureValueTypePersonalDetails) {
-            String text;
-            if (documentRequiredTypes == null || documentRequiredTypes.isEmpty()) {
-                text = LocaleController.getString(R.string.PassportPersonalDetails);
-            } else if (documentOnly && documentRequiredTypes.size() == 1) {
-                text = getTextForType(documentRequiredTypes.get(0).type);
-            } else if (documentOnly && documentRequiredTypes.size() == 2) {
-                text = LocaleController.formatString("PassportTwoDocuments", R.string.PassportTwoDocuments, getTextForType(documentRequiredTypes.get(0).type), getTextForType(documentRequiredTypes.get(1).type));
-            } else {
-                text = LocaleController.getString(R.string.PassportIdentityDocument);
-            }
-            view.setTextAndValue(text, "", !last);
+            view.setTextAndValue(getFieldTitle(documentRequiredTypes, documentOnly, R.string.PassportPersonalDetails, R.string.PassportIdentityDocument), "", !last);
         } else if (requiredType.type instanceof TLRPC.TL_secureValueTypeAddress) {
-            String text;
-            if (documentRequiredTypes == null || documentRequiredTypes.isEmpty()) {
-                text = LocaleController.getString(R.string.PassportAddress);
-            } else if (documentOnly && documentRequiredTypes.size() == 1) {
-                text = getTextForType(documentRequiredTypes.get(0).type);
-            } else if (documentOnly && documentRequiredTypes.size() == 2) {
-                text = LocaleController.formatString("PassportTwoDocuments", R.string.PassportTwoDocuments, getTextForType(documentRequiredTypes.get(0).type), getTextForType(documentRequiredTypes.get(1).type));
-            } else {
-                text = LocaleController.getString(R.string.PassportResidentialAddress);
-            }
-            view.setTextAndValue(text, "", !last);
+            view.setTextAndValue(getFieldTitle(documentRequiredTypes, documentOnly, R.string.PassportAddress, R.string.PassportResidentialAddress), "", !last);
         } else if (requiredType.type instanceof TLRPC.TL_secureValueTypePhone) {
             view.setTextAndValue(LocaleController.getString(R.string.PassportPhone), "", !last);
         } else if (requiredType.type instanceof TLRPC.TL_secureValueTypeEmail) {
@@ -6015,7 +5502,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             } else if (value.plain_data instanceof TLRPC.TL_securePlainPhone) {
                 text = ((TLRPC.TL_securePlainPhone) value.plain_data).phone;
             } else if (value.data != null) {
-                json = decryptData(value.data.data, decryptValueSecret(value.data.secret, value.data.data_hash), value.data.data_hash);
+                json = decryptSecureData(value.data);
             }
         }
         TLRPC.TL_secureRequiredType documentsType = null;
@@ -6029,7 +5516,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                     TLRPC.TL_secureValue documentValue = getValueByType(documentType, false);
                     if (documentValue != null) {
                         if (documentValue.data != null) {
-                            documentJson = decryptData(documentValue.data.data, decryptValueSecret(documentValue.data.secret, documentValue.data.data_hash), documentValue.data.data_hash);
+                            documentJson = decryptSecureData(documentValue.data);
                         }
                         documentsType = documentType;
                         found = true;
@@ -6061,6 +5548,14 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         }
     }
 
+    private static void aesCbcCrypt(byte[] data, byte[] keyAndIv, int encrypt) {
+        byte[] key = new byte[32];
+        System.arraycopy(keyAndIv, 0, key, 0, 32);
+        byte[] iv = new byte[16];
+        System.arraycopy(keyAndIv, 32, iv, 0, 16);
+        Utilities.aesCbcEncryptionByteArraySafe(data, key, iv, 0, data.length, 0, encrypt);
+    }
+
     private SecureDocumentKey getSecureDocumentKey(byte[] file_secret, byte[] file_hash) {
         byte[] decrypted_file_secret = decryptValueSecret(file_secret, file_hash);
 
@@ -6077,14 +5572,9 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         if (secret == null || secret.length != 32) {
             return null;
         }
-        byte[] key = new byte[32];
-        System.arraycopy(passwordHash, 0, key, 0, 32);
-        byte[] iv = new byte[16];
-        System.arraycopy(passwordHash, 32, iv, 0, 16);
-
         byte[] decryptedSecret = new byte[32];
         System.arraycopy(secret, 0, decryptedSecret, 0, 32);
-        Utilities.aesCbcEncryptionByteArraySafe(decryptedSecret, key, iv, 0, decryptedSecret.length, 0, 0);
+        aesCbcCrypt(decryptedSecret, passwordHash, 0);
         return decryptedSecret;
     }
 
@@ -6092,27 +5582,15 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         if (encryptedSecureValueSecret == null || encryptedSecureValueSecret.length != 32 || hash == null || hash.length != 32) {
             return null;
         }
-        byte[] key = new byte[32];
-        System.arraycopy(saltedPassword, 0, key, 0, 32);
-        byte[] iv = new byte[16];
-        System.arraycopy(saltedPassword, 32, iv, 0, 16);
-
-        byte[] decryptedSecret = new byte[32];
-        System.arraycopy(secureSecret, 0, decryptedSecret, 0, 32);
-        Utilities.aesCbcEncryptionByteArraySafe(decryptedSecret, key, iv, 0, decryptedSecret.length, 0, 0);
+        byte[] decryptedSecret = decryptSecret(secureSecret, saltedPassword);
         if (!checkSecret(decryptedSecret, null)) {
             return null;
         }
 
         byte[] secret_hash = Utilities.computeSHA512(decryptedSecret, hash);
-        byte[] file_secret_key = new byte[32];
-        System.arraycopy(secret_hash, 0, file_secret_key, 0, 32);
-        byte[] file_secret_iv = new byte[16];
-        System.arraycopy(secret_hash, 32, file_secret_iv, 0, 16);
-
         byte[] result = new byte[32];
         System.arraycopy(encryptedSecureValueSecret, 0, result, 0, 32);
-        Utilities.aesCbcEncryptionByteArraySafe(result, file_secret_key, file_secret_iv, 0, result.length, 0, 0);
+        aesCbcCrypt(result, secret_hash, 0);
 
         return result;
     }
@@ -6144,14 +5622,9 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             return null;
         }
         byte[] file_secret_hash = Utilities.computeSHA512(file_secret, file_hash);
-        byte[] file_key = new byte[32];
-        System.arraycopy(file_secret_hash, 0, file_key, 0, 32);
-        byte[] file_iv = new byte[16];
-        System.arraycopy(file_secret_hash, 32, file_iv, 0, 16);
-
         byte[] decryptedData = new byte[data.length];
         System.arraycopy(data, 0, decryptedData, 0, data.length);
-        Utilities.aesCbcEncryptionByteArraySafe(decryptedData, file_key, file_iv, 0, decryptedData.length, 0, 0);
+        aesCbcCrypt(decryptedData, file_secret_hash, 0);
 
         byte[] hash = Utilities.computeSHA256(decryptedData);
         if (!Arrays.equals(hash, file_hash)) {
@@ -6229,26 +5702,28 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
 
         Utilities.aesCbcEncryptionByteArraySafe(paddedData, file_key, file_iv, 0, paddedData.length, 0, 1);
 
-        byte[] key = new byte[32];
-        System.arraycopy(saltedPassword, 0, key, 0, 32);
-        byte[] iv = new byte[16];
-        System.arraycopy(saltedPassword, 32, iv, 0, 16);
-
-        byte[] decryptedSecret = new byte[32];
-        System.arraycopy(secureSecret, 0, decryptedSecret, 0, 32);
-        Utilities.aesCbcEncryptionByteArraySafe(decryptedSecret, key, iv, 0, decryptedSecret.length, 0, 0);
-
+        byte[] decryptedSecret = decryptSecret(secureSecret, saltedPassword);
         byte[] secret_hash = Utilities.computeSHA512(decryptedSecret, file_hash);
-        byte[] file_secret_key = new byte[32];
-        System.arraycopy(secret_hash, 0, file_secret_key, 0, 32);
-        byte[] file_secret_iv = new byte[16];
-        System.arraycopy(secret_hash, 32, file_secret_iv, 0, 16);
-
         byte[] encrypyed_file_secret = new byte[32];
         System.arraycopy(file_secret, 0, encrypyed_file_secret, 0, 32);
-        Utilities.aesCbcEncryptionByteArraySafe(encrypyed_file_secret, file_secret_key, file_secret_iv, 0, encrypyed_file_secret.length, 0, 1);
+        aesCbcCrypt(encrypyed_file_secret, secret_hash, 1);
 
         return new EncryptionResult(paddedData, encrypyed_file_secret, file_secret, file_hash, file_key, file_iv);
+    }
+
+    private void showErrorAlert(String errorText) {
+        if (errorText.startsWith("FLOOD_WAIT")) {
+            int time = Utilities.parseInt(errorText);
+            String timeString;
+            if (time < 60) {
+                timeString = LocaleController.formatPluralString("Seconds", time);
+            } else {
+                timeString = LocaleController.formatPluralString("Minutes", time / 60);
+            }
+            showAlertWithText(LocaleController.getString(R.string.AppName), LocaleController.formatString("FloodWaitTime", R.string.FloodWaitTime, timeString));
+        } else {
+            showAlertWithText(LocaleController.getString(R.string.AppName), errorText);
+        }
     }
 
     private void showAlertWithText(String title, String text) {
@@ -6262,21 +5737,27 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         showDialog(builder.create());
     }
 
+    private void vibrateAndShake(View view) {
+        if (getParentActivity() != null) {
+            Vibrator v = (Vibrator) getParentActivity().getSystemService(Context.VIBRATOR_SERVICE);
+            if (v != null) {
+                v.vibrate(200);
+            }
+        }
+        AndroidUtilities.shakeView(view);
+    }
+
     private void onPasscodeError(boolean clear) {
         if (getParentActivity() == null) {
             return;
         }
-        Vibrator v = (Vibrator) getParentActivity().getSystemService(Context.VIBRATOR_SERVICE);
-        if (v != null) {
-            v.vibrate(200);
-        }
         if (clear) {
             inputFields[FIELD_PASSWORD].setText("");
         }
-        AndroidUtilities.shakeView(inputFields[FIELD_PASSWORD]);
+        vibrateAndShake(inputFields[FIELD_PASSWORD]);
     }
 
-    private void startPhoneVerification(boolean checkPermissions, final String phone, Runnable finishRunnable, ErrorRunnable errorRunnable, final PassportActivityDelegate delegate) {
+    private void startPhoneVerification(boolean checkPermissions, final String phone, final PassportActivityDelegate delegate) {
         TelephonyManager tm = (TelephonyManager) ApplicationLoader.applicationContext.getSystemService(Context.TELEPHONY_SERVICE);
         boolean simcardAvailable = tm.getSimState() != TelephonyManager.SIM_STATE_ABSENT && tm.getPhoneType() != TelephonyManager.PHONE_TYPE_NONE;
         boolean allowCall = true;
@@ -6298,8 +5779,6 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                         getParentActivity().requestPermissions(permissionsItems.toArray(new String[0]), 6);
                     }
                     pendingPhone = phone;
-                    pendingErrorRunnable = errorRunnable;
-                    pendingFinishRunnable = finishRunnable;
                     pendingDelegate = delegate;
                     return;
                 }
@@ -6411,95 +5890,56 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             doneItemAnimation.cancel();
         }
         if (animateDoneItem && doneItem != null) {
-            doneItemAnimation = new AnimatorSet();
-            if (show) {
-                progressView.setVisibility(View.VISIBLE);
-                doneItem.setEnabled(false);
-                doneItemAnimation.playTogether(
-                        ObjectAnimator.ofFloat(doneItem.getContentView(), View.SCALE_X, 0.1f),
-                        ObjectAnimator.ofFloat(doneItem.getContentView(), View.SCALE_Y, 0.1f),
-                        ObjectAnimator.ofFloat(doneItem.getContentView(), View.ALPHA, 0.0f),
-                        ObjectAnimator.ofFloat(progressView, View.SCALE_X, 1.0f),
-                        ObjectAnimator.ofFloat(progressView, View.SCALE_Y, 1.0f),
-                        ObjectAnimator.ofFloat(progressView, View.ALPHA, 1.0f));
-            } else {
-                doneItem.getContentView().setVisibility(View.VISIBLE);
-                doneItem.setEnabled(true);
-                doneItemAnimation.playTogether(
-                        ObjectAnimator.ofFloat(progressView, View.SCALE_X, 0.1f),
-                        ObjectAnimator.ofFloat(progressView, View.SCALE_Y, 0.1f),
-                        ObjectAnimator.ofFloat(progressView, View.ALPHA, 0.0f),
-                        ObjectAnimator.ofFloat(doneItem.getContentView(), View.SCALE_X, 1.0f),
-                        ObjectAnimator.ofFloat(doneItem.getContentView(), View.SCALE_Y, 1.0f),
-                        ObjectAnimator.ofFloat(doneItem.getContentView(), View.ALPHA, 1.0f));
-            }
-            doneItemAnimation.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    if (doneItemAnimation != null && doneItemAnimation.equals(animation)) {
-                        if (!show) {
-                            progressView.setVisibility(View.INVISIBLE);
-                        } else {
-                            doneItem.getContentView().setVisibility(View.INVISIBLE);
-                        }
-                    }
-                }
-
-                @Override
-                public void onAnimationCancel(Animator animation) {
-                    if (doneItemAnimation != null && doneItemAnimation.equals(animation)) {
-                        doneItemAnimation = null;
-                    }
-                }
-            });
-            doneItemAnimation.setDuration(150);
-            doneItemAnimation.start();
+            animateProgressToggle(doneItem.getContentView(), progressView, doneItem, show);
         } else if (acceptTextView != null) {
-            doneItemAnimation = new AnimatorSet();
-            if (show) {
-                progressViewButton.setVisibility(View.VISIBLE);
-                bottomLayout.setEnabled(false);
-                doneItemAnimation.playTogether(
-                        ObjectAnimator.ofFloat(acceptTextView, View.SCALE_X, 0.1f),
-                        ObjectAnimator.ofFloat(acceptTextView, View.SCALE_Y, 0.1f),
-                        ObjectAnimator.ofFloat(acceptTextView, View.ALPHA, 0.0f),
-                        ObjectAnimator.ofFloat(progressViewButton, View.SCALE_X, 1.0f),
-                        ObjectAnimator.ofFloat(progressViewButton, View.SCALE_Y, 1.0f),
-                        ObjectAnimator.ofFloat(progressViewButton, View.ALPHA, 1.0f));
-            } else {
-                acceptTextView.setVisibility(View.VISIBLE);
-                bottomLayout.setEnabled(true);
-                doneItemAnimation.playTogether(
-                        ObjectAnimator.ofFloat(progressViewButton, View.SCALE_X, 0.1f),
-                        ObjectAnimator.ofFloat(progressViewButton, View.SCALE_Y, 0.1f),
-                        ObjectAnimator.ofFloat(progressViewButton, View.ALPHA, 0.0f),
-                        ObjectAnimator.ofFloat(acceptTextView, View.SCALE_X, 1.0f),
-                        ObjectAnimator.ofFloat(acceptTextView, View.SCALE_Y, 1.0f),
-                        ObjectAnimator.ofFloat(acceptTextView, View.ALPHA, 1.0f));
-
-            }
-            doneItemAnimation.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    if (doneItemAnimation != null && doneItemAnimation.equals(animation)) {
-                        if (!show) {
-                            progressViewButton.setVisibility(View.INVISIBLE);
-                        } else {
-                            acceptTextView.setVisibility(View.INVISIBLE);
-                        }
-                    }
-                }
-
-                @Override
-                public void onAnimationCancel(Animator animation) {
-                    if (doneItemAnimation != null && doneItemAnimation.equals(animation)) {
-                        doneItemAnimation = null;
-                    }
-                }
-            });
-            doneItemAnimation.setDuration(150);
-            doneItemAnimation.start();
+            animateProgressToggle(acceptTextView, progressViewButton, bottomLayout, show);
         }
+    }
+
+    private void animateProgressToggle(View contentView, View progressTarget, View clickableView, boolean show) {
+        doneItemAnimation = new AnimatorSet();
+        if (show) {
+            progressTarget.setVisibility(View.VISIBLE);
+            clickableView.setEnabled(false);
+            doneItemAnimation.playTogether(
+                    ObjectAnimator.ofFloat(contentView, View.SCALE_X, 0.1f),
+                    ObjectAnimator.ofFloat(contentView, View.SCALE_Y, 0.1f),
+                    ObjectAnimator.ofFloat(contentView, View.ALPHA, 0.0f),
+                    ObjectAnimator.ofFloat(progressTarget, View.SCALE_X, 1.0f),
+                    ObjectAnimator.ofFloat(progressTarget, View.SCALE_Y, 1.0f),
+                    ObjectAnimator.ofFloat(progressTarget, View.ALPHA, 1.0f));
+        } else {
+            contentView.setVisibility(View.VISIBLE);
+            clickableView.setEnabled(true);
+            doneItemAnimation.playTogether(
+                    ObjectAnimator.ofFloat(progressTarget, View.SCALE_X, 0.1f),
+                    ObjectAnimator.ofFloat(progressTarget, View.SCALE_Y, 0.1f),
+                    ObjectAnimator.ofFloat(progressTarget, View.ALPHA, 0.0f),
+                    ObjectAnimator.ofFloat(contentView, View.SCALE_X, 1.0f),
+                    ObjectAnimator.ofFloat(contentView, View.SCALE_Y, 1.0f),
+                    ObjectAnimator.ofFloat(contentView, View.ALPHA, 1.0f));
+        }
+        doneItemAnimation.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (doneItemAnimation != null && doneItemAnimation.equals(animation)) {
+                    if (!show) {
+                        progressTarget.setVisibility(View.INVISIBLE);
+                    } else {
+                        contentView.setVisibility(View.INVISIBLE);
+                    }
+                }
+            }
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                if (doneItemAnimation != null && doneItemAnimation.equals(animation)) {
+                    doneItemAnimation = null;
+                }
+            }
+        });
+        doneItemAnimation.setDuration(150);
+        doneItemAnimation.start();
     }
 
     @Override
@@ -6538,8 +5978,6 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                     errorsValues.remove("translation_all");
                 }
             }
-        } else if (id == NotificationCenter.fileUploadFailed) {
-
         } else if (id == NotificationCenter.twoStepPasswordChanged) {
             if (args != null && args.length > 0) {
                 if (args[7] != null && inputFields[FIELD_PASSWORD] != null) {
@@ -6565,8 +6003,6 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 loadPasswordInfo();
             }
             updatePasswordInterface();
-        } else if (id == NotificationCenter.didRemoveTwoStepPassword) {
-
         }
     }
 
@@ -6673,7 +6109,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 }
             }
         } else if (currentActivityType == TYPE_PHONE && requestCode == 6) {
-            startPhoneVerification(false, pendingPhone, pendingFinishRunnable, pendingErrorRunnable, pendingDelegate);
+            startPhoneVerification(false, pendingPhone, pendingDelegate);
         }
     }
 
@@ -6719,8 +6155,6 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
 
     //-----phone verification
     private String pendingPhone;
-    private Runnable pendingFinishRunnable;
-    private ErrorRunnable pendingErrorRunnable;
     private PassportActivityDelegate pendingDelegate;
     private int currentViewNum;
     private SlideView[] views;
@@ -7048,33 +6482,15 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 document.type = type;
                 AndroidUtilities.runOnUIThread(() -> {
                     if (uploadingFileType == UPLOADING_TYPE_SELFIE) {
-                        if (selfieDocument != null) {
-                            SecureDocumentCell cell = documentsCells.remove(selfieDocument);
-                            if (cell != null) {
-                                selfieLayout.removeView(cell);
-                            }
-                            selfieDocument = null;
-                        }
+                        selfieDocument = removeSingleDocumentView(selfieDocument, selfieLayout);
                     } else if (uploadingFileType == UPLOADING_TYPE_TRANSLATION) {
                         if (translationDocuments.size() >= 20) {
                             return;
                         }
                     } else if (uploadingFileType == UPLOADING_TYPE_FRONT) {
-                        if (frontDocument != null) {
-                            SecureDocumentCell cell = documentsCells.remove(frontDocument);
-                            if (cell != null) {
-                                frontLayout.removeView(cell);
-                            }
-                            frontDocument = null;
-                        }
+                        frontDocument = removeSingleDocumentView(frontDocument, frontLayout);
                     } else if (uploadingFileType == UPLOADING_TYPE_REVERSE) {
-                        if (reverseDocument != null) {
-                            SecureDocumentCell cell = documentsCells.remove(reverseDocument);
-                            if (cell != null) {
-                                reverseLayout.removeView(cell);
-                            }
-                            reverseDocument = null;
-                        }
+                        reverseDocument = removeSingleDocumentView(reverseDocument, reverseLayout);
                     } else if (uploadingFileType == UPLOADING_TYPE_DOCUMENTS) {
                         if (documents.size() >= 20) {
                             return;
@@ -7095,100 +6511,15 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                             didRecognizeSuccessfully = true;
                             AndroidUtilities.runOnUIThread(() -> {
                                 if (result.type == MrzRecognizer.Result.TYPE_ID) {
-                                    if (!(currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeIdentityCard)) {
-                                        for (int a1 = 0, count1 = availableDocumentTypes.size(); a1 < count1; a1++) {
-                                            TLRPC.TL_secureRequiredType requiredType = availableDocumentTypes.get(a1);
-                                            if (requiredType.type instanceof TLRPC.TL_secureValueTypeIdentityCard) {
-                                                currentDocumentsType = requiredType;
-                                                updateInterfaceStringsForDocumentType();
-                                                break;
-                                            }
-                                        }
-                                    }
+                                    selectAvailableDocumentType(TLRPC.TL_secureValueTypeIdentityCard.class);
                                 } else if (result.type == MrzRecognizer.Result.TYPE_PASSPORT) {
-                                    if (!(currentDocumentsType.type instanceof TLRPC.TL_secureValueTypePassport)) {
-                                        for (int a1 = 0, count1 = availableDocumentTypes.size(); a1 < count1; a1++) {
-                                            TLRPC.TL_secureRequiredType requiredType = availableDocumentTypes.get(a1);
-                                            if (requiredType.type instanceof TLRPC.TL_secureValueTypePassport) {
-                                                currentDocumentsType = requiredType;
-                                                updateInterfaceStringsForDocumentType();
-                                                break;
-                                            }
-                                        }
-                                    }
+                                    selectAvailableDocumentType(TLRPC.TL_secureValueTypePassport.class);
                                 } else if (result.type == MrzRecognizer.Result.TYPE_INTERNAL_PASSPORT) {
-                                    if (!(currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeInternalPassport)) {
-                                        for (int a1 = 0, count1 = availableDocumentTypes.size(); a1 < count1; a1++) {
-                                            TLRPC.TL_secureRequiredType requiredType = availableDocumentTypes.get(a1);
-                                            if (requiredType.type instanceof TLRPC.TL_secureValueTypeInternalPassport) {
-                                                currentDocumentsType = requiredType;
-                                                updateInterfaceStringsForDocumentType();
-                                                break;
-                                            }
-                                        }
-                                    }
+                                    selectAvailableDocumentType(TLRPC.TL_secureValueTypeInternalPassport.class);
                                 } else if (result.type == MrzRecognizer.Result.TYPE_DRIVER_LICENSE) {
-                                    if (!(currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeDriverLicense)) {
-                                        for (int a1 = 0, count1 = availableDocumentTypes.size(); a1 < count1; a1++) {
-                                            TLRPC.TL_secureRequiredType requiredType = availableDocumentTypes.get(a1);
-                                            if (requiredType.type instanceof TLRPC.TL_secureValueTypeDriverLicense) {
-                                                currentDocumentsType = requiredType;
-                                                updateInterfaceStringsForDocumentType();
-                                                break;
-                                            }
-                                        }
-                                    }
+                                    selectAvailableDocumentType(TLRPC.TL_secureValueTypeDriverLicense.class);
                                 }
-                                if (!TextUtils.isEmpty(result.firstName)) {
-                                    inputFields[FIELD_NAME].setText(result.firstName);
-                                }
-                                if (!TextUtils.isEmpty(result.middleName)) {
-                                    inputFields[FIELD_MIDNAME].setText(result.middleName);
-                                }
-                                if (!TextUtils.isEmpty(result.lastName)) {
-                                    inputFields[FIELD_SURNAME].setText(result.lastName);
-                                }
-                                if (!TextUtils.isEmpty(result.number)) {
-                                    inputFields[FIELD_CARDNUMBER].setText(result.number);
-                                }
-                                if (result.gender != MrzRecognizer.Result.GENDER_UNKNOWN) {
-                                    switch (result.gender) {
-                                        case MrzRecognizer.Result.GENDER_MALE:
-                                            currentGender = "male";
-                                            inputFields[FIELD_GENDER].setText(LocaleController.getString(R.string.PassportMale));
-                                            break;
-                                        case MrzRecognizer.Result.GENDER_FEMALE:
-                                            currentGender = "female";
-                                            inputFields[FIELD_GENDER].setText(LocaleController.getString(R.string.PassportFemale));
-                                            break;
-                                    }
-                                }
-                                if (!TextUtils.isEmpty(result.nationality)) {
-                                    currentCitizeship = result.nationality;
-                                    String country = languageMap.get(currentCitizeship);
-                                    if (country != null) {
-                                        inputFields[FIELD_CITIZENSHIP].setText(country);
-                                    }
-                                }
-                                if (!TextUtils.isEmpty(result.issuingCountry)) {
-                                    currentResidence = result.issuingCountry;
-                                    String country = languageMap.get(currentResidence);
-                                    if (country != null) {
-                                        inputFields[FIELD_RESIDENCE].setText(country);
-                                    }
-                                }
-                                if (result.birthDay > 0 && result.birthMonth > 0 && result.birthYear > 0) {
-                                    inputFields[FIELD_BIRTHDAY].setText(String.format(Locale.US, "%02d.%02d.%d", result.birthDay, result.birthMonth, result.birthYear));
-                                }
-                                if (result.expiryDay > 0 && result.expiryMonth > 0 && result.expiryYear > 0) {
-                                    currentExpireDate[0] = result.expiryYear;
-                                    currentExpireDate[1] = result.expiryMonth;
-                                    currentExpireDate[2] = result.expiryDay;
-                                    inputFields[FIELD_EXPIRE].setText(String.format(Locale.US, "%02d.%02d.%d", result.expiryDay, result.expiryMonth, result.expiryYear));
-                                } else {
-                                    currentExpireDate[0] = currentExpireDate[1] = currentExpireDate[2] = 0;
-                                    inputFields[FIELD_EXPIRE].setText(LocaleController.getString(R.string.PassportNoExpireDate));
-                                }
+                                applyMrzResult(result, true);
                             });
                         }
                     } catch (Throwable e) {
@@ -7199,6 +6530,84 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             }
             SharedConfig.saveConfig();
         });
+    }
+
+    private SecureDocument removeSingleDocumentView(SecureDocument doc, LinearLayout layout) {
+        if (doc != null) {
+            SecureDocumentCell cell = documentsCells.remove(doc);
+            if (cell != null && layout != null) {
+                layout.removeView(cell);
+            }
+        }
+        return null;
+    }
+
+    private void selectAvailableDocumentType(Class<? extends TLRPC.SecureValueType> typeClass) {
+        if (!typeClass.isInstance(currentDocumentsType.type)) {
+            for (int a = 0, count = availableDocumentTypes.size(); a < count; a++) {
+                TLRPC.TL_secureRequiredType requiredType = availableDocumentTypes.get(a);
+                if (typeClass.isInstance(requiredType.type)) {
+                    currentDocumentsType = requiredType;
+                    updateInterfaceStringsForDocumentType();
+                    break;
+                }
+            }
+        }
+    }
+
+    private void applyMrzResult(MrzRecognizer.Result result, boolean includeDocumentFields) {
+        if (!TextUtils.isEmpty(result.firstName)) {
+            inputFields[FIELD_NAME].setText(result.firstName);
+        }
+        if (!TextUtils.isEmpty(result.middleName)) {
+            inputFields[FIELD_MIDNAME].setText(result.middleName);
+        }
+        if (!TextUtils.isEmpty(result.lastName)) {
+            inputFields[FIELD_SURNAME].setText(result.lastName);
+        }
+        if (includeDocumentFields && !TextUtils.isEmpty(result.number)) {
+            inputFields[FIELD_CARDNUMBER].setText(result.number);
+        }
+        if (result.gender != MrzRecognizer.Result.GENDER_UNKNOWN) {
+            switch (result.gender) {
+                case MrzRecognizer.Result.GENDER_MALE:
+                    currentGender = "male";
+                    inputFields[FIELD_GENDER].setText(LocaleController.getString(R.string.PassportMale));
+                    break;
+                case MrzRecognizer.Result.GENDER_FEMALE:
+                    currentGender = "female";
+                    inputFields[FIELD_GENDER].setText(LocaleController.getString(R.string.PassportFemale));
+                    break;
+            }
+        }
+        if (!TextUtils.isEmpty(result.nationality)) {
+            currentCitizeship = result.nationality;
+            String country = languageMap.get(currentCitizeship);
+            if (country != null) {
+                inputFields[FIELD_CITIZENSHIP].setText(country);
+            }
+        }
+        if (!TextUtils.isEmpty(result.issuingCountry)) {
+            currentResidence = result.issuingCountry;
+            String country = languageMap.get(currentResidence);
+            if (country != null) {
+                inputFields[FIELD_RESIDENCE].setText(country);
+            }
+        }
+        if (result.birthDay > 0 && result.birthMonth > 0 && result.birthYear > 0) {
+            inputFields[FIELD_BIRTHDAY].setText(String.format(Locale.US, "%02d.%02d.%d", result.birthDay, result.birthMonth, result.birthYear));
+        }
+        if (includeDocumentFields) {
+            if (result.expiryDay > 0 && result.expiryMonth > 0 && result.expiryYear > 0) {
+                currentExpireDate[0] = result.expiryYear;
+                currentExpireDate[1] = result.expiryMonth;
+                currentExpireDate[2] = result.expiryDay;
+                inputFields[FIELD_EXPIRE].setText(String.format(Locale.US, "%02d.%02d.%d", result.expiryDay, result.expiryMonth, result.expiryYear));
+            } else {
+                currentExpireDate[0] = currentExpireDate[1] = currentExpireDate[2] = 0;
+                inputFields[FIELD_EXPIRE].setText(LocaleController.getString(R.string.PassportNoExpireDate));
+            }
+        }
     }
 
     public void setNeedActivityResult(boolean needActivityResult) {
@@ -7270,7 +6679,6 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         private ImageView blueImageView;
         private TextView timeText;
         private TextView problemText;
-        private Bundle currentParams;
         private ProgressView progressView;
 
         private Timer timeTimer;
@@ -7503,21 +6911,32 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             nextPressed = false;
         }
 
+        private void setWaitingForCodeEvent(boolean waiting) {
+            waitingForEvent = waiting;
+            if (verificationType == 2) {
+                AndroidUtilities.setWaitingForSms(waiting);
+                if (waiting) {
+                    NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.didReceiveSmsCode);
+                } else {
+                    NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveSmsCode);
+                }
+            } else if (verificationType == 3) {
+                AndroidUtilities.setWaitingForCall(waiting);
+                if (waiting) {
+                    NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.didReceiveCall);
+                } else {
+                    NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveCall);
+                }
+            }
+        }
+
         @Override
         public void setParams(Bundle params, boolean restore) {
             if (params == null) {
                 return;
             }
-            waitingForEvent = true;
-            if (verificationType == 2) {
-                AndroidUtilities.setWaitingForSms(true);
-                NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.didReceiveSmsCode);
-            } else if (verificationType == 3) {
-                AndroidUtilities.setWaitingForCall(true);
-                NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.didReceiveCall);
-            }
+            setWaitingForCodeEvent(true);
 
-            currentParams = params;
             phone = params.getString("phone");
             phoneHash = params.getString("phoneHash");
             timeout = time = params.getInt("timeout");
@@ -7748,9 +7167,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                             }
                             destroyTimer();
                             if (verificationType == 3) {
-                                AndroidUtilities.setWaitingForCall(false);
-                                NotificationCenter.getGlobalInstance().removeObserver(PhoneConfirmationView.this, NotificationCenter.didReceiveCall);
-                                waitingForEvent = false;
+                                setWaitingForCodeEvent(false);
                                 destroyCodeTimer();
                                 resendCode();
                             } else if (verificationType == 2 || verificationType == 4) {
@@ -7770,9 +7187,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                                         }
                                     }, ConnectionsManager.RequestFlagFailOnServerErrors);
                                 } else if (nextType == 3) {
-                                    AndroidUtilities.setWaitingForSms(false);
-                                    NotificationCenter.getGlobalInstance().removeObserver(PhoneConfirmationView.this, NotificationCenter.didReceiveSmsCode);
-                                    waitingForEvent = false;
+                                    setWaitingForCodeEvent(false);
                                     destroyCodeTimer();
                                     resendCode();
                                 }
@@ -7820,14 +7235,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 return;
             }
             nextPressed = true;
-            if (verificationType == 2) {
-                AndroidUtilities.setWaitingForSms(false);
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveSmsCode);
-            } else if (verificationType == 3) {
-                AndroidUtilities.setWaitingForCall(false);
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveCall);
-            }
-            waitingForEvent = false;
+            setWaitingForCodeEvent(false);
             showEditDoneProgress(true, true);
             final TL_account.verifyPhone req = new TL_account.verifyPhone();
             req.phone_number = phone;
@@ -7847,14 +7255,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                     if (verificationType == 3 && (nextType == 4 || nextType == 2) || verificationType == 2 && (nextType == 4 || nextType == 3) || verificationType == 4 && nextType == 2) {
                         createTimer();
                     }
-                    if (verificationType == 2) {
-                        AndroidUtilities.setWaitingForSms(true);
-                        NotificationCenter.getGlobalInstance().addObserver(PhoneConfirmationView.this, NotificationCenter.didReceiveSmsCode);
-                    } else if (verificationType == 3) {
-                        AndroidUtilities.setWaitingForCall(true);
-                        NotificationCenter.getGlobalInstance().addObserver(PhoneConfirmationView.this, NotificationCenter.didReceiveCall);
-                    }
-                    waitingForEvent = true;
+                    setWaitingForCodeEvent(true);
                     if (verificationType != 3) {
                         AlertsCreator.processError(currentAccount, error, PassportActivity.this, req);
                     }
@@ -7896,29 +7297,14 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
 
             destroyTimer();
             destroyCodeTimer();
-            currentParams = null;
-            if (verificationType == 2) {
-                AndroidUtilities.setWaitingForSms(false);
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveSmsCode);
-            } else if (verificationType == 3) {
-                AndroidUtilities.setWaitingForCall(false);
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveCall);
-            }
-            waitingForEvent = false;
+            setWaitingForCodeEvent(false);
             return true;
         }
 
         @Override
         public void onDestroyActivity() {
             super.onDestroyActivity();
-            if (verificationType == 2) {
-                AndroidUtilities.setWaitingForSms(false);
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveSmsCode);
-            } else if (verificationType == 3) {
-                AndroidUtilities.setWaitingForCall(false);
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveCall);
-            }
-            waitingForEvent = false;
+            setWaitingForCodeEvent(false);
             destroyTimer();
             destroyCodeTimer();
         }
@@ -8016,9 +7402,6 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         arrayList.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_SEARCH, null, null, null, null, Theme.key_actionBarDefaultSearch));
         arrayList.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_SEARCHPLACEHOLDER, null, null, null, null, Theme.key_actionBarDefaultSearchPlaceholder));
 
-        if (extraBackgroundView2 != null) {
-        }
-
         for (int a = 0; a < dividers.size(); a++) {
             arrayList.add(new ThemeDescription(dividers.get(a), ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_divider));
         }
@@ -8037,13 +7420,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
 
 
         if (inputFields != null) {
-            for (int a = 0; a < inputFields.length; a++) {
-                arrayList.add(new ThemeDescription((View) inputFields[a].getParent(), ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_windowBackgroundWhite));
-                arrayList.add(new ThemeDescription(inputFields[a], ThemeDescription.FLAG_HINTTEXTCOLOR | ThemeDescription.FLAG_PROGRESSBAR, null, null, null, null, Theme.key_windowBackgroundWhiteBlueHeader));
-                arrayList.add(new ThemeDescription(inputFields[a], ThemeDescription.FLAG_BACKGROUNDFILTER, null, null, null, null, Theme.key_windowBackgroundWhiteInputField));
-                arrayList.add(new ThemeDescription(inputFields[a], ThemeDescription.FLAG_BACKGROUNDFILTER | ThemeDescription.FLAG_DRAWABLESELECTEDSTATE, null, null, null, null, Theme.key_windowBackgroundWhiteInputFieldActivated));
-                arrayList.add(new ThemeDescription(inputFields[a], ThemeDescription.FLAG_BACKGROUNDFILTER | ThemeDescription.FLAG_PROGRESSBAR, null, null, null, null, Theme.key_text_RedRegular));
-            }
+            addInputFieldThemeDescriptions(arrayList, inputFields);
         } else {
             arrayList.add(new ThemeDescription(null, ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_windowBackgroundWhiteBlackText));
             arrayList.add(new ThemeDescription(null, ThemeDescription.FLAG_HINTTEXTCOLOR, null, null, null, null, Theme.key_windowBackgroundWhiteHintText));
@@ -8054,13 +7431,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         }
 
         if (inputExtraFields != null) {
-            for (int a = 0; a < inputExtraFields.length; a++) {
-                arrayList.add(new ThemeDescription((View) inputExtraFields[a].getParent(), ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_windowBackgroundWhite));
-                arrayList.add(new ThemeDescription(inputExtraFields[a], ThemeDescription.FLAG_HINTTEXTCOLOR | ThemeDescription.FLAG_PROGRESSBAR, null, null, null, null, Theme.key_windowBackgroundWhiteBlueHeader));
-                arrayList.add(new ThemeDescription(inputExtraFields[a], ThemeDescription.FLAG_BACKGROUNDFILTER, null, null, null, null, Theme.key_windowBackgroundWhiteInputField));
-                arrayList.add(new ThemeDescription(inputExtraFields[a], ThemeDescription.FLAG_BACKGROUNDFILTER | ThemeDescription.FLAG_DRAWABLESELECTEDSTATE, null, null, null, null, Theme.key_windowBackgroundWhiteInputFieldActivated));
-                arrayList.add(new ThemeDescription(inputExtraFields[a], ThemeDescription.FLAG_BACKGROUNDFILTER | ThemeDescription.FLAG_PROGRESSBAR, null, null, null, null, Theme.key_text_RedRegular));
-            }
+            addInputFieldThemeDescriptions(arrayList, inputExtraFields);
         }
 
         arrayList.add(new ThemeDescription(emptyView, ThemeDescription.FLAG_PROGRESSBAR, null, null, null, null, Theme.key_progressCircle));
@@ -8072,6 +7443,16 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
 
 
         return arrayList;
+    }
+
+    private static void addInputFieldThemeDescriptions(ArrayList<ThemeDescription> arrayList, EditTextBoldCursor[] fields) {
+        for (int a = 0; a < fields.length; a++) {
+            arrayList.add(new ThemeDescription((View) fields[a].getParent(), ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_windowBackgroundWhite));
+            arrayList.add(new ThemeDescription(fields[a], ThemeDescription.FLAG_HINTTEXTCOLOR | ThemeDescription.FLAG_PROGRESSBAR, null, null, null, null, Theme.key_windowBackgroundWhiteBlueHeader));
+            arrayList.add(new ThemeDescription(fields[a], ThemeDescription.FLAG_BACKGROUNDFILTER, null, null, null, null, Theme.key_windowBackgroundWhiteInputField));
+            arrayList.add(new ThemeDescription(fields[a], ThemeDescription.FLAG_BACKGROUNDFILTER | ThemeDescription.FLAG_DRAWABLESELECTEDSTATE, null, null, null, null, Theme.key_windowBackgroundWhiteInputFieldActivated));
+            arrayList.add(new ThemeDescription(fields[a], ThemeDescription.FLAG_BACKGROUNDFILTER | ThemeDescription.FLAG_PROGRESSBAR, null, null, null, null, Theme.key_text_RedRegular));
+        }
     }
 
     /** theme editor: colors this page shows (former ThemeDescription keys) */
