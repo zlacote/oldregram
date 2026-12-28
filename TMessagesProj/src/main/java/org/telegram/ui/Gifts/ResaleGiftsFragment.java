@@ -254,7 +254,7 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
         fragmentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
 
         emptyView = new LargeEmptyView(context, v -> {
-            final boolean nothingToReset = list.notSelectedBackdropAttributes.isEmpty() && list.notSelectedModelAttributes.isEmpty() && list.notSelectedPatternAttributes.isEmpty() && !list.hasListingFilters()
+            final boolean nothingToReset = !list.hasAttributeSelection() && !list.hasListingFilters()
                 && TextUtils.isEmpty(list.getQuery());
             if (simpleActionBar.isSearchFieldVisible()) {
                 // the query is a filter too; closing the search drops it
@@ -263,9 +263,7 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
                 simpleActionBar.closeSearchField();
             }
             list.setQuery(null);
-            list.notSelectedBackdropAttributes.clear();
-            list.notSelectedModelAttributes.clear();
-            list.notSelectedPatternAttributes.clear();
+            list.clearAttributeSelection();
             if (nothingToReset) {
                 // the sources picked when the catalog opens are what is empty: all the shown ones instead, or a source
                 // that is shown but not picked by default ("For Grams" next to the default Stars) can't be reached
@@ -395,9 +393,7 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
         clearFiltersButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(22), 0, Theme.multAlpha(getThemedColor(Theme.key_featuredStickers_addButton), 0.10f)));
         clearFiltersButton.setGravity(Gravity.CENTER);
         clearFiltersContainer.setOnClickListener(v -> {
-            list.notSelectedBackdropAttributes.clear();
-            list.notSelectedModelAttributes.clear();
-            list.notSelectedPatternAttributes.clear();
+            list.clearAttributeSelection();
             list.reload();
         });
         clearFiltersContainer.addView(clearFiltersButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT));
@@ -422,16 +418,7 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
         addFilterPill(sortButton, false);
         sortButton.setOnClickListener(v -> {
             if (!filtersShown) return;
-            final ItemOptions options = ItemOptions.makeOptions(this, sortButton)
-                .add(R.drawable.menu_sort_value, getString(ResaleGiftsList.Sorting.BY_PRICE.buttonStringResId), () -> {
-                    list.setSorting(ResaleGiftsList.Sorting.BY_PRICE);
-                })
-                .add(R.drawable.menu_sort_date, getString(ResaleGiftsList.Sorting.BY_DATE.buttonStringResId), () -> {
-                    list.setSorting(ResaleGiftsList.Sorting.BY_DATE);
-                })
-                .add(R.drawable.menu_sort_number, getString(ResaleGiftsList.Sorting.BY_NUMBER.buttonStringResId), () -> {
-                    list.setSorting(ResaleGiftsList.Sorting.BY_NUMBER);
-                });
+            final ItemOptions options = addSortingOptions(ItemOptions.makeOptions(this, sortButton), list);
             // a single shown source can't be unpicked: nothing to choose then
             final int sources = (list.canFilterTon() ? 1 : 0) + (list.canFilterStars() ? 1 : 0) + (list.canFilterFragment() ? 1 : 0);
             if (sources > 1) {
@@ -478,359 +465,38 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
         modelButton = new Filter(context, resourceProvider, true);
         modelButton.setValue(getString(R.string.Gift2AttributeModel));
         addFilterPill(modelButton, false);
-        modelButton.setOnClickListener(v -> {
-            if (!filtersShown) return;
-            if (list.modelAttributes.isEmpty()) return;
-            final ItemOptions ie = ItemOptions.makeOptions(this, modelButton, false, true)
-                .setDrawScrim(false)
-                .setOnTopOfScrim()
-                .translate(0, dp(-8))
-                .needsFocus();
-            ie.setOnDismiss(() -> {
-                if (ie.actionBarPopupWindow != null) {
-                    AndroidUtilities.hideKeyboard(ie.actionBarPopupWindow.getContentView());
-                }
-            });
-
-            final String[] query = new String[] { "" };
-            final ArrayList<TL_stars.starGiftAttributeModel> attributes = new ArrayList<>(list.modelAttributes);
-            Collections.sort(attributes, (a, b) -> {
-                final Integer aCount = list.modelAttributesCounter.get(a.document.id);
-                final Integer bCount = list.modelAttributesCounter.get(b.document.id);
-                if (aCount == null) return 1;
-                if (bCount == null) return -1;
-                return bCount - aCount;
-            });
-            // several values are often picked at once: a click toggles in place, the menu stays open
-            final UniversalRecyclerView[] listViewRef = new UniversalRecyclerView[1];
-            final UniversalRecyclerView listView = new UniversalRecyclerView(this, (items, adapter) -> {
-                final String q = query[0].toLowerCase(), tq = AndroidUtilities.translitSafe(q);
-                final boolean allSelected = list.notSelectedModelAttributes.isEmpty();
-                for (TL_stars.starGiftAttributeModel attr : attributes) {
-                    final boolean checked = !list.notSelectedModelAttributes.contains(attr.document.id);
-                    if (TextUtils.isEmpty(q) || attr.name.toLowerCase().startsWith(q) || attr.name.toLowerCase().startsWith(tq) || attr.name.toLowerCase().contains(" " + q) || attr.name.toLowerCase().contains(" " + tq)) {
-                        final Integer counter = list.modelAttributesCounter.get(attr.document.id);
-                        items.add(ModelItem.Factory.asModel(attr, counter == null ? 0 : counter, q).setChecked(!TextUtils.isEmpty(q) ? !allSelected && checked : checked));
-                    }
-                }
-                if (items.isEmpty()) {
-                    items.add(EmptyView.Factory.asEmptyView(getString(R.string.Gift2ResaleFiltersModelEmpty)));
-                }
-            }, (item, view, position, x, y) -> {
-                final TL_stars.starGiftAttributeModel pattern = (TL_stars.starGiftAttributeModel) item.object;
-                final long document_id = pattern.document.id;
-                final boolean checked = !list.notSelectedModelAttributes.contains(document_id);
-                if (checked) {
-                    if (list.notSelectedModelAttributes.isEmpty()) {
-                        for (TL_stars.starGiftAttributeModel attr1 : list.modelAttributes) {
-                            if (attr1.document.id != document_id) {
-                                list.notSelectedModelAttributes.add(attr1.document.id);
-                            }
-                        }
-                    } else {
-                        list.notSelectedModelAttributes.add(document_id);
-                    }
-                } else {
-                    list.notSelectedModelAttributes.remove(document_id);
-                }
-                list.reload();
-                if (listViewRef[0] != null) listViewRef[0].adapter.update(true);
-            }, null) {
-                @Override
-                protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                    super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(
-                        Math.min((int) (AndroidUtilities.displaySize.y * 0.35f), MeasureSpec.getSize(heightMeasureSpec)),
-                        MeasureSpec.getMode(heightMeasureSpec)
-                    ));
-                }
-            };
-            listView.adapter.setApplyBackground(false);
-            listViewRef[0] = listView;
-            setMenuListFading(listView);
-
-            FrameLayout searchLayout = new FrameLayout(context);
-            ImageView searchIcon = new ImageView(context);
-            searchIcon.setScaleType(ImageView.ScaleType.CENTER);
-            searchIcon.setImageResource(R.drawable.smiles_inputsearch);
-            ThemeBind.colorFilter(searchIcon, Theme.key_actionBarDefaultSubmenuItemIcon, getResourceProvider(), PorterDuff.Mode.SRC_IN);
-            searchLayout.addView(searchIcon, LayoutHelper.createFrame(24, 24, Gravity.CENTER_VERTICAL | Gravity.LEFT, 10, 0, 0, 0));
-            EditTextCaption editText = new EditTextCaption(context, resourceProvider);
-            editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            editText.setInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-            editText.setRawInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-            ThemeBind.hintTextColor(editText, Theme.key_windowBackgroundWhiteGrayText3, resourceProvider);
-            ThemeBind.cursorColor(editText, Theme.key_windowBackgroundWhiteBlackText, resourceProvider);
-            editText.setCursorSize(dp(19));
-            editText.setCursorWidth(1.5f);
-            editText.setHint(getString(R.string.Gift2ResaleFiltersSearch));
-            ThemeBind.textColor(editText, Theme.key_actionBarDefaultSubmenuItem, resourceProvider);
-            editText.setBackground(null);
-            searchLayout.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.LEFT, 43, 0, 8, 0));
-            editText.addTextChangedListener(new TextWatcher() {
-                @Override
-                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-                @Override
-                public void onTextChanged(CharSequence s, int start, int before, int count) {}
-                @Override
-                public void afterTextChanged(Editable s) {
-                    query[0] = s.toString();
-                    listView.adapter.update(true);
-                }
-            });
-            if (attributes.size() > 8) {
-                ie.addView(searchLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44));
-                ie.addGap();
-            }
-            if (!list.notSelectedModelAttributes.isEmpty()) {
-                ie.add(R.drawable.msg_select, getString(R.string.SelectAll), () -> {
-                    if (list.notSelectedModelAttributes.isEmpty()) return;
-                    list.notSelectedModelAttributes.clear();
-                    list.reload();
-                    if (listViewRef[0] != null) listViewRef[0].adapter.update(true);
-                    ie.dontDismiss();
-                });
-            }
-            ie.addView(listView);
-            showFilterMenu(modelButton, ie);
-        });
+        modelButton.setOnClickListener(v -> showResaleAttributeMenu(
+            modelButton,
+            list.modelAttributes,
+            list.notSelectedModelAttributes,
+            list.modelAttributesCounter,
+            R.string.Gift2ResaleFiltersModelEmpty,
+            MODEL_ATTRIBUTE_ADAPTER
+        ));
 
         backdropButton = new Filter(context, resourceProvider, true);
         backdropButton.setValue(getString(R.string.Gift2AttributeBackdrop));
         addFilterPill(backdropButton, false);
-        backdropButton.setOnClickListener(v -> {
-            if (!filtersShown) return;
-            if (list.backdropAttributes.isEmpty()) return;
-            final ItemOptions ie = ItemOptions.makeOptions(this, backdropButton, false, true)
-                .setDrawScrim(false)
-                .setOnTopOfScrim()
-                .translate(0, dp(-8))
-                .needsFocus();
-            ie.setOnDismiss(() -> {
-                if (ie.actionBarPopupWindow != null) {
-                    AndroidUtilities.hideKeyboard(ie.actionBarPopupWindow.getContentView());
-                }
-            });
-
-            final String[] query = new String[] { "" };
-            final ArrayList<TL_stars.starGiftAttributeBackdrop> attributes = new ArrayList<>(list.backdropAttributes);
-            Collections.sort(attributes, (a, b) -> {
-                final Integer aCount = list.backdropAttributesCounter.get(a.backdrop_id);
-                final Integer bCount = list.backdropAttributesCounter.get(b.backdrop_id);
-                if (aCount == null) return 1;
-                if (bCount == null) return -1;
-                return bCount - aCount;
-            });
-            // several values are often picked at once: a click toggles in place, the menu stays open
-            final UniversalRecyclerView[] listViewRef = new UniversalRecyclerView[1];
-            final UniversalRecyclerView listView = new UniversalRecyclerView(this, (items, adapter) -> {
-                final String q = query[0].toLowerCase(), tq = AndroidUtilities.translitSafe(q);
-                final boolean allSelected = list.notSelectedBackdropAttributes.isEmpty();
-                for (TL_stars.starGiftAttributeBackdrop attr : attributes) {
-                    final boolean checked = !list.notSelectedBackdropAttributes.contains(attr.backdrop_id);
-                    if (TextUtils.isEmpty(q) || attr.name.toLowerCase().startsWith(q) || attr.name.toLowerCase().startsWith(tq) || attr.name.toLowerCase().contains(" " + q) || attr.name.toLowerCase().contains(" " + tq)) {
-                        final Integer counter = list.backdropAttributesCounter.get(attr.backdrop_id);
-                        items.add(BackdropItem.Factory.asBackdrop(attr, counter == null ? 0 : counter, q).setChecked(!TextUtils.isEmpty(q) ? !allSelected && checked : checked));
-                    }
-                }
-                if (items.isEmpty()) {
-                    items.add(EmptyView.Factory.asEmptyView(getString(R.string.Gift2ResaleFiltersBackdropEmpty)));
-                }
-            }, (item, view, position, x, y) -> {
-                final TL_stars.starGiftAttributeBackdrop backdrop = (TL_stars.starGiftAttributeBackdrop) item.object;
-                final int backdrop_id = backdrop.backdrop_id;
-                final boolean checked = !list.notSelectedBackdropAttributes.contains(backdrop_id);
-                if (checked) {
-                    if (list.notSelectedBackdropAttributes.isEmpty()) {
-                        for (TL_stars.starGiftAttributeBackdrop attr1 : list.backdropAttributes) {
-                            if (attr1.backdrop_id != backdrop_id) {
-                                list.notSelectedBackdropAttributes.add(attr1.backdrop_id);
-                            }
-                        }
-                    } else {
-                        list.notSelectedBackdropAttributes.add(backdrop_id);
-                    }
-                } else {
-                    list.notSelectedBackdropAttributes.remove(backdrop_id);
-                }
-                list.reload();
-                if (listViewRef[0] != null) listViewRef[0].adapter.update(true);
-            }, null) {
-                @Override
-                protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                    super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(
-                        Math.min((int) (AndroidUtilities.displaySize.y * 0.35f), MeasureSpec.getSize(heightMeasureSpec)),
-                        MeasureSpec.getMode(heightMeasureSpec)
-                    ));
-                }
-            };
-            listView.adapter.setApplyBackground(false);
-            listViewRef[0] = listView;
-            setMenuListFading(listView);
-
-            FrameLayout searchLayout = new FrameLayout(context);
-            ImageView searchIcon = new ImageView(context);
-            searchIcon.setScaleType(ImageView.ScaleType.CENTER);
-            searchIcon.setImageResource(R.drawable.smiles_inputsearch);
-            ThemeBind.colorFilter(searchIcon, Theme.key_actionBarDefaultSubmenuItemIcon, getResourceProvider(), PorterDuff.Mode.SRC_IN);
-            searchLayout.addView(searchIcon, LayoutHelper.createFrame(24, 24, Gravity.CENTER_VERTICAL | Gravity.LEFT, 10, 0, 0, 0));
-            EditTextCaption editText = new EditTextCaption(context, resourceProvider);
-            editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            editText.setInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-            editText.setRawInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-            ThemeBind.hintTextColor(editText, Theme.key_windowBackgroundWhiteGrayText3, resourceProvider);
-            ThemeBind.cursorColor(editText, Theme.key_windowBackgroundWhiteBlackText, resourceProvider);
-            editText.setCursorSize(dp(19));
-            editText.setCursorWidth(1.5f);
-            editText.setHint(getString(R.string.Gift2ResaleFiltersSearch));
-            ThemeBind.textColor(editText, Theme.key_actionBarDefaultSubmenuItem, resourceProvider);
-            editText.setBackground(null);
-            searchLayout.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.LEFT, 43, 0, 8, 0));
-            editText.addTextChangedListener(new TextWatcher() {
-                @Override
-                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-                @Override
-                public void onTextChanged(CharSequence s, int start, int before, int count) {}
-                @Override
-                public void afterTextChanged(Editable s) {
-                    query[0] = s.toString();
-                    listView.adapter.update(true);
-                }
-            });
-            if (attributes.size() > 8) {
-                ie.addView(searchLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44));
-                ie.addGap();
-            }
-            if (!list.notSelectedBackdropAttributes.isEmpty()) {
-                ie.add(R.drawable.msg_select, getString(R.string.SelectAll), () -> {
-                    if (list.notSelectedBackdropAttributes.isEmpty()) return;
-                    list.notSelectedBackdropAttributes.clear();
-                    list.reload();
-                    if (listViewRef[0] != null) listViewRef[0].adapter.update(true);
-                    ie.dontDismiss();
-                });
-            }
-            ie.addView(listView);
-            showFilterMenu(backdropButton, ie);
-        });
+        backdropButton.setOnClickListener(v -> showResaleAttributeMenu(
+            backdropButton,
+            list.backdropAttributes,
+            list.notSelectedBackdropAttributes,
+            list.backdropAttributesCounter,
+            R.string.Gift2ResaleFiltersBackdropEmpty,
+            BACKDROP_ATTRIBUTE_ADAPTER
+        ));
 
         patternButton = new Filter(context, resourceProvider, true);
         patternButton.setValue(getString(R.string.Gift2AttributeSymbol));
         addFilterPill(patternButton, true);
-        patternButton.setOnClickListener(v -> {
-            if (!filtersShown) return;
-            if (list.patternAttributes.isEmpty()) return;
-            final ItemOptions ie = ItemOptions.makeOptions(this, patternButton, false, true)
-                .setDrawScrim(false)
-                .setOnTopOfScrim()
-                .translate(0, dp(-8))
-                .needsFocus();
-            ie.setOnDismiss(() -> {
-                if (ie.actionBarPopupWindow != null) {
-                    AndroidUtilities.hideKeyboard(ie.actionBarPopupWindow.getContentView());
-                }
-            });
-
-            final String[] query = new String[] { "" };
-            final ArrayList<TL_stars.starGiftAttributePattern> attributes = new ArrayList<>(list.patternAttributes);
-            Collections.sort(attributes, (a, b) -> {
-                final Integer aCount = list.patternAttributesCounter.get(a.document.id);
-                final Integer bCount = list.patternAttributesCounter.get(b.document.id);
-                if (aCount == null) return 1;
-                if (bCount == null) return -1;
-                return bCount - aCount;
-            });
-            // several values are often picked at once: a click toggles in place, the menu stays open
-            final UniversalRecyclerView[] listViewRef = new UniversalRecyclerView[1];
-            final UniversalRecyclerView listView = new UniversalRecyclerView(this, (items, adapter) -> {
-                final String q = query[0].toLowerCase(), tq = AndroidUtilities.translitSafe(q);
-                final boolean allSelected = list.notSelectedPatternAttributes.isEmpty();
-                for (TL_stars.starGiftAttributePattern attr : attributes) {
-                    final boolean checked = !list.notSelectedPatternAttributes.contains(attr.document.id);
-                    if (TextUtils.isEmpty(q) || attr.name.toLowerCase().startsWith(q) || attr.name.toLowerCase().startsWith(tq) || attr.name.toLowerCase().contains(" " + q) || attr.name.toLowerCase().contains(" " + tq)) {
-                        final Integer counter = list.patternAttributesCounter.get(attr.document.id);
-                        items.add(PatternItem.Factory.asPattern(attr, counter == null ? 0 : counter, q).setChecked(!TextUtils.isEmpty(q) ? !allSelected && checked : checked));
-                    }
-                }
-                if (items.isEmpty()) {
-                    items.add(EmptyView.Factory.asEmptyView(getString(R.string.Gift2ResaleFiltersSymbolEmpty)));
-                }
-            }, (item, view, position, x, y) -> {
-                final TL_stars.starGiftAttributePattern pattern = (TL_stars.starGiftAttributePattern) item.object;
-                final long document_id = pattern.document.id;
-                final boolean checked = !list.notSelectedPatternAttributes.contains(document_id);
-                if (checked) {
-                    if (list.notSelectedPatternAttributes.isEmpty()) {
-                        for (TL_stars.starGiftAttributePattern attr1 : list.patternAttributes) {
-                            if (attr1.document.id != document_id) {
-                                list.notSelectedPatternAttributes.add(attr1.document.id);
-                            }
-                        }
-                    } else {
-                        list.notSelectedPatternAttributes.add(document_id);
-                    }
-                } else {
-                    list.notSelectedPatternAttributes.remove(document_id);
-                }
-                list.reload();
-                if (listViewRef[0] != null) listViewRef[0].adapter.update(true);
-            }, null) {
-                @Override
-                protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                    super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(
-                        Math.min((int) (AndroidUtilities.displaySize.y * 0.35f), MeasureSpec.getSize(heightMeasureSpec)),
-                        MeasureSpec.getMode(heightMeasureSpec)
-                    ));
-                }
-            };
-            listView.adapter.setApplyBackground(false);
-            listViewRef[0] = listView;
-            setMenuListFading(listView);
-
-            FrameLayout searchLayout = new FrameLayout(context);
-            ImageView searchIcon = new ImageView(context);
-            searchIcon.setScaleType(ImageView.ScaleType.CENTER);
-            searchIcon.setImageResource(R.drawable.smiles_inputsearch);
-            ThemeBind.colorFilter(searchIcon, Theme.key_actionBarDefaultSubmenuItemIcon, getResourceProvider(), PorterDuff.Mode.SRC_IN);
-            searchLayout.addView(searchIcon, LayoutHelper.createFrame(24, 24, Gravity.CENTER_VERTICAL | Gravity.LEFT, 10, 0, 0, 0));
-            EditTextCaption editText = new EditTextCaption(context, resourceProvider);
-            editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            editText.setInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-            editText.setRawInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-            ThemeBind.hintTextColor(editText, Theme.key_windowBackgroundWhiteGrayText3, resourceProvider);
-            ThemeBind.cursorColor(editText, Theme.key_windowBackgroundWhiteBlackText, resourceProvider);
-            editText.setCursorSize(dp(19));
-            editText.setCursorWidth(1.5f);
-            editText.setHint(getString(R.string.Gift2ResaleFiltersSearch));
-            ThemeBind.textColor(editText, Theme.key_actionBarDefaultSubmenuItem, resourceProvider);
-            editText.setBackground(null);
-            searchLayout.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.LEFT, 43, 0, 8, 0));
-            editText.addTextChangedListener(new TextWatcher() {
-                @Override
-                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-                @Override
-                public void onTextChanged(CharSequence s, int start, int before, int count) {}
-                @Override
-                public void afterTextChanged(Editable s) {
-                    query[0] = s.toString();
-                    listView.adapter.update(true);
-                }
-            });
-            if (attributes.size() > 8) {
-                ie.addView(searchLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44));
-                ie.addGap();
-            }
-            if (!list.notSelectedPatternAttributes.isEmpty()) {
-                ie.add(R.drawable.msg_select, getString(R.string.SelectAll), () -> {
-                    if (list.notSelectedPatternAttributes.isEmpty()) return;
-                    list.notSelectedPatternAttributes.clear();
-                    list.reload();
-                    if (listViewRef[0] != null) listViewRef[0].adapter.update(true);
-                    ie.dontDismiss();
-                });
-            }
-            ie.addView(listView);
-            showFilterMenu(patternButton, ie);
-        });
+        patternButton.setOnClickListener(v -> showResaleAttributeMenu(
+            patternButton,
+            list.patternAttributes,
+            list.notSelectedPatternAttributes,
+            list.patternAttributesCounter,
+            R.string.Gift2ResaleFiltersSymbolEmpty,
+            PATTERN_ATTRIBUTE_ADAPTER
+        ));
 
         fireworksOverlay = new FireworksOverlay(getContext());
         fragmentView.addView(fireworksOverlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -840,19 +506,299 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
         return fragmentView;
     }
 
-    /** A filter on a pill of glass under the header, like the header's buttons; its menu grows out of the pill. */
-    private void addFilterPill(Filter filter, boolean last) {
+    private interface AttributeAdapter<T, K> {
+        K getId(T attr);
+        String getName(T attr);
+        UItem toItem(T attr, int counter, String query);
+    }
+
+    private static final AttributeAdapter<TL_stars.starGiftAttributeModel, Long> MODEL_ATTRIBUTE_ADAPTER = new AttributeAdapter<TL_stars.starGiftAttributeModel, Long>() {
+        @Override
+        public Long getId(TL_stars.starGiftAttributeModel attr) {
+            return attr.document.id;
+        }
+        @Override
+        public String getName(TL_stars.starGiftAttributeModel attr) {
+            return attr.name;
+        }
+        @Override
+        public UItem toItem(TL_stars.starGiftAttributeModel attr, int counter, String query) {
+            return ModelItem.Factory.asModel(attr, counter, query);
+        }
+    };
+
+    private static final AttributeAdapter<TL_stars.starGiftAttributeBackdrop, Integer> BACKDROP_ATTRIBUTE_ADAPTER = new AttributeAdapter<TL_stars.starGiftAttributeBackdrop, Integer>() {
+        @Override
+        public Integer getId(TL_stars.starGiftAttributeBackdrop attr) {
+            return attr.backdrop_id;
+        }
+        @Override
+        public String getName(TL_stars.starGiftAttributeBackdrop attr) {
+            return attr.name;
+        }
+        @Override
+        public UItem toItem(TL_stars.starGiftAttributeBackdrop attr, int counter, String query) {
+            return BackdropItem.Factory.asBackdrop(attr, counter, query);
+        }
+    };
+
+    private static final AttributeAdapter<TL_stars.starGiftAttributePattern, Long> PATTERN_ATTRIBUTE_ADAPTER = new AttributeAdapter<TL_stars.starGiftAttributePattern, Long>() {
+        @Override
+        public Long getId(TL_stars.starGiftAttributePattern attr) {
+            return attr.document.id;
+        }
+        @Override
+        public String getName(TL_stars.starGiftAttributePattern attr) {
+            return attr.name;
+        }
+        @Override
+        public UItem toItem(TL_stars.starGiftAttributePattern attr, int counter, String query) {
+            return PatternItem.Factory.asPattern(attr, counter, query);
+        }
+    };
+
+    private static ItemOptions addSortingOptions(ItemOptions options, ResaleGiftsList resaleList) {
+        return options
+            .add(R.drawable.menu_sort_value, getString(ResaleGiftsList.Sorting.BY_PRICE.buttonStringResId), () -> resaleList.setSorting(ResaleGiftsList.Sorting.BY_PRICE))
+            .add(R.drawable.menu_sort_date, getString(ResaleGiftsList.Sorting.BY_DATE.buttonStringResId), () -> resaleList.setSorting(ResaleGiftsList.Sorting.BY_DATE))
+            .add(R.drawable.menu_sort_number, getString(ResaleGiftsList.Sorting.BY_NUMBER.buttonStringResId), () -> resaleList.setSorting(ResaleGiftsList.Sorting.BY_NUMBER));
+    }
+
+    private static boolean matchesSearchQuery(@Nullable String name, String q, String tq) {
+        if (TextUtils.isEmpty(q)) return true;
+        final String lower = name == null ? "" : name.toLowerCase();
+        return lower.startsWith(q) || lower.startsWith(tq) || lower.contains(" " + q) || lower.contains(" " + tq);
+    }
+
+    private static ItemOptions createFilterItemOptions(
+        @Nullable BaseFragment fragment,
+        @Nullable ViewGroup container,
+        Theme.ResourcesProvider resourcesProvider,
+        View anchor
+    ) {
+        final ItemOptions ie = (fragment != null
+            ? ItemOptions.makeOptions(fragment, anchor, false, true)
+            : ItemOptions.makeOptions(container, resourcesProvider, anchor, false, true))
+            .setDrawScrim(false)
+            .setOnTopOfScrim()
+            .translate(0, dp(-8))
+            .needsFocus();
+        ie.setOnDismiss(() -> {
+            if (ie.actionBarPopupWindow != null) {
+                AndroidUtilities.hideKeyboard(ie.actionBarPopupWindow.getContentView());
+            }
+        });
+        return ie;
+    }
+
+    private static UniversalRecyclerView createMenuRecyclerView(
+        @Nullable BaseFragment fragment,
+        Context context,
+        int currentAccount,
+        Theme.ResourcesProvider resourcesProvider,
+        Utilities.Callback2<ArrayList<UItem>, UniversalAdapter> fillItems,
+        Utilities.Callback5<UItem, View, Integer, Float, Float> onClick,
+        boolean fading
+    ) {
+        final UniversalRecyclerView listView = new UniversalRecyclerView(
+            fragment != null ? fragment.getContext() : context,
+            fragment != null ? fragment.getCurrentAccount() : currentAccount,
+            fragment != null ? fragment.getClassGuid() : 0,
+            fillItems,
+            onClick,
+            null,
+            fragment != null ? fragment.getResourceProvider() : resourcesProvider
+        ) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(
+                    Math.min((int) (AndroidUtilities.displaySize.y * 0.35f), MeasureSpec.getSize(heightMeasureSpec)),
+                    MeasureSpec.getMode(heightMeasureSpec)
+                ));
+            }
+        };
+        listView.adapter.setApplyBackground(false);
+        if (fading) {
+            setMenuListFading(listView);
+        }
+        return listView;
+    }
+
+    private static FrameLayout createFilterSearchLayout(
+        Context context,
+        Theme.ResourcesProvider resourcesProvider,
+        Utilities.Callback<String> onQueryChanged
+    ) {
+        final FrameLayout searchLayout = new FrameLayout(context);
+        final ImageView searchIcon = new ImageView(context);
+        searchIcon.setScaleType(ImageView.ScaleType.CENTER);
+        searchIcon.setImageResource(R.drawable.smiles_inputsearch);
+        ThemeBind.colorFilter(searchIcon, Theme.key_actionBarDefaultSubmenuItemIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
+        searchLayout.addView(searchIcon, LayoutHelper.createFrame(24, 24, Gravity.CENTER_VERTICAL | Gravity.LEFT, 10, 0, 0, 0));
+        final EditTextCaption editText = new EditTextCaption(context, resourcesProvider);
+        editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        editText.setInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        editText.setRawInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        ThemeBind.hintTextColor(editText, Theme.key_windowBackgroundWhiteGrayText3, resourcesProvider);
+        ThemeBind.cursorColor(editText, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+        editText.setCursorSize(dp(19));
+        editText.setCursorWidth(1.5f);
+        editText.setHint(getString(R.string.Gift2ResaleFiltersSearch));
+        ThemeBind.textColor(editText, Theme.key_actionBarDefaultSubmenuItem, resourcesProvider);
+        editText.setBackground(null);
+        searchLayout.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.LEFT, 43, 0, 8, 0));
+        editText.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override
+            public void afterTextChanged(Editable s) {
+                onQueryChanged.run(s.toString());
+            }
+        });
+        return searchLayout;
+    }
+
+    private <T, K> void showResaleAttributeMenu(
+        Filter button,
+        ArrayList<T> sourceAttributes,
+        HashSet<K> notSelected,
+        HashMap<K, Integer> counters,
+        int emptyResId,
+        AttributeAdapter<T, K> attributeAdapter
+    ) {
+        if (!filtersShown) return;
+        showAttributeFilterMenu(
+            this, null, getContext(), currentAccount, getResourceProvider(),
+            button, list, sourceAttributes, notSelected, counters,
+            emptyResId, true, options -> showFilterMenu(button, options), attributeAdapter
+        );
+    }
+
+    private static <T, K> void showAttributeFilterMenu(
+        @Nullable BaseFragment fragment,
+        @Nullable ViewGroup container,
+        Context context,
+        int currentAccount,
+        Theme.ResourcesProvider resourcesProvider,
+        Filter button,
+        ResaleGiftsList resaleList,
+        ArrayList<T> sourceAttributes,
+        HashSet<K> notSelected,
+        HashMap<K, Integer> counters,
+        int emptyResId,
+        boolean keepOpenOnSelect,
+        @Nullable Utilities.Callback<ItemOptions> showMenu,
+        AttributeAdapter<T, K> attributeAdapter
+    ) {
+        if (sourceAttributes.isEmpty()) return;
+        final ItemOptions ie = createFilterItemOptions(fragment, container, resourcesProvider, button);
+
+        final String[] query = new String[] { "" };
+        final ArrayList<T> attributes = new ArrayList<>(sourceAttributes);
+        Collections.sort(attributes, (a, b) -> {
+            final Integer aCount = counters.get(attributeAdapter.getId(a));
+            final Integer bCount = counters.get(attributeAdapter.getId(b));
+            if (aCount == null) return 1;
+            if (bCount == null) return -1;
+            return bCount - aCount;
+        });
+        // several values are often picked at once: in the main screen a click toggles in place, the menu stays open
+        final UniversalRecyclerView[] listViewRef = new UniversalRecyclerView[1];
+        final UniversalRecyclerView listView = createMenuRecyclerView(
+            fragment, context, currentAccount, resourcesProvider,
+            (items, adapter) -> {
+                final String q = query[0].toLowerCase(), tq = AndroidUtilities.translitSafe(q);
+                final boolean allSelected = notSelected.isEmpty();
+                for (T attr : attributes) {
+                    final K id = attributeAdapter.getId(attr);
+                    final boolean checked = !notSelected.contains(id);
+                    if (matchesSearchQuery(attributeAdapter.getName(attr), q, tq)) {
+                        final Integer counter = counters.get(id);
+                        items.add(attributeAdapter.toItem(attr, counter == null ? 0 : counter, q)
+                            .setChecked(!TextUtils.isEmpty(q) ? !allSelected && checked : checked));
+                    }
+                }
+                if (items.isEmpty()) {
+                    items.add(EmptyView.Factory.asEmptyView(getString(emptyResId)));
+                }
+            },
+            (item, view, position, x, y) -> {
+                @SuppressWarnings("unchecked")
+                final T attr = (T) item.object;
+                final K id = attributeAdapter.getId(attr);
+                final boolean checked = !notSelected.contains(id);
+                if (checked) {
+                    if (notSelected.isEmpty()) {
+                        for (T attr1 : sourceAttributes) {
+                            final K id1 = attributeAdapter.getId(attr1);
+                            if (!id1.equals(id)) {
+                                notSelected.add(id1);
+                            }
+                        }
+                    } else {
+                        notSelected.add(id);
+                    }
+                } else {
+                    notSelected.remove(id);
+                }
+                resaleList.reload();
+                if (keepOpenOnSelect) {
+                    if (listViewRef[0] != null) listViewRef[0].adapter.update(true);
+                } else {
+                    ie.dismiss();
+                }
+            },
+            keepOpenOnSelect
+        );
+        listViewRef[0] = listView;
+
+        if (attributes.size() > 8) {
+            final FrameLayout searchLayout = createFilterSearchLayout(context, resourcesProvider, q -> {
+                query[0] = q;
+                listView.adapter.update(true);
+            });
+            ie.addView(searchLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44));
+            ie.addGap();
+        }
+        if (!notSelected.isEmpty()) {
+            ie.add(R.drawable.msg_select, getString(R.string.SelectAll), () -> {
+                if (notSelected.isEmpty()) return;
+                notSelected.clear();
+                resaleList.reload();
+                if (keepOpenOnSelect) {
+                    if (listViewRef[0] != null) listViewRef[0].adapter.update(true);
+                    ie.dontDismiss();
+                }
+            });
+        }
+        ie.addView(listView);
+        if (showMenu != null) {
+            showMenu.run(ie);
+        } else {
+            ie.show();
+        }
+    }
+
+    private FrameLayout createGlassPill(Context context, View content, int contentWidth, boolean last) {
         final int padding = dp(Filter.GLASS_PADDING_DP);
-        final FrameLayout pill = new FrameLayout(getContext());
+        final FrameLayout pill = new FrameLayout(context);
         pill.setPadding(padding, padding, padding, padding);
         pill.setBackground(getBaseSimpleGlass().factory.create(pill)
             .setColorProvider(filterGlassColors)
             .setRadius(dp(FILTER_HEIGHT_DP / 2f))
             .setPadding(padding));
-        pill.addView(filter, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, FILTER_HEIGHT_DP));
-        pill.setOnClickListener(v -> filter.performClick());
+        pill.addView(content, LayoutHelper.createFrame(contentWidth, FILTER_HEIGHT_DP));
         ScaleStateListAnimator.apply(pill);
         filtersContainer.addView(pill, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 0, 0, last ? 0 : Filter.GAP_MARGIN_DP, 0));
+        return pill;
+    }
+
+    /** A filter on a pill of glass under the header, like the header's buttons; its menu grows out of the pill. */
+    private void addFilterPill(Filter filter, boolean last) {
+        final FrameLayout pill = createGlassPill(getContext(), filter, LayoutHelper.WRAP_CONTENT, last);
+        pill.setOnClickListener(v -> filter.performClick());
     }
 
     private String getCollectionTitle(long giftId) {
@@ -906,95 +852,55 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
             return;
         }
         final Context context = getContext();
-        final ItemOptions ie = ItemOptions.makeOptions(this, collectionsButton, false, true)
-            .setDrawScrim(false)
-            .setOnTopOfScrim()
-            .translate(0, dp(-8))
-            .needsFocus();
-        ie.setOnDismiss(() -> {
-            if (ie.actionBarPopupWindow != null) {
-                AndroidUtilities.hideKeyboard(ie.actionBarPopupWindow.getContentView());
-            }
-        });
+        final ItemOptions ie = createFilterItemOptions(this, null, resourceProvider, collectionsButton);
 
         final String[] query = new String[] { "" };
         final UniversalRecyclerView[] listViewRef = new UniversalRecyclerView[1];
-        final UniversalRecyclerView listView = new UniversalRecyclerView(this, (items, adapter) -> {
-            final String q = query[0].toLowerCase(), tq = AndroidUtilities.translitSafe(q);
-            for (TL_stars.StarGift gift : collections) {
-                final String title = gift.title == null ? "" : gift.title.toLowerCase();
-                if (TextUtils.isEmpty(q) || title.startsWith(q) || title.startsWith(tq) || title.contains(" " + q) || title.contains(" " + tq)) {
-                    items.add(CollectionItem.Factory.asCollection(gift, q).setChecked(list.containsCollection(gift.id)));
+        final UniversalRecyclerView listView = createMenuRecyclerView(
+            this, context, currentAccount, resourceProvider,
+            (items, adapter) -> {
+                final String q = query[0].toLowerCase(), tq = AndroidUtilities.translitSafe(q);
+                for (TL_stars.StarGift gift : collections) {
+                    if (matchesSearchQuery(gift.title, q, tq)) {
+                        items.add(CollectionItem.Factory.asCollection(gift, q).setChecked(list.containsCollection(gift.id)));
+                    }
                 }
-            }
-            if (items.isEmpty()) {
-                items.add(EmptyView.Factory.asEmptyView(getString(R.string.Gift2ResaleFiltersCollectionEmpty)));
-            }
-        }, (item, view, position, x, y) -> {
-            if (!(item.object instanceof TL_stars.StarGift)) return;
-            final long id = ((TL_stars.StarGift) item.object).id;
-            final ArrayList<Long> ids = new ArrayList<>(list.getCollections());
-            if (ids.contains(id)) {
-                if (ids.size() <= 1) {
-                    AndroidUtilities.shakeViewSpring(view, -3);
-                    return;
+                if (items.isEmpty()) {
+                    items.add(EmptyView.Factory.asEmptyView(getString(R.string.Gift2ResaleFiltersCollectionEmpty)));
                 }
-                ids.remove((Long) id);
-            } else {
-                final int limit = MessagesController.getInstance(currentAccount).config.stargiftsMergedResaleCollectionsLimit.get();
-                if (ids.size() >= limit) {
-                    AndroidUtilities.shakeViewSpring(view, -3);
-                    BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_infotip, formatPluralStringComma("Gift2ResaleCollectionsLimit", limit)).show();
-                    return;
+            },
+            (item, view, position, x, y) -> {
+                if (!(item.object instanceof TL_stars.StarGift)) return;
+                final long id = ((TL_stars.StarGift) item.object).id;
+                final ArrayList<Long> ids = new ArrayList<>(list.getCollections());
+                if (ids.contains(id)) {
+                    if (ids.size() <= 1) {
+                        AndroidUtilities.shakeViewSpring(view, -3);
+                        return;
+                    }
+                    ids.remove((Long) id);
+                } else {
+                    final int limit = MessagesController.getInstance(currentAccount).config.stargiftsMergedResaleCollectionsLimit.get();
+                    if (ids.size() >= limit) {
+                        AndroidUtilities.shakeViewSpring(view, -3);
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_infotip, formatPluralStringComma("Gift2ResaleCollectionsLimit", limit)).show();
+                        return;
+                    }
+                    ids.add(id);
                 }
-                ids.add(id);
-            }
-            list.setCollections(ids);
-            updateTitle();
-            updateCollectionsButton();
-            if (listViewRef[0] != null) listViewRef[0].adapter.update(true);
-        }, null) {
-            @Override
-            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(
-                    Math.min((int) (AndroidUtilities.displaySize.y * 0.35f), MeasureSpec.getSize(heightMeasureSpec)),
-                    MeasureSpec.getMode(heightMeasureSpec)
-                ));
-            }
-        };
-        listView.adapter.setApplyBackground(false);
+                list.setCollections(ids);
+                updateTitle();
+                updateCollectionsButton();
+                if (listViewRef[0] != null) listViewRef[0].adapter.update(true);
+            },
+            true
+        );
         listViewRef[0] = listView;
-        setMenuListFading(listView);
 
         if (collections.size() > 8) {
-            final FrameLayout searchLayout = new FrameLayout(context);
-            final ImageView searchIcon = new ImageView(context);
-            searchIcon.setScaleType(ImageView.ScaleType.CENTER);
-            searchIcon.setImageResource(R.drawable.smiles_inputsearch);
-            ThemeBind.colorFilter(searchIcon, Theme.key_actionBarDefaultSubmenuItemIcon, getResourceProvider(), PorterDuff.Mode.SRC_IN);
-            searchLayout.addView(searchIcon, LayoutHelper.createFrame(24, 24, Gravity.CENTER_VERTICAL | Gravity.LEFT, 10, 0, 0, 0));
-            final EditTextCaption editText = new EditTextCaption(context, resourceProvider);
-            editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            editText.setInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-            editText.setRawInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-            ThemeBind.hintTextColor(editText, Theme.key_windowBackgroundWhiteGrayText3, resourceProvider);
-            ThemeBind.cursorColor(editText, Theme.key_windowBackgroundWhiteBlackText, resourceProvider);
-            editText.setCursorSize(dp(19));
-            editText.setCursorWidth(1.5f);
-            editText.setHint(getString(R.string.Gift2ResaleFiltersSearch));
-            ThemeBind.textColor(editText, Theme.key_actionBarDefaultSubmenuItem, resourceProvider);
-            editText.setBackground(null);
-            searchLayout.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.LEFT, 43, 0, 8, 0));
-            editText.addTextChangedListener(new TextWatcher() {
-                @Override
-                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-                @Override
-                public void onTextChanged(CharSequence s, int start, int before, int count) {}
-                @Override
-                public void afterTextChanged(Editable s) {
-                    query[0] = s.toString();
-                    listView.adapter.update(true);
-                }
+            final FrameLayout searchLayout = createFilterSearchLayout(context, getResourceProvider(), q -> {
+                query[0] = q;
+                listView.adapter.update(true);
             });
             ie.addView(searchLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44));
             ie.addGap();
@@ -1011,25 +917,16 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
 
     /** A round pill with the search icon at the start of the filters' row: opens the header's search field. */
     private void addSearchPill(Context context) {
-        final int padding = dp(Filter.GLASS_PADDING_DP);
-        final FrameLayout pill = new FrameLayout(context);
-        pill.setPadding(padding, padding, padding, padding);
-        pill.setBackground(getBaseSimpleGlass().factory.create(pill)
-            .setColorProvider(filterGlassColors)
-            .setRadius(dp(FILTER_HEIGHT_DP / 2f))
-            .setPadding(padding));
         final ImageView icon = new ImageView(context);
         icon.setScaleType(ImageView.ScaleType.CENTER);
         icon.setImageResource(R.drawable.outline_header_search);
         ThemeBind.colorFilter(icon, Theme.key_windowBackgroundWhiteBlackText, resourceProvider, PorterDuff.Mode.SRC_IN);
-        pill.addView(icon, LayoutHelper.createFrame(FILTER_HEIGHT_DP, FILTER_HEIGHT_DP));
+        final FrameLayout pill = createGlassPill(context, icon, FILTER_HEIGHT_DP, false);
         pill.setContentDescription(getString(R.string.Search));
         pill.setOnClickListener(v -> {
             if (!filtersShown) return;
             simpleActionBar.openSearchField(true);
         });
-        ScaleStateListAnimator.apply(pill);
-        filtersContainer.addView(pill, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 0, 0, Filter.GAP_MARGIN_DP, 0));
         searchPill = pill;
     }
 
@@ -1193,23 +1090,26 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
             // across several collections the server doesn't filter by model
             ((View) modelButton.getParent()).setVisibility(list.hasSeveralCollections() ? View.GONE : View.VISIBLE);
         }
-        if (modelButton != null) {
-            final int selectedCount = list.modelAttributes.size() - list.notSelectedModelAttributes.size();
-            modelButton.setValue(selectedCount <= 0 || selectedCount == list.modelAttributes.size() ? getString(R.string.Gift2ResaleFilterModel) : formatPluralStringComma("Gift2ResaleFilterModels", selectedCount));
-        }
-        if (backdropButton != null) {
-            final int selectedCount = list.backdropAttributes.size() - list.notSelectedBackdropAttributes.size();
-            backdropButton.setValue(selectedCount <= 0 || selectedCount == list.backdropAttributes.size() ? getString(R.string.Gift2ResaleFilterBackdrop) : formatPluralStringComma("Gift2ResaleFilterBackdrops", selectedCount));
-        }
-        if (patternButton != null) {
-            final int selectedCount = list.patternAttributes.size() - list.notSelectedPatternAttributes.size();
-            patternButton.setValue(selectedCount <= 0 || selectedCount == list.patternAttributes.size() ? getString(R.string.Gift2ResaleFilterSymbol) : formatPluralStringComma("Gift2ResaleFilterSymbols", selectedCount));
-        }
+        updateAttributeFilterButton(modelButton, list.modelAttributes.size(), list.notSelectedModelAttributes.size(), R.string.Gift2ResaleFilterModel, "Gift2ResaleFilterModels");
+        updateAttributeFilterButton(backdropButton, list.backdropAttributes.size(), list.notSelectedBackdropAttributes.size(), R.string.Gift2ResaleFilterBackdrop, "Gift2ResaleFilterBackdrops");
+        updateAttributeFilterButton(patternButton, list.patternAttributes.size(), list.notSelectedPatternAttributes.size(), R.string.Gift2ResaleFilterSymbol, "Gift2ResaleFilterSymbols");
         if (listView != null && isLoadingVisible()) {
             list.load();
         }
-        boolean show = (list.loading || list.getTotalCount() > 0) && (!list.notSelectedModelAttributes.isEmpty() || !list.notSelectedBackdropAttributes.isEmpty() || !list.notSelectedPatternAttributes.isEmpty());
+        boolean show = (list.loading || list.getTotalCount() > 0) && list.hasAttributeSelection();
         animatorClearFiltersButtonVisible.setValue(show, true);
+    }
+
+    private static void updateAttributeFilterButton(Filter button, int totalCount, int notSelectedCount, int allResId, String pluralKey) {
+        if (button == null) return;
+        final int selectedCount = totalCount - notSelectedCount;
+        button.setValue(selectedCount <= 0 || selectedCount == totalCount ? getString(allResId) : formatPluralStringComma(pluralKey, selectedCount));
+    }
+
+    private static void addFlickerPlaceholders(ArrayList<UItem> items, int startId, int step, int count, int flickerType) {
+        for (int i = 0; i < count; i++) {
+            items.add(UItem.asFlicker(startId + i * step, flickerType).setSpanCount(1));
+        }
     }
 
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
@@ -1217,27 +1117,7 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
             items.add(GiftSheet.GiftCell.Factory.asStarGift(0, gift, false, false, false, true, false));
         }
         if (list.loading || !list.endReached) {
-            items.add(UItem.asFlicker(-1, FlickerLoadingView.STAR_GIFT).setSpanCount(1));
-            items.add(UItem.asFlicker(-2, FlickerLoadingView.STAR_GIFT).setSpanCount(1));
-            items.add(UItem.asFlicker(-3, FlickerLoadingView.STAR_GIFT).setSpanCount(1));
-
-            if (list.gifts.isEmpty()) {
-                items.add(UItem.asFlicker(-4, FlickerLoadingView.STAR_GIFT).setSpanCount(1));
-                items.add(UItem.asFlicker(-5, FlickerLoadingView.STAR_GIFT).setSpanCount(1));
-                items.add(UItem.asFlicker(-6, FlickerLoadingView.STAR_GIFT).setSpanCount(1));
-
-                items.add(UItem.asFlicker(-7, FlickerLoadingView.STAR_GIFT).setSpanCount(1));
-                items.add(UItem.asFlicker(-8, FlickerLoadingView.STAR_GIFT).setSpanCount(1));
-                items.add(UItem.asFlicker(-9, FlickerLoadingView.STAR_GIFT).setSpanCount(1));
-
-                items.add(UItem.asFlicker(-10, FlickerLoadingView.STAR_GIFT).setSpanCount(1));
-                items.add(UItem.asFlicker(-11, FlickerLoadingView.STAR_GIFT).setSpanCount(1));
-                items.add(UItem.asFlicker(-12, FlickerLoadingView.STAR_GIFT).setSpanCount(1));
-
-                items.add(UItem.asFlicker(-13, FlickerLoadingView.STAR_GIFT).setSpanCount(1));
-                items.add(UItem.asFlicker(-14, FlickerLoadingView.STAR_GIFT).setSpanCount(1));
-                items.add(UItem.asFlicker(-15, FlickerLoadingView.STAR_GIFT).setSpanCount(1));
-            }
+            addFlickerPlaceholders(items, -1, -1, list.gifts.isEmpty() ? 15 : 3, FlickerLoadingView.STAR_GIFT);
         }
         updateEmptyView(items.isEmpty() && !list.loading);
     }
@@ -1516,9 +1396,7 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
             modelAttributes.clear();
             backdropAttributes.clear();
             patternAttributes.clear();
-            notSelectedModelAttributes.clear();
-            notSelectedBackdropAttributes.clear();
-            notSelectedPatternAttributes.clear();
+            clearAttributeSelection();
             attributes_hash = 0;
             keepSourceForMerged();
             reload();
@@ -1789,14 +1667,11 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
             }
             req.sort_by_num = sorting == Sorting.BY_NUMBER;
             req.sort_by_price = sorting == Sorting.BY_PRICE;
-            if (attributes_hash != 0) {
+            if (shouldRequestAttributesHash()) {
                 req.flags |= 1;
                 req.attributes_hash = attributes_hash;
-            } else if (modelAttributes.isEmpty() && backdropAttributes.isEmpty() && patternAttributes.isEmpty()) {
-                req.flags |= 1;
-                req.attributes_hash = 0;
             }
-            if (!notSelectedModelAttributes.isEmpty() || !notSelectedBackdropAttributes.isEmpty() || !notSelectedPatternAttributes.isEmpty()) {
+            if (hasAttributeSelection()) {
                 req.flags |= 8;
                 fillPickedAttributes(req.attributes, true);
             }
@@ -1813,16 +1688,27 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
             req.ton_only = tonOnly && canFilterTon();
             req.sort_by_num = sorting == Sorting.BY_NUMBER;
             req.sort_by_price = sorting == Sorting.BY_PRICE;
-            if (attributes_hash != 0) {
+            if (shouldRequestAttributesHash()) {
                 req.flags |= TLObject.FLAG_0;
                 req.attributes_hash = attributes_hash;
-            } else if (modelAttributes.isEmpty() && backdropAttributes.isEmpty() && patternAttributes.isEmpty()) {
-                req.flags |= TLObject.FLAG_0;
-                req.attributes_hash = 0;
             }
             // across several collections the server ignores the models
             fillPickedAttributes(req.attributes, !hasSeveralCollections());
             return req;
+        }
+
+        private boolean shouldRequestAttributesHash() {
+            return attributes_hash != 0 || (modelAttributes.isEmpty() && backdropAttributes.isEmpty() && patternAttributes.isEmpty());
+        }
+
+        private boolean hasAttributeSelection() {
+            return !notSelectedModelAttributes.isEmpty() || !notSelectedBackdropAttributes.isEmpty() || !notSelectedPatternAttributes.isEmpty();
+        }
+
+        private void clearAttributeSelection() {
+            notSelectedModelAttributes.clear();
+            notSelectedBackdropAttributes.clear();
+            notSelectedPatternAttributes.clear();
         }
 
         /** The picked values of each filter that isn't left at "all". */
@@ -2189,12 +2075,8 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int width = MeasureSpec.getSize(widthMeasureSpec);
-            if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) {
-                width = dp(250);
-            }
             super.onMeasure(
-                MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                measureFilterPopupWidthSpec(widthMeasureSpec),
                 heightMeasureSpec
             );
         }
@@ -2265,20 +2147,66 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
         }
     }
 
-    public static class ModelItem extends ActionBarMenuSubItem {
-        private final int currentAccount;
-        public ModelItem(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider) {
-            super(context, false, false, resourcesProvider);
-            this.currentAccount = currentAccount;
+    private static int measureFilterPopupWidthSpec(int widthMeasureSpec) {
+        int width = View.MeasureSpec.getSize(widthMeasureSpec);
+        if (View.MeasureSpec.getMode(widthMeasureSpec) == View.MeasureSpec.AT_MOST) {
+            width = dp(250);
+        }
+        return View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY);
+    }
 
+    private static CharSequence formatFilterItemName(CharSequence rawName, String query, @Nullable String countText, Theme.ResourcesProvider resourcesProvider) {
+        CharSequence name = rawName;
+        if (!TextUtils.isEmpty(query)) {
+            name = AndroidUtilities.highlightText(name, query, resourcesProvider);
+        }
+        if (!TextUtils.isEmpty(countText)) {
+            final SpannableStringBuilder sb = new SpannableStringBuilder(name);
+            sb.append("  ");
+            final int fromIndex = sb.length();
+            sb.append(countText);
+            sb.setSpan(new TypefaceSpan(AndroidUtilities.bold()), fromIndex, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            name = sb;
+        }
+        return name;
+    }
+
+    private static abstract class BaseFilterItem extends ActionBarMenuSubItem {
+        protected BaseFilterItem(Context context, Theme.ResourcesProvider resourcesProvider) {
+            super(context, false, false, resourcesProvider);
             setPadding(dp(18), 0, dp(18), 0);
             setColorKeys(Theme.key_actionBarDefaultSubmenuItem, Theme.key_actionBarDefaultSubmenuItemIcon);
-            setIconColor(0xFFFFFFFF);
             imageView.setTranslationX(dp(2));
-            imageView.setScaleX(1.2f);
-            imageView.setScaleY(1.2f);
             makeCheckView(2);
             setBackground(null);
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            super.onMeasure(measureFilterPopupWidthSpec(widthMeasureSpec), heightMeasureSpec);
+        }
+
+        protected void bindFilterItem(CharSequence rawName, String query, @Nullable String countText, Drawable icon, boolean checked) {
+            setTextAndIcon(formatFilterItemName(rawName, query, countText, resourcesProvider), 0, icon);
+            setChecked(checked);
+        }
+    }
+
+    private static abstract class BaseEmojiFilterItem extends BaseFilterItem {
+        protected final int currentAccount;
+        private long emojiDrawableId;
+        protected AnimatedEmojiDrawable emojiDrawable;
+
+        protected BaseEmojiFilterItem(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider, boolean scaleIcon) {
+            super(context, resourcesProvider);
+            this.currentAccount = currentAccount;
+            if (scaleIcon) {
+                setIconColor(0xFFFFFFFF);
+                imageView.setScaleX(1.2f);
+                imageView.setScaleY(1.2f);
+            } else {
+                setIconColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon, resourcesProvider), PorterDuff.Mode.SRC_IN);
+            }
             imageView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 @Override
                 public void onViewAttachedToWindow(@NonNull View v) {
@@ -2295,15 +2223,13 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
             });
         }
 
-        private long emojiDrawableId;
-        private AnimatedEmojiDrawable emojiDrawable;
-        public void set(TL_stars.starGiftAttributeModel pattern, int counter, String query, boolean checked) {
-            if (emojiDrawable == null || emojiDrawableId != pattern.document.id) {
-                emojiDrawableId = pattern.document.id;
+        protected void updateEmojiDrawable(@Nullable TLRPC.Document document, boolean tintSubmenuItem) {
+            if (document != null && (emojiDrawable == null || emojiDrawableId != document.id)) {
+                emojiDrawableId = document.id;
                 if (emojiDrawable != null) {
                     emojiDrawable.removeView(imageView);
                 }
-                emojiDrawable = new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW, currentAccount, pattern.document) {
+                emojiDrawable = new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW, currentAccount, document) {
                     @Override
                     public int getIntrinsicHeight() {
                         return dp(24);
@@ -2313,37 +2239,24 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
                         return dp(24);
                     }
                 };
+                if (tintSubmenuItem) {
+                    ThemeBind.drawableColorFilter(this, emojiDrawable, Theme.key_actionBarDefaultSubmenuItem, resourcesProvider, PorterDuff.Mode.SRC_IN);
+                }
             }
-            if (imageView.isAttachedToWindow()) {
+            if (emojiDrawable != null && imageView.isAttachedToWindow()) {
                 emojiDrawable.addView(imageView);
             }
+        }
+    }
 
-            CharSequence name = pattern.name;//new SpannableStringBuilder(/*" ").append(*/);
-            if (!TextUtils.isEmpty(query)) {
-                name = AndroidUtilities.highlightText(name, query, resourcesProvider);
-            }
-            if (counter > 0) {
-                SpannableStringBuilder sb = new SpannableStringBuilder(name);
-                sb.append("  ");
-                final int fromIndex = sb.length();
-                sb.append(Integer.toString(counter));
-                sb.setSpan(new TypefaceSpan(AndroidUtilities.bold()), fromIndex, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                name = sb;
-            }
-            setTextAndIcon(name, 0, emojiDrawable);
-            setChecked(checked);
+    public static class ModelItem extends BaseEmojiFilterItem {
+        public ModelItem(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider) {
+            super(context, currentAccount, resourcesProvider, true);
         }
 
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int width = MeasureSpec.getSize(widthMeasureSpec);
-            if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) {
-                width = dp(250);
-            }
-            super.onMeasure(
-                MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-                heightMeasureSpec
-            );
+        public void set(TL_stars.starGiftAttributeModel pattern, int counter, String query, boolean checked) {
+            updateEmojiDrawable(pattern.document, false);
+            bindFilterItem(pattern.name, query, counter > 0 ? Integer.toString(counter) : null, emojiDrawable, checked);
         }
 
         public static class Factory extends UItem.UItemFactory<ModelItem> {
@@ -2370,86 +2283,19 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
     }
 
     /** A collection in the Collections filter: its sticker, its title and how many of it are listed. */
-    public static class CollectionItem extends ActionBarMenuSubItem {
-        private final int currentAccount;
-        private long emojiDrawableId;
-        private AnimatedEmojiDrawable emojiDrawable;
-
+    public static class CollectionItem extends BaseEmojiFilterItem {
         public CollectionItem(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider) {
-            super(context, false, false, resourcesProvider);
-            this.currentAccount = currentAccount;
-
-            setPadding(dp(18), 0, dp(18), 0);
-            setColorKeys(Theme.key_actionBarDefaultSubmenuItem, Theme.key_actionBarDefaultSubmenuItemIcon);
-            setIconColor(0xFFFFFFFF);
-            imageView.setTranslationX(dp(2));
-            imageView.setScaleX(1.2f);
-            imageView.setScaleY(1.2f);
-            makeCheckView(2);
-            setBackground(null);
-            imageView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                @Override
-                public void onViewAttachedToWindow(@NonNull View v) {
-                    if (emojiDrawable != null) {
-                        emojiDrawable.addView(imageView);
-                    }
-                }
-                @Override
-                public void onViewDetachedFromWindow(@NonNull View v) {
-                    if (emojiDrawable != null) {
-                        emojiDrawable.removeView(imageView);
-                    }
-                }
-            });
+            super(context, currentAccount, resourcesProvider, true);
         }
 
         public void set(TL_stars.StarGift gift, String query, boolean checked) {
-            final TLRPC.Document document = gift.getDocument();
-            if (document != null && (emojiDrawable == null || emojiDrawableId != document.id)) {
-                emojiDrawableId = document.id;
-                if (emojiDrawable != null) {
-                    emojiDrawable.removeView(imageView);
-                }
-                emojiDrawable = new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW, currentAccount, document) {
-                    @Override
-                    public int getIntrinsicHeight() {
-                        return dp(24);
-                    }
-                    @Override
-                    public int getIntrinsicWidth() {
-                        return dp(24);
-                    }
-                };
-            }
-            if (emojiDrawable != null && imageView.isAttachedToWindow()) {
-                emojiDrawable.addView(imageView);
-            }
-
-            CharSequence name = gift.title == null ? "" : gift.title;
-            if (!TextUtils.isEmpty(query)) {
-                name = AndroidUtilities.highlightText(name, query, resourcesProvider);
-            }
-            if (gift.availability_resale > 0) {
-                final SpannableStringBuilder sb = new SpannableStringBuilder(name);
-                sb.append("  ");
-                final int fromIndex = sb.length();
-                sb.append(LocaleController.formatNumber(gift.availability_resale, ','));
-                sb.setSpan(new TypefaceSpan(AndroidUtilities.bold()), fromIndex, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                name = sb;
-            }
-            setTextAndIcon(name, 0, emojiDrawable);
-            setChecked(checked);
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int width = MeasureSpec.getSize(widthMeasureSpec);
-            if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) {
-                width = dp(250);
-            }
-            super.onMeasure(
-                MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-                heightMeasureSpec
+            updateEmojiDrawable(gift.getDocument(), false);
+            bindFilterItem(
+                gift.title == null ? "" : gift.title,
+                query,
+                gift.availability_resale > 0 ? LocaleController.formatNumber(gift.availability_resale, ',') : null,
+                emojiDrawable,
+                checked
             );
         }
 
@@ -2475,84 +2321,14 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
         }
     }
 
-    public static class PatternItem extends ActionBarMenuSubItem {
-        private final int currentAccount;
+    public static class PatternItem extends BaseEmojiFilterItem {
         public PatternItem(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider) {
-            super(context, false, false, resourcesProvider);
-            this.currentAccount = currentAccount;
-
-            setPadding(dp(18), 0, dp(18), 0);
-            setColorKeys(Theme.key_actionBarDefaultSubmenuItem, Theme.key_actionBarDefaultSubmenuItemIcon);
-            setIconColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon, resourcesProvider), PorterDuff.Mode.SRC_IN);
-            imageView.setTranslationX(dp(2));
-            makeCheckView(2);
-            setBackground(null);
-            imageView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                @Override
-                public void onViewAttachedToWindow(@NonNull View v) {
-                    if (emojiDrawable != null) {
-                        emojiDrawable.addView(imageView);
-                    }
-                }
-                @Override
-                public void onViewDetachedFromWindow(@NonNull View v) {
-                    if (emojiDrawable != null) {
-                        emojiDrawable.removeView(imageView);
-                    }
-                }
-            });
+            super(context, currentAccount, resourcesProvider, false);
         }
 
-        private long emojiDrawableId;
-        private AnimatedEmojiDrawable emojiDrawable;
         public void set(TL_stars.starGiftAttributePattern pattern, int counter, String query, boolean checked) {
-            if (emojiDrawable == null || emojiDrawableId != pattern.document.id) {
-                emojiDrawableId = pattern.document.id;
-                if (emojiDrawable != null) {
-                    emojiDrawable.removeView(imageView);
-                }
-                emojiDrawable = new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW, currentAccount, pattern.document) {
-                    @Override
-                    public int getIntrinsicHeight() {
-                        return dp(24);
-                    }
-                    @Override
-                    public int getIntrinsicWidth() {
-                        return dp(24);
-                    }
-                };
-                ThemeBind.drawableColorFilter(this, emojiDrawable, Theme.key_actionBarDefaultSubmenuItem, resourcesProvider, PorterDuff.Mode.SRC_IN);
-            }
-            if (imageView.isAttachedToWindow()) {
-                emojiDrawable.addView(imageView);
-            }
-
-            CharSequence name = pattern.name;//new SpannableStringBuilder(/*" ").append(*/);
-            if (!TextUtils.isEmpty(query)) {
-                name = AndroidUtilities.highlightText(name, query, resourcesProvider);
-            }
-            if (counter > 0) {
-                SpannableStringBuilder sb = new SpannableStringBuilder(name);
-                sb.append("  ");
-                final int fromIndex = sb.length();
-                sb.append(Integer.toString(counter));
-                sb.setSpan(new TypefaceSpan(AndroidUtilities.bold()), fromIndex, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                name = sb;
-            }
-            setTextAndIcon(name, 0, emojiDrawable);
-            setChecked(checked);
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int width = MeasureSpec.getSize(widthMeasureSpec);
-            if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) {
-                width = dp(250);
-            }
-            super.onMeasure(
-                MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-                heightMeasureSpec
-            );
+            updateEmojiDrawable(pattern.document, true);
+            bindFilterItem(pattern.name, query, counter > 0 ? Integer.toString(counter) : null, emojiDrawable, checked);
         }
 
         public static class Factory extends UItem.UItemFactory<PatternItem> {
@@ -2578,45 +2354,15 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
         }
     }
 
-    public static class BackdropItem extends ActionBarMenuSubItem {
+    public static class BackdropItem extends BaseFilterItem {
         public BackdropItem(Context context, Theme.ResourcesProvider resourcesProvider) {
-            super(context, false, false, resourcesProvider);
-            setPadding(dp(18), 0, dp(18), 0);
-            setColorKeys(Theme.key_actionBarDefaultSubmenuItem, Theme.key_actionBarDefaultSubmenuItemIcon);
+            super(context, resourcesProvider);
             setIconColor(0xFFFFFFFF, PorterDuff.Mode.MULTIPLY);
-            imageView.setTranslationX(dp(2));
-            makeCheckView(2);
-            setBackground(null);
         }
 
         public void set(TL_stars.starGiftAttributeBackdrop backdrop, int counter, String query, boolean checked) {
             final Drawable circle = Theme.createCircleDrawable(dp(20), backdrop.center_color | 0xFF000000);
-            CharSequence name = backdrop.name;//new SpannableStringBuilder(/*" ").append(*/);
-            if (!TextUtils.isEmpty(query)) {
-                name = AndroidUtilities.highlightText(name, query, resourcesProvider);
-            }
-            if (counter > 0) {
-                SpannableStringBuilder sb = new SpannableStringBuilder(name);
-                sb.append("  ");
-                final int fromIndex = sb.length();
-                sb.append(Integer.toString(counter));
-                sb.setSpan(new TypefaceSpan(AndroidUtilities.bold()), fromIndex, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                name = sb;
-            }
-            setTextAndIcon(name, 0, circle);
-            setChecked(checked);
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int width = MeasureSpec.getSize(widthMeasureSpec);
-            if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) {
-                width = dp(250);
-            }
-            super.onMeasure(
-                MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-                heightMeasureSpec
-            );
+            bindFilterItem(backdrop.name, query, counter > 0 ? Integer.toString(counter) : null, circle, checked);
         }
 
         public static class Factory extends UItem.UItemFactory<BackdropItem> {
@@ -2728,18 +2474,9 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
 
             sortButton = new Filter(context, resourcesProvider);
             sortButton.setSorting(state.resaleList.getSorting());
-            filtersContainer.addView(sortButton, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 0, 0, 6, 0));
+            addSheetFilter(sortButton, 6);
             sortButton.setOnClickListener(v -> {
-                ItemOptions.makeOptions(container, resourcesProvider, sortButton)
-                    .add(R.drawable.menu_sort_value, getString(ResaleGiftsList.Sorting.BY_PRICE.buttonStringResId), () -> {
-                        state.resaleList.setSorting(ResaleGiftsList.Sorting.BY_PRICE);
-                    })
-                    .add(R.drawable.menu_sort_date, getString(ResaleGiftsList.Sorting.BY_DATE.buttonStringResId), () -> {
-                        state.resaleList.setSorting(ResaleGiftsList.Sorting.BY_DATE);
-                    })
-                    .add(R.drawable.menu_sort_number, getString(ResaleGiftsList.Sorting.BY_NUMBER.buttonStringResId), () -> {
-                        state.resaleList.setSorting(ResaleGiftsList.Sorting.BY_NUMBER);
-                    })
+                addSortingOptions(ItemOptions.makeOptions(container, resourcesProvider, sortButton), state.resaleList)
                     .setDrawScrim(false)
                     .setOnTopOfScrim()
                     .translate(0, dp(-8))
@@ -2748,339 +2485,39 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
 
             modelButton = new Filter(context, resourcesProvider);
             modelButton.setValue(getString(R.string.Gift2AttributeModel));
-            filtersContainer.addView(modelButton, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 0, 0, 6, 0));
-            modelButton.setOnClickListener(v -> {
-                if (state.resaleList.modelAttributes.isEmpty()) return;
-                final ItemOptions ie = ItemOptions.makeOptions(container, resourcesProvider, modelButton, false, true)
-                        .setDrawScrim(false)
-                        .setOnTopOfScrim()
-                        .translate(0, dp(-8))
-                        .needsFocus();
-                ie.setOnDismiss(() -> {
-                    if (ie.actionBarPopupWindow != null) {
-                        AndroidUtilities.hideKeyboard(ie.actionBarPopupWindow.getContentView());
-                    }
-                });
-
-                final String[] query = new String[] { "" };
-                final ArrayList<TL_stars.starGiftAttributeModel> attributes = new ArrayList<>(state.resaleList.modelAttributes);
-                Collections.sort(attributes, (a, b) -> {
-                    final Integer aCount = state.resaleList.modelAttributesCounter.get(a.document.id);
-                    final Integer bCount = state.resaleList.modelAttributesCounter.get(b.document.id);
-                    if (aCount == null) return 1;
-                    if (bCount == null) return -1;
-                    return bCount - aCount;
-                });
-                final UniversalRecyclerView listView = new UniversalRecyclerView(context, currentAccount, 0, (items, adapter) -> {
-                    final String q = query[0].toLowerCase(), tq = AndroidUtilities.translitSafe(q);
-                    final boolean allSelected = state.resaleList.notSelectedModelAttributes.isEmpty();
-                    for (TL_stars.starGiftAttributeModel attr : attributes) {
-                        final boolean checked = !state.resaleList.notSelectedModelAttributes.contains(attr.document.id);
-                        if (TextUtils.isEmpty(q) || attr.name.toLowerCase().startsWith(q) || attr.name.toLowerCase().startsWith(tq) || attr.name.toLowerCase().contains(" " + q) || attr.name.toLowerCase().contains(" " + tq)) {
-                            final Integer counter = state.resaleList.modelAttributesCounter.get(attr.document.id);
-                            items.add(ModelItem.Factory.asModel(attr, counter == null ? 0 : counter, q).setChecked(!TextUtils.isEmpty(q) ? !allSelected && checked : checked));
-                        }
-                    }
-                    if (items.isEmpty()) {
-                        items.add(EmptyView.Factory.asEmptyView(getString(R.string.Gift2ResaleFiltersModelEmpty)));
-                    }
-                }, (item, view, position, x, y) -> {
-                    final TL_stars.starGiftAttributeModel pattern = (TL_stars.starGiftAttributeModel) item.object;
-                    final long document_id = pattern.document.id;
-                    final boolean checked = !state.resaleList.notSelectedModelAttributes.contains(document_id);
-                    if (checked) {
-                        if (state.resaleList.notSelectedModelAttributes.isEmpty()) {
-                            for (TL_stars.starGiftAttributeModel attr1 : state.resaleList.modelAttributes) {
-                                if (attr1.document.id != document_id) {
-                                    state.resaleList.notSelectedModelAttributes.add(attr1.document.id);
-                                }
-                            }
-                        } else {
-                            state.resaleList.notSelectedModelAttributes.add(document_id);
-                        }
-                    } else {
-                        state.resaleList.notSelectedModelAttributes.remove(document_id);
-                    }
-                    state.resaleList.reload();
-                    ie.dismiss();
-                }, null, resourcesProvider) {
-                    @Override
-                    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(
-                                Math.min((int) (AndroidUtilities.displaySize.y * 0.35f), MeasureSpec.getSize(heightMeasureSpec)),
-                                MeasureSpec.getMode(heightMeasureSpec)
-                        ));
-                    }
-                };
-                listView.adapter.setApplyBackground(false);
-
-                FrameLayout searchLayout = new FrameLayout(context);
-                ImageView searchIcon = new ImageView(context);
-                searchIcon.setScaleType(ImageView.ScaleType.CENTER);
-                searchIcon.setImageResource(R.drawable.smiles_inputsearch);
-                ThemeBind.colorFilter(searchIcon, Theme.key_actionBarDefaultSubmenuItemIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
-                searchLayout.addView(searchIcon, LayoutHelper.createFrame(24, 24, Gravity.CENTER_VERTICAL | Gravity.LEFT, 10, 0, 0, 0));
-                EditTextCaption editText = new EditTextCaption(context, resourcesProvider);
-                editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-                editText.setInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-                editText.setRawInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-                ThemeBind.hintTextColor(editText, Theme.key_windowBackgroundWhiteGrayText3, resourcesProvider);
-                ThemeBind.cursorColor(editText, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-                editText.setCursorSize(dp(19));
-                editText.setCursorWidth(1.5f);
-                editText.setHint(getString(R.string.Gift2ResaleFiltersSearch));
-                ThemeBind.textColor(editText, Theme.key_actionBarDefaultSubmenuItem, resourcesProvider);
-                editText.setBackground(null);
-                searchLayout.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.LEFT, 43, 0, 8, 0));
-                editText.addTextChangedListener(new TextWatcher() {
-                    @Override
-                    public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-                    @Override
-                    public void onTextChanged(CharSequence s, int start, int before, int count) {}
-                    @Override
-                    public void afterTextChanged(Editable s) {
-                        query[0] = s.toString();
-                        listView.adapter.update(true);
-                    }
-                });
-                if (attributes.size() > 8) {
-                    ie.addView(searchLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44));
-                    ie.addGap();
-                }
-                if (!state.resaleList.notSelectedModelAttributes.isEmpty()) {
-                    ie.add(R.drawable.msg_select, getString(R.string.SelectAll), () -> {
-                        if (state.resaleList.notSelectedModelAttributes.isEmpty()) return;
-                        state.resaleList.notSelectedModelAttributes.clear();
-                        state.resaleList.reload();
-                    });
-                }
-                ie.addView(listView);
-                ie.show();
-            });
+            addSheetFilter(modelButton, 6);
+            modelButton.setOnClickListener(v -> showAttributeMenu(
+                modelButton,
+                state.resaleList.modelAttributes,
+                state.resaleList.notSelectedModelAttributes,
+                state.resaleList.modelAttributesCounter,
+                R.string.Gift2ResaleFiltersModelEmpty,
+                MODEL_ATTRIBUTE_ADAPTER
+            ));
 
             backdropButton = new Filter(context, resourcesProvider);
             backdropButton.setValue(getString(R.string.Gift2AttributeBackdrop));
-            filtersContainer.addView(backdropButton, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 0, 0, 6, 0));
-            backdropButton.setOnClickListener(v -> {
-                if (state.resaleList.backdropAttributes.isEmpty()) return;
-                final ItemOptions ie = ItemOptions.makeOptions(container, resourcesProvider, backdropButton, false, true)
-                        .setDrawScrim(false)
-                        .setOnTopOfScrim()
-                        .translate(0, dp(-8))
-                        .needsFocus();
-                ie.setOnDismiss(() -> {
-                    if (ie.actionBarPopupWindow != null) {
-                        AndroidUtilities.hideKeyboard(ie.actionBarPopupWindow.getContentView());
-                    }
-                });
-
-                final String[] query = new String[] { "" };
-                final ArrayList<TL_stars.starGiftAttributeBackdrop> attributes = new ArrayList<>(state.resaleList.backdropAttributes);
-                Collections.sort(attributes, (a, b) -> {
-                    final Integer aCount = state.resaleList.backdropAttributesCounter.get(a.backdrop_id);
-                    final Integer bCount = state.resaleList.backdropAttributesCounter.get(b.backdrop_id);
-                    if (aCount == null) return 1;
-                    if (bCount == null) return -1;
-                    return bCount - aCount;
-                });
-                final UniversalRecyclerView listView = new UniversalRecyclerView(context, currentAccount, 0, (items, adapter) -> {
-                    final String q = query[0].toLowerCase(), tq = AndroidUtilities.translitSafe(q);
-                    final boolean allSelected = state.resaleList.notSelectedBackdropAttributes.isEmpty();
-                    for (TL_stars.starGiftAttributeBackdrop attr : attributes) {
-                        final boolean checked = !state.resaleList.notSelectedBackdropAttributes.contains(attr.backdrop_id);
-                        if (TextUtils.isEmpty(q) || attr.name.toLowerCase().startsWith(q) || attr.name.toLowerCase().startsWith(tq) || attr.name.toLowerCase().contains(" " + q) || attr.name.toLowerCase().contains(" " + tq)) {
-                            final Integer counter = state.resaleList.backdropAttributesCounter.get(attr.backdrop_id);
-                            items.add(BackdropItem.Factory.asBackdrop(attr, counter == null ? 0 : counter, q).setChecked(!TextUtils.isEmpty(q) ? !allSelected && checked : checked));
-                        }
-                    }
-                    if (items.isEmpty()) {
-                        items.add(EmptyView.Factory.asEmptyView(getString(R.string.Gift2ResaleFiltersBackdropEmpty)));
-                    }
-                }, (item, view, position, x, y) -> {
-                    final TL_stars.starGiftAttributeBackdrop backdrop = (TL_stars.starGiftAttributeBackdrop) item.object;
-                    final int backdrop_id = backdrop.backdrop_id;
-                    final boolean checked = !state.resaleList.notSelectedBackdropAttributes.contains(backdrop_id);
-                    if (checked) {
-                        if (state.resaleList.notSelectedBackdropAttributes.isEmpty()) {
-                            for (TL_stars.starGiftAttributeBackdrop attr1 : state.resaleList.backdropAttributes) {
-                                if (attr1.backdrop_id != backdrop_id) {
-                                    state.resaleList.notSelectedBackdropAttributes.add(attr1.backdrop_id);
-                                }
-                            }
-                        } else {
-                            state.resaleList.notSelectedBackdropAttributes.add(backdrop_id);
-                        }
-                    } else {
-                        state.resaleList.notSelectedBackdropAttributes.remove(backdrop_id);
-                    }
-                    state.resaleList.reload();
-                    ie.dismiss();
-                }, null, resourcesProvider) {
-                    @Override
-                    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(
-                                Math.min((int) (AndroidUtilities.displaySize.y * 0.35f), MeasureSpec.getSize(heightMeasureSpec)),
-                                MeasureSpec.getMode(heightMeasureSpec)
-                        ));
-                    }
-                };
-                listView.adapter.setApplyBackground(false);
-
-                FrameLayout searchLayout = new FrameLayout(context);
-                ImageView searchIcon = new ImageView(context);
-                searchIcon.setScaleType(ImageView.ScaleType.CENTER);
-                searchIcon.setImageResource(R.drawable.smiles_inputsearch);
-                ThemeBind.colorFilter(searchIcon, Theme.key_actionBarDefaultSubmenuItemIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
-                searchLayout.addView(searchIcon, LayoutHelper.createFrame(24, 24, Gravity.CENTER_VERTICAL | Gravity.LEFT, 10, 0, 0, 0));
-                EditTextCaption editText = new EditTextCaption(context, resourcesProvider);
-                editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-                editText.setInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-                editText.setRawInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-                ThemeBind.hintTextColor(editText, Theme.key_windowBackgroundWhiteGrayText3, resourcesProvider);
-                ThemeBind.cursorColor(editText, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-                editText.setCursorSize(dp(19));
-                editText.setCursorWidth(1.5f);
-                editText.setHint(getString(R.string.Gift2ResaleFiltersSearch));
-                ThemeBind.textColor(editText, Theme.key_actionBarDefaultSubmenuItem, resourcesProvider);
-                editText.setBackground(null);
-                searchLayout.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.LEFT, 43, 0, 8, 0));
-                editText.addTextChangedListener(new TextWatcher() {
-                    @Override
-                    public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-                    @Override
-                    public void onTextChanged(CharSequence s, int start, int before, int count) {}
-                    @Override
-                    public void afterTextChanged(Editable s) {
-                        query[0] = s.toString();
-                        listView.adapter.update(true);
-                    }
-                });
-                if (attributes.size() > 8) {
-                    ie.addView(searchLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44));
-                    ie.addGap();
-                }
-                if (!state.resaleList.notSelectedBackdropAttributes.isEmpty()) {
-                    ie.add(R.drawable.msg_select, getString(R.string.SelectAll), () -> {
-                        if (state.resaleList.notSelectedBackdropAttributes.isEmpty()) return;
-                        state.resaleList.notSelectedBackdropAttributes.clear();
-                        state.resaleList.reload();
-                    });
-                }
-                ie.addView(listView);
-                ie.show();
-            });
+            addSheetFilter(backdropButton, 6);
+            backdropButton.setOnClickListener(v -> showAttributeMenu(
+                backdropButton,
+                state.resaleList.backdropAttributes,
+                state.resaleList.notSelectedBackdropAttributes,
+                state.resaleList.backdropAttributesCounter,
+                R.string.Gift2ResaleFiltersBackdropEmpty,
+                BACKDROP_ATTRIBUTE_ADAPTER
+            ));
 
             patternButton = new Filter(context, resourcesProvider);
             patternButton.setValue(getString(R.string.Gift2AttributeSymbol));
-            filtersContainer.addView(patternButton, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 0, 0, 0, 0));
-            patternButton.setOnClickListener(v -> {
-                if (state.resaleList.patternAttributes.isEmpty()) return;
-                final ItemOptions ie = ItemOptions.makeOptions(container, resourcesProvider, patternButton, false, true)
-                        .setDrawScrim(false)
-                        .setOnTopOfScrim()
-                        .translate(0, dp(-8))
-                        .needsFocus();
-                ie.setOnDismiss(() -> {
-                    if (ie.actionBarPopupWindow != null) {
-                        AndroidUtilities.hideKeyboard(ie.actionBarPopupWindow.getContentView());
-                    }
-                });
-
-                final String[] query = new String[] { "" };
-                final ArrayList<TL_stars.starGiftAttributePattern> attributes = new ArrayList<>(state.resaleList.patternAttributes);
-                Collections.sort(attributes, (a, b) -> {
-                    final Integer aCount = state.resaleList.patternAttributesCounter.get(a.document.id);
-                    final Integer bCount = state.resaleList.patternAttributesCounter.get(b.document.id);
-                    if (aCount == null) return 1;
-                    if (bCount == null) return -1;
-                    return bCount - aCount;
-                });
-                final UniversalRecyclerView listView = new UniversalRecyclerView(context, currentAccount, 0, (items, adapter) -> {
-                    final String q = query[0].toLowerCase(), tq = AndroidUtilities.translitSafe(q);
-                    final boolean allSelected = state.resaleList.notSelectedPatternAttributes.isEmpty();
-                    for (TL_stars.starGiftAttributePattern attr : attributes) {
-                        final boolean checked = !state.resaleList.notSelectedPatternAttributes.contains(attr.document.id);
-                        if (TextUtils.isEmpty(q) || attr.name.toLowerCase().startsWith(q) || attr.name.toLowerCase().startsWith(tq) || attr.name.toLowerCase().contains(" " + q) || attr.name.toLowerCase().contains(" " + tq)) {
-                            final Integer counter = state.resaleList.patternAttributesCounter.get(attr.document.id);
-                            items.add(PatternItem.Factory.asPattern(attr, counter == null ? 0 : counter, q).setChecked(!TextUtils.isEmpty(q) ? !allSelected && checked : checked));
-                        }
-                    }
-                    if (items.isEmpty()) {
-                        items.add(EmptyView.Factory.asEmptyView(getString(R.string.Gift2ResaleFiltersSymbolEmpty)));
-                    }
-                }, (item, view, position, x, y) -> {
-                    final TL_stars.starGiftAttributePattern pattern = (TL_stars.starGiftAttributePattern) item.object;
-                    final long document_id = pattern.document.id;
-                    final boolean checked = !state.resaleList.notSelectedPatternAttributes.contains(document_id);
-                    if (checked) {
-                        if (state.resaleList.notSelectedPatternAttributes.isEmpty()) {
-                            for (TL_stars.starGiftAttributePattern attr1 : state.resaleList.patternAttributes) {
-                                if (attr1.document.id != document_id) {
-                                    state.resaleList.notSelectedPatternAttributes.add(attr1.document.id);
-                                }
-                            }
-                        } else {
-                            state.resaleList.notSelectedPatternAttributes.add(document_id);
-                        }
-                    } else {
-                        state.resaleList.notSelectedPatternAttributes.remove(document_id);
-                    }
-                    state.resaleList.reload();
-                    ie.dismiss();
-                }, null, resourcesProvider) {
-                    @Override
-                    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(
-                                Math.min((int) (AndroidUtilities.displaySize.y * 0.35f), MeasureSpec.getSize(heightMeasureSpec)),
-                                MeasureSpec.getMode(heightMeasureSpec)
-                        ));
-                    }
-                };
-                listView.adapter.setApplyBackground(false);
-
-                FrameLayout searchLayout = new FrameLayout(context);
-                ImageView searchIcon = new ImageView(context);
-                searchIcon.setScaleType(ImageView.ScaleType.CENTER);
-                searchIcon.setImageResource(R.drawable.smiles_inputsearch);
-                ThemeBind.colorFilter(searchIcon, Theme.key_actionBarDefaultSubmenuItemIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
-                searchLayout.addView(searchIcon, LayoutHelper.createFrame(24, 24, Gravity.CENTER_VERTICAL | Gravity.LEFT, 10, 0, 0, 0));
-                EditTextCaption editText = new EditTextCaption(context, resourcesProvider);
-                editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-                editText.setInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-                editText.setRawInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-                ThemeBind.hintTextColor(editText, Theme.key_windowBackgroundWhiteGrayText3, resourcesProvider);
-                ThemeBind.cursorColor(editText, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-                editText.setCursorSize(dp(19));
-                editText.setCursorWidth(1.5f);
-                editText.setHint(getString(R.string.Gift2ResaleFiltersSearch));
-                ThemeBind.textColor(editText, Theme.key_actionBarDefaultSubmenuItem, resourcesProvider);
-                editText.setBackground(null);
-                searchLayout.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.LEFT, 43, 0, 8, 0));
-                editText.addTextChangedListener(new TextWatcher() {
-                    @Override
-                    public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-                    @Override
-                    public void onTextChanged(CharSequence s, int start, int before, int count) {}
-                    @Override
-                    public void afterTextChanged(Editable s) {
-                        query[0] = s.toString();
-                        listView.adapter.update(true);
-                    }
-                });
-                if (attributes.size() > 8) {
-                    ie.addView(searchLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44));
-                    ie.addGap();
-                }
-                if (!state.resaleList.notSelectedPatternAttributes.isEmpty()) {
-                    ie.add(R.drawable.msg_select, getString(R.string.SelectAll), () -> {
-                        if (state.resaleList.notSelectedPatternAttributes.isEmpty()) return;
-                        state.resaleList.notSelectedPatternAttributes.clear();
-                        state.resaleList.reload();
-                    });
-                }
-                ie.addView(listView);
-                ie.show();
-            });
+            addSheetFilter(patternButton, 0);
+            patternButton.setOnClickListener(v -> showAttributeMenu(
+                patternButton,
+                state.resaleList.patternAttributes,
+                state.resaleList.notSelectedPatternAttributes,
+                state.resaleList.patternAttributesCounter,
+                R.string.Gift2ResaleFiltersSymbolEmpty,
+                PATTERN_ATTRIBUTE_ADAPTER
+            ));
 
             final GridLayoutManager layoutManager = new GridLayoutManager(getContext(), 3);
             layoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
@@ -3165,6 +2602,25 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
                 adapter.update(true);
                 AndroidUtilities.runOnUIThread(this::onScroll, 150);
             });
+        }
+
+        private void addSheetFilter(Filter filter, int rightMarginDp) {
+            filtersContainer.addView(filter, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 0, 0, rightMarginDp, 0));
+        }
+
+        private <T, K> void showAttributeMenu(
+            Filter button,
+            ArrayList<T> sourceAttributes,
+            HashSet<K> notSelected,
+            HashMap<K, Integer> counters,
+            int emptyResId,
+            AttributeAdapter<T, K> attributeAdapter
+        ) {
+            showAttributeFilterMenu(
+                null, container, getContext(), currentAccount, resourcesProvider,
+                button, state.resaleList, sourceAttributes, notSelected, counters,
+                emptyResId, false, null, attributeAdapter
+            );
         }
 
         private void onScroll() {
@@ -3324,13 +2780,7 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
                     items.add(GiftSheet.GiftCell.Factory.asStarGift(0, gift, false, true, false, true, true));
                 }
                 if (state.resaleList.loading || !state.resaleList.endReached) {
-                    items.add(UItem.asFlicker(10 + 0, FlickerLoadingView.STAR_GIFT_SELECT).setSpanCount(1));
-                    items.add(UItem.asFlicker(10 + 1, FlickerLoadingView.STAR_GIFT_SELECT).setSpanCount(1));
-                    items.add(UItem.asFlicker(10 + 2, FlickerLoadingView.STAR_GIFT_SELECT).setSpanCount(1));
-
-                    items.add(UItem.asFlicker(10 + 3, FlickerLoadingView.STAR_GIFT_SELECT).setSpanCount(1));
-                    items.add(UItem.asFlicker(10 + 4, FlickerLoadingView.STAR_GIFT_SELECT).setSpanCount(1));
-                    items.add(UItem.asFlicker(10 + 5, FlickerLoadingView.STAR_GIFT_SELECT).setSpanCount(1));
+                    addFlickerPlaceholders(items, 10, 1, 6, FlickerLoadingView.STAR_GIFT_SELECT);
                 }
             }
         }

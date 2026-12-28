@@ -492,19 +492,16 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
         this.botLang = lang_code;
     }
 
-    public void openBotEntry(long botId, String lang_code, StoryEntry entry, SourceView sourceView) {
-        if (isShown || entry == null) {
-            return;
+    private boolean beginOpen(boolean reposting) {
+        if (isShown) {
+            return false;
         }
         if (MessagesController.getInstance(currentAccount).isFrozen()) {
             AccountFrozenAlert.show(currentAccount);
-            return;
+            return false;
         }
 
-        this.botId = botId;
-        this.botLang = lang_code;
-
-        isReposting = false;
+        isReposting = reposting;
         prepareClosing = false;
         forceBackgroundVisible = false;
 
@@ -513,13 +510,10 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
             windowManager.addView(windowView, windowLayoutParams);
             setupBackDispatcher();
         }
+        return true;
+    }
 
-        outputEntry = entry;
-        outputEntry.botId = botId;
-        outputEntry.botLang = lang_code;
-        mode = outputEntry != null && outputEntry.isVideo ? MODE_VIDEO : MODE_PHOTO;
-        videoTextureHolder.active = false;
-
+    private void initOpenContainer(SourceView sourceView) {
         if (sourceView != null) {
             fromSourceView = sourceView;
             openType = sourceView.type;
@@ -542,6 +536,23 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
         dismissProgress = 0;
 
         AndroidUtilities.lockOrientation(activity, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+    }
+
+    public void openBotEntry(long botId, String lang_code, StoryEntry entry, SourceView sourceView) {
+        if (entry == null || !beginOpen(false)) {
+            return;
+        }
+
+        this.botId = botId;
+        this.botLang = lang_code;
+
+        outputEntry = entry;
+        outputEntry.botId = botId;
+        outputEntry.botLang = lang_code;
+        mode = outputEntry != null && outputEntry.isVideo ? MODE_VIDEO : MODE_PHOTO;
+        videoTextureHolder.active = false;
+
+        initOpenContainer(sourceView);
 
         if (outputEntry != null) {
             captionEdit.setText(outputEntry.caption);
@@ -561,25 +572,10 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
     }
 
     public void open(SourceView sourceView, boolean animated) {
-        if (isShown) {
+        if (!beginOpen(false)) {
             return;
         }
-        if (MessagesController.getInstance(currentAccount).isFrozen()) {
-            AccountFrozenAlert.show(currentAccount);
-            return;
-        }
-
-        isReposting = false;
-        prepareClosing = false;
-//        privacySelectorHintOpened = false;
-        forceBackgroundVisible = false;
         videoTextureHolder.active = false;
-
-        if (windowManager != null && windowView != null && windowView.getParent() == null) {
-            AndroidUtilities.setPreferredMaxRefreshRate(windowManager, windowView, windowLayoutParams);
-            windowManager.addView(windowView, windowLayoutParams);
-            setupBackDispatcher();
-        }
 
         collageLayoutView.setCameraThumb(getCameraThumb());
 
@@ -593,28 +589,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
         navigateTo(PAGE_CAMERA, false);
         switchToEditMode(EDIT_MODE_NONE, false);
 
-        if (sourceView != null) {
-            fromSourceView = sourceView;
-            openType = sourceView.type;
-            fromRect.set(sourceView.screenRect);
-            fromRounding = sourceView.rounding;
-            fromSourceView.hide();
-        } else {
-            openType = 0;
-            fromRect.set(0, dp(100), AndroidUtilities.displaySize.x, dp(100) + AndroidUtilities.displaySize.y);
-            fromRounding = dp(8);
-        }
-        containerView.updateBackground();
-        previewContainer.setBackgroundColor(openType == 1 || openType == 0 ? 0 : 0xff1f1f1f);
-
-        containerView.setTranslationX(0);
-        containerView.setTranslationY(0);
-        containerView.setTranslationY2(0);
-        containerView.setScaleX(1f);
-        containerView.setScaleY(1f);
-        dismissProgress = 0;
-
-        AndroidUtilities.lockOrientation(activity, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        initOpenContainer(sourceView);
 
         animateOpenTo(1, animated, this::onOpenDone);
 
@@ -626,50 +601,15 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
     }
 
     public void openEdit(SourceView sourceView, StoryEntry entry, long time, boolean animated) {
-        if (isShown) {
+        if (!beginOpen(false)) {
             return;
-        }
-        if (MessagesController.getInstance(currentAccount).isFrozen()) {
-            AccountFrozenAlert.show(currentAccount);
-            return;
-        }
-
-        isReposting = false;
-        prepareClosing = false;
-        forceBackgroundVisible = false;
-
-        if (windowManager != null && windowView != null && windowView.getParent() == null) {
-            AndroidUtilities.setPreferredMaxRefreshRate(windowManager, windowView, windowLayoutParams);
-            windowManager.addView(windowView, windowLayoutParams);
-            setupBackDispatcher();
         }
 
         outputEntry = entry;
         mode = outputEntry != null && outputEntry.isVideo ? MODE_VIDEO : MODE_PHOTO;
         videoTextureHolder.active = false;
 
-        if (sourceView != null) {
-            fromSourceView = sourceView;
-            openType = sourceView.type;
-            fromRect.set(sourceView.screenRect);
-            fromRounding = sourceView.rounding;
-            fromSourceView.hide();
-        } else {
-            openType = 0;
-            fromRect.set(0, dp(100), AndroidUtilities.displaySize.x, dp(100) + AndroidUtilities.displaySize.y);
-            fromRounding = dp(8);
-        }
-        containerView.updateBackground();
-        previewContainer.setBackgroundColor(openType == 1 || openType == 0 ? 0 : 0xff1f1f1f);
-
-        containerView.setTranslationX(0);
-        containerView.setTranslationY(0);
-        containerView.setTranslationY2(0);
-        containerView.setScaleX(1f);
-        containerView.setScaleY(1f);
-        dismissProgress = 0;
-
-        AndroidUtilities.lockOrientation(activity, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        initOpenContainer(sourceView);
 
         if (outputEntry != null) {
             captionEdit.setText(outputEntry.caption);
@@ -691,22 +631,8 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
     }
 
     public void openForward(SourceView sourceView, StoryEntry entry, long time, boolean animated) {
-        if (isShown) {
+        if (!beginOpen(false)) {
             return;
-        }
-        if (MessagesController.getInstance(currentAccount).isFrozen()) {
-            AccountFrozenAlert.show(currentAccount);
-            return;
-        }
-
-        isReposting = false;
-        prepareClosing = false;
-        forceBackgroundVisible = false;
-
-        if (windowManager != null && windowView != null && windowView.getParent() == null) {
-            AndroidUtilities.setPreferredMaxRefreshRate(windowManager, windowView, windowLayoutParams);
-            windowManager.addView(windowView, windowLayoutParams);
-            setupBackDispatcher();
         }
 
         outputEntry = entry;
@@ -714,28 +640,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
         mode = outputEntry != null && outputEntry.isVideo ? MODE_VIDEO : MODE_PHOTO;
         videoTextureHolder.active = false;
 
-        if (sourceView != null) {
-            fromSourceView = sourceView;
-            openType = sourceView.type;
-            fromRect.set(sourceView.screenRect);
-            fromRounding = sourceView.rounding;
-            fromSourceView.hide();
-        } else {
-            openType = 0;
-            fromRect.set(0, dp(100), AndroidUtilities.displaySize.x, dp(100) + AndroidUtilities.displaySize.y);
-            fromRounding = dp(8);
-        }
-        containerView.updateBackground();
-        previewContainer.setBackgroundColor(openType == 1 || openType == 0 ? 0 : 0xff1f1f1f);
-
-        containerView.setTranslationX(0);
-        containerView.setTranslationY(0);
-        containerView.setTranslationY2(0);
-        containerView.setScaleX(1f);
-        containerView.setScaleY(1f);
-        dismissProgress = 0;
-
-        AndroidUtilities.lockOrientation(activity, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        initOpenContainer(sourceView);
 
         if (outputEntry != null) {
             captionEdit.setText(outputEntry.caption);
@@ -757,22 +662,8 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
 
     private static boolean firstOpen = true;
     public void openRepost(SourceView sourceView, StoryEntry entry) {
-        if (isShown) {
+        if (!beginOpen(true)) {
             return;
-        }
-        if (MessagesController.getInstance(currentAccount).isFrozen()) {
-            AccountFrozenAlert.show(currentAccount);
-            return;
-        }
-
-        isReposting = true;
-        prepareClosing = false;
-        forceBackgroundVisible = false;
-
-        if (windowManager != null && windowView != null && windowView.getParent() == null) {
-            AndroidUtilities.setPreferredMaxRefreshRate(windowManager, windowView, windowLayoutParams);
-            windowManager.addView(windowView, windowLayoutParams);
-            setupBackDispatcher();
         }
 
         outputEntry = entry;
@@ -787,29 +678,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
             }
         }
 
-        if (sourceView != null) {
-            fromSourceView = sourceView;
-            openType = sourceView.type;
-            fromRect.set(sourceView.screenRect);
-            fromRounding = sourceView.rounding;
-            fromSourceView.hide();
-        } else {
-            openType = 0;
-            fromRect.set(0, dp(100), AndroidUtilities.displaySize.x, dp(100) + AndroidUtilities.displaySize.y);
-            fromRounding = dp(8);
-        }
-
-        containerView.updateBackground();
-        previewContainer.setBackgroundColor(openType == 1 || openType == 0 ? 0 : 0xff1f1f1f);
-
-        containerView.setTranslationX(0);
-        containerView.setTranslationY(0);
-        containerView.setTranslationY2(0);
-        containerView.setScaleX(1f);
-        containerView.setScaleY(1f);
-        dismissProgress = 0;
-
-        AndroidUtilities.lockOrientation(activity, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        initOpenContainer(sourceView);
 
         if (outputEntry != null) {
             captionEdit.setText(outputEntry.caption);
@@ -1443,14 +1312,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                 if (cameraView == null || awaitingPlayer || takingPhoto || !cameraView.isInited() || currentPage != PAGE_CAMERA || mode == MODE_LIVE) {
                     return false;
                 }
-                cameraView.switchCamera();
-                recordControl.rotateFlip(180);
-                saveCameraFace(cameraView.isFrontface());
-                if (useDisplayFlashlight()) {
-                    flashViews.flashIn(null);
-                } else {
-                    flashViews.flashOut();
-                }
+                switchCameraAndUpdateFlash(true);
                 return true;
             }
 
@@ -2017,6 +1879,56 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
         return activity;
     }
 
+    private void clearRoundVideo() {
+        if (previewView != null) {
+            previewView.setupRound(null, null, true);
+        }
+        if (paintView != null) {
+            paintView.deleteRound();
+        }
+        if (captionEdit != null) {
+            captionEdit.setHasRoundVideo(false);
+        }
+        if (outputEntry != null) {
+            if (outputEntry.round != null) {
+                try {
+                    outputEntry.round.delete();
+                } catch (Exception ignore) {}
+                outputEntry.round = null;
+            }
+            if (outputEntry.roundThumb != null) {
+                try {
+                    new File(outputEntry.roundThumb).delete();
+                } catch (Exception ignore) {}
+                outputEntry.roundThumb = null;
+            }
+        }
+    }
+
+    private void drawRoundedBlur(Path path, BlurringShader.StoryBlurDrawer blur, Canvas canvas, RectF rect, float r, float ox, float oy, float alpha) {
+        if (!canvas.isHardwareAccelerated()) {
+            return;
+        }
+        canvas.save();
+        path.rewind();
+        path.addRoundRect(rect, r, r, Path.Direction.CW);
+        canvas.clipPath(path);
+        canvas.translate(ox, oy);
+        blur.drawRect(canvas, 0, 0, alpha);
+        canvas.restore();
+    }
+
+    private void clearCollageLayout() {
+        collageLayoutView.setLayout(null, true);
+        collageLayoutView.clear(true);
+        collageListView.setSelected(null);
+        if (cameraView != null) {
+            cameraView.recordHevc = !collageLayoutView.hasLayout();
+        }
+        collageListView.setVisible(false, true);
+        updateActionBarButtons(true);
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private void initViews() {
         Context context = getContext();
@@ -2266,29 +2178,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
 
             @Override
             public void onRoundRemove() {
-                if (previewView != null) {
-                    previewView.setupRound(null, null, true);
-                }
-                if (paintView != null) {
-                    paintView.deleteRound();
-                }
-                if (captionEdit != null) {
-                    captionEdit.setHasRoundVideo(false);
-                }
-                if (outputEntry != null) {
-                    if (outputEntry.round != null) {
-                        try {
-                            outputEntry.round.delete();
-                        } catch (Exception ignore) {}
-                        outputEntry.round = null;
-                    }
-                    if (outputEntry.roundThumb != null) {
-                        try {
-                            new File(outputEntry.roundThumb).delete();
-                        } catch (Exception ignore) {}
-                        outputEntry.roundThumb = null;
-                    }
-                }
+                clearRoundVideo();
             }
 
             @Override
@@ -2471,29 +2361,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
 
             @Override
             public void removeRound() {
-                if (previewView != null) {
-                    previewView.setupRound(null, null, true);
-                }
-                if (paintView != null) {
-                    paintView.deleteRound();
-                }
-                if (captionEdit != null) {
-                    captionEdit.setHasRoundVideo(false);
-                }
-                if (outputEntry != null) {
-                    if (outputEntry.round != null) {
-                        try {
-                            outputEntry.round.delete();
-                        } catch (Exception ignore) {}
-                        outputEntry.round = null;
-                    }
-                    if (outputEntry.roundThumb != null) {
-                        try {
-                            new File(outputEntry.roundThumb).delete();
-                        } catch (Exception ignore) {}
-                        outputEntry.roundThumb = null;
-                    }
-                }
+                clearRoundVideo();
             }
 
             @Override
@@ -2524,16 +2392,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
             private final Path path = new Path();
             @Override
             protected void drawBlur(BlurringShader.StoryBlurDrawer blur, Canvas canvas, RectF rect, float r, boolean text, float ox, float oy, boolean thisView, float alpha) {
-                if (!canvas.isHardwareAccelerated()) {
-                    return;
-                }
-                canvas.save();
-                path.rewind();
-                path.addRoundRect(rect, r, r, Path.Direction.CW);
-                canvas.clipPath(path);
-                canvas.translate(ox, oy);
-                blur.drawRect(canvas, 0, 0, alpha);
-                canvas.restore();
+                drawRoundedBlur(path, blur, canvas, rect, r, ox, oy, alpha);
             }
         };
         captionEdit.setAccount(currentAccount);
@@ -2633,16 +2492,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
             private final Path path = new Path();
             @Override
             protected void drawBlur(BlurringShader.StoryBlurDrawer blur, Canvas canvas, RectF rect, float r, boolean text, float ox, float oy, boolean thisView, float alpha) {
-                if (!canvas.isHardwareAccelerated()) {
-                    return;
-                }
-                canvas.save();
-                path.rewind();
-                path.addRoundRect(rect, r, r, Path.Direction.CW);
-                canvas.clipPath(path);
-                canvas.translate(ox, oy);
-                blur.drawRect(canvas, 0, 0, alpha);
-                canvas.restore();
+                drawRoundedBlur(path, blur, canvas, rect, r, ox, oy, alpha);
             }
 
             @Override
@@ -2879,14 +2729,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
         collageRemoveButton.setVisibility(View.GONE);
         collageRemoveButton.setAlpha(0.0f);
         collageRemoveButton.setOnClickListener(v -> {
-            collageLayoutView.setLayout(null, true);
-            collageLayoutView.clear(true);
-            collageListView.setSelected(null);
-            if (cameraView != null) {
-                cameraView.recordHevc = !collageLayoutView.hasLayout();
-            }
-            collageListView.setVisible(false, true);
-            updateActionBarButtons(true);
+            clearCollageLayout();
 
             if (galleryListView != null) {
                 galleryListView.setMultipleOnClick(collageLayoutView.hasLayout());
@@ -3066,14 +2909,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
             if (cameraView == null || awaitingPlayer || takingPhoto || !cameraView.isInited() || currentPage != PAGE_CAMERA) {
                 return;
             }
-            cameraView.switchCamera();
-            recordControl.rotateFlip(180);
-            saveCameraFace(cameraView.isFrontface());
-            if (useDisplayFlashlight()) {
-                flashViews.flashIn(null);
-            } else {
-                flashViews.flashOut();
-            }
+            switchCameraAndUpdateFlash(true);
         });
 
         liveSettingsButton = new FlashViews.ImageViewInvertable(context);
@@ -3538,12 +3374,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                     outputEntry.draftThumbFile = null;
                 }
                 prepareThumb(outputEntry, true);
-                CharSequence[] caption = new CharSequence[]{captionEdit.getText()};
-                ArrayList<TLRPC.MessageEntity> captionEntities = MessagesController.getInstance(currentAccount).storyEntitiesAllowed() ? MediaDataController.getInstance(currentAccount).getEntities(caption, true) : new ArrayList<>();
-                CharSequence[] pastCaption = new CharSequence[]{outputEntry.caption};
-                ArrayList<TLRPC.MessageEntity> pastEntities = MessagesController.getInstance(currentAccount).storyEntitiesAllowed() ? MediaDataController.getInstance(currentAccount).getEntities(pastCaption, true) : new ArrayList<>();
-                outputEntry.editedCaption = !TextUtils.equals(outputEntry.caption, caption[0]) || !MediaDataController.entitiesEqual(captionEntities, pastEntities);
-                outputEntry.caption = new SpannableString(captionEdit.getText());
+                applyCaptionToOutputEntry();
                 destroyPhotoPaintView();
                 destroyPhotoFilterView();
 
@@ -3557,6 +3388,32 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                 captionEdit.setText(outputEntry.caption);
             });
 //        }, 120);
+    }
+
+    private void applyCaptionToOutputEntry() {
+        CharSequence[] caption = new CharSequence[]{captionEdit.getText()};
+        ArrayList<TLRPC.MessageEntity> captionEntities = MessagesController.getInstance(currentAccount).storyEntitiesAllowed() ? MediaDataController.getInstance(currentAccount).getEntities(caption, true) : new ArrayList<>();
+        CharSequence[] pastCaption = new CharSequence[]{outputEntry.caption};
+        ArrayList<TLRPC.MessageEntity> pastEntities = MessagesController.getInstance(currentAccount).storyEntitiesAllowed() ? MediaDataController.getInstance(currentAccount).getEntities(pastCaption, true) : new ArrayList<>();
+        outputEntry.editedCaption = !TextUtils.equals(outputEntry.caption, caption[0]) || !MediaDataController.entitiesEqual(captionEntities, pastEntities);
+        outputEntry.caption = new SpannableString(captionEdit.getText());
+    }
+
+    private void drawPaintBitmapFile(Canvas canvas, File file, int targetWidth, Paint paint) {
+        if (file == null) {
+            return;
+        }
+        try {
+            Bitmap paintBitmap = BitmapFactory.decodeFile(file.getPath());
+            canvas.save();
+            float scale2 = targetWidth / (float) paintBitmap.getWidth();
+            canvas.scale(scale2, scale2);
+            canvas.drawBitmap(paintBitmap, 0, 0, paint);
+            canvas.restore();
+            paintBitmap.recycle();
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
     }
 
     private void uploadInternal(boolean asStory) {
@@ -3590,12 +3447,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                 if (!selectedEntries.contains(index)) continue;
                 final StoryEntry entry = entries.get(index);
                 if (outputEntry == entry) {
-                    CharSequence[] caption = new CharSequence[]{captionEdit.getText()};
-                    ArrayList<TLRPC.MessageEntity> captionEntities = MessagesController.getInstance(currentAccount).storyEntitiesAllowed() ? MediaDataController.getInstance(currentAccount).getEntities(caption, true) : new ArrayList<>();
-                    CharSequence[] pastCaption = new CharSequence[]{outputEntry.caption};
-                    ArrayList<TLRPC.MessageEntity> pastEntities = MessagesController.getInstance(currentAccount).storyEntitiesAllowed() ? MediaDataController.getInstance(currentAccount).getEntities(pastCaption, true) : new ArrayList<>();
-                    outputEntry.editedCaption = !TextUtils.equals(outputEntry.caption, caption[0]) || !MediaDataController.entitiesEqual(captionEntities, pastEntities);
-                    outputEntry.caption = new SpannableString(captionEdit.getText());
+                    applyCaptionToOutputEntry();
                 } else if (entry.caption == null) {
                     outputEntry.editedCaption = false;
                     outputEntry.caption = new SpannableString("");
@@ -3603,12 +3455,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                 upload.run(entry);
             }
         } else {
-            CharSequence[] caption = new CharSequence[] { captionEdit.getText() };
-            ArrayList<TLRPC.MessageEntity> captionEntities = MessagesController.getInstance(currentAccount).storyEntitiesAllowed() ? MediaDataController.getInstance(currentAccount).getEntities(caption, true) : new ArrayList<>();
-            CharSequence[] pastCaption = new CharSequence[] { outputEntry.caption };
-            ArrayList<TLRPC.MessageEntity> pastEntities = MessagesController.getInstance(currentAccount).storyEntitiesAllowed() ? MediaDataController.getInstance(currentAccount).getEntities(pastCaption, true) : new ArrayList<>();
-            outputEntry.editedCaption = !TextUtils.equals(outputEntry.caption, caption[0]) || !MediaDataController.entitiesEqual(captionEntities, pastEntities);
-            outputEntry.caption = new SpannableString(captionEdit.getText());
+            applyCaptionToOutputEntry();
             upload.run(outputEntry);
         }
 
@@ -3713,33 +3560,8 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
             previewTextureView.recycle();
         }
 
-        if (storyEntry.paintBlurFile != null) {
-            try {
-                Bitmap paintBitmap = BitmapFactory.decodeFile(storyEntry.paintBlurFile.getPath());
-                canvas.save();
-                float scale2 = w / (float) paintBitmap.getWidth();
-                canvas.scale(scale2, scale2);
-                canvas.drawBitmap(paintBitmap, 0, 0, bitmapPaint);
-                canvas.restore();
-                paintBitmap.recycle();
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
-
-        if (storyEntry.paintFile != null) {
-            try {
-                Bitmap paintBitmap = BitmapFactory.decodeFile(storyEntry.paintFile.getPath());
-                canvas.save();
-                float scale2 = w / (float) paintBitmap.getWidth();
-                canvas.scale(scale2, scale2);
-                canvas.drawBitmap(paintBitmap, 0, 0, bitmapPaint);
-                canvas.restore();
-                paintBitmap.recycle();
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
+        drawPaintBitmapFile(canvas, storyEntry.paintBlurFile, w, bitmapPaint);
+        drawPaintBitmapFile(canvas, storyEntry.paintFile, w, bitmapPaint);
 
         if (paintView != null && paintView.entitiesView != null) {
             canvas.save();
@@ -3918,79 +3740,14 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                     } else if (h > w && rotate != 0) {
                         rotate = 0;
                     }
-                    StoryEntry entry = StoryEntry.fromPhotoShoot(outputFile, rotate);
-                    if (entry != null) {
-                        entry.botId = botId;
-                        entry.botLang = botLang;
-                    }
-                    if (collageLayoutView.hasLayout()) {
-                        outputFile = null;
-                        if (collageLayoutView.push(entry)) {
-                            outputEntry = StoryEntry.asCollage(collageLayoutView.getLayout(), collageLayoutView.getContent());
-                            StoryPrivacySelector.applySaved(currentAccount, outputEntry);
-                            fromGallery = false;
-
-                            if (done != null) {
-                                done.run(null);
-                            }
-//                            if (done != null) {
-//                                done.run(() -> navigateTo(PAGE_PREVIEW, true));
-//                            } else {
-//                                navigateTo(PAGE_PREVIEW, true);
-//                            }
-                        } else if (done != null) {
-                            done.run(null);
-                        }
-                        updateActionBarButtons(true);
-                    } else {
-                        outputEntry = entry;
-                        StoryPrivacySelector.applySaved(currentAccount, outputEntry);
-                        fromGallery = false;
-
-                        if (done != null) {
-                            done.run(() -> navigateTo(PAGE_PREVIEW, true));
-                        } else {
-                            navigateTo(PAGE_PREVIEW, true);
-                        }
-                    }
+                    finishPhotoShoot(rotate, done);
                 });
             } else {
                 takingPhoto = false;
                 if (qrScanner != null) {
                     qrScanner.setPaused(false);
                 }
-                final StoryEntry entry = StoryEntry.fromPhotoShoot(outputFile, 0);
-                entry.botId = botId;
-                entry.botLang = botLang;
-                if (collageLayoutView.hasLayout()) {
-                    outputFile = null;
-                    if (collageLayoutView.push(entry)) {
-                        outputEntry = StoryEntry.asCollage(collageLayoutView.getLayout(), collageLayoutView.getContent());
-                        StoryPrivacySelector.applySaved(currentAccount, outputEntry);
-                        fromGallery = false;
-                        if (done != null) {
-                            done.run(null);
-                        }
-//                        if (done != null) {
-//                            done.run(() -> navigateTo(PAGE_PREVIEW, true));
-//                        } else {
-//                            navigateTo(PAGE_PREVIEW, true);
-//                        }
-                    } else if (done != null) {
-                        done.run(null);
-                    }
-                    updateActionBarButtons(true);
-                } else {
-                    outputEntry = entry;
-                    StoryPrivacySelector.applySaved(currentAccount, outputEntry);
-                    fromGallery = false;
-
-                    if (done != null) {
-                        done.run(() -> navigateTo(PAGE_PREVIEW, true));
-                    } else {
-                        navigateTo(PAGE_PREVIEW, true);
-                    }
-                }
+                finishPhotoShoot(0, done);
             }
         }
 
@@ -4200,13 +3957,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                 SharedPreferences sharedPreferences = ApplicationLoader.applicationContext.getSharedPreferences("camera", Activity.MODE_PRIVATE);
                 sharedPreferences.edit().putString("flashMode", mode).commit();
             }
-            cameraView.switchCamera();
-            saveCameraFace(cameraView.isFrontface());
-            if (useDisplayFlashlight()) {
-                flashViews.flashIn(null);
-            } else {
-                flashViews.flashOut();
-            }
+            switchCameraAndUpdateFlash(false);
         }
 
         @Override
@@ -4222,6 +3973,51 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
             showZoomControls(false, true);
         }
     };
+
+    private void switchCameraAndUpdateFlash(boolean rotateFlip) {
+        cameraView.switchCamera();
+        if (rotateFlip) {
+            recordControl.rotateFlip(180);
+        }
+        saveCameraFace(cameraView.isFrontface());
+        if (useDisplayFlashlight()) {
+            flashViews.flashIn(null);
+        } else {
+            flashViews.flashOut();
+        }
+    }
+
+    private void finishPhotoShoot(int rotate, Utilities.Callback<Runnable> done) {
+        StoryEntry entry = StoryEntry.fromPhotoShoot(outputFile, rotate);
+        if (entry != null) {
+            entry.botId = botId;
+            entry.botLang = botLang;
+        }
+        if (collageLayoutView.hasLayout()) {
+            outputFile = null;
+            if (collageLayoutView.push(entry)) {
+                outputEntry = StoryEntry.asCollage(collageLayoutView.getLayout(), collageLayoutView.getContent());
+                StoryPrivacySelector.applySaved(currentAccount, outputEntry);
+                fromGallery = false;
+                if (done != null) {
+                    done.run(null);
+                }
+            } else if (done != null) {
+                done.run(null);
+            }
+            updateActionBarButtons(true);
+        } else {
+            outputEntry = entry;
+            StoryPrivacySelector.applySaved(currentAccount, outputEntry);
+            fromGallery = false;
+
+            if (done != null) {
+                done.run(() -> navigateTo(PAGE_PREVIEW, true));
+            } else {
+                navigateTo(PAGE_PREVIEW, true);
+            }
+        }
+    }
 
     private void setAwakeLock(boolean lock) {
         if (lock) {
@@ -4657,22 +4453,6 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
         return this;
     }
 
-    private void openThemeSheet() {
-        if (themeSheet == null) {
-            themeSheet = new StoryThemeSheet(getContext(), currentAccount, resourcesProvider, () -> {
-                windowView.removeView(themeSheet);
-                themeSheet = null;
-            }) {
-                @Override
-                protected void updateWallpaper() {
-                    previewView.setupWallpaper(outputEntry, true);
-                }
-            };
-            windowView.addView(themeSheet);
-        }
-        themeSheet.open(outputEntry);
-    }
-
     private Parcelable lastGalleryScrollPosition;
     private MediaController.AlbumEntry lastGallerySelectedAlbum;
 
@@ -4846,14 +4626,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
             if (collage && collageLayoutView.getFilledCount() + entries.size() > collageLayoutView.getTotalCount()) {
                 CollageLayout newLayout = CollageLayout.of(collageLayoutView.getFilledCount() + entries.size());
                 if (newLayout == null) {
-                    collageLayoutView.setLayout(null, true);
-                    collageLayoutView.clear(true);
-                    collageListView.setSelected(null);
-                    if (cameraView != null) {
-                        cameraView.recordHevc = !collageLayoutView.hasLayout();
-                    }
-                    collageListView.setVisible(false, true);
-                    updateActionBarButtons(true);
+                    clearCollageLayout();
                     return;
                 }
 
@@ -5820,29 +5593,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
 
             @Override
             public void onDeleteRound() {
-                if (previewView != null) {
-                    previewView.setupRound(null, null, true);
-                }
-                if (paintView != null) {
-                    paintView.deleteRound();
-                }
-                if (captionEdit != null) {
-                    captionEdit.setHasRoundVideo(false);
-                }
-                if (outputEntry != null) {
-                    if (outputEntry.round != null) {
-                        try {
-                            outputEntry.round.delete();
-                        } catch (Exception ignore) {}
-                        outputEntry.round = null;
-                    }
-                    if (outputEntry.roundThumb != null) {
-                        try {
-                            new File(outputEntry.roundThumb).delete();
-                        } catch (Exception ignore) {}
-                        outputEntry.roundThumb = null;
-                    }
-                }
+                clearRoundVideo();
             }
 
             @Override
@@ -6136,6 +5887,172 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
         }
     }
 
+    private File saveScaledPaintBitmap(Bitmap bitmap, int width, int height) {
+        File file = FileLoader.getInstance(currentAccount).getPathToAttach(ImageLoader.scaleAndSaveImage(bitmap, Bitmap.CompressFormat.PNG, width, height, 87, false, 101, 101), true);
+        if (bitmap != null && !bitmap.isRecycled()) {
+            bitmap.recycle();
+        }
+        return file;
+    }
+
+    private boolean compressAndRecycleBitmap(Bitmap bitmap, Bitmap.CompressFormat format, int quality, File file) {
+        try {
+            bitmap.compress(format, quality, new FileOutputStream(file));
+            return true;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        } finally {
+            if (bitmap != null && !bitmap.isRecycled()) {
+                bitmap.recycle();
+            }
+        }
+    }
+
+    private Bitmap createRepostBackgroundBitmap(StoryEntry entry, int width, int height) {
+        if (!entry.isRepostMessage || entry.backgroundWallpaperPeerId == Long.MIN_VALUE) {
+            return null;
+        }
+        Drawable drawable = entry.backgroundDrawable;
+        if (drawable == null) {
+            drawable = PreviewView.getBackgroundDrawable(null, currentAccount, entry.backgroundWallpaperPeerId, isDark);
+        }
+        if (drawable == null) {
+            return null;
+        }
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        StoryEntry.drawBackgroundDrawable(new Canvas(bitmap), drawable, bitmap.getWidth(), bitmap.getHeight());
+        return bitmap;
+    }
+
+    private File saveRepostBackgroundFile(StoryEntry entry, int width, int height) {
+        Bitmap backgroundBitmap = createRepostBackgroundBitmap(entry, width, height);
+        if (backgroundBitmap == null) {
+            return null;
+        }
+        File backgroundFile = StoryEntry.makeCacheFile(currentAccount, "webp");
+        compressAndRecycleBitmap(backgroundBitmap, Bitmap.CompressFormat.WEBP, 100, backgroundFile);
+        return backgroundFile;
+    }
+
+    private Bitmap createMessageVideoMaskBitmap(PaintView paintView, StoryEntry entry) {
+        if (!entry.isRepostMessage || !entry.isVideo) {
+            return null;
+        }
+        int videoWidth = entry.width;
+        int videoHeight = entry.height;
+        MessageEntityView messageEntityView = paintView.findMessageView();
+        ImageReceiver photoImage = null;
+        if (messageEntityView != null && messageEntityView.listView.getChildCount() == 1 && videoWidth > 0 && videoHeight > 0) {
+            View child = messageEntityView.listView.getChildAt(0);
+            if (child instanceof ChatMessageCell) {
+                ChatMessageCell cell = (ChatMessageCell) messageEntityView.listView.getChildAt(0);
+                photoImage = cell.getPhotoImage();
+            }
+        }
+        if (photoImage == null || (int) photoImage.getImageWidth() <= 0 || (int) photoImage.getImageHeight() <= 0) {
+            return null;
+        }
+        float scale = Math.max(photoImage.getImageWidth() / videoWidth, photoImage.getImageHeight() / videoHeight);
+        final float S = 2f;
+        int w = (int) (videoWidth * scale / S), h = (int) (videoHeight * scale / S);
+        Bitmap maskBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        float[] radii = new float[8];
+        for (int a = 0; a < photoImage.getRoundRadius().length; a++) {
+            radii[a * 2] = photoImage.getRoundRadius()[a];
+            radii[a * 2 + 1] = photoImage.getRoundRadius()[a];
+        }
+        Canvas canvas = new Canvas(maskBitmap);
+        Path path = new Path();
+        canvas.scale(1f / S, 1f / S);
+        AndroidUtilities.rectTmp.set(
+            w * S / 2f - photoImage.getImageWidth() / 2f,
+            h * S / 2f - photoImage.getImageHeight() / 2f,
+            w * S / 2f + photoImage.getImageWidth() / 2f,
+            h * S / 2f + photoImage.getImageHeight() / 2f
+        );
+        path.addRoundRect(AndroidUtilities.rectTmp, radii, Path.Direction.CW);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(Color.WHITE);
+        canvas.drawPath(path, paint);
+        return maskBitmap;
+    }
+
+    private File saveMessageVideoMaskFile(PaintView paintView, StoryEntry entry) {
+        Bitmap maskBitmap = createMessageVideoMaskBitmap(paintView, entry);
+        if (maskBitmap == null) {
+            return null;
+        }
+        File file = StoryEntry.makeCacheFile(currentAccount, "webp");
+        if (!compressAndRecycleBitmap(maskBitmap, Bitmap.CompressFormat.WEBP, 100, file)) {
+            return null;
+        }
+        return file;
+    }
+
+    private File enqueuePngSave(ArrayList<Runnable> postponedSaves, Bitmap bitmap) {
+        final File file = StoryEntry.makeCacheFile(currentAccount, "png");
+        postponedSaves.add(() -> {
+            try {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 87, new FileOutputStream(file));
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        });
+        return file;
+    }
+
+    private File deletePaintFile(File file, boolean logError) {
+        if (file != null) {
+            try {
+                file.delete();
+            } catch (Exception e) {
+                if (logError) {
+                    FileLog.e(e);
+                }
+            }
+        }
+        return null;
+    }
+
+    private void clearEntryPaintFiles(StoryEntry entry) {
+        entry.paintFile = deletePaintFile(entry.paintFile, false);
+        entry.paintEntitiesFile = deletePaintFile(entry.paintEntitiesFile, false);
+        entry.paintBlurFile = deletePaintFile(entry.paintBlurFile, false);
+    }
+
+    private void applyPaintResultOnUIThread(
+        StoryEntry outputEntry,
+        boolean hasChanges,
+        ArrayList<VideoEditedInfo.MediaEntity> finalMediaEntities,
+        File paintFile,
+        File backgroundFile,
+        File paintEntitiesFile,
+        File finalMessageVideoMaskFile,
+        File paintBlurFile,
+        List<TLRPC.InputDocument> stickers,
+        Runnable whenDone
+    ) {
+        AndroidUtilities.runOnUIThread(() -> {
+            clearEntryPaintFiles(outputEntry);
+            outputEntry.backgroundFile = deletePaintFile(outputEntry.backgroundFile, true);
+            outputEntry.messageVideoMaskFile = deletePaintFile(outputEntry.messageVideoMaskFile, true);
+
+            outputEntry.editedMedia |= hasChanges;
+            outputEntry.mediaEntities = finalMediaEntities;
+            outputEntry.paintFile = paintFile;
+            outputEntry.backgroundFile = backgroundFile;
+            outputEntry.paintEntitiesFile = paintEntitiesFile;
+            outputEntry.messageVideoMaskFile = finalMessageVideoMaskFile;
+            outputEntry.paintBlurFile = paintBlurFile;
+            outputEntry.stickers = stickers;
+
+            if (whenDone != null) {
+                whenDone.run();
+            }
+        });
+    }
+
     private void applyPaintInBackground(Runnable whenDone) {
         final PaintView paintView = this.paintView;
         final StoryEntry outputEntry = this.outputEntry;
@@ -6168,93 +6085,16 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                 mediaEntities = null;
             }
 
-            final File paintFile = FileLoader.getInstance(currentAccount).getPathToAttach(ImageLoader.scaleAndSaveImage(bitmap, Bitmap.CompressFormat.PNG, outputEntry.resultWidth, outputEntry.resultHeight, 87, false, 101, 101), true);
-            if (bitmap != null && !bitmap.isRecycled()) {
-                bitmap.recycle();
-            }
+            final File paintFile = saveScaledPaintBitmap(bitmap, outputEntry.resultWidth, outputEntry.resultHeight);
             bitmap = null;
 
-            final File backgroundFile;
-            if (outputEntry.isRepostMessage && outputEntry.backgroundWallpaperPeerId != Long.MIN_VALUE) {
-                Drawable drawable = outputEntry.backgroundDrawable;
-                if (drawable == null) {
-                    drawable = PreviewView.getBackgroundDrawable(null, currentAccount, outputEntry.backgroundWallpaperPeerId, isDark);
-                }
-                if (drawable != null) {
-                    backgroundFile = StoryEntry.makeCacheFile(currentAccount, "webp");
-                    bitmap = Bitmap.createBitmap(resultWidth, resultHeight, Bitmap.Config.ARGB_8888);
-                    StoryEntry.drawBackgroundDrawable(new Canvas(bitmap), drawable, bitmap.getWidth(), bitmap.getHeight());
-                    try {
-                        bitmap.compress(Bitmap.CompressFormat.WEBP, 100, new FileOutputStream(backgroundFile));
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    } finally {
-                        if (bitmap != null && !bitmap.isRecycled()) {
-                            bitmap.recycle();
-                        }
-                        bitmap = null;
-                    }
-                } else {
-                    backgroundFile = null;
-                }
-            } else {
-                backgroundFile = null;
-            }
-            File messageVideoMaskFile = null;
-            if (outputEntry.isRepostMessage && outputEntry.isVideo) {
-                int videoWidth = outputEntry.width;
-                int videoHeight = outputEntry.height;
-                MessageEntityView messageEntityView = paintView.findMessageView();
-                ImageReceiver photoImage = null;
-                if (messageEntityView != null && messageEntityView.listView.getChildCount() == 1 && videoWidth > 0 && videoHeight > 0) {
-                    View child = messageEntityView.listView.getChildAt(0);
-                    if (child instanceof ChatMessageCell) {
-                        ChatMessageCell cell = (ChatMessageCell) messageEntityView.listView.getChildAt(0);
-                        photoImage = cell.getPhotoImage();
-                    }
-                }
-                if (photoImage != null && (int) photoImage.getImageWidth() > 0 && (int) photoImage.getImageHeight() > 0) {
-                    float scale = Math.max(photoImage.getImageWidth() / videoWidth, photoImage.getImageHeight() / videoHeight);
-                    final float S = 2f;
-                    int w = (int) (videoWidth * scale / S), h = (int) (videoHeight * scale / S);
-                    Bitmap maskBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-                    float[] radii = new float[8];
-                    for (int a = 0; a < photoImage.getRoundRadius().length; a++) {
-                        radii[a * 2] = photoImage.getRoundRadius()[a];
-                        radii[a * 2 + 1] = photoImage.getRoundRadius()[a];
-                    }
-                    Canvas canvas = new Canvas(maskBitmap);
-                    Path path = new Path();
-                    canvas.scale(1f / S, 1f / S);
-                    AndroidUtilities.rectTmp.set(
-                            w * S / 2f - photoImage.getImageWidth() / 2f,
-                            h * S / 2f - photoImage.getImageHeight() / 2f,
-                            w * S / 2f + photoImage.getImageWidth() / 2f,
-                            h * S / 2f + photoImage.getImageHeight() / 2f
-                    );
-                    path.addRoundRect(AndroidUtilities.rectTmp, radii, Path.Direction.CW);
-                    Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    paint.setColor(Color.WHITE);
-                    canvas.drawPath(path, paint);
-                    try {
-                        messageVideoMaskFile = StoryEntry.makeCacheFile(currentAccount, "webp");
-                        maskBitmap.compress(Bitmap.CompressFormat.WEBP, 100, new FileOutputStream(messageVideoMaskFile));
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                        messageVideoMaskFile = null;
-                    }
-                    maskBitmap.recycle();
-                }
-            }
-            final File finalMessageVideoMaskFile = messageVideoMaskFile;
+            final File backgroundFile = saveRepostBackgroundFile(outputEntry, resultWidth, resultHeight);
+            final File finalMessageVideoMaskFile = saveMessageVideoMaskFile(paintView, outputEntry);
 
             final File paintEntitiesFile;
             if (!wouldBeVideo) {
                 bitmap = paintView.getBitmap(new ArrayList<>(), resultWidth, resultHeight, false, true, false, false, outputEntry);
-                paintEntitiesFile = FileLoader.getInstance(currentAccount).getPathToAttach(ImageLoader.scaleAndSaveImage(bitmap, Bitmap.CompressFormat.PNG, resultWidth, resultHeight, 87, false, 101, 101), true);
-                if (bitmap != null && !bitmap.isRecycled()) {
-                    bitmap.recycle();
-                }
+                paintEntitiesFile = saveScaledPaintBitmap(bitmap, resultWidth, resultHeight);
                 bitmap = null;
             } else {
                 paintEntitiesFile = null;
@@ -6263,65 +6103,13 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
             final File paintBlurFile;
             if (hasBlur) {
                 bitmap = paintView.getBlurBitmap();
-                paintBlurFile = FileLoader.getInstance(currentAccount).getPathToAttach(ImageLoader.scaleAndSaveImage(bitmap, Bitmap.CompressFormat.PNG, resultWidth, resultHeight, 87, false, 101, 101), true);
-                if (bitmap != null && !bitmap.isRecycled()) {
-                    bitmap.recycle();
-                }
+                paintBlurFile = saveScaledPaintBitmap(bitmap, resultWidth, resultHeight);
                 bitmap = null;
             } else {
                 paintBlurFile = null;
             }
 
-            final ArrayList<VideoEditedInfo.MediaEntity> finalMediaEntities = mediaEntities;
-            AndroidUtilities.runOnUIThread(() -> {
-                try {
-                    if (outputEntry.paintFile != null) {
-                        outputEntry.paintFile.delete();
-                    }
-                } catch (Exception ignore) {}
-                try {
-                    if (outputEntry.paintEntitiesFile != null) {
-                        outputEntry.paintEntitiesFile.delete();
-                    }
-                } catch (Exception ignore) {}
-                try {
-                    if (outputEntry.paintBlurFile != null) {
-                        outputEntry.paintBlurFile.delete();
-                    }
-                } catch (Exception ignore) {}
-                outputEntry.paintFile = null;
-                outputEntry.paintEntitiesFile = null;
-                outputEntry.paintBlurFile = null;
-                if (outputEntry.backgroundFile != null) {
-                    try {
-                        outputEntry.backgroundFile.delete();
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
-                    outputEntry.backgroundFile = null;
-                }
-                if (outputEntry.messageVideoMaskFile != null) {
-                    try {
-                        outputEntry.messageVideoMaskFile.delete();
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
-                    outputEntry.messageVideoMaskFile = null;
-                }
-
-                outputEntry.editedMedia |= hasChanges;
-                outputEntry.mediaEntities = finalMediaEntities;
-                outputEntry.paintFile = paintFile;
-                outputEntry.backgroundFile = backgroundFile;
-                outputEntry.paintEntitiesFile = paintEntitiesFile;
-                outputEntry.messageVideoMaskFile = finalMessageVideoMaskFile;
-                outputEntry.paintBlurFile = paintBlurFile;
-                outputEntry.stickers = stickers;
-
-                if (whenDone != null) {
-                    whenDone.run();
-                }
-            });
+            applyPaintResultOnUIThread(outputEntry, hasChanges, mediaEntities, paintFile, backgroundFile, paintEntitiesFile, finalMessageVideoMaskFile, paintBlurFile, stickers, whenDone);
         });
     }
 
@@ -6362,93 +6150,22 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                 mediaEntities = null;
             }
 
-            final File paintFile = StoryEntry.makeCacheFile(currentAccount, "png");
-            final Bitmap finalBitmap2 = bitmap;
-            postponedSaves.add(() -> {
-                try {
-                    finalBitmap2.compress(Bitmap.CompressFormat.PNG, 87, new FileOutputStream(paintFile));
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-            });
+            final File paintFile = enqueuePngSave(postponedSaves, bitmap);
             bitmap = null;
 
             final File backgroundFile;
-            if (outputEntry.isRepostMessage && outputEntry.backgroundWallpaperPeerId != Long.MIN_VALUE) {
-                Drawable drawable = outputEntry.backgroundDrawable;
-                if (drawable == null) {
-                    drawable = PreviewView.getBackgroundDrawable(null, currentAccount, outputEntry.backgroundWallpaperPeerId, isDark);
-                }
-                if (drawable != null) {
-                    backgroundFile = StoryEntry.makeCacheFile(currentAccount, "webp");
-                    bitmap = Bitmap.createBitmap(resultWidth, resultHeight, Bitmap.Config.ARGB_8888);
-                    StoryEntry.drawBackgroundDrawable(new Canvas(bitmap), drawable, bitmap.getWidth(), bitmap.getHeight());
-                    final Bitmap finalBitmap = bitmap;
-                    postponedSaves.add(() -> {
-                        try {
-                            finalBitmap.compress(Bitmap.CompressFormat.WEBP, 100, new FileOutputStream(backgroundFile));
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        } finally {
-                            if (finalBitmap != null && !finalBitmap.isRecycled()) {
-                                finalBitmap.recycle();
-                            }
-                        }
-                    });
-                } else {
-                    backgroundFile = null;
-                }
+            final Bitmap backgroundBitmap = createRepostBackgroundBitmap(outputEntry, resultWidth, resultHeight);
+            if (backgroundBitmap != null) {
+                backgroundFile = StoryEntry.makeCacheFile(currentAccount, "webp");
+                postponedSaves.add(() -> compressAndRecycleBitmap(backgroundBitmap, Bitmap.CompressFormat.WEBP, 100, backgroundFile));
             } else {
                 backgroundFile = null;
             }
             File messageVideoMaskFile = null;
-            if (outputEntry.isRepostMessage && outputEntry.isVideo) {
-                int videoWidth = outputEntry.width;
-                int videoHeight = outputEntry.height;
-                MessageEntityView messageEntityView = paintView.findMessageView();
-                ImageReceiver photoImage = null;
-                if (messageEntityView != null && messageEntityView.listView.getChildCount() == 1 && videoWidth > 0 && videoHeight > 0) {
-                    View child = messageEntityView.listView.getChildAt(0);
-                    if (child instanceof ChatMessageCell) {
-                        ChatMessageCell cell = (ChatMessageCell) messageEntityView.listView.getChildAt(0);
-                        photoImage = cell.getPhotoImage();
-                    }
-                }
-                if (photoImage != null && (int) photoImage.getImageWidth() > 0 && (int) photoImage.getImageHeight() > 0) {
-                    float scale = Math.max(photoImage.getImageWidth() / videoWidth, photoImage.getImageHeight() / videoHeight);
-                    final float S = 2f;
-                    int w = (int) (videoWidth * scale / S), h = (int) (videoHeight * scale / S);
-                    Bitmap maskBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-                    float[] radii = new float[8];
-                    for (int a = 0; a < photoImage.getRoundRadius().length; a++) {
-                        radii[a * 2] = photoImage.getRoundRadius()[a];
-                        radii[a * 2 + 1] = photoImage.getRoundRadius()[a];
-                    }
-                    Canvas canvas = new Canvas(maskBitmap);
-                    Path path = new Path();
-                    canvas.scale(1f / S, 1f / S);
-                    AndroidUtilities.rectTmp.set(
-                        w * S / 2f - photoImage.getImageWidth() / 2f,
-                        h * S / 2f - photoImage.getImageHeight() / 2f,
-                        w * S / 2f + photoImage.getImageWidth() / 2f,
-                        h * S / 2f + photoImage.getImageHeight() / 2f
-                    );
-                    path.addRoundRect(AndroidUtilities.rectTmp, radii, Path.Direction.CW);
-                    Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    paint.setColor(Color.WHITE);
-                    canvas.drawPath(path, paint);
-                    messageVideoMaskFile = StoryEntry.makeCacheFile(currentAccount, "webp");
-                    final File finalMessageVideoMaskFile = messageVideoMaskFile;
-                    postponedSaves.add(() -> {
-                        try {
-                            maskBitmap.compress(Bitmap.CompressFormat.WEBP, 100, new FileOutputStream(finalMessageVideoMaskFile));
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        } finally {
-                            AndroidUtilities.recycleBitmap(maskBitmap);
-                        }
-                    });
-                }
+            final Bitmap maskBitmap = createMessageVideoMaskBitmap(paintView, outputEntry);
+            if (maskBitmap != null) {
+                final File maskFile = messageVideoMaskFile = StoryEntry.makeCacheFile(currentAccount, "webp");
+                postponedSaves.add(() -> compressAndRecycleBitmap(maskBitmap, Bitmap.CompressFormat.WEBP, 100, maskFile));
             }
             final File finalMessageVideoMaskFile = messageVideoMaskFile;
 
@@ -6457,15 +6174,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
             if (paintView.hasChanges()) {
                 if (!wouldBeVideo) {
                     bitmap = paintView.getBitmap(new ArrayList<>(), resultWidth, resultHeight, false, true, false, false, outputEntry);
-                    final File file = paintEntitiesFile = StoryEntry.makeCacheFile(currentAccount, "png");
-                    final Bitmap finalBitmap = bitmap;
-                    postponedSaves.add(() -> {
-                        try {
-                            finalBitmap.compress(Bitmap.CompressFormat.PNG, 87, new FileOutputStream(file));
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        }
-                    });
+                    paintEntitiesFile = enqueuePngSave(postponedSaves, bitmap);
                     bitmap = null;
                 } else {
                     paintEntitiesFile = null;
@@ -6473,15 +6182,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
 
                 if (hasBlur) {
                     bitmap = paintView.getBlurBitmap();
-                    final File file = paintBlurFile = StoryEntry.makeCacheFile(currentAccount, "png");
-                    final Bitmap finalBitmap = bitmap;
-                    postponedSaves.add(() -> {
-                        try {
-                            finalBitmap.compress(Bitmap.CompressFormat.PNG, 87, new FileOutputStream(file));
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        }
-                    });
+                    paintBlurFile = enqueuePngSave(postponedSaves, bitmap);
                     bitmap = null;
                 } else {
                     paintBlurFile = null;
@@ -6491,56 +6192,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                 paintBlurFile = outputEntry.paintBlurFile;
             }
 
-            final ArrayList<VideoEditedInfo.MediaEntity> finalMediaEntities = mediaEntities;
-            AndroidUtilities.runOnUIThread(() -> {
-                try {
-                    if (outputEntry.paintFile != null) {
-                        outputEntry.paintFile.delete();
-                    }
-                } catch (Exception ignore) {}
-                try {
-                    if (outputEntry.paintEntitiesFile != null) {
-                        outputEntry.paintEntitiesFile.delete();
-                    }
-                } catch (Exception ignore) {}
-                try {
-                    if (outputEntry.paintBlurFile != null) {
-                        outputEntry.paintBlurFile.delete();
-                    }
-                } catch (Exception ignore) {}
-                outputEntry.paintFile = null;
-                outputEntry.paintEntitiesFile = null;
-                outputEntry.paintBlurFile = null;
-                if (outputEntry.backgroundFile != null) {
-                    try {
-                        outputEntry.backgroundFile.delete();
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
-                    outputEntry.backgroundFile = null;
-                }
-                if (outputEntry.messageVideoMaskFile != null) {
-                    try {
-                        outputEntry.messageVideoMaskFile.delete();
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    }
-                    outputEntry.messageVideoMaskFile = null;
-                }
-
-                outputEntry.editedMedia |= hasChanges;
-                outputEntry.mediaEntities = finalMediaEntities;
-                outputEntry.paintFile = paintFile;
-                outputEntry.backgroundFile = backgroundFile;
-                outputEntry.paintEntitiesFile = paintEntitiesFile;
-                outputEntry.messageVideoMaskFile = finalMessageVideoMaskFile;
-                outputEntry.paintBlurFile = paintBlurFile;
-                outputEntry.stickers = stickers;
-
-                if (whenDone != null) {
-                    whenDone.run();
-                }
-            });
+            applyPaintResultOnUIThread(outputEntry, hasChanges, mediaEntities, paintFile, backgroundFile, paintEntitiesFile, finalMessageVideoMaskFile, paintBlurFile, stickers, whenDone);
 
             for (Runnable runnable : postponedSaves) {
                 runnable.run();
@@ -6576,132 +6228,27 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
             outputEntry.mediaEntities = null;
         }
 
-        try {
-            if (outputEntry.paintFile != null) {
-                outputEntry.paintFile.delete();
-            }
-        } catch (Exception ignore) {}
-        try {
-            if (outputEntry.paintEntitiesFile != null) {
-                outputEntry.paintEntitiesFile.delete();
-            }
-        } catch (Exception ignore) {}
-        try {
-            if (outputEntry.paintBlurFile != null) {
-                outputEntry.paintBlurFile.delete();
-            }
-        } catch (Exception ignore) {}
-        outputEntry.paintFile = null;
-        outputEntry.paintEntitiesFile = null;
-        outputEntry.paintBlurFile = null;
+        clearEntryPaintFiles(outputEntry);
 
-        outputEntry.paintFile = FileLoader.getInstance(currentAccount).getPathToAttach(ImageLoader.scaleAndSaveImage(bitmap, Bitmap.CompressFormat.PNG, outputEntry.resultWidth, outputEntry.resultHeight, 87, false, 101, 101), true);
-        if (bitmap != null && !bitmap.isRecycled()) {
-            bitmap.recycle();
-        }
+        outputEntry.paintFile = saveScaledPaintBitmap(bitmap, outputEntry.resultWidth, outputEntry.resultHeight);
         bitmap = null;
 
         if (outputEntry.isRepostMessage) {
-            if (outputEntry.backgroundFile != null) {
-                try {
-                    outputEntry.backgroundFile.delete();
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-                outputEntry.backgroundFile = null;
-            }
-            if (outputEntry.backgroundWallpaperPeerId != Long.MIN_VALUE) {
-                Drawable drawable = outputEntry.backgroundDrawable;
-                if (drawable == null) {
-                    drawable = PreviewView.getBackgroundDrawable(null, currentAccount, outputEntry.backgroundWallpaperPeerId, isDark);
-                }
-                if (drawable != null) {
-                    outputEntry.backgroundFile = StoryEntry.makeCacheFile(currentAccount, "webp");
-                    bitmap = Bitmap.createBitmap(outputEntry.resultWidth, outputEntry.resultHeight, Bitmap.Config.ARGB_8888);
-                    StoryEntry.drawBackgroundDrawable(new Canvas(bitmap), drawable, bitmap.getWidth(), bitmap.getHeight());
-                    try {
-                        bitmap.compress(Bitmap.CompressFormat.WEBP, 100, new FileOutputStream(outputEntry.backgroundFile));
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                    } finally {
-                        if (bitmap != null && !bitmap.isRecycled()) {
-                            bitmap.recycle();
-                        }
-                        bitmap = null;
-                    }
-                }
-            }
-        }
-        if (outputEntry.isRepostMessage) {
-            if (outputEntry.messageVideoMaskFile != null) {
-                try {
-                    outputEntry.messageVideoMaskFile.delete();
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-                outputEntry.messageVideoMaskFile = null;
-            }
-            if (outputEntry.isRepostMessage && outputEntry.isVideo) {
-                int videoWidth = outputEntry.width;
-                int videoHeight = outputEntry.height;
-                MessageEntityView messageEntityView = paintView.findMessageView();
-                if (messageEntityView != null && messageEntityView.listView.getChildCount() == 1 && videoWidth > 0 && videoHeight > 0) {
-                    View child = messageEntityView.listView.getChildAt(0);
-                    if (child instanceof ChatMessageCell) {
-                        ChatMessageCell cell = (ChatMessageCell) messageEntityView.listView.getChildAt(0);
-                        ImageReceiver photoImage = cell.getPhotoImage();
-                        if (photoImage != null && (int) photoImage.getImageWidth() > 0 && (int) photoImage.getImageHeight() > 0) {
-                            float scale = Math.max(photoImage.getImageWidth() / videoWidth, photoImage.getImageHeight() / videoHeight);
-                            final float S = 2f;
-                            int w = (int) (videoWidth * scale / S), h = (int) (videoHeight * scale / S);
-                            Bitmap maskBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-                            float[] radii = new float[8];
-                            for (int a = 0; a < photoImage.getRoundRadius().length; a++) {
-                                radii[a * 2] = photoImage.getRoundRadius()[a];
-                                radii[a * 2 + 1] = photoImage.getRoundRadius()[a];
-                            }
-                            Canvas canvas = new Canvas(maskBitmap);
-                            Path path = new Path();
-                            canvas.scale(1f / S, 1f / S);
-                            AndroidUtilities.rectTmp.set(
-                                w * S / 2f - photoImage.getImageWidth() / 2f,
-                                h * S / 2f - photoImage.getImageHeight() / 2f,
-                                w * S / 2f + photoImage.getImageWidth() / 2f,
-                                h * S / 2f + photoImage.getImageHeight() / 2f
-                            );
-                            path.addRoundRect(AndroidUtilities.rectTmp, radii, Path.Direction.CW);
-                            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                            paint.setColor(Color.WHITE);
-                            canvas.drawPath(path, paint);
-                            try {
-                                outputEntry.messageVideoMaskFile = StoryEntry.makeCacheFile(currentAccount, "webp");
-                                maskBitmap.compress(Bitmap.CompressFormat.WEBP, 100, new FileOutputStream(outputEntry.messageVideoMaskFile));
-                            } catch (Exception e) {
-                                FileLog.e(e);
-                                outputEntry.messageVideoMaskFile = null;
-                            }
-                            maskBitmap.recycle();
-                        }
-                    }
-                }
-            }
+            outputEntry.backgroundFile = deletePaintFile(outputEntry.backgroundFile, true);
+            outputEntry.backgroundFile = saveRepostBackgroundFile(outputEntry, outputEntry.resultWidth, outputEntry.resultHeight);
+            outputEntry.messageVideoMaskFile = deletePaintFile(outputEntry.messageVideoMaskFile, true);
+            outputEntry.messageVideoMaskFile = saveMessageVideoMaskFile(paintView, outputEntry);
         }
 
         if (!wouldBeVideo) {
             bitmap = paintView.getBitmap(new ArrayList<>(), outputEntry.resultWidth, outputEntry.resultHeight, false, true, false, false, outputEntry);
-            outputEntry.paintEntitiesFile = FileLoader.getInstance(currentAccount).getPathToAttach(ImageLoader.scaleAndSaveImage(bitmap, Bitmap.CompressFormat.PNG, outputEntry.resultWidth, outputEntry.resultHeight, 87, false, 101, 101), true);
-            if (bitmap != null && !bitmap.isRecycled()) {
-                bitmap.recycle();
-            }
+            outputEntry.paintEntitiesFile = saveScaledPaintBitmap(bitmap, outputEntry.resultWidth, outputEntry.resultHeight);
             bitmap = null;
         }
 
         if (paintView.hasBlur()) {
             bitmap = paintView.getBlurBitmap();
-            outputEntry.paintBlurFile = FileLoader.getInstance(currentAccount).getPathToAttach(ImageLoader.scaleAndSaveImage(bitmap, Bitmap.CompressFormat.PNG, outputEntry.resultWidth, outputEntry.resultHeight, 87, false, 101, 101), true);
-            if (bitmap != null && !bitmap.isRecycled()) {
-                bitmap.recycle();
-            }
+            outputEntry.paintBlurFile = saveScaledPaintBitmap(bitmap, outputEntry.resultWidth, outputEntry.resultHeight);
             bitmap = null;
         }
     }
@@ -7196,21 +6743,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                 drawable.setIconSize(dp(64), dp(64));
                 collageLayoutView.setCameraThumb(drawable);
                 if (activity.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
-                    new AlertDialog.Builder(getContext(), resourcesProvider)
-                        .setTopAnimation(R.raw.permission_request_camera, AlertsCreator.PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, Theme.getColor(Theme.key_dialogTopBackground)).setTopBackgroundColorKey(Theme.key_dialogTopBackground, null)
-                        .setMessage(AndroidUtilities.replaceTags(getString(R.string.PermissionNoCameraWithHint)))
-                        .setPositiveButton(getString(R.string.PermissionOpenSettings), (dialogInterface, i) -> {
-                            try {
-                                Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                                intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
-                                activity.startActivity(intent);
-                            } catch (Exception e) {
-                                FileLog.e(e);
-                            }
-                        })
-                        .setNegativeButton(getString(R.string.ContactsPermissionAlertNotNow), null)
-                        .create()
-                        .show();
+                    showPermissionSettingsDialog(R.raw.permission_request_camera, R.string.PermissionNoCameraWithHint);
                     return;
                 }
                 activity.requestPermissions(new String[]{Manifest.permission.CAMERA}, 111);
@@ -7225,6 +6758,24 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                 CameraController.getInstance().initCamera(this::createCameraView);
             }
         }
+    }
+
+    private void showPermissionSettingsDialog(int animationRes, int messageRes) {
+        new AlertDialog.Builder(getContext(), resourcesProvider)
+            .setTopAnimation(animationRes, AlertsCreator.PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, Theme.getColor(Theme.key_dialogTopBackground)).setTopBackgroundColorKey(Theme.key_dialogTopBackground, null)
+            .setMessage(AndroidUtilities.replaceTags(getString(messageRes)))
+            .setPositiveButton(getString(R.string.PermissionOpenSettings), (dialogInterface, i) -> {
+                try {
+                    Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                    intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
+                    activity.startActivity(intent);
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+            })
+            .setNegativeButton(getString(R.string.ContactsPermissionAlertNotNow), null)
+            .create()
+            .show();
     }
 
     private boolean requestGalleryPermission() {
@@ -7334,57 +6885,15 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                 MediaController.loadGalleryPhotosAlbums(0);
                 animateGalleryListView(true);
             } else {
-                new AlertDialog.Builder(getContext(), resourcesProvider)
-                    .setTopAnimation(R.raw.permission_request_folder, AlertsCreator.PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, Theme.getColor(Theme.key_dialogTopBackground)).setTopBackgroundColorKey(Theme.key_dialogTopBackground, null)
-                    .setMessage(AndroidUtilities.replaceTags(getString(R.string.PermissionStorageWithHint)))
-                    .setPositiveButton(getString(R.string.PermissionOpenSettings), (dialogInterface, i) -> {
-                        try {
-                            Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                            intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
-                            activity.startActivity(intent);
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        }
-                    })
-                    .setNegativeButton(getString(R.string.ContactsPermissionAlertNotNow), null)
-                    .create()
-                    .show();
+                showPermissionSettingsDialog(R.raw.permission_request_folder, R.string.PermissionStorageWithHint);
             }
         } else if (requestCode == 112) {
             if (!granted) {
-                new AlertDialog.Builder(getContext(), resourcesProvider)
-                    .setTopAnimation(R.raw.permission_request_camera, AlertsCreator.PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, Theme.getColor(Theme.key_dialogTopBackground)).setTopBackgroundColorKey(Theme.key_dialogTopBackground, null)
-                    .setMessage(AndroidUtilities.replaceTags(getString(R.string.PermissionNoCameraMicVideo)))
-                    .setPositiveButton(getString(R.string.PermissionOpenSettings), (dialogInterface, i) -> {
-                        try {
-                            Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                            intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
-                            activity.startActivity(intent);
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        }
-                    })
-                    .setNegativeButton(getString(R.string.ContactsPermissionAlertNotNow), null)
-                    .create()
-                    .show();
+                showPermissionSettingsDialog(R.raw.permission_request_camera, R.string.PermissionNoCameraMicVideo);
             }
         } else if (requestCode == 115) {
             if (!granted) {
-                new AlertDialog.Builder(getContext(), resourcesProvider)
-                    .setTopAnimation(R.raw.permission_request_folder, AlertsCreator.PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, Theme.getColor(Theme.key_dialogTopBackground)).setTopBackgroundColorKey(Theme.key_dialogTopBackground, null)
-                    .setMessage(AndroidUtilities.replaceTags(getString(R.string.PermissionNoAudioStorageStory)))
-                    .setPositiveButton(getString(R.string.PermissionOpenSettings), (dialogInterface, i) -> {
-                        try {
-                            Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                            intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
-                            activity.startActivity(intent);
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        }
-                    })
-                    .setNegativeButton(getString(R.string.ContactsPermissionAlertNotNow), null)
-                    .create()
-                    .show();
+                showPermissionSettingsDialog(R.raw.permission_request_folder, R.string.PermissionNoAudioStorageStory);
             }
             if (granted && audioGrantedCallback != null) {
                 audioGrantedCallback.run();

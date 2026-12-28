@@ -7319,94 +7319,23 @@ public class MessageObject {
                 photoThumbsObject = messageOwner.action.photo;
             }
         } else if (emojiAnimatedSticker != null || emojiAnimatedStickerId != null) {
-            if (TextUtils.isEmpty(emojiAnimatedStickerColor) && isDocumentHasThumb(emojiAnimatedSticker)) {
-                if (!update || photoThumbs == null) {
-                    photoThumbs = new ArrayList<>();
-                    photoThumbs.addAll(emojiAnimatedSticker.thumbs);
-                } else if (!photoThumbs.isEmpty()) {
-                    updatePhotoSizeLocations(photoThumbs, emojiAnimatedSticker.thumbs);
-                }
-                photoThumbsObject = emojiAnimatedSticker;
+            if (TextUtils.isEmpty(emojiAnimatedStickerColor)) {
+                applyDocumentThumbs(emojiAnimatedSticker, update, true);
             }
         } else if (getMedia(messageOwner) != null && !(getMedia(messageOwner) instanceof TLRPC.TL_messageMediaEmpty)) {
             if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaPhoto) {
-                TLRPC.Photo photo = getMedia(messageOwner).photo;
-                if (!update || photoThumbs != null && photoThumbs.size() != photo.sizes.size()) {
-                    photoThumbs = new ArrayList<>(photo.sizes);
-                } else if (photoThumbs != null && !photoThumbs.isEmpty()) {
-                    for (int a = 0; a < photoThumbs.size(); a++) {
-                        TLRPC.PhotoSize photoObject = photoThumbs.get(a);
-                        if (photoObject == null) {
-                            continue;
-                        }
-                        for (int b = 0; b < photo.sizes.size(); b++) {
-                            TLRPC.PhotoSize size = photo.sizes.get(b);
-                            if (size == null || size instanceof TLRPC.TL_photoSizeEmpty) {
-                                continue;
-                            }
-                            if (size.type.equals(photoObject.type)) {
-                                photoObject.location = size.location;
-                                break;
-                            } else if ("s".equals(photoObject.type) && size instanceof TLRPC.TL_photoStrippedSize) {
-                                photoThumbs.set(a, size);
-                                break;
-                            }
-                        }
-                    }
-                }
-                photoThumbsObject = getMedia(messageOwner).photo;
+                applyPhotoThumbsWithStrippedFallback(getMedia(messageOwner).photo, update);
             } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaDocument) {
                 TLRPC.TL_messageMediaDocument mediaDocument = (TLRPC.TL_messageMediaDocument) getMedia(messageOwner);
                 if (mediaDocument.video_cover != null) {
-                    TLRPC.Photo photo = mediaDocument.video_cover;
-                    if (!update || photoThumbs != null && photoThumbs.size() != photo.sizes.size()) {
-                        photoThumbs = new ArrayList<>(photo.sizes);
-                    } else if (photoThumbs != null && !photoThumbs.isEmpty()) {
-                        for (int a = 0; a < photoThumbs.size(); a++) {
-                            TLRPC.PhotoSize photoObject = photoThumbs.get(a);
-                            if (photoObject == null) {
-                                continue;
-                            }
-                            for (int b = 0; b < photo.sizes.size(); b++) {
-                                TLRPC.PhotoSize size = photo.sizes.get(b);
-                                if (size == null || size instanceof TLRPC.TL_photoSizeEmpty) {
-                                    continue;
-                                }
-                                if (size.type.equals(photoObject.type)) {
-                                    photoObject.location = size.location;
-                                    break;
-                                } else if ("s".equals(photoObject.type) && size instanceof TLRPC.TL_photoStrippedSize) {
-                                    photoThumbs.set(a, size);
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                    photoThumbsObject = photo;
+                    applyPhotoThumbsWithStrippedFallback(mediaDocument.video_cover, update);
                 } else {
-                    TLRPC.Document document = getDocumentFast();
-                    if (isDocumentHasThumb(document)) {
-                        if (!update || photoThumbs == null) {
-                            photoThumbs = new ArrayList<>();
-                            photoThumbs.addAll(document.thumbs);
-                        } else if (!photoThumbs.isEmpty()) {
-                            updatePhotoSizeLocations(photoThumbs, document.thumbs);
-                        }
-                        photoThumbsObject = document;
-                    }
+                    applyDocumentThumbs(getDocumentFast(), update, true);
                 }
             } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGame) {
                 TLRPC.Document document = getMedia(messageOwner).game.document;
                 if (document != null) {
-                    if (isDocumentHasThumb(document)) {
-                        if (!update) {
-                            photoThumbs = new ArrayList<>();
-                            photoThumbs.addAll(document.thumbs);
-                        } else if (photoThumbs != null && !photoThumbs.isEmpty()) {
-                            updatePhotoSizeLocations(photoThumbs, document.thumbs);
-                        }
-                        photoThumbsObject = document;
-                    }
+                    applyDocumentThumbs(document, update, false);
                 }
                 TLRPC.Photo photo = getMedia(messageOwner).game.photo;
                 if (photo != null) {
@@ -7427,44 +7356,18 @@ public class MessageObject {
                 TLRPC.Photo photo = getMedia(messageOwner).webpage.photo;
                 TLRPC.Document document = getMedia(messageOwner).webpage.document;
                 if (photo != null) {
-                    if (!update || photoThumbs == null) {
-                        photoThumbs = new ArrayList<>(photo.sizes);
-                    } else if (!photoThumbs.isEmpty()) {
-                        updatePhotoSizeLocations(photoThumbs, photo.sizes);
-                    }
-                    photoThumbsObject = photo;
+                    applyPhotoThumbs(photo, update);
                 } else if (document != null) {
-                    if (isDocumentHasThumb(document)) {
-                        if (!update) {
-                            photoThumbs = new ArrayList<>();
-                            photoThumbs.addAll(document.thumbs);
-                        } else if (photoThumbs != null && !photoThumbs.isEmpty()) {
-                            updatePhotoSizeLocations(photoThumbs, document.thumbs);
-                        }
-                        photoThumbsObject = document;
-                    }
+                    applyDocumentThumbs(document, update, false);
                 }
             }
         } else if (messageOwner != null && messageOwner.rich_message != null) {
             final TLRPC.Document video = findVideo(messageOwner.rich_message);
             final TLRPC.Photo photo = findPhoto(messageOwner.rich_message);
             if (video != null) {
-                if (isDocumentHasThumb(video)) {
-                    if (!update) {
-                        photoThumbs = new ArrayList<>();
-                        photoThumbs.addAll(video.thumbs);
-                    } else if (photoThumbs != null && !photoThumbs.isEmpty()) {
-                        updatePhotoSizeLocations(photoThumbs, video.thumbs);
-                    }
-                    photoThumbsObject = video;
-                }
+                applyDocumentThumbs(video, update, false);
             } else if (photo != null) {
-                if (!update || photoThumbs == null) {
-                    photoThumbs = new ArrayList<>(photo.sizes);
-                } else if (!photoThumbs.isEmpty()) {
-                    updatePhotoSizeLocations(photoThumbs, photo.sizes);
-                }
-                photoThumbsObject = photo;
+                applyPhotoThumbs(photo, update);
                 if (strippedThumb == null) {
                     createStrippedThumb();
                 }
@@ -7473,33 +7376,63 @@ public class MessageObject {
             TLRPC.Photo photo = sponsoredMedia.photo;
             TLRPC.Document document = sponsoredMedia.document;
             if (photo != null) {
-                if (!update || photoThumbs == null) {
-                    photoThumbs = new ArrayList<>(photo.sizes);
-                } else if (!photoThumbs.isEmpty()) {
-                    updatePhotoSizeLocations(photoThumbs, photo.sizes);
-                }
-                photoThumbsObject = photo;
+                applyPhotoThumbs(photo, update);
             } else if (document != null) {
-                if (isDocumentHasThumb(document)) {
-                    if (!update) {
-                        photoThumbs = new ArrayList<>();
-                        photoThumbs.addAll(document.thumbs);
-                    } else if (photoThumbs != null && !photoThumbs.isEmpty()) {
-                        updatePhotoSizeLocations(photoThumbs, document.thumbs);
-                    }
-                    photoThumbsObject = document;
-                }
+                applyDocumentThumbs(document, update, false);
             }
         } else if (sponsoredPhoto != null) {
-            if (!update || photoThumbs == null) {
-                photoThumbs = new ArrayList<>(sponsoredPhoto.sizes);
-            } else if (!photoThumbs.isEmpty()) {
-                updatePhotoSizeLocations(photoThumbs, sponsoredPhoto.sizes);
-            }
-            photoThumbsObject = sponsoredPhoto;
+            applyPhotoThumbs(sponsoredPhoto, update);
             if (strippedThumb == null) {
                 createStrippedThumb();
             }
+        }
+    }
+
+    private void applyPhotoThumbsWithStrippedFallback(TLRPC.Photo photo, boolean update) {
+        if (!update || photoThumbs != null && photoThumbs.size() != photo.sizes.size()) {
+            photoThumbs = new ArrayList<>(photo.sizes);
+        } else if (photoThumbs != null && !photoThumbs.isEmpty()) {
+            for (int a = 0; a < photoThumbs.size(); a++) {
+                TLRPC.PhotoSize photoObject = photoThumbs.get(a);
+                if (photoObject == null) {
+                    continue;
+                }
+                for (int b = 0; b < photo.sizes.size(); b++) {
+                    TLRPC.PhotoSize size = photo.sizes.get(b);
+                    if (size == null || size instanceof TLRPC.TL_photoSizeEmpty) {
+                        continue;
+                    }
+                    if (size.type.equals(photoObject.type)) {
+                        photoObject.location = size.location;
+                        break;
+                    } else if ("s".equals(photoObject.type) && size instanceof TLRPC.TL_photoStrippedSize) {
+                        photoThumbs.set(a, size);
+                        break;
+                    }
+                }
+            }
+        }
+        photoThumbsObject = photo;
+    }
+
+    private void applyPhotoThumbs(TLRPC.Photo photo, boolean update) {
+        if (!update || photoThumbs == null) {
+            photoThumbs = new ArrayList<>(photo.sizes);
+        } else if (!photoThumbs.isEmpty()) {
+            updatePhotoSizeLocations(photoThumbs, photo.sizes);
+        }
+        photoThumbsObject = photo;
+    }
+
+    private void applyDocumentThumbs(TLRPC.Document document, boolean update, boolean resetIfNull) {
+        if (isDocumentHasThumb(document)) {
+            if (!update || (resetIfNull && photoThumbs == null)) {
+                photoThumbs = new ArrayList<>();
+                photoThumbs.addAll(document.thumbs);
+            } else if (photoThumbs != null && !photoThumbs.isEmpty()) {
+                updatePhotoSizeLocations(photoThumbs, document.thumbs);
+            }
+            photoThumbsObject = document;
         }
     }
 
@@ -8117,19 +8050,21 @@ public class MessageObject {
         return null;
     }
 
-    public static double getWebDocumentDuration(TLRPC.WebDocument document) {
-        if (document == null) {
+    private static double getAttributesDuration(ArrayList<TLRPC.DocumentAttribute> attributes) {
+        if (attributes == null) {
             return 0;
         }
-        for (int a = 0, size = document.attributes.size(); a < size; a++) {
-            TLRPC.DocumentAttribute attribute = document.attributes.get(a);
-            if (attribute instanceof TLRPC.TL_documentAttributeVideo) {
-                return attribute.duration;
-            } else if (attribute instanceof TLRPC.TL_documentAttributeAudio) {
+        for (int a = 0, size = attributes.size(); a < size; a++) {
+            TLRPC.DocumentAttribute attribute = attributes.get(a);
+            if (attribute instanceof TLRPC.TL_documentAttributeVideo || attribute instanceof TLRPC.TL_documentAttributeAudio) {
                 return attribute.duration;
             }
         }
         return 0;
+    }
+
+    public static double getWebDocumentDuration(TLRPC.WebDocument document) {
+        return document == null ? 0 : getAttributesDuration(document.attributes);
     }
 
     public static int[] getInlineResultWidthAndHeight(TLRPC.BotInlineResult inlineResult) {
@@ -9080,43 +9015,9 @@ public class MessageObject {
         }
 
         if (isRepostPreview) {
-            int maxLines = 22;
-            if (type != MessageObject.TYPE_TEXT) {
-                maxLines = hasValidGroupId() ? 7 : 12;
-            }
-            if (isWebpage()) {
-                maxLines -= 8;
-            }
-            if (textLayout.getLineCount() > maxLines) {
-                String readMore = getString(R.string.ReadMore);
-                int readMoreWidth = (int) Math.ceil(paint.measureText("… " + readMore) + AndroidUtilities.dp(1));
-
-                float maxRight = 0;
-                for (int i = 0; i < maxLines; ++i) {
-                    maxRight = Math.max(maxRight, textLayout.getLineRight(i));
-                }
-
-                int start = textLayout.getLineStart(maxLines - 1);
-                int end = textLayout.getLineEnd(maxLines - 1) - 1;
-                int offset = end;
-                for (; offset >= start; --offset) {
-                    if (textLayout.getPrimaryHorizontal(offset) < maxRight - readMoreWidth) {
-                        break;
-                    }
-                }
-                for (; offset >= start; --offset) {
-                    if (Character.isWhitespace(text.charAt(offset))) {
-                        break;
-                    }
-                }
-                text = new SpannableStringBuilder(text.subSequence(0, offset)).append("… ").append(readMore);
-                ((SpannableStringBuilder) text).setSpan(new CharacterStyle() {
-                    @Override
-                    public void updateDrawState(TextPaint tp) {
-                        tp.setColor(Theme.chat_msgTextPaint.linkColor);
-                    }
-                }, text.length() - readMore.length(), text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-
+            CharSequence truncated = truncateRepostPreviewText(text, textLayout, paint, type, hasValidGroupId(), isWebpage());
+            if (truncated != null) {
+                text = truncated;
                 try {
                     textLayoutOriginalWidth = maxWidth;
                     textLayout = makeStaticLayout(text, paint, maxWidth, 1f, totalAnimatedEmojiCount >= 4 ? -1 : 0, emojiOnlyCount > 0);
@@ -9145,7 +9046,6 @@ public class MessageObject {
             blocksCount = (int) Math.ceil((float) linesCount / linesPreBlock);
         }
         int linesOffset = 0;
-        float prevOffset = 0;
 
         ArrayList<TextRange> textRanges = new ArrayList<>();
         if (text instanceof Spanned && (hasQuote || hasCode)) {
@@ -9184,6 +9084,8 @@ public class MessageObject {
         hasQuoteAtBottom = false;
         hasSingleQuote = false;
         hasSingleCode = false;
+        final boolean addSpoilers = !isSpoilersRevealed && !spoiledLoginCode;
+        TextLayoutMetrics metrics = new TextLayoutMetrics(textWidth, lastLineWidth, textXOffset, hasRtl);
         for (int a = 0; a < textRanges.size(); a++) {
             TextLayoutBlock block = new TextLayoutBlock();
 
@@ -9211,34 +9113,7 @@ public class MessageObject {
             hasSingleQuote = block.first && block.last && block.quote;
             hasSingleCode = block.first && block.last && !block.quote && block.code;
 
-            if (block.quote) {
-                if (block.first && block.last) {
-                    block.padTop = block.padBottom = dp(6);
-                } else {
-                    block.padTop = dp(block.first ? 8 : 6);
-                    block.padBottom = dp(7);
-                }
-            } else if (block.code && compactCode) {
-                block.layoutCompactCode(range.language, noforwards);
-                block.padTop = block.compactCodeTop() + (block.first ? 0 : dp(8));
-                block.padBottom = dp(TextLayoutBlock.COMPACT_CODE_BOTTOM) + (block.last ? 0 : dp(8));
-            } else if (block.code) {
-                block.layoutCode(range.language, range.end - range.start, noforwards);
-                block.padTop = dp(4) + block.languageHeight + (block.first ? 0 : dp(5));
-                block.padBottom = dp(4) + (block.last ? 0 : dp(7)) + (block.hasCodeCopyButton ? dp(38) : 0);
-            }
-
-            TextPaint layoutPaint = paint;
-            if (block.code) {
-                final int length = range.end - range.start;
-                if (length > 220) {
-                    layoutPaint = Theme.chat_msgTextCode3Paint;
-                } else if (length > 80) {
-                    layoutPaint = Theme.chat_msgTextCode2Paint;
-                } else {
-                    layoutPaint = Theme.chat_msgTextCodePaint;
-                }
-            }
+            TextPaint layoutPaint = configureBlockStyleAndPaint(block, range, paint, compactCode, noforwards);
 
             CharSequence blockText = text.subSequence(range.start, range.end);
             int blockMaxWidth = maxWidth;
@@ -9307,150 +9182,12 @@ public class MessageObject {
             }
 
             textLayoutBlocks.add(block);
-
-            final int currentBlockLinesCount = block.textLayout.getLineCount();
-
-            float lastLeft;
-            try {
-                lastLeft = block.textLayout.getLineLeft(currentBlockLinesCount - 1);
-                if (a == 0 && lastLeft >= 0) {
-                    textXOffset = lastLeft;
-                }
-            } catch (Exception e) {
-                lastLeft = 0;
-                if (a == 0) {
-                    textXOffset = 0;
-                }
-                FileLog.e(e);
-            }
-
-            float lastLine;
-            try {
-                lastLine = block.textLayout.getLineWidth(currentBlockLinesCount - 1);
-            } catch (Exception e) {
-                lastLine = 0;
-                FileLog.e(e);
-            }
-            if (block.quote) {
-                lastLine += AndroidUtilities.dp(32);
-            } else if (block.code) {
-                lastLine += block.codeInset();
-            }
-
-            int linesMaxWidth = (int) Math.ceil(lastLine);
-            if (linesMaxWidth > maxWidth + 80) {
-                linesMaxWidth = maxWidth;
-            }
-            int lastLineWidthWithLeft;
-            int linesMaxWidthWithLeft;
-
-            if (a == blocksCount - 1) {
-                lastLineWidth = linesMaxWidth;
-            }
-
-            linesMaxWidthWithLeft = lastLineWidthWithLeft = (int) Math.ceil(linesMaxWidth + Math.max(0, lastLeft));
-
-            if (block.quote) {
-                block.maxRight = 0;
-                for (int n = 0; n < currentBlockLinesCount; n++) {
-                    try {
-                        block.maxRight = Math.max(block.maxRight, block.textLayout.getLineRight(n));
-                    } catch (Exception ignore) {
-                        block.maxRight = textWidth;
-                    }
-                }
-            }
-
-            if (currentBlockLinesCount > 1) {
-                boolean hasNonRTL = false;
-                float textRealMaxWidth = 0, textRealMaxWidthWithLeft = 0, lineWidth, lineLeft;
-                for (int n = 0; n < currentBlockLinesCount; n++) {
-                    try {
-                        lineWidth = block.textLayout.getLineWidth(n);
-                    } catch (Exception ignore) {
-                        lineWidth = 0;
-                    }
-
-                    if (block.quote) {
-                        lineWidth += AndroidUtilities.dp(32);
-                    } else if (block.code) {
-                        lineWidth += block.codeInset();
-                    }
-
-                    try {
-                        lineLeft = block.textLayout.getLineLeft(n);
-                    } catch (Exception ignore) {
-                        lineLeft = 0;
-                    }
-
-                    if (lineWidth > maxWidth + 20) {
-                        lineWidth = maxWidth;
-                        lineLeft = 0;
-                    }
-
-                    if (lineLeft > 0 || block.textLayout.getParagraphDirection(n) == Layout.DIR_RIGHT_TO_LEFT) {
-                        textXOffset = Math.min(textXOffset, lineLeft);
-                        block.directionFlags |= TextLayoutBlock.FLAG_RTL;
-                        hasRtl = true;
-                    } else {
-                        block.directionFlags |= TextLayoutBlock.FLAG_NOT_RTL;
-                    }
-
-                    try {
-                        if (!hasNonRTL && lineLeft == 0 && block.textLayout.getParagraphDirection(n) == Layout.DIR_LEFT_TO_RIGHT) {
-                            hasNonRTL = true;
-                        }
-                    } catch (Exception ignore) {
-                        hasNonRTL = true;
-                    }
-
-                    textRealMaxWidth = Math.max(textRealMaxWidth, lineWidth);
-                    textRealMaxWidthWithLeft = Math.max(textRealMaxWidthWithLeft, lineWidth + lineLeft);
-                    linesMaxWidth = Math.max(linesMaxWidth, (int) Math.ceil(lineWidth));
-                    linesMaxWidthWithLeft = Math.max(linesMaxWidthWithLeft, (int) Math.ceil(lineWidth + lineLeft));
-                }
-                if (hasNonRTL) {
-                    textRealMaxWidth = textRealMaxWidthWithLeft;
-                    if (a == blocksCount - 1) {
-                        lastLineWidth = lastLineWidthWithLeft;
-                    }
-                } else if (a == blocksCount - 1) {
-                    lastLineWidth = linesMaxWidth;
-                }
-                textWidth = Math.max(textWidth, (int) Math.ceil(textRealMaxWidth));
-            } else {
-                if (lastLeft > 0) {
-                    textXOffset = Math.min(textXOffset, lastLeft);
-                    if (textXOffset == 0) {
-                        linesMaxWidth += lastLeft;
-                    }
-                    hasRtl = blocksCount != 1;
-                    block.directionFlags |= TextLayoutBlock.FLAG_RTL;
-                } else {
-                    block.directionFlags |= TextLayoutBlock.FLAG_NOT_RTL;
-                }
-
-                textWidth = Math.max(textWidth, Math.min(maxWidth, linesMaxWidth));
-            }
-            if (block.compactCode) {
-                textWidth = Math.max(textWidth, maxWidth);
-            } else if (block.languageLayout != null) {
-                textWidth = (int) Math.max(textWidth, Math.min(block.languageLayout.getCurrentWidth() + dp(15), block.textLayout == null ? 0 : block.textLayout.getWidth()));
-            }
-
-            linesOffset += currentBlockLinesCount;
-
-            block.spoilers.clear();
-            if (!isSpoilersRevealed && !spoiledLoginCode) {
-                int right = linesMaxWidthWithLeft;
-                if (block.quote) {
-                    right -= AndroidUtilities.dp(32);
-                } else if (block.code) {
-                    right -= block.codeInset();
-                }
-                SpoilerEffect.addSpoilers(null, block.textLayout, -1, right, null, block.spoilers);
-            }
+            measureAndFinalizeBlock(block, a, blocksCount, maxWidth, true, addSpoilers, metrics);
         }
+        textWidth = metrics.textWidth;
+        lastLineWidth = metrics.lastLineWidth;
+        textXOffset = metrics.textXOffset;
+        hasRtl = metrics.hasRtl;
 
         hasWideCode = hasCode && textWidth > generatedWithMinSize - dp(80 + (needDrawAvatarInternal() && !isOutOwner() && !messageOwner.isThreadMessage ? 52 : 0));
         factCheckText = null;
@@ -9565,43 +9302,9 @@ public class MessageObject {
                 return;
             }
             if (messageObject != null && messageObject.isRepostPreview) {
-                int maxLines = 22;
-                if (messageObject.type != MessageObject.TYPE_TEXT) {
-                    maxLines = messageObject.hasValidGroupId() ? 7 : 12;
-                }
-                if (messageObject.isWebpage()) {
-                    maxLines -= 8;
-                }
-                if (textLayout.getLineCount() > maxLines) {
-                    String readMore = getString(R.string.ReadMore);
-                    int readMoreWidth = (int) Math.ceil(textPaint.measureText("… " + readMore) + AndroidUtilities.dp(1));
-
-                    float maxRight = 0;
-                    for (int i = 0; i < maxLines; ++i) {
-                        maxRight = Math.max(maxRight, textLayout.getLineRight(i));
-                    }
-
-                    int start = textLayout.getLineStart(maxLines - 1);
-                    int end = textLayout.getLineEnd(maxLines - 1) - 1;
-                    int offset = end;
-                    for (; offset >= start; --offset) {
-                        if (textLayout.getPrimaryHorizontal(offset) < maxRight - readMoreWidth) {
-                            break;
-                        }
-                    }
-                    for (; offset >= start; --offset) {
-                        if (Character.isWhitespace(text.charAt(offset))) {
-                            break;
-                        }
-                    }
-                    text = new SpannableStringBuilder(text.subSequence(0, offset)).append("… ").append(readMore);
-                    ((SpannableStringBuilder) text).setSpan(new CharacterStyle() {
-                        @Override
-                        public void updateDrawState(TextPaint tp) {
-                            tp.setColor(Theme.chat_msgTextPaint.linkColor);
-                        }
-                    }, text.length() - readMore.length(), text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-
+                CharSequence truncated = truncateRepostPreviewText(text, textLayout, textPaint, messageObject.type, messageObject.hasValidGroupId(), messageObject.isWebpage());
+                if (truncated != null) {
+                    text = truncated;
                     try {
                         textLayoutOriginalWidth = width;
                         textLayout = makeStaticLayout(text, textPaint, width, 1f, 0f, false);
@@ -9629,7 +9332,6 @@ public class MessageObject {
                 blocksCount = (int) Math.ceil((float) linesCount / linesPreBlock);
             }
             int linesOffset = 0;
-            float prevOffset = 0;
 
             ArrayList<TextRange> textRanges = new ArrayList<>();
             if (text instanceof Spanned && (hasQuote || hasCode)) {
@@ -9658,6 +9360,8 @@ public class MessageObject {
             hasCodeAtBottom = false;
             hasQuoteAtBottom = false;
             hasSingleQuote = false;
+            final boolean addSpoilers = messageObject != null && !messageObject.isSpoilersRevealed && !messageObject.spoiledLoginCode;
+            TextLayoutMetrics metrics = new TextLayoutMetrics(textWidth, lastLineWidth, textXOffset, hasRtl);
             for (int a = 0; a < textRanges.size(); a++) {
                 TextLayoutBlock block = new TextLayoutBlock();
 
@@ -9684,34 +9388,7 @@ public class MessageObject {
                 }
                 hasSingleQuote = block.first && block.last && block.quote;
 
-                if (block.quote) {
-                    if (block.first && block.last) {
-                        block.padTop = block.padBottom = dp(6);
-                    } else {
-                        block.padTop = dp(block.first ? 8 : 6);
-                        block.padBottom = dp(7);
-                    }
-                } else if (block.code && compactCode) {
-                    block.layoutCompactCode(range.language, noforwards);
-                    block.padTop = block.compactCodeTop() + (block.first ? 0 : dp(8));
-                    block.padBottom = dp(TextLayoutBlock.COMPACT_CODE_BOTTOM) + (block.last ? 0 : dp(8));
-                } else if (block.code) {
-                    block.layoutCode(range.language, range.end - range.start, noforwards);
-                    block.padTop = dp(4) + block.languageHeight + (block.first ? 0 : dp(5));
-                    block.padBottom = dp(4) + (block.last ? 0 : dp(7)) + (block.hasCodeCopyButton ? dp(38) : 0);
-                }
-
-                TextPaint layoutPaint = textPaint;
-                if (block.code) {
-                    final int length = range.end - range.start;
-                    if (length > 220) {
-                        layoutPaint = Theme.chat_msgTextCode3Paint;
-                    } else if (length > 80) {
-                        layoutPaint = Theme.chat_msgTextCode2Paint;
-                    } else {
-                        layoutPaint = Theme.chat_msgTextCodePaint;
-                    }
-                }
+                TextPaint layoutPaint = configureBlockStyleAndPaint(block, range, textPaint, compactCode, noforwards);
 
                 int blockMaxWidth = width;
                 if (block.quote) {
@@ -9770,147 +9447,246 @@ public class MessageObject {
                 }
 
                 textLayoutBlocks.add(block);
+                measureAndFinalizeBlock(block, a, blocksCount, width, false, addSpoilers, metrics);
+            }
+            textWidth = metrics.textWidth;
+            lastLineWidth = metrics.lastLineWidth;
+            textXOffset = metrics.textXOffset;
+            hasRtl = metrics.hasRtl;
+        }
 
-                final int currentBlockLinesCount = block.textLayout.getLineCount();
+    }
 
-                float lastLeft;
+    private static final class TextLayoutMetrics {
+        int textWidth;
+        int lastLineWidth;
+        float textXOffset;
+        boolean hasRtl;
+
+        TextLayoutMetrics(int textWidth, int lastLineWidth, float textXOffset, boolean hasRtl) {
+            this.textWidth = textWidth;
+            this.lastLineWidth = lastLineWidth;
+            this.textXOffset = textXOffset;
+            this.hasRtl = hasRtl;
+        }
+    }
+
+    private static CharSequence truncateRepostPreviewText(CharSequence text, StaticLayout textLayout, TextPaint paint, int type, boolean hasValidGroupId, boolean isWebpage) {
+        int maxLines = 22;
+        if (type != MessageObject.TYPE_TEXT) {
+            maxLines = hasValidGroupId ? 7 : 12;
+        }
+        if (isWebpage) {
+            maxLines -= 8;
+        }
+        if (textLayout.getLineCount() <= maxLines) {
+            return null;
+        }
+        String readMore = getString(R.string.ReadMore);
+        int readMoreWidth = (int) Math.ceil(paint.measureText("… " + readMore) + AndroidUtilities.dp(1));
+
+        float maxRight = 0;
+        for (int i = 0; i < maxLines; ++i) {
+            maxRight = Math.max(maxRight, textLayout.getLineRight(i));
+        }
+
+        int start = textLayout.getLineStart(maxLines - 1);
+        int end = textLayout.getLineEnd(maxLines - 1) - 1;
+        int offset = end;
+        for (; offset >= start; --offset) {
+            if (textLayout.getPrimaryHorizontal(offset) < maxRight - readMoreWidth) {
+                break;
+            }
+        }
+        for (; offset >= start; --offset) {
+            if (Character.isWhitespace(text.charAt(offset))) {
+                break;
+            }
+        }
+        SpannableStringBuilder sb = new SpannableStringBuilder(text.subSequence(0, offset)).append("… ").append(readMore);
+        sb.setSpan(new CharacterStyle() {
+            @Override
+            public void updateDrawState(TextPaint tp) {
+                tp.setColor(Theme.chat_msgTextPaint.linkColor);
+            }
+        }, sb.length() - readMore.length(), sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return sb;
+    }
+
+    private static TextPaint configureBlockStyleAndPaint(TextLayoutBlock block, TextRange range, TextPaint basePaint, boolean compactCode, boolean noforwards) {
+        if (block.quote) {
+            if (block.first && block.last) {
+                block.padTop = block.padBottom = dp(6);
+            } else {
+                block.padTop = dp(block.first ? 8 : 6);
+                block.padBottom = dp(7);
+            }
+        } else if (block.code && compactCode) {
+            block.layoutCompactCode(range.language, noforwards);
+            block.padTop = block.compactCodeTop() + (block.first ? 0 : dp(8));
+            block.padBottom = dp(TextLayoutBlock.COMPACT_CODE_BOTTOM) + (block.last ? 0 : dp(8));
+        } else if (block.code) {
+            block.layoutCode(range.language, range.end - range.start, noforwards);
+            block.padTop = dp(4) + block.languageHeight + (block.first ? 0 : dp(5));
+            block.padBottom = dp(4) + (block.last ? 0 : dp(7)) + (block.hasCodeCopyButton ? dp(38) : 0);
+        }
+
+        if (block.code) {
+            final int length = range.end - range.start;
+            if (length > 220) {
+                return Theme.chat_msgTextCode3Paint;
+            } else if (length > 80) {
+                return Theme.chat_msgTextCode2Paint;
+            } else {
+                return Theme.chat_msgTextCodePaint;
+            }
+        }
+        return basePaint;
+    }
+
+    private static void measureAndFinalizeBlock(TextLayoutBlock block, int a, int blocksCount, int maxWidth, boolean adjustLastLineForBlock, boolean addSpoilers, TextLayoutMetrics metrics) {
+        final int currentBlockLinesCount = block.textLayout.getLineCount();
+
+        float lastLeft;
+        try {
+            lastLeft = block.textLayout.getLineLeft(currentBlockLinesCount - 1);
+            if (a == 0 && lastLeft >= 0) {
+                metrics.textXOffset = lastLeft;
+            }
+        } catch (Exception e) {
+            lastLeft = 0;
+            if (a == 0) {
+                metrics.textXOffset = 0;
+            }
+            FileLog.e(e);
+        }
+
+        float lastLine;
+        try {
+            lastLine = block.textLayout.getLineWidth(currentBlockLinesCount - 1);
+        } catch (Exception e) {
+            lastLine = 0;
+            FileLog.e(e);
+        }
+        if (adjustLastLineForBlock) {
+            if (block.quote) {
+                lastLine += AndroidUtilities.dp(32);
+            } else if (block.code) {
+                lastLine += block.codeInset();
+            }
+        }
+
+        int linesMaxWidth = (int) Math.ceil(lastLine);
+        if (linesMaxWidth > maxWidth + 80) {
+            linesMaxWidth = maxWidth;
+        }
+        int lastLineWidthWithLeft;
+        int linesMaxWidthWithLeft;
+
+        if (a == blocksCount - 1) {
+            metrics.lastLineWidth = linesMaxWidth;
+        }
+
+        linesMaxWidthWithLeft = lastLineWidthWithLeft = (int) Math.ceil(linesMaxWidth + Math.max(0, lastLeft));
+
+        if (block.quote) {
+            block.maxRight = 0;
+            for (int n = 0; n < currentBlockLinesCount; n++) {
                 try {
-                    lastLeft = block.textLayout.getLineLeft(currentBlockLinesCount - 1);
-                    if (a == 0 && lastLeft >= 0) {
-                        textXOffset = lastLeft;
-                    }
-                } catch (Exception e) {
-                    lastLeft = 0;
-                    if (a == 0) {
-                        textXOffset = 0;
-                    }
-                    FileLog.e(e);
-                }
-
-                float lastLine;
-                try {
-                    lastLine = block.textLayout.getLineWidth(currentBlockLinesCount - 1);
-                } catch (Exception e) {
-                    lastLine = 0;
-                    FileLog.e(e);
-                }
-
-                int linesMaxWidth = (int) Math.ceil(lastLine);
-                if (linesMaxWidth > width + 80) {
-                    linesMaxWidth = width;
-                }
-                int lastLineWidthWithLeft;
-                int linesMaxWidthWithLeft;
-
-                if (a == blocksCount - 1) {
-                    lastLineWidth = linesMaxWidth;
-                }
-
-                linesMaxWidthWithLeft = lastLineWidthWithLeft = (int) Math.ceil(linesMaxWidth + Math.max(0, lastLeft));
-
-                if (block.quote) {
-                    block.maxRight = 0;
-                    for (int n = 0; n < currentBlockLinesCount; n++) {
-                        try {
-                            block.maxRight = Math.max(block.maxRight, block.textLayout.getLineRight(n));
-                        } catch (Exception ignore) {
-                            block.maxRight = textWidth;
-                        }
-                    }
-                }
-
-                if (currentBlockLinesCount > 1) {
-                    boolean hasNonRTL = false;
-                    float textRealMaxWidth = 0, textRealMaxWidthWithLeft = 0, lineWidth, lineLeft;
-                    for (int n = 0; n < currentBlockLinesCount; n++) {
-                        try {
-                            lineWidth = block.textLayout.getLineWidth(n);
-                        } catch (Exception ignore) {
-                            lineWidth = 0;
-                        }
-
-                        if (block.quote) {
-                            lineWidth += AndroidUtilities.dp(32);
-                        } else if (block.code) {
-                            lineWidth += block.codeInset();
-                        }
-
-                        try {
-                            lineLeft = block.textLayout.getLineLeft(n);
-                        } catch (Exception ignore) {
-                            lineLeft = 0;
-                        }
-
-                        if (lineWidth > width + 20) {
-                            lineWidth = width;
-                            lineLeft = 0;
-                        }
-
-                        if (lineLeft > 0 || block.textLayout.getParagraphDirection(n) == Layout.DIR_RIGHT_TO_LEFT) {
-                            textXOffset = Math.min(textXOffset, lineLeft);
-                            block.directionFlags |= TextLayoutBlock.FLAG_RTL;
-                            hasRtl = true;
-                        } else {
-                            block.directionFlags |= TextLayoutBlock.FLAG_NOT_RTL;
-                        }
-
-                        try {
-                            if (!hasNonRTL && lineLeft == 0 && block.textLayout.getParagraphDirection(n) == Layout.DIR_LEFT_TO_RIGHT) {
-                                hasNonRTL = true;
-                            }
-                        } catch (Exception ignore) {
-                            hasNonRTL = true;
-                        }
-
-
-
-                        textRealMaxWidth = Math.max(textRealMaxWidth, lineWidth);
-                        textRealMaxWidthWithLeft = Math.max(textRealMaxWidthWithLeft, lineWidth + lineLeft);
-                        linesMaxWidth = Math.max(linesMaxWidth, (int) Math.ceil(lineWidth));
-                        linesMaxWidthWithLeft = Math.max(linesMaxWidthWithLeft, (int) Math.ceil(lineWidth + lineLeft));
-                    }
-                    if (hasNonRTL) {
-                        textRealMaxWidth = textRealMaxWidthWithLeft;
-                        if (a == blocksCount - 1) {
-                            lastLineWidth = lastLineWidthWithLeft;
-                        }
-                    } else if (a == blocksCount - 1) {
-                        lastLineWidth = linesMaxWidth;
-                    }
-                    textWidth = Math.max(textWidth, (int) Math.ceil(textRealMaxWidth));
-                } else {
-                    if (lastLeft > 0) {
-                        textXOffset = Math.min(textXOffset, lastLeft);
-                        if (textXOffset == 0) {
-                            linesMaxWidth += lastLeft;
-                        }
-                        hasRtl = blocksCount != 1;
-                        block.directionFlags |= TextLayoutBlock.FLAG_RTL;
-                    } else {
-                        block.directionFlags |= TextLayoutBlock.FLAG_NOT_RTL;
-                    }
-
-                    textWidth = Math.max(textWidth, Math.min(width, linesMaxWidth));
-                }
-                if (block.compactCode) {
-                    textWidth = Math.max(textWidth, width);
-                } else if (block.languageLayout != null) {
-                    textWidth = (int) Math.max(textWidth, Math.min(block.languageLayout.getCurrentWidth() + dp(15), block.textLayout == null ? 0 : block.textLayout.getWidth()));
-                }
-
-                linesOffset += currentBlockLinesCount;
-                if (messageObject != null && !messageObject.isSpoilersRevealed && !messageObject.spoiledLoginCode) {
-                    int right = linesMaxWidthWithLeft;
-                    if (block.quote) {
-                        right -= AndroidUtilities.dp(32);
-                    } else if (block.code) {
-                        right -= block.codeInset();
-                    }
-                    SpoilerEffect.addSpoilers(null, block.textLayout, -1, right, null, block.spoilers);
+                    block.maxRight = Math.max(block.maxRight, block.textLayout.getLineRight(n));
+                } catch (Exception ignore) {
+                    block.maxRight = metrics.textWidth;
                 }
             }
         }
 
+        if (currentBlockLinesCount > 1) {
+            boolean hasNonRTL = false;
+            float textRealMaxWidth = 0, textRealMaxWidthWithLeft = 0, lineWidth, lineLeft;
+            for (int n = 0; n < currentBlockLinesCount; n++) {
+                try {
+                    lineWidth = block.textLayout.getLineWidth(n);
+                } catch (Exception ignore) {
+                    lineWidth = 0;
+                }
+
+                if (block.quote) {
+                    lineWidth += AndroidUtilities.dp(32);
+                } else if (block.code) {
+                    lineWidth += block.codeInset();
+                }
+
+                try {
+                    lineLeft = block.textLayout.getLineLeft(n);
+                } catch (Exception ignore) {
+                    lineLeft = 0;
+                }
+
+                if (lineWidth > maxWidth + 20) {
+                    lineWidth = maxWidth;
+                    lineLeft = 0;
+                }
+
+                if (lineLeft > 0 || block.textLayout.getParagraphDirection(n) == Layout.DIR_RIGHT_TO_LEFT) {
+                    metrics.textXOffset = Math.min(metrics.textXOffset, lineLeft);
+                    block.directionFlags |= TextLayoutBlock.FLAG_RTL;
+                    metrics.hasRtl = true;
+                } else {
+                    block.directionFlags |= TextLayoutBlock.FLAG_NOT_RTL;
+                }
+
+                try {
+                    if (!hasNonRTL && lineLeft == 0 && block.textLayout.getParagraphDirection(n) == Layout.DIR_LEFT_TO_RIGHT) {
+                        hasNonRTL = true;
+                    }
+                } catch (Exception ignore) {
+                    hasNonRTL = true;
+                }
+
+                textRealMaxWidth = Math.max(textRealMaxWidth, lineWidth);
+                textRealMaxWidthWithLeft = Math.max(textRealMaxWidthWithLeft, lineWidth + lineLeft);
+                linesMaxWidth = Math.max(linesMaxWidth, (int) Math.ceil(lineWidth));
+                linesMaxWidthWithLeft = Math.max(linesMaxWidthWithLeft, (int) Math.ceil(lineWidth + lineLeft));
+            }
+            if (hasNonRTL) {
+                textRealMaxWidth = textRealMaxWidthWithLeft;
+                if (a == blocksCount - 1) {
+                    metrics.lastLineWidth = lastLineWidthWithLeft;
+                }
+            } else if (a == blocksCount - 1) {
+                metrics.lastLineWidth = linesMaxWidth;
+            }
+            metrics.textWidth = Math.max(metrics.textWidth, (int) Math.ceil(textRealMaxWidth));
+        } else {
+            if (lastLeft > 0) {
+                metrics.textXOffset = Math.min(metrics.textXOffset, lastLeft);
+                if (metrics.textXOffset == 0) {
+                    linesMaxWidth += lastLeft;
+                }
+                metrics.hasRtl = blocksCount != 1;
+                block.directionFlags |= TextLayoutBlock.FLAG_RTL;
+            } else {
+                block.directionFlags |= TextLayoutBlock.FLAG_NOT_RTL;
+            }
+
+            metrics.textWidth = Math.max(metrics.textWidth, Math.min(maxWidth, linesMaxWidth));
+        }
+        if (block.compactCode) {
+            metrics.textWidth = Math.max(metrics.textWidth, maxWidth);
+        } else if (block.languageLayout != null) {
+            metrics.textWidth = (int) Math.max(metrics.textWidth, Math.min(block.languageLayout.getCurrentWidth() + dp(15), block.textLayout == null ? 0 : block.textLayout.getWidth()));
+        }
+
+        block.spoilers.clear();
+        if (addSpoilers) {
+            int right = linesMaxWidthWithLeft;
+            if (block.quote) {
+                right -= AndroidUtilities.dp(32);
+            } else if (block.code) {
+                right -= block.codeInset();
+            }
+            SpoilerEffect.addSpoilers(null, block.textLayout, -1, right, null, block.spoilers);
+        }
     }
 
     public boolean isOut() {
@@ -9952,46 +9728,20 @@ public class MessageObject {
         if (type == TYPE_JOINED_CHANNEL) {
             return false;
         }
-        if (isRepostPreview) {
-            return true;
-        }
-        if (isSaved) {
-            return true;
-        }
-        if (forceAvatar || customAvatarDrawable != null) {
-            return true;
-        }
-        if (searchType != 0) {
-            return true;
-        }
-        boolean channelSignatureProfiles = false;
-        if (getDialogId() < 0) {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-getDialogId());
-            if (isEphemeral() && ChatObject.isChannelAndNotMegaGroup(chat)) {
-                return false;
-            }
-
-            channelSignatureProfiles = (chat != null && chat.signature_profiles);
-        } else {
-            channelSignatureProfiles = getDialogId() == UserObject.VERIFY;
-        }
-        return !isSponsored() && (isFromUser() || isFromGroup() || channelSignatureProfiles || eventId != 0 || messageOwner.fwd_from != null && messageOwner.fwd_from.saved_from_peer != null);
+        return needDrawAvatarCommon(false);
     }
 
     private boolean needDrawAvatarInternal() {
-        if (isRepostPreview) {
+        return needDrawAvatarCommon(true);
+    }
+
+    private boolean needDrawAvatarCommon(boolean internal) {
+        if (isRepostPreview || isSaved || forceAvatar || customAvatarDrawable != null
+                || (internal && messageOwner != null && messageOwner.guestchat_via_from != null)
+                || searchType != 0) {
             return true;
         }
-        if (isSaved) {
-            return true;
-        }
-        if (forceAvatar || customAvatarDrawable != null || messageOwner != null && messageOwner.guestchat_via_from != null) {
-            return true;
-        }
-        if (searchType != 0) {
-            return true;
-        }
-        boolean channelSignatureProfiles = false;
+        boolean channelSignatureProfiles;
         if (getDialogId() < 0) {
             TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-getDialogId());
             if (isEphemeral() && ChatObject.isChannelAndNotMegaGroup(chat)) {
@@ -10001,7 +9751,8 @@ public class MessageObject {
         } else {
             channelSignatureProfiles = getDialogId() == UserObject.VERIFY;
         }
-        return !isSponsored() && (isFromChat() && isFromUser() || isFromGroup() || channelSignatureProfiles || eventId != 0 || messageOwner.fwd_from != null && messageOwner.fwd_from.saved_from_peer != null);
+        boolean fromUserAllowed = internal ? (isFromChat() && isFromUser()) : isFromUser();
+        return !isSponsored() && (fromUserAllowed || isFromGroup() || channelSignatureProfiles || eventId != 0 || messageOwner.fwd_from != null && messageOwner.fwd_from.saved_from_peer != null);
     }
 
     public boolean isFromChat() {
@@ -12497,9 +12248,6 @@ public class MessageObject {
         handleFoundWords(foundWords, queryWord, false, cut);
     }
 
-    private void handleFoundWords(ArrayList<String> foundWords, String[] queryWord, boolean inQuote) {
-        handleFoundWords(foundWords, queryWord, inQuote, true);
-    }
     private void handleFoundWords(ArrayList<String> foundWords, String[] queryWord, boolean inQuote, boolean cut) {
         if (!foundWords.isEmpty()) {
             boolean foundExactly = false;
@@ -12626,28 +12374,32 @@ public class MessageObject {
         return false;
     }
 
-    public void addPaidReactions(int amount, boolean chosen, long peer) {
+    private void ensureReactionsInitialized() {
         if (messageOwner.reactions == null) {
             messageOwner.reactions = new TLRPC.TL_messageReactions();
             messageOwner.reactions.reactions_as_tags = MessageObject.getDialogId(messageOwner) == UserConfig.getInstance(currentAccount).getClientUserId();
             messageOwner.reactions.can_see_list = isFromGroup() || isFromUser();
         }
+    }
+
+    private void removeMyRecentReaction(ReactionsLayoutInBubble.VisibleReaction visibleReaction) {
+        if (messageOwner.reactions.can_see_list) {
+            for (int i = 0; i < messageOwner.reactions.recent_reactions.size(); i++) {
+                if (MessageObject.getPeerId(messageOwner.reactions.recent_reactions.get(i).peer_id) == UserConfig.getInstance(currentAccount).getClientUserId() && ReactionsUtils.compare(messageOwner.reactions.recent_reactions.get(i).reaction, visibleReaction)) {
+                    messageOwner.reactions.recent_reactions.remove(i);
+                    i--;
+                }
+            }
+        }
+    }
+
+    public void addPaidReactions(int amount, boolean chosen, long peer) {
+        ensureReactionsInitialized();
         addPaidReactions(currentAccount, messageOwner.reactions, amount, peer, chosen);
     }
 
     public Long getMyPaidReactionPeer() {
-        if (messageOwner == null || messageOwner.reactions == null) return null;
-        if (messageOwner.reactions.top_reactors == null) return null;
-        for (TLRPC.MessageReactor reactor : messageOwner.reactions.top_reactors) {
-            if (reactor != null && reactor.my) {
-                if (reactor.anonymous) {
-                    return UserObject.ANONYMOUS;
-                } else if (reactor.peer_id != null) {
-                    return DialogObject.getPeerDialogId(reactor.peer_id);
-                }
-            }
-        }
-        return null;
+        return getMyPaidReactionPeer(messageOwner != null ? messageOwner.reactions : null);
     }
 
     public static Long getMyPaidReactionPeer(TLRPC.MessageReactions reactions) {
@@ -12683,11 +12435,7 @@ public class MessageObject {
     }
 
     public boolean doesPaidReactionExist() {
-        if (messageOwner.reactions == null) {
-            messageOwner.reactions = new TLRPC.TL_messageReactions();
-            messageOwner.reactions.reactions_as_tags = MessageObject.getDialogId(messageOwner) == UserConfig.getInstance(currentAccount).getClientUserId();
-            messageOwner.reactions.can_see_list = isFromGroup() || isFromUser();
-        }
+        ensureReactionsInitialized();
         for (int i = 0; i < messageOwner.reactions.results.size(); i++) {
             if (messageOwner.reactions.results.get(i).reaction instanceof TLRPC.TL_reactionPaid) {
                 return true;
@@ -12697,11 +12445,7 @@ public class MessageObject {
     }
 
     public boolean ensurePaidReactionsExist(boolean chosen) {
-        if (messageOwner.reactions == null) {
-            messageOwner.reactions = new TLRPC.TL_messageReactions();
-            messageOwner.reactions.reactions_as_tags = MessageObject.getDialogId(messageOwner) == UserConfig.getInstance(currentAccount).getClientUserId();
-            messageOwner.reactions.can_see_list = isFromGroup() || isFromUser();
-        }
+        ensureReactionsInitialized();
         TLRPC.ReactionCount reactionCount = null;
         for (int i = 0; i < messageOwner.reactions.results.size(); i++) {
             if (messageOwner.reactions.results.get(i).reaction instanceof TLRPC.TL_reactionPaid) {
@@ -12771,11 +12515,7 @@ public class MessageObject {
     }
 
     public boolean selectReaction(ReactionsLayoutInBubble.VisibleReaction visibleReaction, boolean big, boolean fromDoubleTap) {
-        if (messageOwner.reactions == null) {
-            messageOwner.reactions = new TLRPC.TL_messageReactions();
-            messageOwner.reactions.reactions_as_tags = MessageObject.getDialogId(messageOwner) == UserConfig.getInstance(currentAccount).getClientUserId();
-            messageOwner.reactions.can_see_list = isFromGroup() || isFromUser();
-        }
+        ensureReactionsInitialized();
 
         ArrayList<TLRPC.ReactionCount> choosenReactions = new ArrayList<>();
         TLRPC.ReactionCount newReaction = null;
@@ -12820,14 +12560,7 @@ public class MessageObject {
                     messageOwner.reactions.results.remove(newReaction);
                 }
             }
-            if (messageOwner.reactions.can_see_list) {
-                for (int i = 0; i < messageOwner.reactions.recent_reactions.size(); i++) {
-                    if (MessageObject.getPeerId(messageOwner.reactions.recent_reactions.get(i).peer_id) == UserConfig.getInstance(currentAccount).getClientUserId() && ReactionsUtils.compare(messageOwner.reactions.recent_reactions.get(i).reaction, visibleReaction)) {
-                        messageOwner.reactions.recent_reactions.remove(i);
-                        i--;
-                    }
-                }
-            }
+            removeMyRecentReaction(visibleReaction);
             reactionsChanged = true;
             return false;
         }
@@ -12850,14 +12583,7 @@ public class MessageObject {
             }
             choosenReactions.remove(choosenReaction);
 
-            if (messageOwner.reactions.can_see_list) {
-                for (int i = 0; i < messageOwner.reactions.recent_reactions.size(); i++) {
-                    if (MessageObject.getPeerId(messageOwner.reactions.recent_reactions.get(i).peer_id) == UserConfig.getInstance(currentAccount).getClientUserId() && ReactionsUtils.compare(messageOwner.reactions.recent_reactions.get(i).reaction, visibleReaction)) {
-                        messageOwner.reactions.recent_reactions.remove(i);
-                        i--;
-                    }
-                }
-            }
+            removeMyRecentReaction(visibleReaction);
         }
 
         if (newReaction == null) {
@@ -13662,51 +13388,30 @@ public class MessageObject {
             if (suggestionOffer.amount != null && !suggestionOffer.amount.isZero()) {
                 final boolean isTon = suggestionOffer.amount.currency == AmountUtils.Currency.TON;
 
-                {
-                    final String text = isAdmin ?
-                        LocaleController.formatString(R.string.SuggestionAgreementReachedAdmin2, userName, suggestionOffer.amount.asDecimalString()) :
-                        LocaleController.formatString(R.string.SuggestionAgreementReachedUser2, suggestionOffer.amount.asDecimalString());
+                final String offerText = isAdmin ?
+                    LocaleController.formatString(R.string.SuggestionAgreementReachedAdmin2, userName, suggestionOffer.amount.asDecimalString()) :
+                    LocaleController.formatString(R.string.SuggestionAgreementReachedUser2, suggestionOffer.amount.asDecimalString());
+                appendSuggestionParagraph(ssb, StarsIntroActivity.replaceStars(isTon, AndroidUtilities.replaceTags(offerText)));
 
-                    ssb.append("\n\n");
-                    ssb.setSpan(new RelativeSizeSpan(0.6f), ssb.length() - 1, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    ssb.append(StarsIntroActivity.replaceStars(suggestionOffer.amount.currency == AmountUtils.Currency.TON, AndroidUtilities.replaceTags(text)));
-                }
-                {
-                    final int key;
-                    if (isTon) {
-                        key = isAdmin ?
-                            R.string.SuggestionAgreementReachedAdmin3TON:
-                            R.string.SuggestionAgreementReachedUser3TON;
-                    } else {
-                        key = isAdmin ?
-                            R.string.SuggestionAgreementReachedAdmin3Stars:
-                            R.string.SuggestionAgreementReachedUser3Stars;
-                    }
+                final int step3Key = isTon
+                    ? (isAdmin ? R.string.SuggestionAgreementReachedAdmin3TON : R.string.SuggestionAgreementReachedUser3TON)
+                    : (isAdmin ? R.string.SuggestionAgreementReachedAdmin3Stars : R.string.SuggestionAgreementReachedUser3Stars);
+                appendSuggestionParagraph(ssb, AndroidUtilities.replaceTags(LocaleController.formatString(step3Key, channelName, hours)));
 
-                    ssb.append("\n\n");
-                    ssb.setSpan(new RelativeSizeSpan(0.6f), ssb.length() - 1, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    ssb.append(AndroidUtilities.replaceTags(LocaleController.formatString(key, channelName, hours)));
-                }
-                {
-                    final int key;
-                    if (isTon) {
-                        key = isAdmin ?
-                            R.string.SuggestionAgreementReachedAdmin4TON:
-                            R.string.SuggestionAgreementReachedUser4TON;
-                    } else {
-                        key = isAdmin ?
-                            R.string.SuggestionAgreementReachedAdmin4Stars:
-                            R.string.SuggestionAgreementReachedUser4Stars;
-                    }
-
-                    ssb.append("\n\n");
-                    ssb.setSpan(new RelativeSizeSpan(0.6f), ssb.length() - 1, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    ssb.append(AndroidUtilities.replaceTags(LocaleController.formatString(key, channelName, hours)));
-                }
+                final int step4Key = isTon
+                    ? (isAdmin ? R.string.SuggestionAgreementReachedAdmin4TON : R.string.SuggestionAgreementReachedUser4TON)
+                    : (isAdmin ? R.string.SuggestionAgreementReachedAdmin4Stars : R.string.SuggestionAgreementReachedUser4Stars);
+                appendSuggestionParagraph(ssb, AndroidUtilities.replaceTags(LocaleController.formatString(step4Key, channelName, hours)));
             }
         }
 
         return ssb;
+    }
+
+    private static void appendSuggestionParagraph(SpannableStringBuilder ssb, CharSequence text) {
+        ssb.append("\n\n");
+        ssb.setSpan(new RelativeSizeSpan(0.6f), ssb.length() - 1, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        ssb.append(text);
     }
 
     public static TLRPC.PollAnswer findPollItem(MessageObject messageObject, byte[] task_id) {
