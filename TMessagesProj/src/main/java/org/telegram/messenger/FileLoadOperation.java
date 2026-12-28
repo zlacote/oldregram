@@ -541,6 +541,14 @@ public class FileLoadOperation {
         return priorityQueue;
     }
 
+    // Progress tracking used by the queue to detect stalled operations.
+    long stallCheckBytes = -1;
+    long stallCheckTime;
+
+    long getProgressBytes() {
+        return downloadedBytes + requestedBytesCount;
+    }
+
     public boolean wasStarted() {
         return started && !paused;
     }
@@ -2299,7 +2307,7 @@ public class FileLoadOperation {
                 requestingReference = false;
                 onFail(false, 0);
             }
-        }, 45000);
+        }, 10000);
     }
 
     private int referenceAttempt;
