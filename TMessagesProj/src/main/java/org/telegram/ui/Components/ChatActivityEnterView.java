@@ -1838,22 +1838,7 @@ public class ChatActivityEnterView extends BlurredFrameLayout implements Notific
         setWillNotDraw(false);
         setClipChildren(false);
 
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.recordStarted);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.recordStartError);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.recordStopped);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.recordProgressChanged);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.closeChats);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.audioDidSent);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.audioRouteChanged);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.messagePlayingDidReset);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.featuredStickersDidLoad);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.messageReceivedByServer);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.sendingMessagesChanged);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.audioRecordTooShort);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.updateBotMenuButton);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.didUpdatePremiumGiftFieldIcon);
-        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.emojiLoaded);
+        setObservers(true, true);
 
         parentActivity = context;
         parentFragment = fragment;
@@ -2111,15 +2096,7 @@ public class ChatActivityEnterView extends BlurredFrameLayout implements Notific
                 } else if (motionEvent.getAction() == MotionEvent.ACTION_UP || motionEvent.getAction() == MotionEvent.ACTION_CANCEL) {
                     if (motionEvent.getAction() == MotionEvent.ACTION_CANCEL && recordingAudioVideo) {
                         if (recordCircle.slideToCancelProgress < 0.7f) {
-                            if (hasRecordVideo && isInVideoMode()) {
-                                CameraController.getInstance().cancelOnInitRunnable(onFinishInitCameraRunnable);
-                                delegate.needStartRecordVideo(2, true, 0);
-                            } else {
-                                delegate.needStartRecordAudio(0);
-                                MediaController.getInstance().stopRecording(0, false, 0);
-                            }
-                            recordingAudioVideo = false;
-                            updateRecordInterface(RECORD_STATE_CANCEL_BY_GESTURE);
+                            cancelRecordingAudioVideo(2, RECORD_STATE_CANCEL_BY_GESTURE);
                         } else {
                             recordCircle.sendButtonVisible = true;
                             startLockTransition();
@@ -2137,15 +2114,7 @@ public class ChatActivityEnterView extends BlurredFrameLayout implements Notific
                     float dist = (x - startedDraggingX);
                     float alpha = 1.0f + dist / distCanMove;
                     if (alpha < 0.45) {
-                        if (hasRecordVideo && isInVideoMode()) {
-                            CameraController.getInstance().cancelOnInitRunnable(onFinishInitCameraRunnable);
-                            delegate.needStartRecordVideo(2, true, 0);
-                        } else {
-                            delegate.needStartRecordAudio(0);
-                            MediaController.getInstance().stopRecording(0, false, 0);
-                        }
-                        recordingAudioVideo = false;
-                        updateRecordInterface(RECORD_STATE_CANCEL_BY_GESTURE);
+                        cancelRecordingAudioVideo(2, RECORD_STATE_CANCEL_BY_GESTURE);
                     } else {
                         if (recordAudioVideoRunnableStarted) {
                             AndroidUtilities.cancelRunOnUIThread(recordAudioVideoRunnable);
@@ -2219,15 +2188,7 @@ public class ChatActivityEnterView extends BlurredFrameLayout implements Notific
                     }
 
                     if (alpha == 0) {
-                        if (hasRecordVideo && isInVideoMode()) {
-                            CameraController.getInstance().cancelOnInitRunnable(onFinishInitCameraRunnable);
-                            delegate.needStartRecordVideo(2, true, 0);
-                        } else {
-                            delegate.needStartRecordAudio(0);
-                            MediaController.getInstance().stopRecording(0, false, 0);
-                        }
-                        recordingAudioVideo = false;
-                        updateRecordInterface(RECORD_STATE_CANCEL_BY_GESTURE);
+                        cancelRecordingAudioVideo(2, RECORD_STATE_CANCEL_BY_GESTURE);
                     }
                     return true;
                 }
@@ -4348,15 +4309,19 @@ public class ChatActivityEnterView extends BlurredFrameLayout implements Notific
     }
 
     public void cancelRecordingAudioVideo() {
+        cancelRecordingAudioVideo(5, RECORD_STATE_CANCEL);
+    }
+
+    private void cancelRecordingAudioVideo(int videoState, int recordState) {
         if (hasRecordVideo && isInVideoMode()) {
             CameraController.getInstance().cancelOnInitRunnable(onFinishInitCameraRunnable);
-            delegate.needStartRecordVideo(5, true, 0);
+            delegate.needStartRecordVideo(videoState, true, 0);
         } else {
             delegate.needStartRecordAudio(0);
             MediaController.getInstance().stopRecording(0, false, 0);
         }
         recordingAudioVideo = false;
-        updateRecordInterface(RECORD_STATE_CANCEL);
+        updateRecordInterface(recordState);
     }
 
     public void showContextProgress(boolean show) {
@@ -4787,24 +4752,46 @@ public class ChatActivityEnterView extends BlurredFrameLayout implements Notific
         }
     }
 
+    private static final int[] ACCOUNT_OBSERVERS = {
+            NotificationCenter.recordStarted,
+            NotificationCenter.recordStartError,
+            NotificationCenter.recordStopped,
+            NotificationCenter.recordProgressChanged,
+            NotificationCenter.closeChats,
+            NotificationCenter.audioDidSent,
+            NotificationCenter.audioRouteChanged,
+            NotificationCenter.messagePlayingDidReset,
+            NotificationCenter.messagePlayingProgressDidChanged,
+            NotificationCenter.featuredStickersDidLoad,
+            NotificationCenter.messageReceivedByServer,
+            NotificationCenter.sendingMessagesChanged
+    };
+
+    private static final int[] EXTRA_ACCOUNT_OBSERVERS = {
+            NotificationCenter.audioRecordTooShort,
+            NotificationCenter.updateBotMenuButton,
+            NotificationCenter.didUpdatePremiumGiftFieldIcon
+    };
+
+    private void setObservers(boolean add, boolean includeExtra) {
+        NotificationCenter nc = NotificationCenter.getInstance(currentAccount);
+        for (int id : ACCOUNT_OBSERVERS) {
+            if (add) nc.addObserver(this, id);
+            else nc.removeObserver(this, id);
+        }
+        if (includeExtra) {
+            for (int id : EXTRA_ACCOUNT_OBSERVERS) {
+                if (add) nc.addObserver(this, id);
+                else nc.removeObserver(this, id);
+            }
+            if (add) NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.emojiLoaded);
+            else NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);
+        }
+    }
+
     public void onDestroy() {
         destroyed = true;
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.recordStarted);
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.recordStartError);
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.recordStopped);
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.recordProgressChanged);
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.closeChats);
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.audioDidSent);
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.audioRouteChanged);
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingDidReset);
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.featuredStickersDidLoad);
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messageReceivedByServer);
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.sendingMessagesChanged);
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.audioRecordTooShort);
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.updateBotMenuButton);
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.didUpdatePremiumGiftFieldIcon);
-        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);
+        setObservers(false, true);
         if (emojiView != null) {
             emojiView.onDestroy();
         }
@@ -4859,16 +4846,15 @@ public class ChatActivityEnterView extends BlurredFrameLayout implements Notific
             audioVideoButtonContainer.setAlpha(userFull.voice_messages_forbidden ? 0.5f : 1.0f);
         }
         updateFieldHint(false);
-        boolean currentModeVideo = isInVideoMode;
+        applyRecordVideoButtonVisibility(isInVideoMode);
+    }
+
+    private void applyRecordVideoButtonVisibility(boolean currentModeVideo) {
         if (!sendRoundEnabled && currentModeVideo) {
             currentModeVideo = false;
         }
         if (!sendVoiceEnabled && !currentModeVideo) {
-            if (hasRecordVideo) {
-                currentModeVideo = true;
-            } else {
-                currentModeVideo = false;
-            }
+            currentModeVideo = hasRecordVideo;
         }
         setRecordVideoButtonVisible(currentModeVideo, false);
     }
@@ -4947,32 +4933,10 @@ public class ChatActivityEnterView extends BlurredFrameLayout implements Notific
         dialog_id = id;
         if (currentAccount != account) {
             notificationsLocker.unlock();
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.recordStarted);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.recordStartError);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.recordStopped);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.recordProgressChanged);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.closeChats);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.audioDidSent);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.audioRouteChanged);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingDidReset);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.featuredStickersDidLoad);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messageReceivedByServer);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.sendingMessagesChanged);
+            setObservers(false, false);
             currentAccount = account;
             accountInstance = AccountInstance.getInstance(currentAccount);
-            NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.recordStarted);
-            NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.recordStartError);
-            NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.recordStopped);
-            NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.recordProgressChanged);
-            NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.closeChats);
-            NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.audioDidSent);
-            NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.audioRouteChanged);
-            NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.messagePlayingDidReset);
-            NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
-            NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.featuredStickersDidLoad);
-            NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.messageReceivedByServer);
-            NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.sendingMessagesChanged);
+            setObservers(true, false);
         }
 
         sendPlainEnabled = true;
@@ -5033,17 +4997,7 @@ public class ChatActivityEnterView extends BlurredFrameLayout implements Notific
             currentModeVideo = preferences.getBoolean(isChannel ? "currentModeVideoChannel" : "currentModeVideo", isChannel);
         }
 
-        if (!sendRoundEnabled && currentModeVideo) {
-            currentModeVideo = false;
-        }
-        if (!sendVoiceEnabled && !currentModeVideo) {
-            if (hasRecordVideo) {
-                currentModeVideo = true;
-            } else {
-                currentModeVideo = false;
-            }
-        }
-        setRecordVideoButtonVisible(currentModeVideo, false);
+        applyRecordVideoButtonVisibility(currentModeVideo);
     }
 
     public boolean isInVideoMode() {
@@ -9985,15 +9939,7 @@ public class ChatActivityEnterView extends BlurredFrameLayout implements Notific
         }
 
         public void onCancelButtonPressed() {
-            if (hasRecordVideo && isInVideoMode()) {
-                CameraController.getInstance().cancelOnInitRunnable(onFinishInitCameraRunnable);
-                delegate.needStartRecordVideo(5, true, 0);
-            } else {
-                delegate.needStartRecordAudio(0);
-                MediaController.getInstance().stopRecording(0, false, 0);
-            }
-            recordingAudioVideo = false;
-            updateRecordInterface(RECORD_STATE_CANCEL);
+            cancelRecordingAudioVideo();
         }
 
 

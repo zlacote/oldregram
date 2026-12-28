@@ -10487,25 +10487,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 @Override
                 public void onAnimationEnd(Animator animation) {
                     changeModeAnimation = null;
-                    pickerView.setVisibility(View.GONE);
-                    pickerViewSendButton.setVisibility(View.GONE);
-                    doneButtonFullWidth.setVisibility(View.GONE);
-                    cameraItem.setVisibility(View.GONE);
-                    muteItem.setVisibility(View.GONE);
-                    selectedPhotosListView.setVisibility(View.GONE);
-                    selectedPhotosListView.setAlpha(0.0f);
-                    selectedPhotosListView.setTranslationY(-AndroidUtilities.dp(10));
-                    photosCounterView.setRotationX(0.0f);
-                    selectedPhotosListView.setEnabled(false);
-                    isPhotosListViewVisible = false;
-                    if (needCaptionLayout) {
-                        captionTextViewSwitcher.setVisibility(View.INVISIBLE);
-                    }
-                    if (sendPhotoType == 0 || sendPhotoType == 4 || (sendPhotoType == 2 || sendPhotoType == 5) && imagesArrLocals.size() > 1) {
-                        checkImageView.setVisibility(View.GONE);
-                        photosCounterView.setVisibility(View.GONE);
-                        updateActionBarTitlePadding();
-                    }
+                    hidePickerChromeForEditMode(false, false);
 
                     final Bitmap bitmap = centerImage.getBitmap();
                     if (bitmap != null || isCurrentVideo) {
@@ -10665,29 +10647,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 @Override
                 public void onAnimationEnd(Animator animation) {
                     changeModeAnimation = null;
-                    pickerView.setVisibility(View.GONE);
-                    pickerViewSendButton.setVisibility(View.GONE);
-                    doneButtonFullWidth.setVisibility(View.GONE);
-                    actionBar.setVisibility(View.GONE);
-                    cameraItem.setVisibility(View.GONE);
-                    muteItem.setVisibility(View.GONE);
-                    if (photoCropView != null) {
-                        photoCropView.setVisibility(View.INVISIBLE);
-                    }
-                    selectedPhotosListView.setVisibility(View.GONE);
-                    selectedPhotosListView.setAlpha(0.0f);
-                    selectedPhotosListView.setTranslationY(-AndroidUtilities.dp(10));
-                    photosCounterView.setRotationX(0.0f);
-                    selectedPhotosListView.setEnabled(false);
-                    isPhotosListViewVisible = false;
-                    if (needCaptionLayout) {
-                        captionTextViewSwitcher.setVisibility(View.INVISIBLE);
-                    }
-                    if (sendPhotoType == 0 || sendPhotoType == 4 || (sendPhotoType == 2 || sendPhotoType == 5) && imagesArrLocals.size() > 1) {
-                        checkImageView.setVisibility(View.GONE);
-                        photosCounterView.setVisibility(View.GONE);
-                        updateActionBarTitlePadding();
-                    }
+                    hidePickerChromeForEditMode(true, true);
 
                     Bitmap bitmap = centerImage.getBitmap();
                     if (bitmap != null) {
@@ -10862,15 +10822,16 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         photoPaintView.maybeShowDismissalAlert(PhotoViewer.this, parentActivity, () -> switchToEditMode(EDIT_MODE_NONE));
     }
 
-    private void switchToPaintMode() {
-        makeNotFocusable();
-        changeModeAnimation = null;
+    private void hidePickerChromeForEditMode(boolean hideActionBar, boolean hidePhotoCropView) {
         pickerView.setVisibility(View.GONE);
         pickerViewSendButton.setVisibility(View.GONE);
         doneButtonFullWidth.setVisibility(View.GONE);
+        if (hideActionBar) {
+            actionBar.setVisibility(View.GONE);
+        }
         cameraItem.setVisibility(View.GONE);
         muteItem.setVisibility(View.GONE);
-        if (photoCropView != null) {
+        if (hidePhotoCropView && photoCropView != null) {
             photoCropView.setVisibility(View.INVISIBLE);
         }
         selectedPhotosListView.setVisibility(View.GONE);
@@ -10887,6 +10848,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             photosCounterView.setVisibility(View.GONE);
             updateActionBarTitlePadding();
         }
+    }
+
+    private void switchToPaintMode() {
+        makeNotFocusable();
+        changeModeAnimation = null;
+        hidePickerChromeForEditMode(false, true);
 
         Bitmap bitmap = centerImage.getBitmap();
         final float finalScale = scale;
@@ -17702,25 +17669,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     .alpha(show ? 0 : 1)
                     .setDuration(200);
         }
-    }
-
-    private ByteArrayInputStream cleanBuffer(byte[] data) {
-        byte[] output = new byte[data.length];
-        int inPos = 0;
-        int outPos = 0;
-        while (inPos < data.length) {
-            if (data[inPos] == 0 && data[inPos + 1] == 0 && data[inPos + 2] == 3) {
-                output[outPos] = 0;
-                output[outPos + 1] = 0;
-                inPos += 3;
-                outPos += 2;
-            } else {
-                output[outPos] = data[inPos];
-                inPos++;
-                outPos++;
-            }
-        }
-        return new ByteArrayInputStream(output, 0, outPos);
     }
 
     private void processOpenVideo(final String videoPath, boolean muted, float start, float end, final int compressQuality) {

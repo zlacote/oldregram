@@ -3206,32 +3206,12 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                     setSubmenu(scrimPopupWindow);
                     scrimPopupWindow.setOnDismissListener(() -> {
                         setSubmenu(null);
-                        scrimPopupWindow = null;
-                        menuDeleteItem = null;
-                        scrimPopupWindowItems = null;
-                        chatLayoutManager.setCanScrollVertically(true);
-                        if (scrimPopupWindowHideDimOnDismiss) {
-                            dimBehindView(false);
-                        } else {
-                            scrimPopupWindowHideDimOnDismiss = true;
-                        }
-                        if (chatActivityEnterView != null && chatActivityEnterView.getEditField() != null) {
-                            chatActivityEnterView.getEditField().setAllowDrawCursor(true);
-                        }
+                        resetScrimPopupWindow();
                     });
                     chatListView.stopScroll();
                     chatLayoutManager.setCanScrollVertically(false);
                     dimBehindView(backButton, 0.3f);
-                    hideHints(false);
-                    if (topUndoView != null) {
-                        topUndoView.hide(true, 1);
-                    }
-                    if (undoView != null) {
-                        undoView.hide(true, 1);
-                    }
-                    if (chatActivityEnterView != null && chatActivityEnterView.getEditField() != null) {
-                        chatActivityEnterView.getEditField().setAllowDrawCursor(false);
-                    }
+                    hideOverlaysForScrimPopup();
                 }
             }
         });
@@ -24695,12 +24675,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                                 alert.setDimBehind(false);
                                 closeMenu(false);
 
-                                int hintCount = MessagesController.getNotificationsSettings(currentAccount).getInt("dialog_show_translate_count" + getDialogId(), 5);
-                                if (hintCount > 0) {
-                                    hintCount--;
-                                    MessagesController.getNotificationsSettings(currentAccount).edit().putInt("dialog_show_translate_count" + getDialogId(), hintCount).apply();
-                                    updateTopPanel(true);
-                                }
+                                decrementTranslateHintCount();
                             });
                         } else if (LanguageDetector.hasSupport()) {
                             final String[] fromLang = {null};
@@ -24741,12 +24716,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                                 alert.setDimBehind(false);
                                 closeMenu(false);
 
-                                int hintCount = MessagesController.getNotificationsSettings(currentAccount).getInt("dialog_show_translate_count" + getDialogId(), 5);
-                                if (hintCount > 0) {
-                                    hintCount--;
-                                    MessagesController.getNotificationsSettings(currentAccount).edit().putInt("dialog_show_translate_count" + getDialogId(), hintCount).apply();
-                                    updateTopPanel(true);
-                                }
+                                decrementTranslateHintCount();
                             });
                             cell.postDelayed(() -> {
                                 if (onLangDetectionDone.get() != null) {
@@ -24762,12 +24732,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                                 alert.setDimBehind(false);
                                 closeMenu(false);
 
-                                int hintCount = MessagesController.getNotificationsSettings(currentAccount).getInt("dialog_show_translate_count" + getDialogId(), 5);
-                                if (hintCount > 0) {
-                                    hintCount--;
-                                    MessagesController.getNotificationsSettings(currentAccount).edit().putInt("dialog_show_translate_count" + getDialogId(), hintCount).apply();
-                                    updateTopPanel(true);
-                                }
+                                decrementTranslateHintCount();
                             });
                         } else {
                             cell.setVisibility(View.GONE);
@@ -24974,18 +24939,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                         messageSeenPrivacyBulletin.hide();
                         messageSeenPrivacyBulletin = null;
                     }
-                    scrimPopupWindow = null;
-                    menuDeleteItem = null;
-                    scrimPopupWindowItems = null;
-                    chatLayoutManager.setCanScrollVertically(true);
-                    if (scrimPopupWindowHideDimOnDismiss) {
-                        dimBehindView(false);
-                    } else {
-                        scrimPopupWindowHideDimOnDismiss = true;
-                    }
-                    if (chatActivityEnterView != null && chatActivityEnterView.getEditField() != null) {
-                        chatActivityEnterView.getEditField().setAllowDrawCursor(true);
-                    }
+                    resetScrimPopupWindow();
                 }
 
                 @Override
@@ -25071,16 +25025,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
             chatListView.stopScroll();
             chatLayoutManager.setCanScrollVertically(false);
             dimBehindView(v, true);
-            hideHints(false);
-            if (topUndoView != null) {
-                topUndoView.hide(true, 1);
-            }
-            if (undoView != null) {
-                undoView.hide(true, 1);
-            }
-            if (chatActivityEnterView != null && chatActivityEnterView.getEditField() != null) {
-                chatActivityEnterView.getEditField().setAllowDrawCursor(false);
-            }
+            hideOverlaysForScrimPopup();
             return true;
         }
 
@@ -25843,16 +25788,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                 break;
             }
             case OPTION_SHARE: {
-                String path = selectedObject.messageOwner.attachPath;
-                if (path != null && path.length() > 0) {
-                    File temp = new File(path);
-                    if (!temp.exists()) {
-                        path = null;
-                    }
-                }
-                if (path == null || path.length() == 0) {
-                    path = getFileLoader().getPathToMessage(selectedObject.messageOwner).toString();
-                }
+                String path = getSelectedObjectFilePath();
                 Intent intent = new Intent(Intent.ACTION_SEND);
                 intent.setType(selectedObject.getDocument().mime_type);
                 File f = new File(path);
@@ -25874,16 +25810,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                 break;
             }
             case OPTION_SAVE_TO_GALLERY2: {
-                String path = selectedObject.messageOwner.attachPath;
-                if (path != null && path.length() > 0) {
-                    File temp = new File(path);
-                    if (!temp.exists()) {
-                        path = null;
-                    }
-                }
-                if (path == null || path.length() == 0) {
-                    path = getFileLoader().getPathToMessage(selectedObject.messageOwner).toString();
-                }
+                String path = getSelectedObjectFilePath();
                 if (Build.VERSION.SDK_INT >= 23 && (Build.VERSION.SDK_INT <= 28 || BuildVars.NO_SCOPED_STORAGE) && getParentActivity().checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
                     getParentActivity().requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 4);
                     selectedObject = null;
@@ -25942,16 +25869,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                     if (TextUtils.isEmpty(fileName)) {
                         fileName = selectedObject.getFileName();
                     }
-                    String path = selectedObject.messageOwner.attachPath;
-                    if (path != null && path.length() > 0) {
-                        File temp = new File(path);
-                        if (!temp.exists()) {
-                            path = null;
-                        }
-                    }
-                    if (path == null || path.length() == 0) {
-                        path = getFileLoader().getPathToMessage(selectedObject.messageOwner).toString();
-                    }
+                    String path = getSelectedObjectFilePath();
                     MediaController.saveFile(path, getParentActivity(), 2, fileName, selectedObject.getDocument() != null ? selectedObject.getDocument().mime_type : "", () -> {
                         if (getParentActivity() == null) {
                             return;
@@ -29146,11 +29064,55 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
     }
 
     private ChatMessageCellDelegate chatMessageCellDelegate;
-    private ChatMessageCellDelegate getChatMessageCellDelegate() {
-        if (chatMessageCellDelegate == null) {
-            chatMessageCellDelegate = new ChatMessageCellDelegate();
+    private void resetScrimPopupWindow() {
+        scrimPopupWindow = null;
+        menuDeleteItem = null;
+        scrimPopupWindowItems = null;
+        chatLayoutManager.setCanScrollVertically(true);
+        if (scrimPopupWindowHideDimOnDismiss) {
+            dimBehindView(false);
+        } else {
+            scrimPopupWindowHideDimOnDismiss = true;
         }
-        return chatMessageCellDelegate;
+        if (chatActivityEnterView != null && chatActivityEnterView.getEditField() != null) {
+            chatActivityEnterView.getEditField().setAllowDrawCursor(true);
+        }
+    }
+
+    private void hideOverlaysForScrimPopup() {
+        hideHints(false);
+        if (topUndoView != null) {
+            topUndoView.hide(true, 1);
+        }
+        if (undoView != null) {
+            undoView.hide(true, 1);
+        }
+        if (chatActivityEnterView != null && chatActivityEnterView.getEditField() != null) {
+            chatActivityEnterView.getEditField().setAllowDrawCursor(false);
+        }
+    }
+
+    private void decrementTranslateHintCount() {
+        int hintCount = MessagesController.getNotificationsSettings(currentAccount).getInt("dialog_show_translate_count" + getDialogId(), 5);
+        if (hintCount > 0) {
+            hintCount--;
+            MessagesController.getNotificationsSettings(currentAccount).edit().putInt("dialog_show_translate_count" + getDialogId(), hintCount).apply();
+            updateTopPanel(true);
+        }
+    }
+
+    private String getSelectedObjectFilePath() {
+        String path = selectedObject.messageOwner.attachPath;
+        if (path != null && path.length() > 0) {
+            File temp = new File(path);
+            if (!temp.exists()) {
+                path = null;
+            }
+        }
+        if (path == null || path.length() == 0) {
+            path = getFileLoader().getPathToMessage(selectedObject.messageOwner).toString();
+        }
+        return path;
     }
     private class ChatMessageCellDelegate implements ChatMessageCell.ChatMessageCellDelegate {
         @Override
@@ -29642,18 +29604,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                             if (scrimPopupWindow != this) {
                                 return;
                             }
-                            scrimPopupWindow = null;
-                            menuDeleteItem = null;
-                            scrimPopupWindowItems = null;
-                            chatLayoutManager.setCanScrollVertically(true);
-                            if (scrimPopupWindowHideDimOnDismiss) {
-                                dimBehindView(false);
-                            } else {
-                                scrimPopupWindowHideDimOnDismiss = true;
-                            }
-                            if (chatActivityEnterView != null && chatActivityEnterView.getEditField() != null) {
-                                chatActivityEnterView.getEditField().setAllowDrawCursor(true);
-                            }
+                            resetScrimPopupWindow();
                         }
                     };
                     scrimPopupWindow.setPauseNotifications(true);
@@ -29697,16 +29648,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                     chatLayoutManager.setCanScrollVertically(false);
                     scrimViewReaction = reaction.reaction instanceof TLRPC.TL_reactionEmoji ? ((TLRPC.TL_reactionEmoji) reaction.reaction).emoticon : null;
                     dimBehindView(cell, true);
-                    hideHints(false);
-                    if (topUndoView != null) {
-                        topUndoView.hide(true, 1);
-                    }
-                    if (undoView != null) {
-                        undoView.hide(true, 1);
-                    }
-                    if (chatActivityEnterView != null && chatActivityEnterView.getEditField() != null) {
-                        chatActivityEnterView.getEditField().setAllowDrawCursor(false);
-                    }
+                    hideOverlaysForScrimPopup();
                 }
             } else if (reaction != null) {
                 ReactionsLayoutInBubble.VisibleReaction visibleReaction = ReactionsLayoutInBubble.VisibleReaction.fromTLReaction(reaction.reaction);

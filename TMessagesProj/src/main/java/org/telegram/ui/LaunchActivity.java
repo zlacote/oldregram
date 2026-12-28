@@ -1440,46 +1440,87 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         return mainFragmentsStack.size();
     }
 
+    private static final int[] COMMON_ACCOUNT_OBSERVERS = new int[] {
+            NotificationCenter.appDidLogout,
+            NotificationCenter.mainUserInfoChanged,
+            NotificationCenter.dialogsNeedReload,
+            NotificationCenter.didUpdateConnectionState,
+            NotificationCenter.needShowAlert,
+            NotificationCenter.wasUnableToFindCurrentLocation,
+            NotificationCenter.openArticle,
+            NotificationCenter.hasNewContactsToImport,
+            NotificationCenter.needShowPlayServicesAlert,
+            NotificationCenter.fileLoaded,
+            NotificationCenter.fileLoadProgressChanged,
+            NotificationCenter.fileLoadFailed,
+            NotificationCenter.historyImportProgressChanged,
+            NotificationCenter.groupCallUpdated,
+            NotificationCenter.stickersImportComplete,
+            NotificationCenter.newSuggestionsAvailable,
+            NotificationCenter.currentUserPremiumStatusChanged
+    };
+
+    private void removeCommonAccountObservers(int account) {
+        NotificationCenter nc = NotificationCenter.getInstance(account);
+        for (int id : COMMON_ACCOUNT_OBSERVERS) {
+            nc.removeObserver(this, id);
+        }
+    }
+
+    private void addCommonAccountObservers(int account) {
+        NotificationCenter nc = NotificationCenter.getInstance(account);
+        for (int id : COMMON_ACCOUNT_OBSERVERS) {
+            nc.addObserver(this, id);
+        }
+    }
+
+    private void updateDrawerAndRebuildFragments() {
+        if (AndroidUtilities.isTablet()) {
+            actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
+            rightActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
+            drawerLayoutContainer.setAllowOpenDrawer(false, false);
+        } else {
+            drawerLayoutContainer.setAllowOpenDrawer(true, false);
+        }
+    }
+
+    private void closeOverlays() {
+        if (SecretMediaViewer.hasInstance() && SecretMediaViewer.getInstance().isVisible()) {
+            SecretMediaViewer.getInstance().closePhoto(false, false);
+        } else if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
+            PhotoViewer.getInstance().closePhoto(false, true);
+        } else if (ArticleViewer.hasInstance() && ArticleViewer.getInstance().isVisible()) {
+            ArticleViewer.getInstance().close(false, true);
+        }
+        if (GroupCallActivity.groupCallInstance != null) {
+            GroupCallActivity.groupCallInstance.dismiss();
+        }
+    }
+
+    private void closeOverlaysAndUpdateDrawer() {
+        closeOverlays();
+        drawerLayoutContainer.setAllowOpenDrawer(false, false);
+        updateDrawerAndRebuildFragments();
+    }
+
+    private static Integer parseNonZeroIntQueryParam(Uri data, String key) {
+        int value = Utilities.parseInt(data.getQueryParameter(key));
+        return value == 0 ? null : value;
+    }
+
+    private static Integer parseThreadId(Uri data) {
+        Integer threadId = parseNonZeroIntQueryParam(data, "thread");
+        return threadId != null ? threadId : parseNonZeroIntQueryParam(data, "topic");
+    }
+
     private void checkCurrentAccount() {
         if (currentAccount != UserConfig.selectedAccount) {
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.appDidLogout);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.mainUserInfoChanged);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.dialogsNeedReload);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.didUpdateConnectionState);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.needShowAlert);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.wasUnableToFindCurrentLocation);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.openArticle);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.hasNewContactsToImport);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.needShowPlayServicesAlert);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.fileLoaded);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.fileLoadProgressChanged);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.fileLoadFailed);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.historyImportProgressChanged);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.groupCallUpdated);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.stickersImportComplete);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.newSuggestionsAvailable);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
+            removeCommonAccountObservers(currentAccount);
             NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.chatSwithcedToForum);
         }
         currentAccount = UserConfig.selectedAccount;
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.appDidLogout);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.mainUserInfoChanged);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.dialogsNeedReload);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.didUpdateConnectionState);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.needShowAlert);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.wasUnableToFindCurrentLocation);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.openArticle);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.hasNewContactsToImport);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.needShowPlayServicesAlert);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.fileLoaded);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.fileLoadProgressChanged);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.fileLoadFailed);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.historyImportProgressChanged);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.groupCallUpdated);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.stickersImportComplete);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.newSuggestionsAvailable);
+        addCommonAccountObservers(currentAccount);
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.currentUserShowLimitReachedDialog);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.chatSwithcedToForum);
     }
 
@@ -2222,16 +2263,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                                         messageId = null;
                                                         channelId = null;
                                                     }
-                                                    threadId = Utilities.parseInt(data.getQueryParameter("thread"));
-                                                    if (threadId == 0) {
-                                                        threadId = null;
-                                                    }
-                                                    if (threadId == null) {
-                                                        threadId = Utilities.parseInt(data.getQueryParameter("topic"));
-                                                        if (threadId == 0) {
-                                                            threadId = null;
-                                                        }
-                                                    }
+                                                    threadId = parseThreadId(data);
                                                     if (threadId == null && messageId != null && segments.size() >= 4) {
                                                         threadId = messageId;
                                                         messageId = Utilities.parseInt(segments.get(3));
@@ -2277,16 +2309,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                                 setAsAttachBot = data.getQueryParameter("startattach");
                                                 attachMenuBotChoose = data.getQueryParameter("choose");
                                                 attachMenuBotToOpen = data.getQueryParameter("attach");
-                                                threadId = Utilities.parseInt(data.getQueryParameter("thread"));
-                                                if (threadId == 0) {
-                                                    threadId = null;
-                                                }
-                                                if (threadId == null) {
-                                                    threadId = Utilities.parseInt(data.getQueryParameter("topic"));
-                                                    if (threadId == 0) {
-                                                        threadId = null;
-                                                    }
-                                                }
+                                                threadId = parseThreadId(data);
                                                 if (threadId == null && messageId != null && segments.size() >= 3) {
                                                     threadId = messageId;
                                                     messageId = Utilities.parseInt(segments.get(2));
@@ -2346,24 +2369,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                             setAsAttachBot = data.getQueryParameter("startattach");
                                             attachMenuBotChoose = data.getQueryParameter("choose");
                                             attachMenuBotToOpen = data.getQueryParameter("attach");
-                                            messageId = Utilities.parseInt(data.getQueryParameter("post"));
-                                            if (messageId == 0) {
-                                                messageId = null;
-                                            }
-                                            threadId = Utilities.parseInt(data.getQueryParameter("thread"));
-                                            if (threadId == 0) {
-                                                threadId = null;
-                                            }
-                                            if (threadId == null) {
-                                                threadId = Utilities.parseInt(data.getQueryParameter("topic"));
-                                                if (threadId == 0) {
-                                                    threadId = null;
-                                                }
-                                            }
-                                            commentId = Utilities.parseInt(data.getQueryParameter("comment"));
-                                            if (commentId == 0) {
-                                                commentId = null;
-                                            }
+                                            messageId = parseNonZeroIntQueryParam(data, "post");
+                                            threadId = parseThreadId(data);
+                                            commentId = parseNonZeroIntQueryParam(data, "comment");
                                         }
                                     } else if (url.startsWith("tg:invoice") || url.startsWith("tg://invoice")) {
                                         url = url.replace("tg:invoice", "tg://invoice");
@@ -2382,20 +2390,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                             messageId = null;
                                             channelId = null;
                                         }
-                                        threadId = Utilities.parseInt(data.getQueryParameter("thread"));
-                                        if (threadId == 0) {
-                                            threadId = null;
-                                        }
-                                        if (threadId == null) {
-                                            threadId = Utilities.parseInt(data.getQueryParameter("topic"));
-                                            if (threadId == 0) {
-                                                threadId = null;
-                                            }
-                                        }
-                                        commentId = Utilities.parseInt(data.getQueryParameter("comment"));
-                                        if (commentId == 0) {
-                                            commentId = null;
-                                        }
+                                        threadId = parseThreadId(data);
+                                        commentId = parseNonZeroIntQueryParam(data, "comment");
                                     } else if (url.startsWith("tg:bg") || url.startsWith("tg://bg")) {
                                         url = url.replace("tg:bg", "tg://telegram.org").replace("tg://bg", "tg://telegram.org");
                                         data = Uri.parse(url);
@@ -3007,25 +3003,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 } else {
                     AndroidUtilities.runOnUIThread(() -> presentFragment(fragment, closePreviousFinal, false));
                 }
-                if (AndroidUtilities.isTablet()) {
-                    actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                    rightActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                    drawerLayoutContainer.setAllowOpenDrawer(false, false);
-                } else {
-                    drawerLayoutContainer.setAllowOpenDrawer(true, false);
-                }
+                updateDrawerAndRebuildFragments();
                 pushOpened = true;
             } else if (open_new_dialog != 0) {
                 Bundle args = new Bundle();
                 args.putBoolean("destroyAfterSelect", true);
                 actionBarLayout.presentFragment(new INavigationLayout.NavigationParams(new ContactsActivity(args)).setNoAnimation(true));
-                if (AndroidUtilities.isTablet()) {
-                    actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                    rightActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                    drawerLayoutContainer.setAllowOpenDrawer(false, false);
-                } else {
-                    drawerLayoutContainer.setAllowOpenDrawer(true, false);
-                }
+                updateDrawerAndRebuildFragments();
                 pushOpened = true;
             } else if (callSearchQuery != null) {
                 final Bundle args = new Bundle();
@@ -3041,13 +3025,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     VoIPHelper.startCall(user, videoCall, userFull != null && userFull.video_calls_available, LaunchActivity.this, userFull, AccountInstance.getInstance(intentAccount[0]));
                 });
                 actionBarLayout.presentFragment(new INavigationLayout.NavigationParams(contactsFragment).setRemoveLast(actionBarLayout.getLastFragment() instanceof ContactsActivity));
-                if (AndroidUtilities.isTablet()) {
-                    actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                    rightActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                    drawerLayoutContainer.setAllowOpenDrawer(false, false);
-                } else {
-                    drawerLayoutContainer.setAllowOpenDrawer(true, false);
-                }
+                updateDrawerAndRebuildFragments();
                 pushOpened = true;
             } else if (scanQr) {
                 ActionIntroActivity fragment = new ActionIntroActivity(ActionIntroActivity.ACTION_TYPE_QR_LOGIN);
@@ -3069,13 +3047,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     }));
                 });
                 actionBarLayout.presentFragment(new INavigationLayout.NavigationParams(fragment).setNoAnimation(true));
-                if (AndroidUtilities.isTablet()) {
-                    actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                    rightActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                    drawerLayoutContainer.setAllowOpenDrawer(false, false);
-                } else {
-                    drawerLayoutContainer.setAllowOpenDrawer(true, false);
-                }
+                updateDrawerAndRebuildFragments();
                 pushOpened = true;
             } else if (checkUpdates) {
                 BaseFragment currentFragment = !mainFragmentsStack.isEmpty() ? mainFragmentsStack.get(mainFragmentsStack.size() - 1) : null;
@@ -3094,13 +3066,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 }
                 fragment.show();
                // actionBarLayout.presentFragment(new INavigationLayout.NavigationParams(fragment).setNoAnimation(true));
-                if (AndroidUtilities.isTablet()) {
-                    actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                    rightActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                    drawerLayoutContainer.setAllowOpenDrawer(false, false);
-                } else {
-                    drawerLayoutContainer.setAllowOpenDrawer(true, false);
-                }
+                updateDrawerAndRebuildFragments();
                 pushOpened = true;
             } else if (showGroupVoip) {
                 GroupCallActivity.create(this, AccountInstance.getInstance(currentAccount), null, null, false, null);
@@ -3132,13 +3098,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 }
             } else if (showCallLog) {
                 actionBarLayout.presentFragment(new INavigationLayout.NavigationParams(new CallLogActivity()).setNoAnimation(true));
-                if (AndroidUtilities.isTablet()) {
-                    actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                    rightActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                    drawerLayoutContainer.setAllowOpenDrawer(false, false);
-                } else {
-                    drawerLayoutContainer.setAllowOpenDrawer(true, false);
-                }
+                updateDrawerAndRebuildFragments();
                 pushOpened = true;
             }
         }
@@ -3263,25 +3223,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             removeLast = actionBarLayout.getFragmentStack().size() > 1 && actionBarLayout.getFragmentStack().get(actionBarLayout.getFragmentStack().size() - 1) instanceof DialogsActivity;
         }
         actionBarLayout.presentFragment(fragment, removeLast, !animated, true, false);
-        if (SecretMediaViewer.hasInstance() && SecretMediaViewer.getInstance().isVisible()) {
-            SecretMediaViewer.getInstance().closePhoto(false, false);
-        } else if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
-            PhotoViewer.getInstance().closePhoto(false, true);
-        } else if (ArticleViewer.hasInstance() && ArticleViewer.getInstance().isVisible()) {
-            ArticleViewer.getInstance().close(false, true);
-        }
-        if (GroupCallActivity.groupCallInstance != null) {
-            GroupCallActivity.groupCallInstance.dismiss();
-        }
+        closeOverlays();
 
         if (!animated) {
             drawerLayoutContainer.setAllowOpenDrawer(false, false);
-            if (AndroidUtilities.isTablet()) {
-                actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                rightActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-            } else {
-                drawerLayoutContainer.setAllowOpenDrawer(true, false);
-            }
+            updateDrawerAndRebuildFragments();
         }
     }
 
@@ -3459,24 +3405,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         }
                     }
 
-                    if (SecretMediaViewer.hasInstance() && SecretMediaViewer.getInstance().isVisible()) {
-                        SecretMediaViewer.getInstance().closePhoto(false, false);
-                    } else if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
-                        PhotoViewer.getInstance().closePhoto(false, true);
-                    } else if (ArticleViewer.hasInstance() && ArticleViewer.getInstance().isVisible()) {
-                        ArticleViewer.getInstance().close(false, true);
-                    }
-                    if (GroupCallActivity.groupCallInstance != null) {
-                        GroupCallActivity.groupCallInstance.dismiss();
-                    }
-
-                    drawerLayoutContainer.setAllowOpenDrawer(false, false);
-                    if (AndroidUtilities.isTablet()) {
-                        actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                        rightActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                    } else {
-                        drawerLayoutContainer.setAllowOpenDrawer(true, false);
-                    }
+                    closeOverlaysAndUpdateDrawer();
 
                     DialogsActivity fragment = new DialogsActivity(args);
                     fragment.setDelegate(this);
@@ -3913,23 +3842,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                 removeLast = actionBarLayout.getFragmentStack().size() > 1 && actionBarLayout.getFragmentStack().get(actionBarLayout.getFragmentStack().size() - 1) instanceof DialogsActivity;
                             }
                             actionBarLayout.presentFragment(fragment, removeLast, true, true, false);
-                            if (SecretMediaViewer.hasInstance() && SecretMediaViewer.getInstance().isVisible()) {
-                                SecretMediaViewer.getInstance().closePhoto(false, false);
-                            } else if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
-                                PhotoViewer.getInstance().closePhoto(false, true);
-                            } else if (ArticleViewer.hasInstance() && ArticleViewer.getInstance().isVisible()) {
-                                ArticleViewer.getInstance().close(false, true);
-                            }
-                            if (GroupCallActivity.groupCallInstance != null) {
-                                GroupCallActivity.groupCallInstance.dismiss();
-                            }
-                            drawerLayoutContainer.setAllowOpenDrawer(false, false);
-                            if (AndroidUtilities.isTablet()) {
-                                actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                                rightActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                            } else {
-                                drawerLayoutContainer.setAllowOpenDrawer(true, false);
-                            }
+                            closeOverlaysAndUpdateDrawer();
                         } else if (botChat != null || botChannel != null) {
                             final TLRPC.User user = MessagesController.getInstance(intentAccount).getUser(peerId);
                             if (user == null || user.bot && user.bot_nochats) {
@@ -5446,24 +5359,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
         finished = true;
         if (currentAccount != -1) {
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.appDidLogout);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.mainUserInfoChanged);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.dialogsNeedReload);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.didUpdateConnectionState);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.needShowAlert);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.wasUnableToFindCurrentLocation);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.openArticle);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.hasNewContactsToImport);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.needShowPlayServicesAlert);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.fileLoaded);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.fileLoadProgressChanged);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.fileLoadFailed);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.historyImportProgressChanged);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.groupCallUpdated);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.stickersImportComplete);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.newSuggestionsAvailable);
+            removeCommonAccountObservers(currentAccount);
             NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.currentUserShowLimitReachedDialog);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
         }
 
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.needShowAlert);
