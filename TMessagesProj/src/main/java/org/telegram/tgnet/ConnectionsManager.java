@@ -223,16 +223,18 @@ public class ConnectionsManager extends BaseController {
         init(BuildVars.BUILD_VERSION, TLRPC.LAYER, BuildVars.APP_ID, deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, FileLog.getNetworkLogPath(), pushString, fingerprint, timezoneOffset, getUserConfig().getClientUserId(), enablePushConnection);
     }
 
-    private String getRegId() {
-        String pushString = SharedConfig.pushString;
-        if (TextUtils.isEmpty(pushString) && !TextUtils.isEmpty(SharedConfig.pushStringStatus)) {
-            pushString = SharedConfig.pushStringStatus;
+    private static String resolvePushString(String pushString, String status, int currentTime) {
+        if (TextUtils.isEmpty(pushString) && !TextUtils.isEmpty(status)) {
+            pushString = status;
         }
         if (TextUtils.isEmpty(pushString)) {
-            String tag = "FIREBASE";
-            pushString = SharedConfig.pushStringStatus = "__" + tag + "_GENERATING_SINCE_" + getCurrentTime() + "__";
+            pushString = SharedConfig.pushStringStatus = "__FIREBASE_GENERATING_SINCE_" + currentTime + "__";
         }
         return pushString;
+    }
+
+    private String getRegId() {
+        return resolvePushString(SharedConfig.pushString, SharedConfig.pushStringStatus, getCurrentTime());
     }
 
     public boolean isPushConnectionEnabled() {
@@ -555,14 +557,7 @@ public class ConnectionsManager extends BaseController {
     }
 
     public static void setRegId(String regId, @PushListenerController.PushType int type, String status) {
-        String pushString = regId;
-        if (TextUtils.isEmpty(pushString) && !TextUtils.isEmpty(status)) {
-            pushString = status;
-        }
-        if (TextUtils.isEmpty(pushString)) {
-            String tag = "FIREBASE";
-            pushString = SharedConfig.pushStringStatus = "__" + tag + "_GENERATING_SINCE_" + getInstance(0).getCurrentTime() + "__";
-        }
+        String pushString = resolvePushString(regId, status, getInstance(0).getCurrentTime());
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             native_setRegId(a, pushString);
         }
@@ -714,6 +709,14 @@ public class ConnectionsManager extends BaseController {
         }
     }
 
+    private static void startDnsTask(AsyncTask<Void, Void, NativeByteBuffer> task, String logMessage) {
+        if (BuildVars.LOGS_ENABLED && logMessage != null) {
+            FileLog.d(logMessage);
+        }
+        task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
+        currentTask = task;
+    }
+
     public static void onRequestNewServerIpAndPort(final int second, final int currentAccount) {
         Utilities.globalQueue.postRunnable(() -> {
             boolean networkOnline = ApplicationLoader.isNetworkOnline();
@@ -726,33 +729,13 @@ public class ConnectionsManager extends BaseController {
                 }
                 lastDnsRequestTime = System.currentTimeMillis();
                 if (second == 3) {
-                    if (BuildVars.LOGS_ENABLED) {
-                        FileLog.d("start mozilla txt task");
-                    }
-                    MozillaDnsLoadTask task = new MozillaDnsLoadTask(currentAccount);
-                    task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
-                    currentTask = task;
+                    startDnsTask(new MozillaDnsLoadTask(currentAccount), "start mozilla txt task");
                 } else if (second == 2) {
-                    if (BuildVars.LOGS_ENABLED) {
-                        FileLog.d("start google txt task");
-                    }
-                    GoogleDnsLoadTask task = new GoogleDnsLoadTask(currentAccount);
-                    task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
-                    currentTask = task;
+                    startDnsTask(new GoogleDnsLoadTask(currentAccount), "start google txt task");
                 } else if (second == 1) {
-                    if (BuildVars.LOGS_ENABLED) {
-                        FileLog.d("start dns txt task");
-                    }
-                    DnsTxtLoadTask task = new DnsTxtLoadTask(currentAccount);
-                    task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
-                    currentTask = task;
+                    startDnsTask(new DnsTxtLoadTask(currentAccount), "start dns txt task");
                 } else {
-                    if (BuildVars.LOGS_ENABLED) {
-                        FileLog.d("start firebase task");
-                    }
-                    FirebaseTask task = new FirebaseTask(currentAccount);
-                    task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
-                    currentTask = task;
+                    startDnsTask(new FirebaseTask(currentAccount), "start firebase task");
                 }
             });
         });
@@ -1070,41 +1053,70 @@ public class ConnectionsManager extends BaseController {
         }
     }
 
-    private static class DnsTxtLoadTask extends AsyncTask<Void, Void, NativeByteBuffer> {
+    private static abstract class DnsLoadTask extends AsyncTask<Void, Void, NativeByteBuffer> {
 
-        private int currentAccount;
-        private int responseDate;
+        protected int currentAccount;
+        protected int responseDate;
 
-        public DnsTxtLoadTask(int instance) {
-            super();
-            currentAccount = instance;
+        protected abstract String buildUrl(String domain, String padding);
+
+        protected String[] getUrls(String domain, String padding) {
+            return new String[]{buildUrl(domain, padding)};
+        }
+
+        protected void configureConnection(URLConnection connection) {
+        }
+
+        protected DnsLoadTask createNextTask() {
+            return null;
+        }
+
+        protected String getFailureLogMessage() {
+            return null;
+        }
+
+        protected String getNextTaskLogMessage() {
+            return null;
+        }
+
+        @Override
+        protected void onPostExecute(final NativeByteBuffer result) {
+            Utilities.stageQueue.postRunnable(() -> {
+                currentTask = null;
+                if (result != null) {
+                    native_applyDnsConfig(currentAccount, result.address, AccountInstance.getInstance(currentAccount).getUserConfig().getClientPhone(), responseDate);
+                } else {
+                    if (BuildVars.LOGS_ENABLED) {
+                        String message = getFailureLogMessage();
+                        if (message != null) {
+                            FileLog.d(message);
+                        }
+                    }
+                    DnsLoadTask task = createNextTask();
+                    if (task != null) {
+                        startDnsTask(task, getNextTaskLogMessage());
+                    }
+                }
+            });
         }
 
         protected NativeByteBuffer doInBackground(Void... voids) {
             ByteArrayOutputStream outbuf = null;
             InputStream httpConnectionStream = null;
-            for (int i = 0; i < 3; i++) {
+            String domain = native_isTestBackend(currentAccount) != 0 ? "tapv3.stel.com" : AccountInstance.getInstance(currentAccount).getMessagesController().dcDomainName;
+            final String characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+            int paddingLen = Utilities.random.nextInt(116) + 13;
+            StringBuilder padding = new StringBuilder(paddingLen);
+            for (int a = 0; a < paddingLen; a++) {
+                padding.append(characters.charAt(Utilities.random.nextInt(characters.length())));
+            }
+            String[] urls = getUrls(domain, padding.toString());
+            for (String url : urls) {
                 try {
-                    String googleDomain;
-                    if (i == 0) {
-                        googleDomain = "www.google.com";
-                    } else if (i == 1) {
-                        googleDomain = "www.google.ru";
-                    } else {
-                        googleDomain = "google.com";
-                    }
-                    String domain = native_isTestBackend(currentAccount) != 0 ? "tapv3.stel.com" : AccountInstance.getInstance(currentAccount).getMessagesController().dcDomainName;
-                    int len = Utilities.random.nextInt(116) + 13;
-                    final String characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-
-                    StringBuilder padding = new StringBuilder(len);
-                    for (int a = 0; a < len; a++) {
-                        padding.append(characters.charAt(Utilities.random.nextInt(characters.length())));
-                    }
-                    URL downloadUrl = new URL("https://" + googleDomain + "/resolve?name=" + domain + "&type=ANY&random_padding=" + padding);
+                    URL downloadUrl = new URL(url);
                     URLConnection httpConnection = downloadUrl.openConnection();
                     httpConnection.addRequestProperty("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 10_0 like Mac OS X) AppleWebKit/602.1.38 (KHTML, like Gecko) Version/10.0 Mobile/14A5297c Safari/602.1");
-                    httpConnection.addRequestProperty("Host", "dns.google.com");
+                    configureConnection(httpConnection);
                     httpConnection.setConnectTimeout(5000);
                     httpConnection.setReadTimeout(5000);
                     httpConnection.connect();
@@ -1121,8 +1133,6 @@ public class ConnectionsManager extends BaseController {
                         int read = httpConnectionStream.read(data);
                         if (read > 0) {
                             outbuf.write(data, 0, read);
-                        } else if (read == -1) {
-                            break;
                         } else {
                             break;
                         }
@@ -1130,26 +1140,16 @@ public class ConnectionsManager extends BaseController {
 
                     JSONObject jsonObject = new JSONObject(new String(outbuf.toByteArray()));
                     JSONArray array = jsonObject.getJSONArray("Answer");
-                    len = array.length();
+                    int len = array.length();
                     ArrayList<String> arrayList = new ArrayList<>(len);
                     for (int a = 0; a < len; a++) {
                         JSONObject object = array.getJSONObject(a);
-                        int type = object.getInt("type");
-                        if (type != 16) {
+                        if (object.getInt("type") != 16) {
                             continue;
                         }
                         arrayList.add(object.getString("data"));
                     }
-                    Collections.sort(arrayList, (o1, o2) -> {
-                        int l1 = o1.length();
-                        int l2 = o2.length();
-                        if (l1 > l2) {
-                            return -1;
-                        } else if (l1 < l2) {
-                            return 1;
-                        }
-                        return 0;
-                    });
+                    Collections.sort(arrayList, (o1, o2) -> Integer.compare(o2.length(), o1.length()));
                     StringBuilder builder = new StringBuilder();
                     for (int a = 0; a < arrayList.size(); a++) {
                         builder.append(arrayList.get(a).replace("\"", ""));
@@ -1179,162 +1179,47 @@ public class ConnectionsManager extends BaseController {
             }
             return null;
         }
-
-        @Override
-        protected void onPostExecute(final NativeByteBuffer result) {
-            Utilities.stageQueue.postRunnable(() -> {
-                currentTask = null;
-                if (result != null) {
-                    native_applyDnsConfig(currentAccount, result.address, AccountInstance.getInstance(currentAccount).getUserConfig().getClientPhone(), responseDate);
-                } else {
-                    if (BuildVars.LOGS_ENABLED) {
-                        FileLog.d("failed to get dns txt result");
-                        FileLog.d("start google task");
-                    }
-                    GoogleDnsLoadTask task = new GoogleDnsLoadTask(currentAccount);
-                    task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
-                    currentTask = task;
-                }
-            });
-        }
     }
 
-    private static abstract class DnsLoadTask extends AsyncTask<Void, Void, NativeByteBuffer> {
+    private static class DnsTxtLoadTask extends DnsLoadTask {
 
-        protected int currentAccount;
-        protected int responseDate;
-
-        protected abstract String buildUrl(String domain, String padding);
-
-        protected void configureConnection(URLConnection connection) {
-        }
-
-        protected DnsLoadTask createNextTask() {
-            return null;
-        }
-
-        protected String getFailureLogMessage() {
-            return null;
-        }
-
-        protected String getNextTaskLogMessage() {
-            return null;
+        public DnsTxtLoadTask(int instance) {
+            super();
+            currentAccount = instance;
         }
 
         @Override
-        protected void onPostExecute(final NativeByteBuffer result) {
-            Utilities.stageQueue.postRunnable(() -> {
-                currentTask = null;
-                if (result != null) {
-                    native_applyDnsConfig(currentAccount, result.address, AccountInstance.getInstance(currentAccount).getUserConfig().getClientPhone(), responseDate);
-                } else {
-                    if (BuildVars.LOGS_ENABLED) {
-                        String message = getFailureLogMessage();
-                        if (message != null) {
-                            FileLog.d(message);
-                        }
-                        message = getNextTaskLogMessage();
-                        if (message != null) {
-                            FileLog.d(message);
-                        }
-                    }
-                    DnsLoadTask task = createNextTask();
-                    if (task != null) {
-                        task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
-                        currentTask = task;
-                    }
-                }
-            });
+        protected String buildUrl(String domain, String padding) {
+            return "https://www.google.com/resolve?name=" + domain + "&type=ANY&random_padding=" + padding;
         }
 
-        protected NativeByteBuffer doInBackground(Void... voids) {
-            ByteArrayOutputStream outbuf = null;
-            InputStream httpConnectionStream = null;
-            try {
-                String domain = native_isTestBackend(currentAccount) != 0 ? "tapv3.stel.com" : AccountInstance.getInstance(currentAccount).getMessagesController().dcDomainName;
-                int len = Utilities.random.nextInt(116) + 13;
-                final String characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+        @Override
+        protected String[] getUrls(String domain, String padding) {
+            return new String[]{
+                    "https://www.google.com/resolve?name=" + domain + "&type=ANY&random_padding=" + padding,
+                    "https://www.google.ru/resolve?name=" + domain + "&type=ANY&random_padding=" + padding,
+                    "https://google.com/resolve?name=" + domain + "&type=ANY&random_padding=" + padding
+            };
+        }
 
-                StringBuilder padding = new StringBuilder(len);
-                for (int a = 0; a < len; a++) {
-                    padding.append(characters.charAt(Utilities.random.nextInt(characters.length())));
-                }
-                URL downloadUrl = new URL(buildUrl(domain, padding.toString()));
-                URLConnection httpConnection = downloadUrl.openConnection();
-                httpConnection.addRequestProperty("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 10_0 like Mac OS X) AppleWebKit/602.1.38 (KHTML, like Gecko) Version/10.0 Mobile/14A5297c Safari/602.1");
-                configureConnection(httpConnection);
-                httpConnection.setConnectTimeout(5000);
-                httpConnection.setReadTimeout(5000);
-                httpConnection.connect();
-                httpConnectionStream = httpConnection.getInputStream();
-                responseDate = (int) (httpConnection.getDate() / 1000);
+        @Override
+        protected void configureConnection(URLConnection connection) {
+            connection.addRequestProperty("Host", "dns.google.com");
+        }
 
-                outbuf = new ByteArrayOutputStream();
+        @Override
+        protected DnsLoadTask createNextTask() {
+            return new GoogleDnsLoadTask(currentAccount);
+        }
 
-                byte[] data = new byte[1024 * 32];
-                while (true) {
-                    if (isCancelled()) {
-                        break;
-                    }
-                    int read = httpConnectionStream.read(data);
-                    if (read > 0) {
-                        outbuf.write(data, 0, read);
-                    } else if (read == -1) {
-                        break;
-                    } else {
-                        break;
-                    }
-                }
+        @Override
+        protected String getFailureLogMessage() {
+            return "failed to get dns txt result";
+        }
 
-                JSONObject jsonObject = new JSONObject(new String(outbuf.toByteArray()));
-                JSONArray array = jsonObject.getJSONArray("Answer");
-                len = array.length();
-                ArrayList<String> arrayList = new ArrayList<>(len);
-                for (int a = 0; a < len; a++) {
-                    JSONObject object = array.getJSONObject(a);
-                    int type = object.getInt("type");
-                    if (type != 16) {
-                        continue;
-                    }
-                    arrayList.add(object.getString("data"));
-                }
-                Collections.sort(arrayList, (o1, o2) -> {
-                    int l1 = o1.length();
-                    int l2 = o2.length();
-                    if (l1 > l2) {
-                        return -1;
-                    } else if (l1 < l2) {
-                        return 1;
-                    }
-                    return 0;
-                });
-                StringBuilder builder = new StringBuilder();
-                for (int a = 0; a < arrayList.size(); a++) {
-                    builder.append(arrayList.get(a).replace("\"", ""));
-                }
-                byte[] bytes = Base64.decode(builder.toString(), Base64.DEFAULT);
-                NativeByteBuffer buffer = new NativeByteBuffer(bytes.length);
-                buffer.writeBytes(bytes);
-                return buffer;
-            } catch (Throwable e) {
-                FileLog.e(e);
-            } finally {
-                try {
-                    if (httpConnectionStream != null) {
-                        httpConnectionStream.close();
-                    }
-                } catch (Throwable e) {
-                    FileLog.e(e);
-                }
-                try {
-                    if (outbuf != null) {
-                        outbuf.close();
-                    }
-                } catch (Exception ignore) {
-
-                }
-            }
-            return null;
+        @Override
+        protected String getNextTaskLogMessage() {
+            return "start google task";
         }
     }
 
@@ -1402,11 +1287,8 @@ public class ConnectionsManager extends BaseController {
             Utilities.stageQueue.postRunnable(() -> {
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d("failed to get firebase result");
-                    FileLog.d("start dns txt task");
                 }
-                DnsTxtLoadTask task = new DnsTxtLoadTask(currentAccount);
-                task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
-                currentTask = task;
+                startDnsTask(new DnsTxtLoadTask(currentAccount), "start dns txt task");
             });
             return null;
         }

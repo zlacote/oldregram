@@ -717,15 +717,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                         }
                     }
                     if (allowDivider) {
-                        View divider = new View(context) {
-                            @Override
-                            protected void onDraw(Canvas canvas) {
-                                canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(20), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(20) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
-                            }
-                        };
-                        divider.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
-                        dividers.add(divider);
-                        container.addView(divider, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1, Gravity.LEFT | Gravity.BOTTOM));
+                        addInputDivider(context, container);
                     }
                 }
 
@@ -1651,15 +1643,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                     }
 
                     if (allowDivider) {
-                        View divider = new View(context) {
-                            @Override
-                            protected void onDraw(Canvas canvas) {
-                                canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(20), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(20) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
-                            }
-                        };
-                        divider.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
-                        dividers.add(divider);
-                        container.addView(divider, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1, Gravity.LEFT | Gravity.BOTTOM));
+                        addInputDivider(context, container);
                     }
 
                     if (a == FIELD_CARD_COUNTRY && !need_card_country || a == FIELD_CARD_POSTCODE && !need_card_postcode || a == FIELD_CARDNAME && !need_card_name) {
@@ -1720,15 +1704,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                     }
                 }
                 if (allowDivider) {
-                    View divider = new View(context) {
-                        @Override
-                        protected void onDraw(Canvas canvas) {
-                            canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(20), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(20) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
-                        }
-                    };
-                    divider.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
-                    dividers.add(divider);
-                    container.addView(divider, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1, Gravity.LEFT | Gravity.BOTTOM));
+                    addInputDivider(context, container);
                 }
 
                 inputFields[a] = new EditTextBoldCursor(context);
@@ -2149,97 +2125,10 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             if (validateRequest != null || isCheckoutPreview && paymentForm != null && paymentForm.saved_info != null) {
                 TLRPC.TL_paymentRequestedInfo info = validateRequest != null ? validateRequest.info : paymentForm.saved_info;
 
-                detailSettingsCell[2] = new TextDetailSettingsCell(context, resourcesProvider);
-                detailSettingsCell[2].setVisibility(View.GONE);
-                linearLayout2.addView(detailSettingsCell[2]);
-                if (info.shipping_address != null) {
-                    detailSettingsCell[2].setVisibility(View.VISIBLE);
-                    if (currentStep == STEP_CHECKOUT) {
-                        detailSettingsCell[2].setBackground(Theme.getSelectorDrawableByColor(getThemedColor(Theme.key_listSelector), getThemedColor(Theme.key_windowBackgroundWhite)));
-                        detailSettingsCell[2].setOnClickListener(v -> {
-                            PaymentFormActivity activity = new PaymentFormActivity(paymentForm, messageObject, invoiceSlug, STEP_SHIPPING_INFORMATION, requestedInfo, shippingOption, tipAmount, null, cardName, validateRequest, saveCardInfo, null, parentFragment);
-                            activity.setDelegate(new PaymentFormActivityDelegate() {
-                                @Override
-                                public void didSelectNewAddress(TLRPC.TL_payments_validateRequestedInfo validateRequested) {
-                                    validateRequest = validateRequested;
-                                    setAddressFields(validateRequest.info);
-                                }
-                            });
-                            presentFragment(activity);
-                        });
-                    } else {
-                        detailSettingsCell[2].setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
-                    }
-                }
-
-                detailSettingsCell[3] = new TextDetailSettingsCell(context, resourcesProvider);
-                detailSettingsCell[3].setVisibility(View.GONE);
-                linearLayout2.addView(detailSettingsCell[3]);
-                if (info.name != null) {
-                    detailSettingsCell[3].setVisibility(View.VISIBLE);
-                    if (currentStep == STEP_CHECKOUT) {
-                        detailSettingsCell[3].setBackground(Theme.getSelectorDrawableByColor(getThemedColor(Theme.key_listSelector), getThemedColor(Theme.key_windowBackgroundWhite)));
-                        detailSettingsCell[3].setOnClickListener(v -> {
-                            PaymentFormActivity activity = new PaymentFormActivity(paymentForm, messageObject, invoiceSlug, STEP_SHIPPING_INFORMATION, requestedInfo, shippingOption, tipAmount, null, cardName, validateRequest, saveCardInfo, null, parentFragment);
-                            activity.setDelegate(new PaymentFormActivityDelegate() {
-                                @Override
-                                public void didSelectNewAddress(TLRPC.TL_payments_validateRequestedInfo validateRequested) {
-                                    validateRequest = validateRequested;
-                                    setAddressFields(validateRequest.info);
-                                }
-                            });
-                            presentFragment(activity);
-                        });
-                    } else {
-                        detailSettingsCell[3].setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
-                    }
-                }
-
-                detailSettingsCell[4] = new TextDetailSettingsCell(context, resourcesProvider);
-                detailSettingsCell[4].setVisibility(View.GONE);
-                linearLayout2.addView(detailSettingsCell[4]);
-                if (info.phone != null) {
-                    detailSettingsCell[4].setVisibility(View.VISIBLE);
-                    if (currentStep == STEP_CHECKOUT) {
-                        detailSettingsCell[4].setBackground(Theme.getSelectorDrawableByColor(getThemedColor(Theme.key_listSelector), getThemedColor(Theme.key_windowBackgroundWhite)));
-                        detailSettingsCell[4].setOnClickListener(v -> {
-                            PaymentFormActivity activity = new PaymentFormActivity(paymentForm, messageObject, invoiceSlug, STEP_SHIPPING_INFORMATION, requestedInfo, shippingOption, tipAmount, null, cardName, validateRequest, saveCardInfo, null, parentFragment);
-                            activity.setDelegate(new PaymentFormActivityDelegate() {
-                                @Override
-                                public void didSelectNewAddress(TLRPC.TL_payments_validateRequestedInfo validateRequested) {
-                                    validateRequest = validateRequested;
-                                    setAddressFields(validateRequest.info);
-                                }
-                            });
-                            presentFragment(activity);
-                        });
-                    } else {
-                        detailSettingsCell[4].setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
-                    }
-                }
-
-                detailSettingsCell[5] = new TextDetailSettingsCell(context, resourcesProvider);
-                detailSettingsCell[5].setVisibility(View.GONE);
-                linearLayout2.addView(detailSettingsCell[5]);
-                if (info.email != null) {
-                    detailSettingsCell[5].setVisibility(View.VISIBLE);
-                    if (currentStep == STEP_CHECKOUT) {
-                        detailSettingsCell[5].setBackground(Theme.getSelectorDrawableByColor(getThemedColor(Theme.key_listSelector), getThemedColor(Theme.key_windowBackgroundWhite)));
-                        detailSettingsCell[5].setOnClickListener(v -> {
-                            PaymentFormActivity activity = new PaymentFormActivity(paymentForm, messageObject, invoiceSlug, STEP_SHIPPING_INFORMATION, requestedInfo, shippingOption, tipAmount, null, cardName, validateRequest, saveCardInfo, null, parentFragment);
-                            activity.setDelegate(new PaymentFormActivityDelegate() {
-                                @Override
-                                public void didSelectNewAddress(TLRPC.TL_payments_validateRequestedInfo validateRequested) {
-                                    validateRequest = validateRequested;
-                                    setAddressFields(validateRequest.info);
-                                }
-                            });
-                            presentFragment(activity);
-                        });
-                    } else {
-                        detailSettingsCell[5].setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
-                    }
-                }
+                setupShippingInfoDetailCell(context, 2, info.shipping_address != null);
+                setupShippingInfoDetailCell(context, 3, info.name != null);
+                setupShippingInfoDetailCell(context, 4, info.phone != null);
+                setupShippingInfoDetailCell(context, 5, info.email != null);
 
                 if (shippingOption != null) {
                     detailSettingsCell[6] = new TextDetailSettingsCell(context, resourcesProvider);
@@ -2558,15 +2447,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                 container.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
 
                 if (a == FIELD_ENTERPASSWORD) {
-                    View divider = new View(context) {
-                        @Override
-                        protected void onDraw(Canvas canvas) {
-                            canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(20), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(20) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
-                        }
-                    };
-                    divider.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
-                    dividers.add(divider);
-                    container.addView(divider, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1, Gravity.LEFT | Gravity.BOTTOM));
+                    addInputDivider(context, container);
                 }
 
                 inputFields[a] = new EditTextBoldCursor(context);
@@ -3299,17 +3180,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                     if (paymentForm.invoice.flexible) {
                         nextStep = STEP_SHIPPING_METHODS;
                     } else if (savedCredentialsCard != null || paymentJson != null) {
-                        if (UserConfig.getInstance(currentAccount).tmpPassword != null) {
-                            if (UserConfig.getInstance(currentAccount).tmpPassword.valid_until < ConnectionsManager.getInstance(currentAccount).getCurrentTime() + 60) {
-                                UserConfig.getInstance(currentAccount).tmpPassword = null;
-                                UserConfig.getInstance(currentAccount).saveConfig(false);
-                            }
-                        }
-                        if (UserConfig.getInstance(currentAccount).tmpPassword != null) {
-                            nextStep = STEP_CHECKOUT;
-                        } else {
-                            nextStep = STEP_CONFIRM_PASSWORD;
-                        }
+                        nextStep = hasValidTmpPassword() ? STEP_CHECKOUT : STEP_CONFIRM_PASSWORD;
                     } else {
                         nextStep = STEP_PAYMENT_INFO;
                     }
@@ -3325,17 +3196,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                 if (paymentJson != null || cardName != null) {
                     nextStep = STEP_CHECKOUT;
                 } else if (savedCredentialsCard != null) {
-                    if (UserConfig.getInstance(currentAccount).tmpPassword != null) {
-                        if (UserConfig.getInstance(currentAccount).tmpPassword.valid_until < ConnectionsManager.getInstance(currentAccount).getCurrentTime() + 60) {
-                            UserConfig.getInstance(currentAccount).tmpPassword = null;
-                            UserConfig.getInstance(currentAccount).saveConfig(false);
-                        }
-                    }
-                    if (UserConfig.getInstance(currentAccount).tmpPassword != null) {
-                        nextStep = STEP_CHECKOUT;
-                    } else {
-                        nextStep = STEP_CONFIRM_PASSWORD;
-                    }
+                    nextStep = hasValidTmpPassword() ? STEP_CHECKOUT : STEP_CONFIRM_PASSWORD;
                 } else {
                     nextStep = STEP_PAYMENT_INFO;
                 }
@@ -3554,14 +3415,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                         shakeView(codeFieldCell);
                         codeFieldCell.setText("", false);
                     } else if (error.text.startsWith("FLOOD_WAIT")) {
-                        int time = Utilities.parseInt(error.text);
-                        String timeString;
-                        if (time < 60) {
-                            timeString = LocaleController.formatPluralString("Seconds", time);
-                        } else {
-                            timeString = LocaleController.formatPluralString("Minutes", time / 60);
-                        }
-                        showAlertWithText(LocaleController.getString("AppName", R.string.AppName), LocaleController.formatString("FloodWaitTime", R.string.FloodWaitTime, timeString));
+                        showFloodWaitAlert(error.text);
                     } else {
                         showAlertWithText(LocaleController.getString("AppName", R.string.AppName), error.text);
                     }
@@ -3662,14 +3516,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                                 if (error.text.equals("EMAIL_INVALID")) {
                                     showAlertWithText(LocaleController.getString("AppName", R.string.AppName), LocaleController.getString("PasswordEmailInvalid", R.string.PasswordEmailInvalid));
                                 } else if (error.text.startsWith("FLOOD_WAIT")) {
-                                    int time = Utilities.parseInt(error.text);
-                                    String timeString;
-                                    if (time < 60) {
-                                        timeString = LocaleController.formatPluralString("Seconds", time);
-                                    } else {
-                                        timeString = LocaleController.formatPluralString("Minutes", time / 60);
-                                    }
-                                    showAlertWithText(LocaleController.getString("AppName", R.string.AppName), LocaleController.formatString("FloodWaitTime", R.string.FloodWaitTime, timeString));
+                                    showFloodWaitAlert(error.text);
                                 } else {
                                     showAlertWithText(LocaleController.getString("AppName", R.string.AppName), error.text);
                                 }
@@ -4656,5 +4503,62 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             });
             springAnimation.start();
         }
+    }
+
+    private void addInputDivider(Context context, FrameLayout container) {
+        View divider = new View(context) {
+            @Override
+            protected void onDraw(Canvas canvas) {
+                canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(20), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(20) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
+            }
+        };
+        divider.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+        dividers.add(divider);
+        container.addView(divider, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1, Gravity.LEFT | Gravity.BOTTOM));
+    }
+
+    private void setupShippingInfoDetailCell(Context context, int index, boolean hasValue) {
+        detailSettingsCell[index] = new TextDetailSettingsCell(context, resourcesProvider);
+        detailSettingsCell[index].setVisibility(View.GONE);
+        linearLayout2.addView(detailSettingsCell[index]);
+        if (hasValue) {
+            detailSettingsCell[index].setVisibility(View.VISIBLE);
+            if (currentStep == STEP_CHECKOUT) {
+                detailSettingsCell[index].setBackground(Theme.getSelectorDrawableByColor(getThemedColor(Theme.key_listSelector), getThemedColor(Theme.key_windowBackgroundWhite)));
+                detailSettingsCell[index].setOnClickListener(v -> {
+                    PaymentFormActivity activity = new PaymentFormActivity(paymentForm, messageObject, invoiceSlug, STEP_SHIPPING_INFORMATION, requestedInfo, shippingOption, tipAmount, null, cardName, validateRequest, saveCardInfo, null, parentFragment);
+                    activity.setDelegate(new PaymentFormActivityDelegate() {
+                        @Override
+                        public void didSelectNewAddress(TLRPC.TL_payments_validateRequestedInfo validateRequested) {
+                            validateRequest = validateRequested;
+                            setAddressFields(validateRequest.info);
+                        }
+                    });
+                    presentFragment(activity);
+                });
+            } else {
+                detailSettingsCell[index].setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+            }
+        }
+    }
+
+    private boolean hasValidTmpPassword() {
+        UserConfig userConfig = UserConfig.getInstance(currentAccount);
+        if (userConfig.tmpPassword != null && userConfig.tmpPassword.valid_until < ConnectionsManager.getInstance(currentAccount).getCurrentTime() + 60) {
+            userConfig.tmpPassword = null;
+            userConfig.saveConfig(false);
+        }
+        return userConfig.tmpPassword != null;
+    }
+
+    private void showFloodWaitAlert(String errorText) {
+        int time = Utilities.parseInt(errorText);
+        String timeString;
+        if (time < 60) {
+            timeString = LocaleController.formatPluralString("Seconds", time);
+        } else {
+            timeString = LocaleController.formatPluralString("Minutes", time / 60);
+        }
+        showAlertWithText(LocaleController.getString("AppName", R.string.AppName), LocaleController.formatString("FloodWaitTime", R.string.FloodWaitTime, timeString));
     }
 }

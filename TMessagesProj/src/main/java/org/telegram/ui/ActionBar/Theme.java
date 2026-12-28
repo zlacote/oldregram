@@ -4673,20 +4673,7 @@ public class Theme {
 
                                 data.writeInt32(accent.id);
                                 data.writeInt32(accent.accentColor);
-                                data.writeInt32(accent.myMessagesAccentColor);
-                                data.writeInt32(accent.myMessagesGradientAccentColor1);
-                                data.writeInt32(accent.myMessagesGradientAccentColor2);
-                                data.writeInt32(accent.myMessagesGradientAccentColor3);
-                                data.writeBool(accent.myMessagesAnimated);
-                                data.writeInt64(accent.backgroundOverrideColor);
-                                data.writeInt64(accent.backgroundGradientOverrideColor1);
-                                data.writeInt64(accent.backgroundGradientOverrideColor2);
-                                data.writeInt64(accent.backgroundGradientOverrideColor3);
-                                data.writeInt32(accent.backgroundRotation);
-                                data.writeInt64(0);
-                                data.writeDouble(accent.patternIntensity);
-                                data.writeBool(accent.patternMotion);
-                                data.writeString(accent.patternSlug);
+                                writeThemeAccentBody(data, accent);
                                 data.writeBool(false);
 
                                 oldEditorNew.putString("accents_" + info.assetName, Base64.encodeToString(data.toByteArray(), Base64.NO_WRAP | Base64.NO_PADDING));
@@ -5810,6 +5797,69 @@ public class Theme {
         }
     }
 
+    private static void parseWallpaperSlugAndMode(Uri data, ThemeInfo themeInfo) {
+        themeInfo.slug = data.getQueryParameter("slug");
+        String mode = data.getQueryParameter("mode");
+        if (mode != null) {
+            mode = mode.toLowerCase();
+            String[] modes = mode.split(" ");
+            if (modes.length > 0) {
+                for (String s : modes) {
+                    if ("blur".equals(s)) {
+                        themeInfo.isBlured = true;
+                    } else if ("motion".equals(s)) {
+                        themeInfo.isMotion = true;
+                    }
+                }
+            }
+        }
+    }
+
+    private static void parseWallpaperBgAndRotation(Uri data, ThemeInfo themeInfo) {
+        try {
+            String bgColor = data.getQueryParameter("bg_color");
+            if (!TextUtils.isEmpty(bgColor)) {
+                themeInfo.patternBgColor = Integer.parseInt(bgColor.substring(0, 6), 16) | 0xff000000;
+                if (bgColor.length() >= 13 && AndroidUtilities.isValidWallChar(bgColor.charAt(6))) {
+                    themeInfo.patternBgGradientColor1 = Integer.parseInt(bgColor.substring(7, 13), 16) | 0xff000000;
+                }
+                if (bgColor.length() >= 20 && AndroidUtilities.isValidWallChar(bgColor.charAt(13))) {
+                    themeInfo.patternBgGradientColor2 = Integer.parseInt(bgColor.substring(14, 20), 16) | 0xff000000;
+                }
+                if (bgColor.length() == 27 && AndroidUtilities.isValidWallChar(bgColor.charAt(20))) {
+                    themeInfo.patternBgGradientColor3 = Integer.parseInt(bgColor.substring(21), 16) | 0xff000000;
+                }
+            }
+        } catch (Exception ignore) {
+
+        }
+        try {
+            String rotation = data.getQueryParameter("rotation");
+            if (!TextUtils.isEmpty(rotation)) {
+                themeInfo.patternBgGradientRotation = Utilities.parseInt(rotation);
+            }
+        } catch (Exception ignore) {
+
+        }
+    }
+
+    private static void writeThemeAccentBody(SerializedData data, ThemeAccent accent) {
+        data.writeInt32(accent.myMessagesAccentColor);
+        data.writeInt32(accent.myMessagesGradientAccentColor1);
+        data.writeInt32(accent.myMessagesGradientAccentColor2);
+        data.writeInt32(accent.myMessagesGradientAccentColor3);
+        data.writeBool(accent.myMessagesAnimated);
+        data.writeInt64(accent.backgroundOverrideColor);
+        data.writeInt64(accent.backgroundGradientOverrideColor1);
+        data.writeInt64(accent.backgroundGradientOverrideColor2);
+        data.writeInt64(accent.backgroundGradientOverrideColor3);
+        data.writeInt32(accent.backgroundRotation);
+        data.writeInt64(0);
+        data.writeDouble(accent.patternIntensity);
+        data.writeBool(accent.patternMotion);
+        data.writeString(accent.patternSlug);
+    }
+
     public static ThemeInfo fillThemeValues(File file, String themeName, TLRPC.TL_theme theme) {
         try {
             ThemeInfo themeInfo = new ThemeInfo();
@@ -5827,48 +5877,10 @@ public class Theme {
                 themeInfo.pathToWallpaper = new File(ApplicationLoader.getFilesDirFixed(), Utilities.MD5(link) + ".wp").getAbsolutePath();
                 try {
                     Uri data = Uri.parse(link);
-                    themeInfo.slug = data.getQueryParameter("slug");
-                    String mode = data.getQueryParameter("mode");
-                    if (mode != null) {
-                        mode = mode.toLowerCase();
-                        String[] modes = mode.split(" ");
-                        if (modes.length > 0) {
-                            for (String s : modes) {
-                                if ("blur".equals(s)) {
-                                    themeInfo.isBlured = true;
-                                } else if ("motion".equals(s)) {
-                                    themeInfo.isMotion = true;
-                                }
-                            }
-                        }
-                    }
+                    parseWallpaperSlugAndMode(data, themeInfo);
                     String intensity = data.getQueryParameter("intensity");
                     if (!TextUtils.isEmpty(intensity)) {
-                        try {
-                            String bgColor = data.getQueryParameter("bg_color");
-                            if (!TextUtils.isEmpty(bgColor)) {
-                                themeInfo.patternBgColor = Integer.parseInt(bgColor.substring(0, 6), 16) | 0xff000000;
-                                if (bgColor.length() >= 13 && AndroidUtilities.isValidWallChar(bgColor.charAt(6))) {
-                                    themeInfo.patternBgGradientColor1 = Integer.parseInt(bgColor.substring(7, 13), 16) | 0xff000000;
-                                }
-                                if (bgColor.length() >= 20 && AndroidUtilities.isValidWallChar(bgColor.charAt(13))) {
-                                    themeInfo.patternBgGradientColor2 = Integer.parseInt(bgColor.substring(14, 20), 16) | 0xff000000;
-                                }
-                                if (bgColor.length() == 27 && AndroidUtilities.isValidWallChar(bgColor.charAt(20))) {
-                                    themeInfo.patternBgGradientColor3 = Integer.parseInt(bgColor.substring(21), 16) | 0xff000000;
-                                }
-                            }
-                        } catch (Exception ignore) {
-
-                        }
-                        try {
-                            String rotation = data.getQueryParameter("rotation");
-                            if (!TextUtils.isEmpty(rotation)) {
-                                themeInfo.patternBgGradientRotation = Utilities.parseInt(rotation);
-                            }
-                        } catch (Exception ignore) {
-
-                        }
+                        parseWallpaperBgAndRotation(data, themeInfo);
 
                         if (!TextUtils.isEmpty(intensity)) {
                             themeInfo.patternIntensity = Utilities.parseInt(intensity);
@@ -6065,48 +6077,9 @@ public class Theme {
             themeInfo.pathToWallpaper = newPathToFile;
             try {
                 Uri data = Uri.parse(themedWallpaperLink);
-                themeInfo.slug = data.getQueryParameter("slug");
-
-                String mode = data.getQueryParameter("mode");
-                if (mode != null) {
-                    mode = mode.toLowerCase();
-                    String[] modes = mode.split(" ");
-                    if (modes.length > 0) {
-                        for (String s : modes) {
-                            if ("blur".equals(s)) {
-                                themeInfo.isBlured = true;
-                            } else if ("motion".equals(s)) {
-                                themeInfo.isMotion = true;
-                            }
-                        }
-                    }
-                }
+                parseWallpaperSlugAndMode(data, themeInfo);
                 themeInfo.patternBgGradientRotation = 45;
-                try {
-                    String bgColor = data.getQueryParameter("bg_color");
-                    if (!TextUtils.isEmpty(bgColor)) {
-                        themeInfo.patternBgColor = Integer.parseInt(bgColor.substring(0, 6), 16) | 0xff000000;
-                        if (bgColor.length() >= 13 && AndroidUtilities.isValidWallChar(bgColor.charAt(6))) {
-                            themeInfo.patternBgGradientColor1 = Integer.parseInt(bgColor.substring(7, 13), 16) | 0xff000000;
-                        }
-                        if (bgColor.length() >= 20 && AndroidUtilities.isValidWallChar(bgColor.charAt(13))) {
-                            themeInfo.patternBgGradientColor2 = Integer.parseInt(bgColor.substring(14, 20), 16) | 0xff000000;
-                        }
-                        if (bgColor.length() == 27 && AndroidUtilities.isValidWallChar(bgColor.charAt(20))) {
-                            themeInfo.patternBgGradientColor3 = Integer.parseInt(bgColor.substring(21), 16) | 0xff000000;
-                        }
-                    }
-                } catch (Exception ignore) {
-
-                }
-                try {
-                    String rotation = data.getQueryParameter("rotation");
-                    if (!TextUtils.isEmpty(rotation)) {
-                        themeInfo.patternBgGradientRotation = Utilities.parseInt(rotation);
-                    }
-                } catch (Exception ignore) {
-
-                }
+                parseWallpaperBgAndRotation(data, themeInfo);
             } catch (Throwable e) {
                 FileLog.e(e);
             }
@@ -6353,20 +6326,7 @@ public class Theme {
                     data.writeInt32(accent.id);
                     data.writeInt32(accent.accentColor);
                     data.writeInt32(accent.accentColor2);
-                    data.writeInt32(accent.myMessagesAccentColor);
-                    data.writeInt32(accent.myMessagesGradientAccentColor1);
-                    data.writeInt32(accent.myMessagesGradientAccentColor2);
-                    data.writeInt32(accent.myMessagesGradientAccentColor3);
-                    data.writeBool(accent.myMessagesAnimated);
-                    data.writeInt64(accent.backgroundOverrideColor);
-                    data.writeInt64(accent.backgroundGradientOverrideColor1);
-                    data.writeInt64(accent.backgroundGradientOverrideColor2);
-                    data.writeInt64(accent.backgroundGradientOverrideColor3);
-                    data.writeInt32(accent.backgroundRotation);
-                    data.writeInt64(0);
-                    data.writeDouble(accent.patternIntensity);
-                    data.writeBool(accent.patternMotion);
-                    data.writeString(accent.patternSlug);
+                    writeThemeAccentBody(data, accent);
                     data.writeBool(accent.info != null);
                     if (accent.info != null) {
                         data.writeInt32(accent.account);

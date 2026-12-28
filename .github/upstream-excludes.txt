@@ -316,6 +316,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoipPagerHelper.java
 /TMessagesProj/src/main/java/org/telegram/ui/ContactAddActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/ContactsWidgetConfigActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/ContentPreviewViewer.java
 /TMessagesProj/src/main/java/org/telegram/ui/DataSettingsActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/DataUsage2Activity.java
 /TMessagesProj/src/main/java/org/telegram/ui/DataUsageActivity.java
@@ -336,6 +337,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/InviteContactsActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/KeyboardHideHelper.java
 /TMessagesProj/src/main/java/org/telegram/ui/LNavigation/LNavigation.java
+/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/LiteModeSettingsActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/LocationActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/LogActivityAdapter.java

@@ -251,10 +251,6 @@ public class ContentPreviewViewer {
                 if (items.isEmpty()) {
                     return;
                 }
-                int[] ic = new int[icons.size()];
-                for (int a = 0; a < icons.size(); a++) {
-                    ic[a] = icons.get(a);
-                }
 
                 View.OnClickListener onItemClickListener = new View.OnClickListener() {
                     @Override
@@ -299,55 +295,7 @@ public class ContentPreviewViewer {
                     item.setTag(i);
                     item.setOnClickListener(onItemClickListener);
                 }
-                popupWindow = new ActionBarPopupWindow(previewMenu, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT) {
-                    @Override
-                    public void dismiss() {
-                        super.dismiss();
-                        popupWindow = null;
-                        menuVisible = false;
-                        if (closeOnDismiss) {
-                            close();
-                        }
-                    }
-                };
-                popupWindow.setPauseNotifications(true);
-                popupWindow.setDismissAnimationDuration(100);
-                popupWindow.setScaleOut(true);
-                popupWindow.setOutsideTouchable(true);
-                popupWindow.setClippingEnabled(true);
-                popupWindow.setAnimationStyle(R.style.PopupContextAnimation);
-                popupWindow.setFocusable(true);
-                previewMenu.measure(View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST));
-                popupWindow.setInputMethodMode(ActionBarPopupWindow.INPUT_METHOD_NOT_NEEDED);
-                popupWindow.getContentView().setFocusableInTouchMode(true);
-
-                int insets = 0;
-                int top;
-                if (lastInsets != null) {
-                    insets = lastInsets.getStableInsetBottom() + lastInsets.getStableInsetTop();
-                    top = lastInsets.getStableInsetTop();
-                } else {
-                    top = AndroidUtilities.statusBarHeight;
-                }
-                int size;
-                if (currentContentType == CONTENT_TYPE_GIF) {
-                    size = Math.min(containerView.getWidth(), containerView.getHeight() - insets) - AndroidUtilities.dp(40f);
-                } else {
-                    if (drawEffect) {
-                        size = (int) (Math.min(containerView.getWidth(), containerView.getHeight() - insets) - AndroidUtilities.dpf2(40f));
-                    } else {
-                        size = (int) (Math.min(containerView.getWidth(), containerView.getHeight() - insets) / 1.8f);
-                    }
-                }
-
-                int y = (int) (moveY + Math.max(size / 2 + top + (stickerEmojiLayout != null ? AndroidUtilities.dp(40) : 0), (containerView.getHeight() - insets - keyboardHeight) / 2) + size / 2);
-                y += AndroidUtilities.dp(24);
-                if (drawEffect) {
-                    y += AndroidUtilities.dp(24);
-                }
-                popupWindow.showAtLocation(containerView, 0, (int) ((containerView.getMeasuredWidth() - previewMenu.getMeasuredWidth()) / 2f), y);
-
-                containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                showPreviewPopup(previewMenu, 100, false, false, false);
             } else if (currentContentType == CONTENT_TYPE_EMOJI && delegate != null) {
                 menuVisible = true;
                 containerView.invalidate();
@@ -386,11 +334,6 @@ public class ContentPreviewViewer {
                     return;
                 }
 
-                int[] ic = new int[icons.size()];
-                for (int a = 0; a < icons.size(); a++) {
-                    ic[a] = icons.get(a);
-                }
-
                 ActionBarPopupWindow.ActionBarPopupWindowLayout previewMenu = new ActionBarPopupWindow.ActionBarPopupWindowLayout(containerView.getContext(), R.drawable.popup_fixed_alert2, resourcesProvider);
 
                 View.OnClickListener onItemClickListener = v -> {
@@ -424,60 +367,8 @@ public class ContentPreviewViewer {
                     item.setTag(i);
                     item.setOnClickListener(onItemClickListener);
                 }
-                popupWindow = new ActionBarPopupWindow(previewMenu, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT) {
-                    @Override
-                    public void dismiss() {
-                        super.dismiss();
-                        popupWindow = null;
-                        menuVisible = false;
-                        if (closeOnDismiss) {
-                            close();
-                        }
-                    }
-                };
-                popupWindow.setPauseNotifications(true);
-                popupWindow.setDismissAnimationDuration(150);
-                popupWindow.setScaleOut(true);
-                popupWindow.setOutsideTouchable(true);
-                popupWindow.setClippingEnabled(true);
-                popupWindow.setAnimationStyle(R.style.PopupContextAnimation);
-                popupWindow.setFocusable(true);
-                previewMenu.measure(View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST));
-                popupWindow.setInputMethodMode(ActionBarPopupWindow.INPUT_METHOD_NOT_NEEDED);
-                popupWindow.getContentView().setFocusableInTouchMode(true);
-
-                int insets = 0;
-                int top;
-                if (lastInsets != null) {
-                    insets = lastInsets.getStableInsetBottom() + lastInsets.getStableInsetTop();
-                    top = lastInsets.getStableInsetTop();
-                } else {
-                    top = AndroidUtilities.statusBarHeight;
-                }
-                int size = Math.min(containerView.getWidth(), containerView.getHeight() - insets) - AndroidUtilities.dp(40f);
-
-                int y = (int) (moveY + Math.max(size / 2 + top + (stickerEmojiLayout != null ? AndroidUtilities.dp(40) : 0), (containerView.getHeight() - insets - keyboardHeight) / 2) + size / 2);
-                y += AndroidUtilities.dp(24) - moveY;
-                popupWindow.showAtLocation(containerView, 0, (int) ((containerView.getMeasuredWidth() - previewMenu.getMeasuredWidth()) / 2f), y);
-                ActionBarPopupWindow.startAnimation(previewMenu);
-
-                containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-
-                if (moveY != 0) {
-                    if (finalMoveY == 0) {
-                        finalMoveY = 0;
-                        startMoveY = moveY;
-                    }
-                    ValueAnimator valueAnimator = ValueAnimator.ofFloat(0f, 1f);
-                    valueAnimator.addUpdateListener(animation -> {
-                        currentMoveYProgress = (float) animation.getAnimatedValue();
-                        moveY = startMoveY + (finalMoveY - startMoveY) * currentMoveYProgress;
-                        ContentPreviewViewer.this.containerView.invalidate();
-                    });
-                    valueAnimator.setDuration(350);
-                    valueAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
-                    valueAnimator.start();
-                }
+                showPreviewPopup(previewMenu, 150, true, true, true);
+                animateMoveYToZero();
             } else if (delegate != null) {
                 menuVisible = true;
                 containerView.invalidate();
@@ -519,11 +410,6 @@ public class ContentPreviewViewer {
                     return;
                 }
 
-                int[] ic = new int[icons.size()];
-                for (int a = 0; a < icons.size(); a++) {
-                    ic[a] = icons.get(a);
-                }
-
                 ActionBarPopupWindow.ActionBarPopupWindowLayout previewMenu = new ActionBarPopupWindow.ActionBarPopupWindowLayout(containerView.getContext(), R.drawable.popup_fixed_alert2, resourcesProvider);
 
                 View.OnClickListener onItemClickListener = v -> {
@@ -563,63 +449,88 @@ public class ContentPreviewViewer {
                         item.setColors(getThemedColor(Theme.key_text_RedBold), getThemedColor(Theme.key_text_RedRegular));
                     }
                 }
-                popupWindow = new ActionBarPopupWindow(previewMenu, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT) {
-                    @Override
-                    public void dismiss() {
-                        super.dismiss();
-                        popupWindow = null;
-                        menuVisible = false;
-                        if (closeOnDismiss) {
-                            close();
-                        }
-                    }
-                };
-                popupWindow.setPauseNotifications(true);
-                popupWindow.setDismissAnimationDuration(150);
-                popupWindow.setScaleOut(true);
-                popupWindow.setOutsideTouchable(true);
-                popupWindow.setClippingEnabled(true);
-                popupWindow.setAnimationStyle(R.style.PopupContextAnimation);
-                popupWindow.setFocusable(true);
-                previewMenu.measure(View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST));
-                popupWindow.setInputMethodMode(ActionBarPopupWindow.INPUT_METHOD_NOT_NEEDED);
-                popupWindow.getContentView().setFocusableInTouchMode(true);
-
-                int insets = 0;
-                int top;
-                if (lastInsets != null) {
-                    insets = lastInsets.getStableInsetBottom() + lastInsets.getStableInsetTop();
-                    top = lastInsets.getStableInsetTop();
-                } else {
-                    top = AndroidUtilities.statusBarHeight;
-                }
-                int size = Math.min(containerView.getWidth(), containerView.getHeight() - insets) - AndroidUtilities.dp(40f);
-
-
-                int y = (int) (moveY + Math.max(size / 2 + top + (stickerEmojiLayout != null ? AndroidUtilities.dp(40) : 0), (containerView.getHeight() - insets - keyboardHeight) / 2) + size / 2);
-                y += AndroidUtilities.dp(24) - moveY;
-                popupWindow.showAtLocation(containerView, 0, (int) ((containerView.getMeasuredWidth() - previewMenu.getMeasuredWidth()) / 2f), y);
-
-                containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-
-                if (moveY != 0) {
-                    if (finalMoveY == 0) {
-                        finalMoveY = 0;
-                        startMoveY = moveY;
-                    }
-                    ValueAnimator valueAnimator = ValueAnimator.ofFloat(0f, 1f);
-                    valueAnimator.addUpdateListener(animation -> {
-                        currentMoveYProgress = (float) animation.getAnimatedValue();
-                        moveY = startMoveY + (finalMoveY - startMoveY) * currentMoveYProgress;
-                        ContentPreviewViewer.this.containerView.invalidate();
-                    });
-                    valueAnimator.setDuration(350);
-                    valueAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
-                    valueAnimator.start();
-                }
+                showPreviewPopup(previewMenu, 150, true, true, false);
+                animateMoveYToZero();
             }
         }
     };
+
+    private void showPreviewPopup(ActionBarPopupWindow.ActionBarPopupWindowLayout previewMenu, int dismissDuration, boolean useFullSize, boolean subtractMoveY, boolean animateMenu) {
+        popupWindow = new ActionBarPopupWindow(previewMenu, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT) {
+            @Override
+            public void dismiss() {
+                super.dismiss();
+                popupWindow = null;
+                menuVisible = false;
+                if (closeOnDismiss) {
+                    close();
+                }
+            }
+        };
+        popupWindow.setPauseNotifications(true);
+        popupWindow.setDismissAnimationDuration(dismissDuration);
+        popupWindow.setScaleOut(true);
+        popupWindow.setOutsideTouchable(true);
+        popupWindow.setClippingEnabled(true);
+        popupWindow.setAnimationStyle(R.style.PopupContextAnimation);
+        popupWindow.setFocusable(true);
+        previewMenu.measure(View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST));
+        popupWindow.setInputMethodMode(ActionBarPopupWindow.INPUT_METHOD_NOT_NEEDED);
+        popupWindow.getContentView().setFocusableInTouchMode(true);
+
+        int insets = 0;
+        int top;
+        if (lastInsets != null) {
+            insets = lastInsets.getStableInsetBottom() + lastInsets.getStableInsetTop();
+            top = lastInsets.getStableInsetTop();
+        } else {
+            top = AndroidUtilities.statusBarHeight;
+        }
+        int size = useFullSize ? Math.min(containerView.getWidth(), containerView.getHeight() - insets) - AndroidUtilities.dp(40f) : getPreviewSize(insets);
+
+        int y = (int) (moveY + Math.max(size / 2 + top + (stickerEmojiLayout != null ? AndroidUtilities.dp(40) : 0), (containerView.getHeight() - insets - keyboardHeight) / 2) + size / 2);
+        y += AndroidUtilities.dp(24);
+        if (subtractMoveY) {
+            y -= moveY;
+        } else if (drawEffect) {
+            y += AndroidUtilities.dp(24);
+        }
+        popupWindow.showAtLocation(containerView, 0, (int) ((containerView.getMeasuredWidth() - previewMenu.getMeasuredWidth()) / 2f), y);
+        if (animateMenu) {
+            ActionBarPopupWindow.startAnimation(previewMenu);
+        }
+
+        containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+    }
+
+    private int getPreviewSize(int insets) {
+        if (currentContentType == CONTENT_TYPE_GIF) {
+            return Math.min(containerView.getWidth(), containerView.getHeight() - insets) - AndroidUtilities.dp(40f);
+        }
+        if (drawEffect) {
+            return (int) (Math.min(containerView.getWidth(), containerView.getHeight() - insets) - AndroidUtilities.dpf2(40f));
+        }
+        return (int) (Math.min(containerView.getWidth(), containerView.getHeight() - insets) / 1.8f);
+    }
+
+    private void animateMoveYToZero() {
+        if (moveY == 0) {
+            return;
+        }
+        if (finalMoveY == 0) {
+            finalMoveY = 0;
+            startMoveY = moveY;
+        }
+        ValueAnimator valueAnimator = ValueAnimator.ofFloat(0f, 1f);
+        valueAnimator.addUpdateListener(animation -> {
+            currentMoveYProgress = (float) animation.getAnimatedValue();
+            moveY = startMoveY + (finalMoveY - startMoveY) * currentMoveYProgress;
+            ContentPreviewViewer.this.containerView.invalidate();
+        });
+        valueAnimator.setDuration(350);
+        valueAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+        valueAnimator.start();
+    }
 
     private void showUnlockPremiumView() {
         if (unlockPremiumView == null) {
@@ -683,15 +594,74 @@ public class ContentPreviewViewer {
             openPreviewRunnable = null;
         }
         if (currentPreviewCell != null) {
-            if (currentPreviewCell instanceof StickerEmojiCell) {
-                ((StickerEmojiCell) currentPreviewCell).setScaled(false);
-            } else if (currentPreviewCell instanceof StickerCell) {
-                ((StickerCell) currentPreviewCell).setScaled(false);
-            } else if (currentPreviewCell instanceof ContextLinkCell) {
-                ((ContextLinkCell) currentPreviewCell).setScaled(false);
-            }
+            setPreviewCellScaled(currentPreviewCell, false);
             currentPreviewCell = null;
         }
+    }
+
+    private void setPreviewCellScaled(View cell, boolean scaled) {
+        if (cell instanceof StickerEmojiCell) {
+            ((StickerEmojiCell) cell).setScaled(scaled);
+        } else if (cell instanceof StickerCell) {
+            ((StickerCell) cell).setScaled(scaled);
+        } else if (cell instanceof ContextLinkCell) {
+            ((ContextLinkCell) cell).setScaled(scaled);
+        }
+    }
+
+    private boolean openPreviewCell(View cell, int contentType) {
+        if (cell instanceof StickerEmojiCell) {
+            StickerEmojiCell stickerEmojiCell = (StickerEmojiCell) cell;
+            open(stickerEmojiCell.getSticker(), stickerEmojiCell.getStickerPath(), MessageObject.findAnimatedEmojiEmoticon(stickerEmojiCell.getSticker(), null, currentAccount), delegate != null ? delegate.getQuery(false) : null, null, contentType, stickerEmojiCell.isRecent(), stickerEmojiCell.getParentObject(), resourcesProvider);
+            stickerEmojiCell.setScaled(true);
+            return true;
+        } else if (cell instanceof StickerCell) {
+            StickerCell stickerCell = (StickerCell) cell;
+            open(stickerCell.getSticker(), null, null, delegate != null ? delegate.getQuery(false) : null, null, contentType, false, stickerCell.getParentObject(), resourcesProvider);
+            stickerCell.setScaled(true);
+            clearsInputField = stickerCell.isClearsInputField();
+            return true;
+        } else if (cell instanceof ContextLinkCell) {
+            ContextLinkCell contextLinkCell = (ContextLinkCell) cell;
+            open(contextLinkCell.getDocument(), null, null, delegate != null ? delegate.getQuery(true) : null, contextLinkCell.getBotInlineResult(), contentType, false, contextLinkCell.getBotInlineResult() != null ? contextLinkCell.getInlineBot() : contextLinkCell.getParentObject(), resourcesProvider);
+            if (contentType != CONTENT_TYPE_GIF) {
+                contextLinkCell.setScaled(true);
+            }
+            return true;
+        } else if (cell instanceof EmojiPacksAlert.EmojiImageView) {
+            EmojiPacksAlert.EmojiImageView imageView = (EmojiPacksAlert.EmojiImageView) cell;
+            TLRPC.Document document = imageView.getDocument();
+            if (document != null) {
+                open(document, null, MessageObject.findAnimatedEmojiEmoticon(document, null, currentAccount), null, null, contentType, false, null, resourcesProvider);
+                return true;
+            }
+        } else if (cell instanceof EmojiView.ImageViewEmoji) {
+            EmojiView.ImageViewEmoji imageView = (EmojiView.ImageViewEmoji) cell;
+            AnimatedEmojiSpan span = imageView.getSpan();
+            TLRPC.Document document = null;
+            if (span != null) {
+                document = span.document;
+                if (document == null) {
+                    document = AnimatedEmojiDrawable.findDocument(currentAccount, span.getDocumentId());
+                }
+            }
+            if (document != null) {
+                open(document, null, MessageObject.findAnimatedEmojiEmoticon(document, null, currentAccount), null, null, contentType, false, null, resourcesProvider);
+                return true;
+            }
+        } else if (cell instanceof SuggestEmojiView.EmojiImageView) {
+            SuggestEmojiView.EmojiImageView emojiImageView = (SuggestEmojiView.EmojiImageView) cell;
+            Drawable drawable = emojiImageView.drawable;
+            TLRPC.Document document = null;
+            if (drawable instanceof AnimatedEmojiDrawable) {
+                document = ((AnimatedEmojiDrawable) drawable).getDocument();
+            }
+            if (document != null) {
+                open(document, null, MessageObject.findAnimatedEmojiEmoticon(document, null, currentAccount), null, null, contentType, false, null, resourcesProvider);
+                return true;
+            }
+        }
+        return false;
     }
 
     public boolean onTouch(MotionEvent event, final RecyclerListView listView, final int height, final Object listener, ContentPreviewViewerDelegate contentPreviewViewerDelegate, Theme.ResourcesProvider resourcesProvider) {
@@ -713,13 +683,7 @@ public class ContentPreviewViewer {
                 } else if (isVisible()) {
                     close();
                     if (currentPreviewCell != null) {
-                        if (currentPreviewCell instanceof StickerEmojiCell) {
-                            ((StickerEmojiCell) currentPreviewCell).setScaled(false);
-                        } else if (currentPreviewCell instanceof StickerCell) {
-                            ((StickerCell) currentPreviewCell).setScaled(false);
-                        } else if (currentPreviewCell instanceof ContextLinkCell) {
-                            ((ContextLinkCell) currentPreviewCell).setScaled(false);
-                        }
+                        setPreviewCellScaled(currentPreviewCell, false);
                         currentPreviewCell = null;
                     }
                 }
@@ -799,13 +763,7 @@ public class ContentPreviewViewer {
                             if (delegate != null) {
                                 delegate.resetTouch();
                             }
-                            if (currentPreviewCell instanceof StickerEmojiCell) {
-                                ((StickerEmojiCell) currentPreviewCell).setScaled(false);
-                            } else if (currentPreviewCell instanceof StickerCell) {
-                                ((StickerCell) currentPreviewCell).setScaled(false);
-                            } else if (currentPreviewCell instanceof ContextLinkCell) {
-                                ((ContextLinkCell) currentPreviewCell).setScaled(false);
-                            }
+                            setPreviewCellScaled(currentPreviewCell, false);
                             currentPreviewCell = view;
                             clearsInputField = false;
                             menuVisible = false;
@@ -814,53 +772,8 @@ public class ContentPreviewViewer {
                                 popupWindow.dismiss();
                             }
                             AndroidUtilities.updateViewVisibilityAnimated(unlockPremiumView, false);
-                            if (currentPreviewCell instanceof StickerEmojiCell) {
-                                StickerEmojiCell stickerEmojiCell = (StickerEmojiCell) currentPreviewCell;
-                                open(stickerEmojiCell.getSticker(), stickerEmojiCell.getStickerPath(), MessageObject.findAnimatedEmojiEmoticon(stickerEmojiCell.getSticker(), null, currentAccount), delegate != null ? delegate.getQuery(false) : null, null, contentType, stickerEmojiCell.isRecent(), stickerEmojiCell.getParentObject(), resourcesProvider);
-                                stickerEmojiCell.setScaled(true);
-                            } else if (currentPreviewCell instanceof StickerCell) {
-                                StickerCell stickerCell = (StickerCell) currentPreviewCell;
-                                open(stickerCell.getSticker(), null, null, delegate != null ? delegate.getQuery(false) : null, null, contentType, false, stickerCell.getParentObject(), resourcesProvider);
-                                stickerCell.setScaled(true);
-                                clearsInputField = stickerCell.isClearsInputField();
-                            } else if (currentPreviewCell instanceof ContextLinkCell) {
-                                ContextLinkCell contextLinkCell = (ContextLinkCell) currentPreviewCell;
-                                open(contextLinkCell.getDocument(), null, null, delegate != null ? delegate.getQuery(true) : null, contextLinkCell.getBotInlineResult(), contentType, false, contextLinkCell.getBotInlineResult() != null ? contextLinkCell.getInlineBot() : contextLinkCell.getParentObject(), resourcesProvider);
-                                if (contentType != CONTENT_TYPE_GIF) {
-                                    contextLinkCell.setScaled(true);
-                                }
-                            } else if (currentPreviewCell instanceof EmojiPacksAlert.EmojiImageView) {
-                                EmojiPacksAlert.EmojiImageView imageView = (EmojiPacksAlert.EmojiImageView) currentPreviewCell;
-                                TLRPC.Document document = imageView.getDocument();
-                                if (document != null) {
-                                    open(document, null, MessageObject.findAnimatedEmojiEmoticon(document, null, currentAccount), null, null, contentType, false, null, resourcesProvider);
-                                }
-                            } else if (currentPreviewCell instanceof EmojiView.ImageViewEmoji) {
-                                EmojiView.ImageViewEmoji imageView = (EmojiView.ImageViewEmoji) currentPreviewCell;
-                                AnimatedEmojiSpan span = imageView.getSpan();
-                                TLRPC.Document document = null;
-                                if (span != null) {
-                                    document = span.document;
-                                    if (document == null) {
-                                        document = AnimatedEmojiDrawable.findDocument(currentAccount, span.getDocumentId());
-                                    }
-                                }
-                                if (document != null) {
-                                    open(document, null, MessageObject.findAnimatedEmojiEmoticon(document, null, currentAccount), null, null, contentType, false, null, resourcesProvider);
-                                } else {
-                                    return false;
-                                }
-                            } else if (currentPreviewCell instanceof SuggestEmojiView.EmojiImageView) {
-                                SuggestEmojiView.EmojiImageView emojiImageView = (SuggestEmojiView.EmojiImageView) currentPreviewCell;
-                                Drawable drawable = emojiImageView.drawable;
-                                TLRPC.Document document = null;
-                                if (drawable instanceof AnimatedEmojiDrawable) {
-                                    document = ((AnimatedEmojiDrawable) drawable).getDocument();
-                                }
-                                if (document == null) {
-                                    return false;
-                                }
-                                open(document, null, MessageObject.findAnimatedEmojiEmoticon(document, null, currentAccount), null, null, contentType, false, null, resourcesProvider);
+                            if (!openPreviewCell(currentPreviewCell, contentType) && (currentPreviewCell instanceof EmojiView.ImageViewEmoji || currentPreviewCell instanceof SuggestEmojiView.EmojiImageView)) {
+                                return false;
                             }
                             runSmoothHaptic();
                             return true;
@@ -959,64 +872,12 @@ public class ContentPreviewViewer {
                     if (openPreviewRunnable == null) {
                         return;
                     }
-                    boolean opened = false;
                     listView.setOnItemClickListener((RecyclerListView.OnItemClickListener) null);
                     listView.requestDisallowInterceptTouchEvent(true);
                     openPreviewRunnable = null;
                     setParentActivity(AndroidUtilities.findActivity(listView.getContext()));
-                    //setKeyboardHeight(height);
                     clearsInputField = false;
-                    if (currentPreviewCell instanceof StickerEmojiCell) {
-                        StickerEmojiCell stickerEmojiCell = (StickerEmojiCell) currentPreviewCell;
-                        open(stickerEmojiCell.getSticker(), stickerEmojiCell.getStickerPath(), MessageObject.findAnimatedEmojiEmoticon(stickerEmojiCell.getSticker(), null, currentAccount), delegate != null ? delegate.getQuery(false) : null, null, contentTypeFinal, stickerEmojiCell.isRecent(), stickerEmojiCell.getParentObject(), resourcesProvider);
-                        opened = true;
-                        stickerEmojiCell.setScaled(true);
-                    } else if (currentPreviewCell instanceof StickerCell) {
-                        StickerCell stickerCell = (StickerCell) currentPreviewCell;
-                        open(stickerCell.getSticker(), null, null, delegate != null ? delegate.getQuery(false) : null, null, contentTypeFinal, false, stickerCell.getParentObject(), resourcesProvider);
-                        opened = true;
-                        stickerCell.setScaled(true);
-                        clearsInputField = stickerCell.isClearsInputField();
-                    } else if (currentPreviewCell instanceof ContextLinkCell) {
-                        ContextLinkCell contextLinkCell = (ContextLinkCell) currentPreviewCell;
-                        open(contextLinkCell.getDocument(), null, null, delegate != null ? delegate.getQuery(true) : null, contextLinkCell.getBotInlineResult(), contentTypeFinal, false, contextLinkCell.getBotInlineResult() != null ? contextLinkCell.getInlineBot() : contextLinkCell.getParentObject(), resourcesProvider);
-                        opened = true;
-                        if (contentTypeFinal != CONTENT_TYPE_GIF) {
-                            contextLinkCell.setScaled(true);
-                        }
-                    } else if (currentPreviewCell instanceof EmojiPacksAlert.EmojiImageView) {
-                        EmojiPacksAlert.EmojiImageView imageView = (EmojiPacksAlert.EmojiImageView) currentPreviewCell;
-                        TLRPC.Document document = imageView.getDocument();
-                        if (document != null) {
-                            open(document, null, MessageObject.findAnimatedEmojiEmoticon(document, null, currentAccount), null, null, contentTypeFinal, false, null, resourcesProvider);
-                            opened = true;
-                        }
-                    } else if (currentPreviewCell instanceof EmojiView.ImageViewEmoji) {
-                        EmojiView.ImageViewEmoji imageView = (EmojiView.ImageViewEmoji) currentPreviewCell;
-                        AnimatedEmojiSpan span = imageView.getSpan();
-                        TLRPC.Document document = null;
-                        if (span != null) {
-                            document = span.document;
-                            if (document == null) {
-                                document = AnimatedEmojiDrawable.findDocument(currentAccount, span.getDocumentId());
-                            }
-                        }
-                        if (document != null) {
-                            open(document, null, MessageObject.findAnimatedEmojiEmoticon(document, null, currentAccount), null, null, contentTypeFinal, false, null, resourcesProvider);
-                            opened = true;
-                        }
-                    } else if (currentPreviewCell instanceof SuggestEmojiView.EmojiImageView) {
-                        SuggestEmojiView.EmojiImageView emojiImageView = (SuggestEmojiView.EmojiImageView) currentPreviewCell;
-                        Drawable drawable = emojiImageView.drawable;
-                        TLRPC.Document document = null;
-                        if (drawable instanceof AnimatedEmojiDrawable) {
-                            document = ((AnimatedEmojiDrawable) drawable).getDocument();
-                        }
-                        if (document != null) {
-                            open(document, null, MessageObject.findAnimatedEmojiEmoticon(document, null, currentAccount), null, null, contentTypeFinal, false, null, resourcesProvider);
-                            opened = true;
-                        }
-                    }
+                    boolean opened = openPreviewCell(currentPreviewCell, contentTypeFinal);
                     if (opened) {
                         currentPreviewCell.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                         if (delegate != null) {
@@ -1361,15 +1222,7 @@ public class ContentPreviewViewer {
             top = AndroidUtilities.statusBarHeight;
         }
 
-        if (currentContentType == CONTENT_TYPE_GIF) {
-            size = Math.min(containerView.getWidth(), containerView.getHeight() - insets) - AndroidUtilities.dp(40f);
-        } else {
-            if (drawEffect) {
-                size = (int) (Math.min(containerView.getWidth(), containerView.getHeight() - insets) - AndroidUtilities.dpf2(40f));
-            } else {
-                size = (int) (Math.min(containerView.getWidth(), containerView.getHeight() - insets) / 1.8f);
-            }
-        }
+        size = getPreviewSize(insets);
         float topOffset = Math.max(size / 2 + top + (stickerEmojiLayout != null ? AndroidUtilities.dp(40) : 0), (containerView.getHeight() - insets - keyboardHeight) / 2);
         if (drawEffect) {
             topOffset += AndroidUtilities.dp(40);
