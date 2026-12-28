@@ -193,6 +193,12 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
     private static final Pattern exprParensPattern = Pattern.compile("[()]");
     private static final Pattern playerIdPattern = Pattern.compile(".*?-([a-zA-Z0-9_-]+)(?:/watch_as3|/html5player(?:-new)?|(?:/[a-z]{2}_[A-Z]{2})?/base)?\\.([a-z]+)$");
     private static final String exprName = "[a-zA-Z_$][a-zA-Z_$0-9]*";
+    private static final String objectFuncName = "(?:[a-zA-Z$0-9]+|\"[a-zA-Z$0-9]+\"|'[a-zA-Z$0-9]+')";
+    private static final Pattern exprVarPattern = Pattern.compile(String.format(Locale.US, "(?!if|return|true|false)(%s)$", exprName));
+    private static final Pattern exprArrayPattern = Pattern.compile(String.format(Locale.US, "(%s)\\[(.+)\\]$", exprName));
+    private static final Pattern exprMemberPattern = Pattern.compile(String.format(Locale.US, "(%s)(?:\\.([^(]+)|\\[([^]]+)\\])\\s*(?:\\(+([^()]*)\\))?$", exprName));
+    private static final Pattern exprCallPattern = Pattern.compile(String.format(Locale.US, "^(%s)\\(([a-zA-Z0-9_$,]*)\\)$", exprName));
+    private static final Pattern objectFuncPattern = Pattern.compile(String.format("(%s)\\s*:\\s*function\\(([a-z,]+)\\)\\{([^}]+)\\}", objectFuncName));
 
     private static abstract class function {
         public abstract Object run(Object[] args);
@@ -264,7 +270,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                 //ignore
             }
 
-            Matcher matcher = Pattern.compile(String.format(Locale.US, "(?!if|return|true|false)(%s)$", exprName)).matcher(expr);
+            Matcher matcher = exprVarPattern.matcher(expr);
             if (matcher.find()) {
                 return;
             }
@@ -279,14 +285,14 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                 //ignore
             }
 
-            matcher = Pattern.compile(String.format(Locale.US, "(%s)\\[(.+)\\]$", exprName)).matcher(expr);
+            matcher = exprArrayPattern.matcher(expr);
             if (matcher.find()) {
                 String val = matcher.group(1);
                 interpretExpression(matcher.group(2), localVars, allowRecursion - 1);
                 return;
             }
 
-            matcher = Pattern.compile(String.format(Locale.US, "(%s)(?:\\.([^(]+)|\\[([^]]+)\\])\\s*(?:\\(+([^()]*)\\))?$", exprName)).matcher(expr);
+            matcher = exprMemberPattern.matcher(expr);
             if (matcher.find()) {
                 String variable = matcher.group(1);
                 String m1 = matcher.group(2);
@@ -312,7 +318,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                 return;
             }
 
-            matcher = Pattern.compile(String.format(Locale.US, "(%s)\\[(.+)\\]$", exprName)).matcher(expr);
+            matcher = exprArrayPattern.matcher(expr);
             if (matcher.find()) {
                 Object val = localVars.get(matcher.group(1));
                 interpretExpression(matcher.group(2), localVars, allowRecursion - 1);
@@ -336,7 +342,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                 }
             }
 
-            matcher = Pattern.compile(String.format(Locale.US, "^(%s)\\(([a-zA-Z0-9_$,]*)\\)$", exprName)).matcher(expr);
+            matcher = exprCallPattern.matcher(expr);
             if (matcher.find()) {
                 String fname = matcher.group(1);
                 extractFunction(fname);
@@ -367,10 +373,9 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
         }
 
         private HashMap<String, Object> extractObject(String objname) throws Exception {
-            String funcName =  "(?:[a-zA-Z$0-9]+|\"[a-zA-Z$0-9]+\"|'[a-zA-Z$0-9]+')";
             HashMap<String, Object> obj = new HashMap<>();
             //                                                                                         ?P<fields>
-            Matcher matcher = Pattern.compile(String.format(Locale.US, "(?:var\\s+)?%s\\s*=\\s*\\{\\s*((%s\\s*:\\s*function\\(.*?\\)\\s*\\{.*?\\}(?:,\\s*)?)*)\\}\\s*;", Pattern.quote(objname), funcName)).matcher(jsCode);
+            Matcher matcher = Pattern.compile(String.format(Locale.US, "(?:var\\s+)?%s\\s*=\\s*\\{\\s*((%s\\s*:\\s*function\\(.*?\\)\\s*\\{.*?\\}(?:,\\s*)?)*)\\}\\s*;", Pattern.quote(objname), objectFuncName)).matcher(jsCode);
             String fields = null;
             while (matcher.find()) {
                 String code = matcher.group();
@@ -384,7 +389,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                 break;
             }
             //                          ?P<key>                            ?P<args>     ?P<code>
-            matcher = Pattern.compile(String.format("(%s)\\s*:\\s*function\\(([a-z,]+)\\)\\{([^}]+)\\}", funcName)).matcher(fields);
+            matcher = objectFuncPattern.matcher(fields);
             while (matcher.find()) {
                 String[] argnames = matcher.group(2).split(",");
                 buildFunction(argnames, matcher.group(3));

@@ -1394,6 +1394,8 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                     
                     private LinearGradient gradient;
                     private int gradientHeight;
+                    private final int[] gradientColors = new int[]{0xffffffff, 0};
+                    private final float[] gradientPositions = new float[]{0, 1f};
                     private final Paint gradientPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
                     { gradientPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT)); }
 
@@ -1431,7 +1433,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
 
                             canvas.save();
                             if (gradient == null || gradientHeight != getHeight()) {
-                                gradient = new LinearGradient(0, 0, 0, gradientHeight = getHeight(), new int[]{0xffffffff, 0}, new float[]{0, 1f}, Shader.TileMode.CLAMP);
+                                gradient = new LinearGradient(0, 0, 0, gradientHeight = getHeight(), gradientColors, gradientPositions, Shader.TileMode.CLAMP);
                                 gradientPaint.setShader(gradient);
                             }
                             canvas.drawRect(AndroidUtilities.rectTmp, gradientPaint);

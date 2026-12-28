@@ -1176,9 +1176,10 @@ public class ChatActivity extends BaseFragment implements
 
     private boolean swipeBackEnabled = true;
 
-    public static Pattern publicMsgUrlPattern;
-    public static Pattern voiceChatUrlPattern;
-    public static Pattern privateMsgUrlPattern;
+    private static final Pattern publicMsgUrlPattern = Pattern.compile("(https://)?t.me/([0-9a-zA-Z_]+)/([0-9]+)/?([0-9]+)?");
+    private static final Pattern voiceChatUrlPattern = Pattern.compile("(https://)?t.me/([0-9a-zA-Z_]+)\\?(voicechat+)");
+    private static final Pattern privateMsgUrlPattern = Pattern.compile("(https://)?t.me/c/([0-9]+)/([0-9]+)/?([0-9]+)?");
+    private static final Pattern addStickerSetUrlPattern = Pattern.compile("^https?\\:\\/\\/t\\.me\\/add(?:emoji|stickers)\\/(.+)$");
     private boolean waitingForSendingMessageLoad;
     private ValueAnimator changeBoundAnimator;
     private Animator messageEditTextAnimator;
@@ -26186,7 +26187,7 @@ public class ChatActivity extends BaseFragment implements
 
     private int sponsoredMessagesPostsBetween;
     private boolean sponsoredMessagesAdded;
-    private Pattern sponsoredUrlPattern;
+    private static final Pattern sponsoredUrlPattern = Pattern.compile("https://t\\.me/(\\w+)(?:/(\\d+))?");
     private MessageObject botSponsoredMessage;
     private void addSponsoredMessages(boolean animated) {
         if (sponsoredMessagesAdded || chatMode != 0 || !ChatObject.isChannel(currentChat) && !UserObject.isBot(currentUser) || !forwardEndReached[0] || getUserConfig().isPremium() && getMessagesController().isSponsoredDisabled() || isReport()) {
@@ -26201,9 +26202,6 @@ public class ChatActivity extends BaseFragment implements
             messageObject.resetLayout();
             if (messageObject.sponsoredUrl != null) {
                 try {
-                    if (sponsoredUrlPattern == null) {
-                        sponsoredUrlPattern = Pattern.compile("https://t\\.me/(\\w+)(?:/(\\d+))?");
-                    }
                     Matcher matcher = sponsoredUrlPattern.matcher(messageObject.sponsoredUrl);
                     if (matcher.matches()) {
                         String username = matcher.group(1);
@@ -42954,8 +42952,7 @@ public class ChatActivity extends BaseFragment implements
                     webPage = messageObject.messageOwner.media.webpage;
                 }
                 if (webPage == null || webPage.url == null) return;
-                Pattern pattern = Pattern.compile("^https?\\:\\/\\/t\\.me\\/add(?:emoji|stickers)\\/(.+)$");
-                Matcher m = pattern.matcher(webPage.url);
+                Matcher m = addStickerSetUrlPattern.matcher(webPage.url);
 
                 initInstantProgressDialog(cell);
 
@@ -43436,10 +43433,6 @@ public class ChatActivity extends BaseFragment implements
             }
         } else if (ChatObject.getPublicUsername(currentChat) != null) {
             try {
-                if (publicMsgUrlPattern == null) {
-                    publicMsgUrlPattern = Pattern.compile("(https://)?t.me/([0-9a-zA-Z_]+)/([0-9]+)/?([0-9]+)?");
-                    voiceChatUrlPattern = Pattern.compile("(https://)?t.me/([0-9a-zA-Z_]+)\\?(voicechat+)");
-                }
                 Matcher matcher = publicMsgUrlPattern.matcher(urlFinal);
                 if (matcher.find(2) && matcher.find(3) && ChatObject.hasPublicLink(currentChat, matcher.group(2))) {
                     Uri data = Uri.parse(urlFinal);
@@ -43519,9 +43512,6 @@ public class ChatActivity extends BaseFragment implements
             }
         } else {
             try {
-                if (privateMsgUrlPattern == null) {
-                    privateMsgUrlPattern = Pattern.compile("(https://)?t.me/c/([0-9]+)/([0-9]+)/?([0-9]+)?");
-                }
                 Matcher matcher = privateMsgUrlPattern.matcher(urlFinal);
                 if (matcher.find(2) && matcher.find(3) && matcher.group(4) == null) {
                     long channelId = Long.parseLong(matcher.group(2));
