@@ -83,6 +83,8 @@ import org.telegram.ui.LaunchActivity;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 import org.telegram.utils.glass.GlassEngine;
 
+import com.exteragram.messenger.camera.CameraXView;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 
@@ -943,7 +945,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
         @Override
         protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-            if (child instanceof CameraView) {
+            if (child instanceof CameraView || child instanceof CameraXView) {
                 if (shouldOverlayCameraViewOverNavBar()) {
                     drawNavigationBar(canvas, 1f);
                 }

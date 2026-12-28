@@ -8,6 +8,11 @@
 
 package org.telegram.ui;
 
+import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.components.MessageDetailsPopupWrapper;
+import com.exteragram.messenger.utils.ChatUtils;
+import com.exteragram.messenger.utils.SystemUtils;
+
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.lerp;
@@ -1979,6 +1984,16 @@ public class ChatActivity extends BaseFragment implements
             if (isQuickRepliesOrWelcomeMessagesMode()) return false;
             // A double tap over a widget is the widget's (dblclick, docs/sdk-v1.md §5.5): the reaction is outside it.
             if (view instanceof ChatMessageCell && ((ChatMessageCell) view).isWidgetPress()) return false;
+            if (view instanceof ChatMessageCell) {
+                boolean isOutOwner = ((ChatMessageCell) view).getMessageObject().isOutOwner();
+                if ((ExteraConfig.doubleTapAction == 0 && !isOutOwner) || (ExteraConfig.doubleTapActionOutOwner == 0 && isOutOwner)) {
+                    return false;
+                }
+                if ((ExteraConfig.doubleTapAction > 1 && !isOutOwner) || (ExteraConfig.doubleTapActionOutOwner > 1 && isOutOwner)) {
+                    MessageObject message = ((ChatMessageCell) view).getMessageObject();
+                    return message != null && !message.isDateObject && !message.isSending() && !message.isEditing() && !actionBar.isActionModeShowed() && !message.isSponsored();
+                }
+            }
             String reactionStringSetting = getMediaDataController().getDoubleTapReaction();
             TLRPC.TL_availableReaction reaction = getMediaDataController().getReactionsMap().get(reactionStringSetting);
             if (reaction == null && (reactionStringSetting == null || !reactionStringSetting.startsWith("animated_"))) {
@@ -2019,6 +2034,33 @@ public class ChatActivity extends BaseFragment implements
                 return;
             }
             if (messageObject.isSecret() || !messageObject.canSetReaction() || messageObject.isExpiredStory() || messageObject.type == MessageObject.TYPE_JOINED_CHANNEL) {
+                return;
+            }
+            boolean isOutOwner = messageObject.isOutOwner();
+            int doubleTapAction = isOutOwner ? ExteraConfig.doubleTapActionOutOwner : ExteraConfig.doubleTapAction;
+            if (doubleTapAction == 0) {
+                return;
+            }
+            if (doubleTapAction > 1 && view instanceof ChatMessageCell) {
+                selectedObject = messageObject;
+                selectedObjectGroup = getValidGroupedMessage(messageObject);
+                switch (doubleTapAction) {
+                    case 2:
+                        processSelectedOption(OPTION_REPLY);
+                        break;
+                    case 3:
+                        processSelectedOption(OPTION_COPY);
+                        break;
+                    case 4:
+                        processSelectedOption(OPTION_FORWARD);
+                        break;
+                    case 5:
+                        processSelectedOption(OPTION_EDIT);
+                        break;
+                    case 7:
+                        processSelectedOption(OPTION_DELETE);
+                        break;
+                }
                 return;
             }
             if (!(currentChat == null || ChatObject.isChannelAndNotMegaGroup(currentChat) || ChatObject.canUserDoAction(currentChat, ChatObject.ACTION_SEND_REACTIONS))) {
@@ -6864,7 +6906,7 @@ public class ChatActivity extends BaseFragment implements
                     scrolled = super.scrollVerticallyBy(dy, recycler, state);
                 }
                 final boolean allowPullingDownScroll = !isInPollAddOptionMode() && !hasSelectedMessages();
-                if (allowPullingDownScroll && dy > 0 && scrolled == 0 && (ChatObject.isChannel(currentChat) && !currentChat.megagroup || isTopic && !UserObject.isBotForum(currentUser)) && chatMode != MODE_SAVED && chatMode != MODE_WELCOME_MESSAGES && chatMode != MODE_SCHEDULED && chatListView.getScrollState() == RecyclerView.SCROLL_STATE_DRAGGING && !chatListView.isFastScrollAnimationRunning() && !chatListView.isMultiselect() && !isReport()) {
+                if (!ExteraConfig.disableJumpToNextChannel && allowPullingDownScroll && dy > 0 && scrolled == 0 && (ChatObject.isChannel(currentChat) && !currentChat.megagroup || isTopic && !UserObject.isBotForum(currentUser)) && chatMode != MODE_SAVED && chatMode != MODE_WELCOME_MESSAGES && chatMode != MODE_SCHEDULED && chatListView.getScrollState() == RecyclerView.SCROLL_STATE_DRAGGING && !chatListView.isFastScrollAnimationRunning() && !chatListView.isMultiselect() && !isReport()) {
                     if (pullingDownOffset == 0 && pullingDownDrawable != null) {
                         if (nextChannels != null && !nextChannels.isEmpty()) {
                             pullingDownDrawable.updateDialog(nextChannels.get(0));
@@ -6989,7 +7031,7 @@ public class ChatActivity extends BaseFragment implements
                     if (groupEmojiPackHint != null && groupEmojiPackHint.shown()) {
                         groupEmojiPackHint.hide();
                     }
-                    if (searchOtherButton != null && searchOtherButton.getVisibility() == View.VISIBLE && isKeyboardVisible()) {
+                    if ((ExteraConfig.hideKeyboardOnScroll || (searchOtherButton != null && searchOtherButton.getVisibility() == View.VISIBLE)) && isKeyboardVisible()) {
                         AndroidUtilities.hideKeyboard(getParentActivity().getCurrentFocus());
                     }
                     releaseNewsAnchor();
@@ -7530,7 +7572,7 @@ public class ChatActivity extends BaseFragment implements
                 } else {
                     String username = ChatObject.getPublicUsername(chat);
                     if (username != null) {
-                        chatActivityEnterView.replaceWithText(start, len, "@" + username + " ", false);
+                        chatActivityEnterView.replaceWithText(start, len, "@" + username + (ExteraConfig.addCommaAfterMention ? ", " : " "), false);
                     }
                 }
             } else if (object instanceof TLRPC.User) {
@@ -7539,10 +7581,10 @@ public class ChatActivity extends BaseFragment implements
                     searchUserMessages(user, null);
                 } else {
                     if (UserObject.getPublicUsername(user) != null) {
-                        chatActivityEnterView.replaceWithText(start, len, "@" + UserObject.getPublicUsername(user) + " ", false);
+                        chatActivityEnterView.replaceWithText(start, len, "@" + UserObject.getPublicUsername(user) + (!user.bot && ExteraConfig.addCommaAfterMention ? ", " : " "), false);
                     } else {
                         String name = UserObject.getFirstName(user, false);
-                        Spannable spannable = new SpannableString(name + " ");
+                        Spannable spannable = new SpannableString(name + (!user.bot && ExteraConfig.addCommaAfterMention ? ", " : " "));
                         spannable.setSpan(new URLSpanUserMention("" + user.id, 3), 0, spannable.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         chatActivityEnterView.replaceWithText(start, len, spannable, false);
                     }
@@ -13756,7 +13798,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void showVoiceHint(boolean hide, boolean video) {
-        if (getParentActivity() == null || fragmentView == null || hide && voiceHintTextView == null || chatMode != 0 || chatActivityEnterView == null  || chatActivityEnterView.getAudioVideoButtonContainer() == null || chatActivityEnterView.getAudioVideoButtonContainer().getVisibility() != View.VISIBLE || isInPreviewMode()) {
+        if (ExteraConfig.voiceHintShowcases >= 10 || getParentActivity() == null || fragmentView == null || hide && voiceHintTextView == null || chatMode != 0 || chatActivityEnterView == null  || chatActivityEnterView.getAudioVideoButtonContainer() == null || chatActivityEnterView.getAudioVideoButtonContainer().getVisibility() != View.VISIBLE || isInPreviewMode()) {
             return;
         }
         if (voiceHintTextView == null) {
@@ -13778,6 +13820,8 @@ public class ChatActivity extends BaseFragment implements
             voiceHintTextView.setText(LocaleController.getString(R.string.HoldToAudioOnly));
         }
 
+        ExteraConfig.voiceHintShowcases++;
+        ExteraConfig.editor.putInt("voiceHintShowcases", ExteraConfig.voiceHintShowcases).apply();
         voiceHintTextView.showForView(chatActivityEnterView.getAudioVideoButtonContainer(), true);
     }
 
