@@ -1,6 +1,6 @@
 package org.telegram.messenger;
 
-
+import com.exteragram.messenger.ExteraConfig;
 
 import java.util.ArrayList;
 
@@ -48,7 +48,10 @@ public class FileLoaderPriorityQueue {
             }
         }
         for (int i = 0; i < allOperations.size(); i++) {
-            if (operation.getPriority() > allOperations.get(i).getPriority()) {
+            boolean higher = ExteraConfig.downloadOriginalPriorityOrder
+                    ? operation.getPriority() > allOperations.get(i).getPriority()
+                    : operation.getPriority() >= allOperations.get(i).getPriority();
+            if (higher) {
                 index = i;
                 break;
             }
@@ -91,7 +94,9 @@ public class FileLoaderPriorityQueue {
         int activeCount = 0;
         int lastPriority = 0;
         boolean pauseAllNextOperations = false;
-        int max = type == TYPE_LARGE ? MessagesController.getInstance(currentAccount).config.largeQueueMaxActiveOperations.get() : MessagesController.getInstance(currentAccount).config.smallQueueMaxActiveOperations.get();
+        int max = type == TYPE_LARGE
+                ? Math.max(1, ExteraConfig.largeQueueMaxActiveOperations)
+                : Math.max(1, ExteraConfig.smallQueueMaxActiveOperations);
         tmpListOperations.clear();
         boolean hasActive = false;
         // Until the visible story can be shown, other large downloads wait, as they would share its bandwidth.
@@ -132,7 +137,13 @@ public class FileLoaderPriorityQueue {
 //                    FileLog.d("{"+name+"}.checkLoadingOperationInternal: #" + i + " "+operation.getFileName()+" priority="+operation.getPriority()+" isStory="+operation.isStory+" preFinished="+ operation.preFinished+" pauseAllNextOperations=" + pauseAllNextOperations + " max=" + max + " => skip");
                 continue;
             } else if (!pauseAllNextOperations && i < max && isStalled(operation)) {
-                // A started operation without progress must not hold its slot; let the next one start.
+                // A started operation without progress must not hold its slot; let the next one start and restart it.
+                long now = System.currentTimeMillis();
+                if (now - operation.lastStallRestartTime > 15000) {
+                    operation.lastStallRestartTime = now;
+                    operation.stallCheckTime = now;
+                    operation.restartStalled();
+                }
                 max++;
                 hasActive = true;
                 tmpListOperations.add(operation);

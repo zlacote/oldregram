@@ -544,9 +544,20 @@ public class FileLoadOperation {
     // Progress tracking used by the queue to detect stalled operations.
     long stallCheckBytes = -1;
     long stallCheckTime;
+    long lastStallRestartTime;
 
     long getProgressBytes() {
         return downloadedBytes + requestedBytesCount;
+    }
+
+    void restartStalled() {
+        Utilities.stageQueue.postRunnable(() -> {
+            if (state != stateDownloading || paused || requestingReference) {
+                return;
+            }
+            clearOperation(null, false, true);
+            startDownloadRequest(-1);
+        });
     }
 
     public boolean wasStarted() {
@@ -2301,13 +2312,24 @@ public class FileLoadOperation {
         }
         FileRefController.getInstance(currentAccount).requestReference(parentObject, location, this, requestInfo);
         final int attempt = ++referenceAttempt;
-        // Watchdog: if the reference request never answers, fail the operation instead of stalling forever.
+        // Retry every 2s up to 10s total; if still unanswered, fail the operation instead of stalling forever.
+        scheduleReferenceRetry(requestInfo, attempt, 0);
+    }
+
+    private void scheduleReferenceRetry(final RequestInfo requestInfo, final int attempt, final int elapsedMs) {
         Utilities.stageQueue.postRunnable(() -> {
-            if (requestingReference && attempt == referenceAttempt && state == stateDownloading) {
+            if (!requestingReference || attempt != referenceAttempt || state != stateDownloading) {
+                return;
+            }
+            int nextElapsed = elapsedMs + 2000;
+            if (nextElapsed >= 10000) {
                 requestingReference = false;
                 onFail(false, 0);
+            } else {
+                FileRefController.getInstance(currentAccount).requestReference(parentObject, location, this, requestInfo);
+                scheduleReferenceRetry(requestInfo, attempt, nextElapsed);
             }
-        }, 10000);
+        }, 2000);
     }
 
     private int referenceAttempt;

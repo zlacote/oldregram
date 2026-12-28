@@ -27,6 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 1
           submodules: recursive
 
       - uses: actions/setup-java@v5
@@ -38,7 +39,19 @@ jobs:
         with:
           accept-android-sdk-licenses: true
 
+      - name: Cache Android SDK components
+        id: cache-sdk
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+            ${{ env.ANDROID_HOME }}/cmake/3.22.1
+            ${{ env.ANDROID_HOME }}/platforms/android-37.0
+            ${{ env.ANDROID_HOME }}/build-tools/36.0.0
+          key: android-sdk-37-bt36-ndk28.2.13676358-cmake3.22.1
+
       - name: Install SDK components
+        if: steps.cache-sdk.outputs.cache-hit != 'true'
         run: |
           sdkmanager --install \
             "platforms;android-37.0" \
@@ -53,6 +66,14 @@ jobs:
         with:
           gradle-version: '9.6.1'
           validate-wrappers: false
+
+      - name: Cache native C++ build outputs
+        uses: actions/cache@v4
+        with:
+          path: TMessagesProj/.cxx
+          key: cxx-arm64-${{ hashFiles('TMessagesProj/jni/**', 'TMessagesProj/build.gradle') }}
+          restore-keys: |
+            cxx-arm64-
 
       - name: Prepare local build config
         env:
@@ -79,7 +100,7 @@ jobs:
           chmod +x gradlew
 
       - name: Build arm64 release APK
-        run: ./gradlew :TMessagesProj_App:assembleAfatRelease --no-daemon --stacktrace --warning-mode summary
+        run: ./gradlew :TMessagesProj_App:assembleAfatRelease --no-daemon --build-cache --stacktrace --warning-mode summary
 
       - name: Collect APK
         run: |

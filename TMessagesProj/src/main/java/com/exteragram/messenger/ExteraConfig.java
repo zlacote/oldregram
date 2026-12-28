@@ -72,6 +72,9 @@ public class ExteraConfig {
 
     public static int downloadSpeedBoost;
     public static boolean uploadSpeedBoost;
+    public static int largeQueueMaxActiveOperations;
+    public static int smallQueueMaxActiveOperations;
+    public static boolean downloadOriginalPriorityOrder;
 
     public static boolean hidePhoneNumber;
     public static int showIdAndDc;
@@ -170,6 +173,9 @@ public class ExteraConfig {
 
             downloadSpeedBoost = preferences.getInt("downloadSpeedBoost", 0);
             uploadSpeedBoost = preferences.getBoolean("uploadSpeedBoost", false);
+            largeQueueMaxActiveOperations = preferences.getInt("largeQueueMaxActiveOperations", 2);
+            smallQueueMaxActiveOperations = preferences.getInt("smallQueueMaxActiveOperations", 2);
+            downloadOriginalPriorityOrder = preferences.getBoolean("downloadOriginalPriorityOrder", false);
 
             hidePhoneNumber = preferences.getBoolean("hidePhoneNumber", false);
             showIdAndDc = preferences.getInt("showIdAndDc", 2);

@@ -59,6 +59,9 @@ public class GeneralPreferencesActivity extends BasePreferencesActivity {
             "Bot API"
     };
 
+    private final int[] downloadCountValues = new int[]{1, 2, 3, 4, 6, 8};
+    private final CharSequence[] downloadCountLabels = new CharSequence[]{"1", "2", "3", "4", "6", "8"};
+
     private int cameraTypeHeaderRow;
     private int cameraTypeSelectorRow;
     private int cameraXOptimizeRow;
@@ -68,6 +71,9 @@ public class GeneralPreferencesActivity extends BasePreferencesActivity {
     private int speedBoostersHeaderRow;
     private int downloadSpeedChooserRow;
     private int uploadSpeedBoostRow;
+    private int largeDownloadsCountRow;
+    private int smallDownloadsCountRow;
+    private int downloadOriginalPriorityOrderRow;
     private int speedBoostersDividerRow;
 
     private int generalHeaderRow;
@@ -115,6 +121,9 @@ public class GeneralPreferencesActivity extends BasePreferencesActivity {
         speedBoostersHeaderRow = newRow();
         downloadSpeedChooserRow = newRow();
         uploadSpeedBoostRow = newRow();
+        largeDownloadsCountRow = newRow();
+        smallDownloadsCountRow = newRow();
+        downloadOriginalPriorityOrderRow = newRow();
         speedBoostersDividerRow = newRow();
 
         profileHeaderRow = newRow();
@@ -172,6 +181,25 @@ public class GeneralPreferencesActivity extends BasePreferencesActivity {
         } else if (position == uploadSpeedBoostRow) {
             ExteraConfig.editor.putBoolean("uploadSpeedBoost", ExteraConfig.uploadSpeedBoost ^= true).apply();
             ((TextCheckCell) view).setChecked(ExteraConfig.uploadSpeedBoost);
+        } else if (position == largeDownloadsCountRow) {
+            if (getParentActivity() == null) {
+                return;
+            }
+            PopupUtils.showDialog(downloadCountLabels, "Parallel large downloads", indexOfDownloadCount(ExteraConfig.largeQueueMaxActiveOperations), getContext(), i -> {
+                ExteraConfig.editor.putInt("largeQueueMaxActiveOperations", ExteraConfig.largeQueueMaxActiveOperations = downloadCountValues[i]).apply();
+                listAdapter.notifyItemChanged(largeDownloadsCountRow, payload);
+            });
+        } else if (position == smallDownloadsCountRow) {
+            if (getParentActivity() == null) {
+                return;
+            }
+            PopupUtils.showDialog(downloadCountLabels, "Parallel small downloads", indexOfDownloadCount(ExteraConfig.smallQueueMaxActiveOperations), getContext(), i -> {
+                ExteraConfig.editor.putInt("smallQueueMaxActiveOperations", ExteraConfig.smallQueueMaxActiveOperations = downloadCountValues[i]).apply();
+                listAdapter.notifyItemChanged(smallDownloadsCountRow, payload);
+            });
+        } else if (position == downloadOriginalPriorityOrderRow) {
+            ExteraConfig.editor.putBoolean("downloadOriginalPriorityOrder", ExteraConfig.downloadOriginalPriorityOrder ^= true).apply();
+            ((TextCheckCell) view).setChecked(ExteraConfig.downloadOriginalPriorityOrder);
         } else if (position == cameraXOptimizeRow) {
             ExteraConfig.editor.putBoolean("useCameraXOptimizedMode", ExteraConfig.useCameraXOptimizedMode ^= true).apply();
             ((TextCheckCell) view).setChecked(ExteraConfig.useCameraXOptimizedMode);
@@ -271,7 +299,9 @@ public class GeneralPreferencesActivity extends BasePreferencesActivity {
                     } else if (position == hidePhoneNumberRow) {
                         textCheckCell.setTextAndCheck(LocaleController.getString("HidePhoneNumber", R.string.HidePhoneNumber), ExteraConfig.hidePhoneNumber, true);
                     } else if (position == uploadSpeedBoostRow) {
-                        textCheckCell.setTextAndCheck(LocaleController.getString("UploadSpeedBoost", R.string.UploadSpeedBoost), ExteraConfig.uploadSpeedBoost, false);
+                        textCheckCell.setTextAndCheck(LocaleController.getString("UploadSpeedBoost", R.string.UploadSpeedBoost), ExteraConfig.uploadSpeedBoost, true);
+                    } else if (position == downloadOriginalPriorityOrderRow) {
+                        textCheckCell.setTextAndCheck("Keep original download queue order", ExteraConfig.downloadOriginalPriorityOrder, false);
                     } else if (position == cameraXOptimizeRow) {
                         textCheckCell.setTextAndValueAndCheck(LocaleController.getString("PerformanceMode", R.string.PerformanceMode), LocaleController.getString("PerformanceModeInfo", R.string.PerformanceModeInfo), ExteraConfig.useCameraXOptimizedMode, true, true);
                     }
@@ -284,6 +314,10 @@ public class GeneralPreferencesActivity extends BasePreferencesActivity {
                         textSettingsCell.setTextAndValue(LocaleController.getString("TabletMode", R.string.TabletMode), tabletMode[ExteraConfig.tabletMode], payload, false);
                     } else if (position == showIdAndDcRow) {
                         textSettingsCell.setTextAndValue(LocaleController.getString("ShowIdAndDc", R.string.ShowIdAndDc), id[ExteraConfig.showIdAndDc], payload, false);
+                    } else if (position == largeDownloadsCountRow) {
+                        textSettingsCell.setTextAndValue("Parallel large downloads", String.valueOf(ExteraConfig.largeQueueMaxActiveOperations), payload, true);
+                    } else if (position == smallDownloadsCountRow) {
+                        textSettingsCell.setTextAndValue("Parallel small downloads", String.valueOf(ExteraConfig.smallQueueMaxActiveOperations), payload, true);
                     }
                     break;
                 case 8:
@@ -335,7 +369,8 @@ public class GeneralPreferencesActivity extends BasePreferencesActivity {
             } else if (position == generalHeaderRow || position == archiveHeaderRow || position == profileHeaderRow ||
                     position == speedBoostersHeaderRow || position == cameraTypeHeaderRow) {
                 return 3;
-            } else if (position == cameraXQualityRow || position == tabletModeRow || position == showIdAndDcRow) {
+            } else if (position == cameraXQualityRow || position == tabletModeRow || position == showIdAndDcRow ||
+                    position == largeDownloadsCountRow || position == smallDownloadsCountRow) {
                 return 7;
             } else if (position == cameraTypeDividerRow || position == speedBoostersDividerRow || position == profileDividerRow  || position == archiveDividerRow) {
                 return 8;
@@ -346,5 +381,14 @@ public class GeneralPreferencesActivity extends BasePreferencesActivity {
             }
             return 5;
         }
+    }
+
+    private int indexOfDownloadCount(int value) {
+        for (int i = 0; i < downloadCountValues.length; i++) {
+            if (downloadCountValues[i] == value) {
+                return i;
+            }
+        }
+        return 1;
     }
 }
