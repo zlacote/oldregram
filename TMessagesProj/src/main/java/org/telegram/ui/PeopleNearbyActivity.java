@@ -116,7 +116,6 @@ public class PeopleNearbyActivity extends BaseFragment implements NotificationCe
     private ArrayList<TLRPC.TL_peerLocated> users;
     private ArrayList<TLRPC.TL_peerLocated> chats;
 
-    private int currentChatId;
     private boolean showingMe;
 
     private int helpRow;

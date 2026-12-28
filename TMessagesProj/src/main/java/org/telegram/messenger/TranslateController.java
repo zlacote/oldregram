@@ -866,18 +866,22 @@ public class TranslateController extends BaseController {
         return false;
     }
 
+    private void cancelPendingTranslation(PendingTranslation pendingTranslation) {
+        AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
+        if (pendingTranslation.reqId != -1) {
+            getConnectionsManager().cancelRequest(pendingTranslation.reqId, true);
+            for (Integer messageId : pendingTranslation.messageIds) {
+                loadingTranslations.remove(messageId);
+            }
+        }
+    }
+
     public void cancelAllTranslations() {
         synchronized (this) {
             for (ArrayList<PendingTranslation> translations : pendingTranslations.values()) {
                 if (translations != null) {
                     for (PendingTranslation pendingTranslation : translations) {
-                        AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
-                        if (pendingTranslation.reqId != -1) {
-                            getConnectionsManager().cancelRequest(pendingTranslation.reqId, true);
-                            for (Integer messageId : pendingTranslation.messageIds) {
-                                loadingTranslations.remove(messageId);
-                            }
-                        }
+                        cancelPendingTranslation(pendingTranslation);
                     }
                 }
             }
@@ -889,13 +893,7 @@ public class TranslateController extends BaseController {
             ArrayList<PendingTranslation> translations = pendingTranslations.get(dialogId);
             if (translations != null) {
                 for (PendingTranslation pendingTranslation : translations) {
-                    AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
-                    if (pendingTranslation.reqId != -1) {
-                        getConnectionsManager().cancelRequest(pendingTranslation.reqId, true);
-                        for (Integer messageId : pendingTranslation.messageIds) {
-                            loadingTranslations.remove(messageId);
-                        }
-                    }
+                    cancelPendingTranslation(pendingTranslation);
                 }
                 pendingTranslations.remove((Long) dialogId);
             }
@@ -920,11 +918,6 @@ public class TranslateController extends BaseController {
         }
         return map.get(messageId);
     }
-
-    private void clearAllKeptReplyMessages(long dialogId) {
-        keptReplyMessageObjects.remove(dialogId);
-    }
-
 
     private void loadTranslatingDialogsCached() {
         if (!isFeatureAvailable()) {

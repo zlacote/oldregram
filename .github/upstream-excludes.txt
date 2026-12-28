@@ -90,6 +90,7 @@
 /TMessagesProj/src/main/java/org/telegram/messenger/support/customtabs/IPostMessageService.java
 /TMessagesProj/src/main/java/org/telegram/messenger/support/fingerprint/FingerprintManagerCompat.java
 /TMessagesProj/src/main/java/org/telegram/messenger/support/fingerprint/FingerprintManagerCompatApi23.java
+/TMessagesProj/src/main/java/org/telegram/messenger/video/MediaCodecVideoConvertor.java
 /TMessagesProj/src/main/java/org/telegram/tgnet/BaseSerializedData.java
 /TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
 /TMessagesProj/src/main/java/org/telegram/tgnet/NativeByteBuffer.java
@@ -121,6 +122,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/BaseWidgetConfigActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/BubbleActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/CacheControlActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/CachedMediaLayout.java
 /TMessagesProj/src/main/java/org/telegram/ui/CallLogActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/Cells/AudioPlayerCell.java
 /TMessagesProj/src/main/java/org/telegram/ui/Cells/BaseAudioCell.java
@@ -211,12 +213,15 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/FilterTabsView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/FloatingWindowHelper.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/ForwardingPreviewView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/FragmentContextView.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/GestureDetector2.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/GigagroupConvertAlert.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/GroupCallPip.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/GroupCallRecordAlert.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/GroupVoipInviteAlert.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/HintInnerCell.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/ImageUpdater.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/InviteMembersBottomSheet.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/JoinCallAlert.java
@@ -256,6 +261,9 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/ReactionDrawingObject.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ProfileGalleryView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/RLottieDrawable.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/RadialProgress.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/RadialProgress2.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/Reactions/ReactionsLayoutInBubble.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ReorderTouchHelperCallback.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ReportAlert.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ScrollSlidingTextTabStrip.java
@@ -270,6 +278,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SpannableStringLight.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SpeedIconDrawable.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SpoilerRevealHelper.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/StickerCategoriesListView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/StickerHintView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/StickerMasksAlert.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/StickerSetInstallHelper.java
@@ -307,6 +316,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoipPagerHelper.java
 /TMessagesProj/src/main/java/org/telegram/ui/ContactAddActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/ContactsWidgetConfigActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/DataSettingsActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/DataUsage2Activity.java
 /TMessagesProj/src/main/java/org/telegram/ui/DataUsageActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/DialogOrContactPickerActivity.java

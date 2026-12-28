@@ -44,8 +44,6 @@ import org.telegram.ui.ActionBar.Theme;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
-import java.util.HashSet;
-import java.util.Set;
 
 public class StickerCategoriesListView extends RecyclerListView {
 
@@ -67,14 +65,11 @@ public class StickerCategoriesListView extends RecyclerListView {
     private LinearLayoutManager layoutManager;
 
     private AnimatedFloat leftBoundAlpha = new AnimatedFloat(this, 360, CubicBezierInterpolator.EASE_OUT_QUINT);
-    private AnimatedFloat rightBoundAlpha = new AnimatedFloat(this, 360, CubicBezierInterpolator.EASE_OUT_QUINT);
     private Drawable leftBoundDrawable;
-    private Drawable rightBoundDrawable;
     private Paint backgroundPaint;
 
     @CategoriesType
     private int categoriesType;
-    private static Set<Integer> loadedIconsType = new HashSet<>();
 
     private Paint selectedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -376,8 +371,6 @@ public class StickerCategoriesListView extends RecyclerListView {
         backgroundPaint.setColor(color);
         leftBoundDrawable = getContext().getResources().getDrawable(R.drawable.gradient_right).mutate();
         leftBoundDrawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
-        rightBoundDrawable = getContext().getResources().getDrawable(R.drawable.gradient_left).mutate();
-        rightBoundDrawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
     }
 
     private AnimatedFloat selectedAlpha = new AnimatedFloat(this, 350, CubicBezierInterpolator.EASE_OUT_QUINT);

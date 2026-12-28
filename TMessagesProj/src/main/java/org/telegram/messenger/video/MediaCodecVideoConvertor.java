@@ -3,7 +3,6 @@ package org.telegram.messenger.video;
 import android.annotation.TargetApi;
 import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
-import android.media.MediaCodecList;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.os.Build;
@@ -31,13 +30,6 @@ public class MediaCodecVideoConvertor {
     private long endPresentationTime;
 
     private MediaController.VideoConvertorListener callback;
-
-    private final static int PROCESSOR_TYPE_OTHER = 0;
-    private final static int PROCESSOR_TYPE_QCOM = 1;
-    private final static int PROCESSOR_TYPE_INTEL = 2;
-    private final static int PROCESSOR_TYPE_MTK = 3;
-    private final static int PROCESSOR_TYPE_SEC = 4;
-    private final static int PROCESSOR_TYPE_TI = 5;
 
     private static final int MEDIACODEC_TIMEOUT_DEFAULT = 2500;
     private static final int MEDIACODEC_TIMEOUT_INCREASED = 22000;
@@ -832,10 +824,6 @@ public class MediaCodecVideoConvertor {
         }
 
         return error;
-    }
-
-    private boolean isMediatekAvcEncoder(MediaCodec encoder) {
-        return encoder.getName().equals("c2.mtk.avc.encoder");
     }
 
     private long readAndWriteTracks(MediaExtractor extractor, MP4Builder mediaMuxer,

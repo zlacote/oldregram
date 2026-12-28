@@ -52,7 +52,6 @@ public class GestureDetector2 {
     private int mMinimumFlingVelocity;
     private int mMaximumFlingVelocity;
 
-    private static final int LONGPRESS_TIMEOUT = ViewConfiguration.getLongPressTimeout();
     private static final int TAP_TIMEOUT = ViewConfiguration.getTapTimeout();
     public static final int DOUBLE_TAP_TIMEOUT = ViewConfiguration.getDoubleTapTimeout();
     private static final int DOUBLE_TAP_MIN_TIME = 40;
@@ -68,10 +67,8 @@ public class GestureDetector2 {
     private boolean mStillDown;
     private boolean mDeferConfirmSingleTap;
     private boolean mInLongPress;
-    private boolean mInContextClick;
     private boolean mAlwaysInTapRegion;
     private boolean mAlwaysInBiggerTapRegion;
-    private boolean mIgnoreNextUpEvent;
 
     private MotionEvent mCurrentDownEvent;
     private MotionEvent mCurrentMotionEvent;
@@ -292,7 +289,7 @@ public class GestureDetector2 {
                 break;
 
             case MotionEvent.ACTION_MOVE:
-                if (mInLongPress || mInContextClick) {
+                if (mInLongPress) {
                     break;
                 }
 
@@ -357,12 +354,12 @@ public class GestureDetector2 {
                 } else if (mInLongPress) {
                     mHandler.removeMessages(TAP);
                     mInLongPress = false;
-                } else if (mAlwaysInTapRegion && !mIgnoreNextUpEvent) {
+                } else if (mAlwaysInTapRegion) {
                     handled = mListener.onSingleTapUp(ev);
                     if (mDeferConfirmSingleTap && mDoubleTapListener != null) {
                         mDoubleTapListener.onSingleTapConfirmed(ev);
                     }
-                } else if (!mIgnoreNextUpEvent) {
+                } else {
                     final VelocityTracker velocityTracker = mVelocityTracker;
                     final int pointerId = ev.getPointerId(0);
                     velocityTracker.computeCurrentVelocity(1000, mMaximumFlingVelocity);
@@ -383,7 +380,6 @@ public class GestureDetector2 {
                 }
                 mIsDoubleTapping = false;
                 mDeferConfirmSingleTap = false;
-                mIgnoreNextUpEvent = false;
                 mHandler.removeMessages(SHOW_PRESS);
                 mHandler.removeMessages(LONG_PRESS);
                 break;
@@ -407,8 +403,6 @@ public class GestureDetector2 {
         mAlwaysInBiggerTapRegion = false;
         mDeferConfirmSingleTap = false;
         mInLongPress = false;
-        mInContextClick = false;
-        mIgnoreNextUpEvent = false;
     }
 
     private void cancelTaps() {
@@ -420,8 +414,6 @@ public class GestureDetector2 {
         mAlwaysInBiggerTapRegion = false;
         mDeferConfirmSingleTap = false;
         mInLongPress = false;
-        mInContextClick = false;
-        mIgnoreNextUpEvent = false;
     }
 
     private boolean isConsideredDoubleTap(MotionEvent firstDown, MotionEvent firstUp, MotionEvent secondDown) {

@@ -102,15 +102,11 @@ public class AnimatedFileDrawable extends BaseAnimatedDrawable {
     private BitmapShader[] nextRenderingShader = new BitmapShader[1 + DrawingInBackgroundThreadDrawable.THREAD_COUNT];
     private BitmapShader[] backgroundShader = new BitmapShader[1 + DrawingInBackgroundThreadDrawable.THREAD_COUNT];
 
-    private BitmapShader renderingShaderBackgroundDraw;
-
     private int[] roundRadius = new int[4];
     private int[] roundRadiusBackup;
     private Matrix[] shaderMatrix = new Matrix[1 + DrawingInBackgroundThreadDrawable.THREAD_COUNT];
     private Path[] roundPath = new Path[1 + DrawingInBackgroundThreadDrawable.THREAD_COUNT];
     private static float[] radii = new float[8];
-
-    private Matrix shaderMatrixBackgroundDraw;
 
     private DispatchQueue decodeQueue;
     private float startTime;
@@ -121,8 +117,6 @@ public class AnimatedFileDrawable extends BaseAnimatedDrawable {
     private float scaleFactor = 1f;
     public boolean isWebmSticker;
     private final TLRPC.Document document;
-    private Matrix[] shaderMatrixBackground = new Matrix[DrawingInBackgroundThreadDrawable.THREAD_COUNT];
-    private Path[] roundPathBackground = new Path[DrawingInBackgroundThreadDrawable.THREAD_COUNT];
 
     private View parentView;
     private ArrayList<View> secondParentViews = new ArrayList<>();
@@ -133,7 +127,6 @@ public class AnimatedFileDrawable extends BaseAnimatedDrawable {
 
     private boolean useSharedQueue;
     private boolean invalidatePath = true;
-    private boolean invalidateTaskIsRunning;
     private boolean limitFps;
 
     public int repeatCount;
@@ -661,26 +654,24 @@ public class AnimatedFileDrawable extends BaseAnimatedDrawable {
         return stream != null && stream.isWaitingForLoad();
     }
 
+    private int getDimension(boolean width, boolean scaled) {
+        int value = decoderCreated ? (metaData[2] == 90 || metaData[2] == 270
+                ? (width ? metaData[1] : metaData[0])
+                : (width ? metaData[0] : metaData[1])) : 0;
+        if (value == 0) {
+            return AndroidUtilities.dp(100);
+        }
+        return scaled ? (int) (value * scaleFactor) : value;
+    }
+
     @Override
     public int getIntrinsicHeight() {
-        int height = decoderCreated ? (metaData[2] == 90 || metaData[2] == 270 ? metaData[0] : metaData[1]) : 0;
-        if (height == 0) {
-            return AndroidUtilities.dp(100);
-        } else {
-            height *= scaleFactor;
-        }
-        return height;
+        return getDimension(false, true);
     }
 
     @Override
     public int getIntrinsicWidth() {
-        int width = decoderCreated ? (metaData[2] == 90 || metaData[2] == 270 ? metaData[1] : metaData[0]) : 0;
-        if (width == 0) {
-            return AndroidUtilities.dp(100);
-        } else {
-            width *= scaleFactor;
-        }
-        return width;
+        return getDimension(true, true);
     }
 
     public void drawInternal(Canvas canvas, boolean drawInBackground, long currentTime, int threadIndex) {
@@ -797,20 +788,12 @@ public class AnimatedFileDrawable extends BaseAnimatedDrawable {
 
     @Override
     public int getMinimumHeight() {
-        int height = decoderCreated ? (metaData[2] == 90 || metaData[2] == 270 ? metaData[0] : metaData[1]) : 0;
-        if (height == 0) {
-            return AndroidUtilities.dp(100);
-        }
-        return height;
+        return getDimension(false, false);
     }
 
     @Override
     public int getMinimumWidth() {
-        int width = decoderCreated ? (metaData[2] == 90 || metaData[2] == 270 ? metaData[1] : metaData[0]) : 0;
-        if (width == 0) {
-            return AndroidUtilities.dp(100);
-        }
-        return width;
+        return getDimension(true, false);
     }
 
     public void setActualDrawRect(float x, float y, float width, float height) {

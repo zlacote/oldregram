@@ -188,24 +188,22 @@ public class LiteModeSettingsActivity extends BaseFragment {
         updateItems();
     }
 
-    public void scrollToType(int type) {
+    private void scrollToItem(boolean byType, int value) {
         for (int i = 0; i < items.size(); i++) {
             Item item = items.get(i);
-            if (item.type == type) {
+            if ((byType ? item.type : item.flags) == value) {
                 highlightRow(i);
                 break;
             }
         }
     }
 
+    public void scrollToType(int type) {
+        scrollToItem(true, type);
+    }
+
     public void scrollToFlags(int flags) {
-        for (int i = 0; i < items.size(); i++) {
-            Item item = items.get(i);
-            if (item.flags == flags) {
-                highlightRow(i);
-                break;
-            }
-        }
+        scrollToItem(false, flags);
     }
 
     private void highlightRow(int index) {
@@ -225,13 +223,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
 
         items.clear();
         items.add(Item.asSlider());
-        items.add(Item.asInfo(
-            LiteMode.getPowerSaverLevel() <= 0 ?
-                LocaleController.getString(R.string.LiteBatteryInfoDisabled) :
-            LiteMode.getPowerSaverLevel() >= 100 ?
-                LocaleController.getString(R.string.LiteBatteryInfoEnabled) :
-                LocaleController.formatString(R.string.LiteBatteryInfoBelow, String.format("%d%%", LiteMode.getPowerSaverLevel()))
-        ));
+        items.add(Item.asInfo(getBatteryInfoText()));
 
         items.add(Item.asHeader(LocaleController.getString("LiteOptionsTitle")));
         items.add(Item.asSwitch(R.drawable.msg2_sticker, LocaleController.getString("LiteOptionsStickers", R.string.LiteOptionsStickers), LiteMode.FLAGS_ANIMATED_STICKERS));
@@ -268,18 +260,22 @@ public class LiteModeSettingsActivity extends BaseFragment {
         adapter.setItems(oldItems, items);
     }
 
+    private static String getBatteryInfoText() {
+        int level = LiteMode.getPowerSaverLevel();
+        if (level <= 0) {
+            return LocaleController.getString(R.string.LiteBatteryInfoDisabled);
+        } else if (level >= 100) {
+            return LocaleController.getString(R.string.LiteBatteryInfoEnabled);
+        }
+        return LocaleController.formatString(R.string.LiteBatteryInfoBelow, String.format("%d%%", level));
+    }
+
     private void updateInfo() {
 
         if (items.isEmpty()) {
             updateItems();
         } else if (items.size() >= 2) {
-            items.set(1, Item.asInfo(
-                LiteMode.getPowerSaverLevel() <= 0 ?
-                    LocaleController.getString(R.string.LiteBatteryInfoDisabled) :
-                LiteMode.getPowerSaverLevel() >= 100 ?
-                    LocaleController.getString(R.string.LiteBatteryInfoEnabled) :
-                    LocaleController.formatString(R.string.LiteBatteryInfoBelow, String.format("%d%%", LiteMode.getPowerSaverLevel()))
-            ));
+            items.set(1, Item.asInfo(getBatteryInfoText()));
             adapter.notifyItemChanged(1);
         }
     }

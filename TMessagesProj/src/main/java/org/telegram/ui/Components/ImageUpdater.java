@@ -90,7 +90,6 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
     private String uploadingVideo;
     private String videoPath;
     private MessageObject convertingVideo;
-    private File picturePath = null;
     private String finalPath;
     private boolean clearAfterUpdate;
     private boolean useAttachMenu = true;
@@ -100,7 +99,6 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
     private boolean searchAvailable = true;
     private boolean uploadAfterSelect = true;
     private TLRPC.User user;
-    private boolean isUser;
 
     private TLRPC.InputFile uploadedPhoto;
     private TLRPC.InputFile uploadedVideo;
@@ -369,10 +367,6 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
 
             }
 
-            private void sendSelectedPhotos(HashMap<Object, Object> photos, ArrayList<Object> order, boolean notify, int scheduleDate) {
-
-            }
-
             @Override
             public void actionButtonPressed(boolean canceled, boolean notify, int scheduleDate) {
                 if (photos.isEmpty() || delegate == null || sendPressed || canceled) {
@@ -616,62 +610,45 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
         }
     }
 
-    public void openCamera() {
+    private void openCameraInternal(boolean video) {
         if (parentFragment == null || parentFragment.getParentActivity() == null) {
             return;
         }
         try {
             if (Build.VERSION.SDK_INT >= 23 && parentFragment.getParentActivity().checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-                parentFragment.getParentActivity().requestPermissions(new String[]{Manifest.permission.CAMERA}, BasePermissionsActivity.REQUEST_CODE_OPEN_CAMERA);
+                parentFragment.getParentActivity().requestPermissions(new String[]{Manifest.permission.CAMERA}, video ? 19 : BasePermissionsActivity.REQUEST_CODE_OPEN_CAMERA);
                 return;
             }
-            Intent takePictureIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-            File image = AndroidUtilities.generatePicturePath();
-            if (image != null) {
+            Intent intent = new Intent(video ? MediaStore.ACTION_VIDEO_CAPTURE : MediaStore.ACTION_IMAGE_CAPTURE);
+            File file = video ? AndroidUtilities.generateVideoPath() : AndroidUtilities.generatePicturePath();
+            if (file != null) {
                 if (Build.VERSION.SDK_INT >= 24) {
-                    takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, FileProvider.getUriForFile(parentFragment.getParentActivity(), ApplicationLoader.getApplicationId() + ".provider", image));
-                    takePictureIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                    takePictureIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    intent.putExtra(MediaStore.EXTRA_OUTPUT, FileProvider.getUriForFile(parentFragment.getParentActivity(), ApplicationLoader.getApplicationId() + ".provider", file));
+                    intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 } else {
-                    takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, Uri.fromFile(image));
+                    intent.putExtra(MediaStore.EXTRA_OUTPUT, Uri.fromFile(file));
                 }
-                currentPicturePath = image.getAbsolutePath();
+                if (video) {
+                    intent.putExtra("android.intent.extras.CAMERA_FACING", 1);
+                    intent.putExtra("android.intent.extras.LENS_FACING_FRONT", 1);
+                    intent.putExtra("android.intent.extra.USE_FRONT_CAMERA", true);
+                    intent.putExtra(MediaStore.EXTRA_DURATION_LIMIT, 10);
+                }
+                currentPicturePath = file.getAbsolutePath();
             }
-            parentFragment.startActivityForResult(takePictureIntent, 13);
+            parentFragment.startActivityForResult(intent, video ? 15 : 13);
         } catch (Exception e) {
             FileLog.e(e);
         }
     }
 
+    public void openCamera() {
+        openCameraInternal(false);
+    }
+
     public void openVideoCamera() {
-        if (parentFragment == null || parentFragment.getParentActivity() == null) {
-            return;
-        }
-        try {
-            if (Build.VERSION.SDK_INT >= 23 && parentFragment.getParentActivity().checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-                parentFragment.getParentActivity().requestPermissions(new String[]{Manifest.permission.CAMERA}, 19);
-                return;
-            }
-            Intent takeVideoIntent = new Intent(MediaStore.ACTION_VIDEO_CAPTURE);
-            File video = AndroidUtilities.generateVideoPath();
-            if (video != null) {
-                if (Build.VERSION.SDK_INT >= 24) {
-                    takeVideoIntent.putExtra(MediaStore.EXTRA_OUTPUT, FileProvider.getUriForFile(parentFragment.getParentActivity(), ApplicationLoader.getApplicationId() + ".provider", video));
-                    takeVideoIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                    takeVideoIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                } else {
-                    takeVideoIntent.putExtra(MediaStore.EXTRA_OUTPUT, Uri.fromFile(video));
-                }
-                takeVideoIntent.putExtra("android.intent.extras.CAMERA_FACING", 1);
-                takeVideoIntent.putExtra("android.intent.extras.LENS_FACING_FRONT", 1);
-                takeVideoIntent.putExtra("android.intent.extra.USE_FRONT_CAMERA", true);
-                takeVideoIntent.putExtra(MediaStore.EXTRA_DURATION_LIMIT, 10);
-                currentPicturePath = video.getAbsolutePath();
-            }
-            parentFragment.startActivityForResult(takeVideoIntent, 15);
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
+        openCameraInternal(true);
     }
 
     public void onRequestPermissionsResultFragment(int requestCode, String[] permissions, int[] grantResults) {

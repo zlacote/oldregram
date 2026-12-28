@@ -34,8 +34,6 @@ public class RadialProgress {
     private View parent;
     private float animatedAlphaValue = 1.0f;
 
-    private boolean previousCheckDrawable;
-
     private boolean currentMiniWithRound;
     private boolean previousMiniWithRound;
     private boolean currentWithRound;
@@ -178,7 +176,7 @@ public class RadialProgress {
         lastUpdateTime = newTime;
         if (checkBackgroundDrawable != null && (currentDrawable == checkBackgroundDrawable || previousDrawable == checkBackgroundDrawable)) {
             if (checkDrawable.updateAnimation(dt)) {
-                invalidateParent();
+                invalidateParent(parent, progressRect);
             }
         }
 
@@ -196,7 +194,7 @@ public class RadialProgress {
                         animatedProgressValue = animationProgressStart + progressDiff * decelerateInterpolator.getInterpolation(currentProgressTime / 300.0f);
                     }
                 }
-                invalidateParent();
+                invalidateParent(parent, progressRect);
             }
             if (drawMiniProgress) {
                 if (animatedProgressValue >= 1 && previousMiniDrawable != null) {
@@ -206,7 +204,7 @@ public class RadialProgress {
                         previousMiniDrawable = null;
                         drawMiniProgress = currentMiniDrawable != null;
                     }
-                    invalidateParent();
+                    invalidateParent(parent, progressRect);
                 }
             } else {
                 if (animatedProgressValue >= 1 && previousDrawable != null) {
@@ -215,7 +213,7 @@ public class RadialProgress {
                         animatedAlphaValue = 0.0f;
                         previousDrawable = null;
                     }
-                    invalidateParent();
+                    invalidateParent(parent, progressRect);
                 }
             }
         } else {
@@ -227,7 +225,7 @@ public class RadialProgress {
                         previousMiniDrawable = null;
                         drawMiniProgress = currentMiniDrawable != null;
                     }
-                    invalidateParent();
+                    invalidateParent(parent, progressRect);
                 }
             } else {
                 if (previousDrawable != null) {
@@ -236,7 +234,7 @@ public class RadialProgress {
                         animatedAlphaValue = 0.0f;
                         previousDrawable = null;
                     }
-                    invalidateParent();
+                    invalidateParent(parent, progressRect);
                 }
             }
         }
@@ -283,10 +281,10 @@ public class RadialProgress {
         currentProgress = value;
         currentProgressTime = 0;
 
-        invalidateParent();
+        invalidateParent(parent, progressRect);
     }
 
-    private void invalidateParent() {
+    static void invalidateParent(View parent, RectF progressRect) {
         int offset = AndroidUtilities.dp(2);
         parent.invalidate((int) progressRect.left - offset, (int) progressRect.top - offset, (int) progressRect.right + offset * 2, (int) progressRect.bottom + offset * 2);
     }
@@ -324,7 +322,7 @@ public class RadialProgress {
         if (!animated) {
             parent.invalidate();
         } else {
-            invalidateParent();
+            invalidateParent(parent, progressRect);
         }
     }
 
@@ -353,7 +351,7 @@ public class RadialProgress {
         if (!animated) {
             parent.invalidate();
         } else {
-            invalidateParent();
+            invalidateParent(parent, progressRect);
         }
     }
 

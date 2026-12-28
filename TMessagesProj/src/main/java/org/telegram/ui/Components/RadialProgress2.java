@@ -29,8 +29,6 @@ public class RadialProgress2 {
     private RectF progressRect = new RectF();
     private View parent;
 
-    private boolean previousCheckDrawable;
-
     private boolean drawMiniIcon;
     private int progressColor = 0xffffffff;
     private Paint miniProgressBackgroundPaint;
@@ -114,7 +112,7 @@ public class RadialProgress2 {
         backgroundStroke = value;
         circlePaint.setStrokeWidth(value);
         circlePaint.setStyle(Paint.Style.STROKE);
-        invalidateParent();
+        RadialProgress.invalidateParent(parent, progressRect);
     }
 
     public int getRadius() {
@@ -131,12 +129,16 @@ public class RadialProgress2 {
         miniMediaActionDrawable.setBackgroundGradientDrawable(drawable);
     }
 
+    private String getOverlaySize() {
+        return String.format(Locale.US, "%d_%d", circleRadius * 2, circleRadius * 2);
+    }
+
     public void setImageOverlay(TLRPC.PhotoSize image, TLRPC.Document document, Object parentObject) {
-        overlayImageView.setImage(ImageLocation.getForDocument(image, document), String.format(Locale.US, "%d_%d", circleRadius * 2, circleRadius * 2), null, null, parentObject, 1);
+        overlayImageView.setImage(ImageLocation.getForDocument(image, document), getOverlaySize(), null, null, parentObject, 1);
     }
 
     public void setImageOverlay(String url) {
-        overlayImageView.setImage(url, url != null ? String.format(Locale.US, "%d_%d", circleRadius * 2, circleRadius * 2) : null, null, null, -1);
+        overlayImageView.setImage(url, url != null ? getOverlaySize() : null, null, null, -1);
     }
 
     public void onAttachedToWindow() {
@@ -211,10 +213,7 @@ public class RadialProgress2 {
         return drawMiniIcon ? miniMediaActionDrawable.getProgress() : mediaActionDrawable.getProgress();
     }
 
-    private void invalidateParent() {
-        int offset = AndroidUtilities.dp(2);
-        parent.invalidate((int) progressRect.left - offset, (int) progressRect.top - offset, (int) progressRect.right + offset * 2, (int) progressRect.bottom + offset * 2);
-    }
+
 
     public int getIcon() {
         return mediaActionDrawable.getCurrentIcon();
@@ -232,7 +231,7 @@ public class RadialProgress2 {
         if (!animated) {
             parent.invalidate();
         } else {
-            invalidateParent();
+            RadialProgress.invalidateParent(parent, progressRect);
         }
     }
 
@@ -255,7 +254,7 @@ public class RadialProgress2 {
         if (!animated) {
             parent.invalidate();
         } else {
-            invalidateParent();
+            RadialProgress.invalidateParent(parent, progressRect);
         }
     }
 
@@ -283,7 +282,7 @@ public class RadialProgress2 {
         } else {
             isPressed = value;
         }
-        invalidateParent();
+        RadialProgress.invalidateParent(parent, progressRect);
     }
 
     public void setOverrideAlpha(float alpha) {

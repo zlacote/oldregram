@@ -44,7 +44,6 @@ import com.exteragram.messenger.ExteraConfig;
 public class ReactionsLayoutInBubble {
 
     private final static int ANIMATION_TYPE_IN = 1;
-    private final static int ANIMATION_TYPE_OUT = 2;
     private final static int ANIMATION_TYPE_MOVE = 3;
     public float drawServiceShaderBackground;
 

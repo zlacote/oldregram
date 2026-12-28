@@ -399,32 +399,30 @@ public final class BulletinFactory {
         return create(layout, Bulletin.DURATION_LONG);
     }
 
-    public Bulletin createEmojiBulletin(TLRPC.Document document, CharSequence text, CharSequence button, Runnable onButtonClick) {
-        final Bulletin.LottieLayout layout = new Bulletin.LottieLayout(getContext(), resourcesProvider);
+    private void setupEmojiLayout(Bulletin.LottieLayout layout, TLRPC.Document document, boolean roundRadius) {
         if (MessageObject.isTextColorEmoji(document)) {
             layout.imageView.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_undo_infoColor), PorterDuff.Mode.SRC_IN));
         }
         layout.setAnimation(document, 36, 36);
-        if (layout.imageView.getImageReceiver() != null) {
+        if (roundRadius && layout.imageView.getImageReceiver() != null) {
             layout.imageView.getImageReceiver().setRoundRadius(AndroidUtilities.dp(4));
         }
-        layout.textView.setText(text);
         layout.textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         layout.textView.setSingleLine(false);
         layout.textView.setMaxLines(3);
+    }
+
+    public Bulletin createEmojiBulletin(TLRPC.Document document, CharSequence text, CharSequence button, Runnable onButtonClick) {
+        final Bulletin.LottieLayout layout = new Bulletin.LottieLayout(getContext(), resourcesProvider);
+        setupEmojiLayout(layout, document, true);
+        layout.textView.setText(text);
         layout.setButton(new Bulletin.UndoButton(getContext(), true, resourcesProvider).setText(button).setUndoAction(onButtonClick));
         return create(layout, Bulletin.DURATION_LONG);
     }
 
     public Bulletin createEmojiLoadingBulletin(TLRPC.Document document, CharSequence text, CharSequence button, Runnable onButtonClick) {
         final Bulletin.LoadingLottieLayout layout = new Bulletin.LoadingLottieLayout(getContext(), resourcesProvider);
-        if (MessageObject.isTextColorEmoji(document)) {
-            layout.imageView.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_undo_infoColor), PorterDuff.Mode.SRC_IN));
-        }
-        layout.setAnimation(document, 36, 36);
-        layout.textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        layout.textView.setSingleLine(false);
-        layout.textView.setMaxLines(3);
+        setupEmojiLayout(layout, document, false);
         layout.textLoadingView.setText(text);
         layout.textLoadingView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         layout.textLoadingView.setSingleLine(false);
@@ -567,14 +565,8 @@ public final class BulletinFactory {
         return create(layout, Bulletin.DURATION_SHORT);
     }
 
-    public Bulletin createCaptionLimitBulletin(int count, Runnable callback) {
-        Bulletin.LottieLayout layout = new Bulletin.LottieLayout(getContext(), null);
-        layout.setAnimation(R.raw.caption_limit);
-        String str = LocaleController.formatPluralString("ChannelCaptionLimitPremiumPromo", count);
-        SpannableStringBuilder spannable = SpannableStringBuilder.valueOf(AndroidUtilities.replaceTags(str));
-        int indexStart = str.indexOf('*'), indexEnd = str.indexOf('*', indexStart + 1);
-        spannable.replace(indexStart, indexEnd + 1, str.substring(indexStart + 1, indexEnd));
-        spannable.setSpan(new ClickableSpan() {
+    private static ClickableSpan createActionSpan(Runnable callback) {
+        return new ClickableSpan() {
             @Override
             public void onClick(@NonNull View widget) {
                 callback.run();
@@ -585,7 +577,17 @@ public final class BulletinFactory {
                 super.updateDrawState(ds);
                 ds.setUnderlineText(false);
             }
-        }, indexStart, indexEnd - 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        };
+    }
+
+    public Bulletin createCaptionLimitBulletin(int count, Runnable callback) {
+        Bulletin.LottieLayout layout = new Bulletin.LottieLayout(getContext(), null);
+        layout.setAnimation(R.raw.caption_limit);
+        String str = LocaleController.formatPluralString("ChannelCaptionLimitPremiumPromo", count);
+        SpannableStringBuilder spannable = SpannableStringBuilder.valueOf(AndroidUtilities.replaceTags(str));
+        int indexStart = str.indexOf('*'), indexEnd = str.indexOf('*', indexStart + 1);
+        spannable.replace(indexStart, indexEnd + 1, str.substring(indexStart + 1, indexEnd));
+        spannable.setSpan(createActionSpan(callback), indexStart, indexEnd - 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
         layout.textView.setText(spannable);
         layout.textView.setSingleLine(false);
         layout.textView.setMaxLines(3);
@@ -600,18 +602,7 @@ public final class BulletinFactory {
         int indexStart = str.indexOf('*'), indexEnd = str.lastIndexOf('*');
         if (indexStart >= 0) {
             spannable.replace(indexStart, indexEnd + 1, str.substring(indexStart + 1, indexEnd));
-            spannable.setSpan(new ClickableSpan() {
-                @Override
-                public void onClick(@NonNull View widget) {
-                    fragment.presentFragment(new PremiumPreviewFragment("settings"));
-                }
-
-                @Override
-                public void updateDrawState(@NonNull TextPaint ds) {
-                    super.updateDrawState(ds);
-                    ds.setUnderlineText(false);
-                }
-            }, indexStart, indexEnd - 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+            spannable.setSpan(createActionSpan(() -> fragment.presentFragment(new PremiumPreviewFragment("settings"))), indexStart, indexEnd - 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         layout.textView.setText(spannable);
         layout.textView.setSingleLine(false);
@@ -653,18 +644,14 @@ public final class BulletinFactory {
         if (!AndroidUtilities.shouldShowClipboardToast()) {
             return new Bulletin.EmptyBulletin();
         }
-        if (isPrivate) {
-            final Bulletin.TwoLineLottieLayout layout = new Bulletin.TwoLineLottieLayout(getContext(), resourcesProvider);
-            layout.setAnimation(R.raw.voip_invite, 36, 36, "Wibe", "Circle");
-            layout.titleTextView.setText(LocaleController.getString("LinkCopied", R.string.LinkCopied));
-            layout.subtitleTextView.setText(LocaleController.getString("LinkCopiedPrivateInfo", R.string.LinkCopiedPrivateInfo));
-            return create(layout, Bulletin.DURATION_LONG);
-        } else {
-            final Bulletin.LottieLayout layout = new Bulletin.LottieLayout(getContext(), resourcesProvider);
-            layout.setAnimation(R.raw.voip_invite, 36, 36, "Wibe", "Circle");
-            layout.textView.setText(LocaleController.getString("LinkCopied", R.string.LinkCopied));
-            return create(layout, Bulletin.DURATION_SHORT);
+        if (!isPrivate) {
+            return createCopyLinkBulletin(LocaleController.getString("LinkCopied", R.string.LinkCopied), resourcesProvider);
         }
+        final Bulletin.TwoLineLottieLayout layout = new Bulletin.TwoLineLottieLayout(getContext(), resourcesProvider);
+        layout.setAnimation(R.raw.voip_invite, 36, 36, "Wibe", "Circle");
+        layout.titleTextView.setText(LocaleController.getString("LinkCopied", R.string.LinkCopied));
+        layout.subtitleTextView.setText(LocaleController.getString("LinkCopiedPrivateInfo", R.string.LinkCopiedPrivateInfo));
+        return create(layout, Bulletin.DURATION_LONG);
     }
 
     @CheckResult
@@ -747,6 +734,12 @@ public final class BulletinFactory {
                 throw new IllegalArgumentException();
         }
 
+        setMuteAnimation(layout, mute, muteFor);
+        layout.textView.setText(text);
+        return Bulletin.make(fragment, layout, Bulletin.DURATION_SHORT);
+    }
+
+    private static void setMuteAnimation(Bulletin.LottieLayout layout, boolean mute, boolean muteFor) {
         if (muteFor) {
             layout.setAnimation(R.raw.mute_for);
         } else if (mute) {
@@ -754,9 +747,6 @@ public final class BulletinFactory {
         } else {
             layout.setAnimation(R.raw.ic_unmute, "BODY", "Wibe Big", "Wibe Big 3", "Wibe Small");
         }
-
-        layout.textView.setText(text);
-        return Bulletin.make(fragment, layout, Bulletin.DURATION_SHORT);
     }
 
     @CheckResult
@@ -767,11 +757,7 @@ public final class BulletinFactory {
                 LocaleController.formatPluralString("NotificationsMutedHintChats", chatsCount) :
                 LocaleController.formatPluralString("NotificationsUnmutedHintChats", chatsCount)
         );
-        if (mute) {
-            layout.setAnimation(R.raw.ic_mute, "Body Main", "Body Top", "Line", "Curve Big", "Curve Small");
-        } else {
-            layout.setAnimation(R.raw.ic_unmute, "BODY", "Wibe Big", "Wibe Big 3", "Wibe Small");
-        }
+        setMuteAnimation(layout, mute, false);
         return Bulletin.make(fragment, layout, Bulletin.DURATION_SHORT);
     }
 
@@ -828,20 +814,21 @@ public final class BulletinFactory {
         return of(containerLayout, null).createDownloadBulletin(video ? (amount > 1 ? FileType.VIDEOS : FileType.VIDEO) : (amount > 1 ? FileType.PHOTOS : FileType.PHOTO), amount, backgroundColor, textColor);
     }
 
-    @CheckResult
-    public static Bulletin createPromoteToAdminBulletin(BaseFragment fragment, String userFirstName) {
+    private static Bulletin createAdminBulletin(BaseFragment fragment, String userFirstName, String localeKey, int localeRes) {
         final Bulletin.LottieLayout layout = new Bulletin.LottieLayout(fragment.getParentActivity(), fragment.getResourceProvider());
         layout.setAnimation(R.raw.ic_admin, "Shield");
-        layout.textView.setText(AndroidUtilities.replaceTags(LocaleController.formatString("UserSetAsAdminHint", R.string.UserSetAsAdminHint, userFirstName)));
+        layout.textView.setText(AndroidUtilities.replaceTags(LocaleController.formatString(localeKey, localeRes, userFirstName)));
         return Bulletin.make(fragment, layout, Bulletin.DURATION_SHORT);
     }
 
     @CheckResult
+    public static Bulletin createPromoteToAdminBulletin(BaseFragment fragment, String userFirstName) {
+        return createAdminBulletin(fragment, userFirstName, "UserSetAsAdminHint", R.string.UserSetAsAdminHint);
+    }
+
+    @CheckResult
     public static Bulletin createAddedAsAdminBulletin(BaseFragment fragment, String userFirstName) {
-        final Bulletin.LottieLayout layout = new Bulletin.LottieLayout(fragment.getParentActivity(), fragment.getResourceProvider());
-        layout.setAnimation(R.raw.ic_admin, "Shield");
-        layout.textView.setText(AndroidUtilities.replaceTags(LocaleController.formatString("UserAddedAsAdminHint", R.string.UserAddedAsAdminHint, userFirstName)));
-        return Bulletin.make(fragment, layout, Bulletin.DURATION_SHORT);
+        return createAdminBulletin(fragment, userFirstName, "UserAddedAsAdminHint", R.string.UserAddedAsAdminHint);
     }
 
     @CheckResult
@@ -870,6 +857,10 @@ public final class BulletinFactory {
             hapticDelay = 300;
         }
         layout.textView.setText(text);
+        return createHapticBulletin(containerLayout, layout, hapticDelay);
+    }
+
+    private static Bulletin createHapticBulletin(FrameLayout containerLayout, Bulletin.LottieLayout layout, int hapticDelay) {
         if (hapticDelay > 0) {
             layout.postDelayed(() -> {
                 layout.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
@@ -920,12 +911,7 @@ public final class BulletinFactory {
             hapticDelay = 300;
         }
         layout.textView.setText(text);
-        if (hapticDelay > 0) {
-            layout.postDelayed(() -> {
-                layout.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-            }, hapticDelay);
-        }
-        return Bulletin.make(containerLayout, layout, Bulletin.DURATION_SHORT);
+        return createHapticBulletin(containerLayout, layout, hapticDelay);
     }
 
     @CheckResult

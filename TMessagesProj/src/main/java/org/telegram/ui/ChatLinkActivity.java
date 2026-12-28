@@ -73,7 +73,6 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
 
     private ArrayList<TLRPC.Chat> chats = new ArrayList<>();
     private boolean loadingChats;
-    private boolean waitingForChatCreate;
     private boolean chatsLoaded;
 
     private JoinToSendSettingsView joinToSendSettings;

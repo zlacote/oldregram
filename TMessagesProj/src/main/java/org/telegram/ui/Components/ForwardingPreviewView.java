@@ -361,9 +361,7 @@ public class ForwardingPreviewView extends FrameLayout {
 
             Runnable finishRunnable;
 
-            @Override
-            protected void onAllAnimationsDone() {
-                super.onAllAnimationsDone();
+            private void finishScrollAnimation() {
                 if (finishRunnable != null) {
                     AndroidUtilities.cancelRunOnUIThread(finishRunnable);
                 }
@@ -373,6 +371,12 @@ public class ForwardingPreviewView extends FrameLayout {
                         scrollAnimationIndex = -1;
                     }
                 });
+            }
+
+            @Override
+            protected void onAllAnimationsDone() {
+                super.onAllAnimationsDone();
+                finishScrollAnimation();
 
                 if (updateAfterAnimations) {
                     updateAfterAnimations = false;
@@ -383,15 +387,7 @@ public class ForwardingPreviewView extends FrameLayout {
             @Override
             public void endAnimations() {
                 super.endAnimations();
-                if (finishRunnable != null) {
-                    AndroidUtilities.cancelRunOnUIThread(finishRunnable);
-                }
-                AndroidUtilities.runOnUIThread(finishRunnable = () -> {
-                    if (scrollAnimationIndex != -1) {
-                        NotificationCenter.getInstance(currentAccount).onAnimationFinish(scrollAnimationIndex);
-                        scrollAnimationIndex = -1;
-                    }
-                });
+                finishScrollAnimation();
             }
         });
         chatListView.setOnScrollListener(new RecyclerView.OnScrollListener() {

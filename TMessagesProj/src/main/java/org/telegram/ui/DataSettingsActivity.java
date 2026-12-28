@@ -82,17 +82,11 @@ public class DataSettingsActivity extends BaseFragment {
     private int usageSection2Row;
     private int streamSectionRow;
     private int enableStreamRow;
-    private int enableCacheStreamRow;
     private int enableAllStreamRow;
     private int enableMkvRow;
     private int enableAllStreamInfoRow;
-    private int autoplayHeaderRow = -1;
-    private int autoplayGifsRow = -1;
-    private int autoplayVideoRow = -1;
-    private int autoplaySectionRow = -1;
     private int callsSectionRow;
     private int useLessDataForCallsRow;
-    private int quickRepliesRow = -1;
     private int callsSection2Row;
     private int proxySectionRow;
     private int proxyRow;
@@ -166,10 +160,6 @@ public class DataSettingsActivity extends BaseFragment {
         saveToGalleryChannelsRow = rowCount++;
         saveToGalleryDividerRow = rowCount++;
 
-//        autoplayHeaderRow = rowCount++;
-//        autoplayGifsRow = rowCount++;
-//        autoplayVideoRow = rowCount++;
-//        autoplaySectionRow = rowCount++;
         streamSectionRow = rowCount++;
         enableStreamRow = rowCount++;
         if (BuildVars.DEBUG_VERSION) {
@@ -181,10 +171,8 @@ public class DataSettingsActivity extends BaseFragment {
         }
         enableAllStreamInfoRow = rowCount++;
 
-        enableCacheStreamRow = -1;//rowCount++;
         callsSectionRow = rowCount++;
         useLessDataForCallsRow = rowCount++;
-//        quickRepliesRow = rowCount++;
         callsSection2Row = rowCount++;
         proxySectionRow = rowCount++;
         proxyRow = rowCount++;
@@ -555,22 +543,6 @@ public class DataSettingsActivity extends BaseFragment {
                 SharedConfig.toggleStreamMkv();
                 TextCheckCell textCheckCell = (TextCheckCell) view;
                 textCheckCell.setChecked(SharedConfig.streamMkv);
-            } else if (position == enableCacheStreamRow) {
-                SharedConfig.toggleSaveStreamMedia();
-                TextCheckCell textCheckCell = (TextCheckCell) view;
-                textCheckCell.setChecked(SharedConfig.saveStreamMedia);
-            } else if (position == quickRepliesRow) {
-                presentFragment(new QuickRepliesSettingsActivity());
-            } else if (position == autoplayGifsRow) {
-                SharedConfig.toggleAutoplayGifs();
-                if (view instanceof TextCheckCell) {
-                    ((TextCheckCell) view).setChecked(SharedConfig.isAutoplayGifs());
-                }
-            } else if (position == autoplayVideoRow) {
-                SharedConfig.toggleAutoplayVideo();
-                if (view instanceof TextCheckCell) {
-                    ((TextCheckCell) view).setChecked(SharedConfig.isAutoplayVideo());
-                }
             } else if (position == clearDraftsRow) {
                 AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
                 builder.setTitle(LocaleController.getString("AreYouSureClearDraftsTitle", R.string.AreYouSureClearDraftsTitle));
@@ -718,9 +690,6 @@ public class DataSettingsActivity extends BaseFragment {
                         textCell.setCanDisable(true);
                         textCell.setTextColor(Theme.getColor(Theme.key_text_RedRegular));
                         textCell.setText(LocaleController.getString("ResetAutomaticMediaDownload", R.string.ResetAutomaticMediaDownload), false);
-                    } else if (position == quickRepliesRow){
-                        textCell.setIcon(0);
-                        textCell.setText(LocaleController.getString("VoipQuickReplies", R.string.VoipQuickReplies), false);
                     } else if (position == clearDraftsRow) {
                         textCell.setIcon(0);
                         textCell.setText(LocaleController.getString("PrivacyDeleteCloudDrafts", R.string.PrivacyDeleteCloudDrafts), false);
@@ -739,8 +708,6 @@ public class DataSettingsActivity extends BaseFragment {
                         headerCell.setText(LocaleController.getString("Proxy", R.string.Proxy));
                     } else if (position == streamSectionRow) {
                         headerCell.setText(LocaleController.getString("Streaming", R.string.Streaming));
-                    } else if (position == autoplayHeaderRow) {
-                        headerCell.setText(LocaleController.getString("AutoplayMedia", R.string.AutoplayMedia));
                     } else if (position == saveToGallerySectionRow) {
                         headerCell.setText(LocaleController.getString("SaveToGallerySettings", R.string.SaveToGallerySettings));
                     }
@@ -750,16 +717,10 @@ public class DataSettingsActivity extends BaseFragment {
                     TextCheckCell checkCell = (TextCheckCell) holder.itemView;
                     if (position == enableStreamRow) {
                         checkCell.setTextAndCheck(LocaleController.getString("EnableStreaming", R.string.EnableStreaming), SharedConfig.streamMedia, enableAllStreamRow != -1);
-                    } else if (position == enableCacheStreamRow) {
-                        //checkCell.setTextAndCheck(LocaleController.getString("CacheStreamFile", R.string.CacheStreamFile), SharedConfig.saveStreamMedia, true);
                     } else if (position == enableMkvRow) {
                         checkCell.setTextAndCheck("(beta only) Show MKV as Video", SharedConfig.streamMkv, true);
                     } else if (position == enableAllStreamRow) {
                         checkCell.setTextAndCheck("(beta only) Stream All Videos", SharedConfig.streamAllVideo, false);
-                    } else if (position == autoplayGifsRow) {
-                        checkCell.setTextAndCheck(LocaleController.getString("AutoplayGIF", R.string.AutoplayGIF), SharedConfig.isAutoplayGifs(), true);
-                    } else if (position == autoplayVideoRow) {
-                        checkCell.setTextAndCheck(LocaleController.getString("AutoplayVideo", R.string.AutoplayVideo), SharedConfig.isAutoplayVideo(), false);
                     }
                     break;
                 }
@@ -864,25 +825,19 @@ public class DataSettingsActivity extends BaseFragment {
             if (viewType == 3) {
                 TextCheckCell checkCell = (TextCheckCell) holder.itemView;
                 int position = holder.getAdapterPosition();
-                if (position == enableCacheStreamRow) {
-                    checkCell.setChecked(SharedConfig.saveStreamMedia);
-                } else if (position == enableStreamRow) {
+                if (position == enableStreamRow) {
                     checkCell.setChecked(SharedConfig.streamMedia);
                 } else if (position == enableAllStreamRow) {
                     checkCell.setChecked(SharedConfig.streamAllVideo);
                 } else if (position == enableMkvRow) {
                     checkCell.setChecked(SharedConfig.streamMkv);
-                } else if (position == autoplayGifsRow) {
-                    checkCell.setChecked(SharedConfig.isAutoplayGifs());
-                } else if (position == autoplayVideoRow) {
-                    checkCell.setChecked(SharedConfig.isAutoplayVideo());
                 }
             }
         }
 
         public boolean isRowEnabled(int position) {
             return position == mobileRow || position == roamingRow || position == wifiRow || position == storageUsageRow || position == useLessDataForCallsRow || position == dataUsageRow || position == proxyRow || position == clearDraftsRow ||
-                    position == enableCacheStreamRow || position == enableStreamRow || position == enableAllStreamRow || position == enableMkvRow || position == quickRepliesRow || position == autoplayVideoRow || position == autoplayGifsRow ||
+                    position == enableStreamRow || position == enableAllStreamRow || position == enableMkvRow ||
                     position == storageNumRow || position == saveToGalleryGroupsRow || position == saveToGalleryPeerRow || position == saveToGalleryChannelsRow || position == resetDownloadRow;
         }
 
@@ -930,11 +885,11 @@ public class DataSettingsActivity extends BaseFragment {
 
         @Override
         public int getItemViewType(int position) {
-            if (position == mediaDownloadSection2Row || position == usageSection2Row || position == callsSection2Row || position == proxySection2Row || position == autoplaySectionRow || position == clearDraftsSectionRow || position == saveToGalleryDividerRow) {
+            if (position == mediaDownloadSection2Row || position == usageSection2Row || position == callsSection2Row || position == proxySection2Row || position == clearDraftsSectionRow || position == saveToGalleryDividerRow) {
                 return 0;
-            } else if (position == mediaDownloadSectionRow || position == streamSectionRow || position == callsSectionRow || position == usageSectionRow || position == proxySectionRow || position == autoplayHeaderRow || position == saveToGallerySectionRow) {
+            } else if (position == mediaDownloadSectionRow || position == streamSectionRow || position == callsSectionRow || position == usageSectionRow || position == proxySectionRow || position == saveToGallerySectionRow) {
                 return 2;
-            } else if (position == enableCacheStreamRow || position == enableStreamRow || position == enableAllStreamRow || position == enableMkvRow || position == autoplayGifsRow || position == autoplayVideoRow) {
+            } else if (position == enableStreamRow || position == enableAllStreamRow || position == enableMkvRow) {
                 return 3;
             } else if (position == enableAllStreamInfoRow) {
                 return 4;

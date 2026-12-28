@@ -73,7 +73,6 @@ public class CachedMediaLayout extends FrameLayout implements NestedSizeNotifier
     private static final int PAGE_TYPE_MEDIA = 1;
     private static final int PAGE_TYPE_DOCUMENTS = 2;
     private static final int PAGE_TYPE_MUSIC = 3;
-    private static final int PAGE_TYPE_VOICE = 4;
 
     private static final int VIEW_TYPE_CHAT = 1;
     private static final int VIEW_TYPE_FILE_ENTRY = 2;
@@ -92,7 +91,7 @@ public class CachedMediaLayout extends FrameLayout implements NestedSizeNotifier
     CacheModel cacheModel;
     ViewPagerFixed viewPagerFixed;
 
-    Page[] allPages = new Page[5];
+    Page[] allPages = new Page[4];
 
     BasePlaceProvider placeProvider;
     private int bottomPadding;
@@ -106,7 +105,6 @@ public class CachedMediaLayout extends FrameLayout implements NestedSizeNotifier
         allPages[PAGE_TYPE_MEDIA] = new Page(LocaleController.getString("MediaTab", R.string.MediaTab), PAGE_TYPE_MEDIA, new MediaAdapter());
         allPages[PAGE_TYPE_DOCUMENTS] = new Page(LocaleController.getString("SharedFilesTab2", R.string.SharedFilesTab2), PAGE_TYPE_DOCUMENTS, new DocumentsAdapter());
         allPages[PAGE_TYPE_MUSIC] = new Page(LocaleController.getString("Music", R.string.Music), PAGE_TYPE_MUSIC, new MusicAdapter());
-        //   allPages[PAGE_TYPE_VOICE] = new Page(LocaleController.getString("Voice", R.string.Voice), PAGE_TYPE_VOICE, new VoiceAdapter());
 
         for (int i = 0; i < allPages.length; i++) {
             if (allPages[i] == null) {
@@ -383,8 +381,6 @@ public class CachedMediaLayout extends FrameLayout implements NestedSizeNotifier
                     pages.add(allPages[i]);
                 } else if (allPages[i].type == PAGE_TYPE_MUSIC && !cacheModel.music.isEmpty()) {
                     pages.add(allPages[i]);
-                } else if (allPages[i].type == PAGE_TYPE_VOICE && !cacheModel.voice.isEmpty()) {
-                    pages.add(allPages[i]);
                 }
             }
         }
@@ -494,10 +490,11 @@ public class CachedMediaLayout extends FrameLayout implements NestedSizeNotifier
         }
 
         abstract void update();
+    }
 
-        public ArrayList<Object> getPhotos() {
-            return null;
-        }
+    private void handleFileCheckBoxPressed(View cell) {
+        CacheModel.FileInfo file = (CacheModel.FileInfo) cell.getTag();
+        delegate.onItemSelected(null, file, true);
     }
 
     private class DialogsAdapter extends BaseAdapter {
@@ -593,8 +590,6 @@ public class CachedMediaLayout extends FrameLayout implements NestedSizeNotifier
                     files = cacheModel.documents;
                 } else if (type == PAGE_TYPE_MUSIC) {
                     files = cacheModel.music;
-                } else if (type == PAGE_TYPE_VOICE) {
-                    files = cacheModel.voice;
                 }
                 if (files != null) {
                     for (int i = 0; i < files.size(); i++) {
@@ -672,8 +667,7 @@ public class CachedMediaLayout extends FrameLayout implements NestedSizeNotifier
             SharedPhotoVideoCell2 view = new SharedPhotoVideoCell2(parent.getContext(), sharedResources, parentFragment.getCurrentAccount()) {
                 @Override
                 public void onCheckBoxPressed() {
-                    CacheModel.FileInfo file = (CacheModel.FileInfo) getTag();
-                    delegate.onItemSelected(null, file, true);
+                    CachedMediaLayout.this.handleFileCheckBoxPressed(this);
                 }
             };
             view.setStyle(SharedPhotoVideoCell2.STYLE_CACHE);
@@ -708,7 +702,6 @@ public class CachedMediaLayout extends FrameLayout implements NestedSizeNotifier
             return false;
         }
 
-        @Override
         public ArrayList<Object> getPhotos() {
             return photoEntries;
         }
@@ -720,25 +713,13 @@ public class CachedMediaLayout extends FrameLayout implements NestedSizeNotifier
             super(PAGE_TYPE_DOCUMENTS);
         }
 
-        ArrayList<Object> photoEntries = new ArrayList<>();
-
-        @Override
-        void update() {
-            super.update();
-            photoEntries.clear();
-            for (int i = 0; i < itemInners.size(); i++) {
-                photoEntries.add(new MediaController.PhotoEntry(0, 0, 0, itemInners.get(i).file.file.getPath(), 0, itemInners.get(i).file.type == TYPE_VIDEOS, 0, 0, 0));
-            }
-        }
-
         @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             CacheCell cacheCell = new CacheCell(parent.getContext()) {
                 @Override
                 public void onCheckBoxPressed() {
-                    CacheModel.FileInfo file = (CacheModel.FileInfo) getTag();
-                    delegate.onItemSelected(null, file, true);
+                    CachedMediaLayout.this.handleFileCheckBoxPressed(this);
                 }
             };
             cacheCell.type = TYPE_DOCUMENTS;
@@ -767,11 +748,6 @@ public class CachedMediaLayout extends FrameLayout implements NestedSizeNotifier
             cacheCell.checkBox.setChecked(cacheModel.isSelected(file), animated);
         }
 
-        @Override
-        public ArrayList<Object> getPhotos() {
-            return photoEntries;
-        }
-
     }
 
     private class MusicAdapter extends BaseFilesAdapter {
@@ -786,8 +762,7 @@ public class CachedMediaLayout extends FrameLayout implements NestedSizeNotifier
             CacheCell cacheCell = new CacheCell(parent.getContext()) {
                 @Override
                 public void onCheckBoxPressed() {
-                    CacheModel.FileInfo file = (CacheModel.FileInfo) getTag();
-                    delegate.onItemSelected(null, file, true);
+                    CachedMediaLayout.this.handleFileCheckBoxPressed(this);
                 }
             };
             cacheCell.type = TYPE_MUSIC;
@@ -963,31 +938,6 @@ public class CachedMediaLayout extends FrameLayout implements NestedSizeNotifier
                 return object;
             }
             return null;
-        }
-    }
-
-    private class VoiceAdapter extends BaseFilesAdapter {
-
-        private VoiceAdapter() {
-            super(PAGE_TYPE_VOICE);
-        }
-
-        @NonNull
-        @Override
-        public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            SharedDocumentCell cell = new SharedDocumentCell(parent.getContext(), SharedDocumentCell.VIEW_TYPE_DEFAULT, null);
-            return new RecyclerListView.Holder(cell);
-        }
-
-        @Override
-        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-            SharedDocumentCell cell = (SharedDocumentCell) holder.itemView;
-            CacheModel.FileInfo file = itemInners.get(position).file;
-            boolean animated = file == cell.getTag();
-            cell.setTag(file);
-            cell.setTextAndValueAndTypeAndThumb(file.file.getName(), AndroidUtilities.formatFileSize(file.size), Utilities.getExtension(file.file.getName()), null, 0, true);
-            cell.setPhoto(file.file.getPath());
-            cell.setChecked(cacheModel.isSelected(file), animated);
         }
     }
 
