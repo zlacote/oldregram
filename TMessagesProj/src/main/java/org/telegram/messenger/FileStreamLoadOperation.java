@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 @OptIn(markerClass = UnstableApi.class)
 public class FileStreamLoadOperation implements DataSource, FileLoadOperationStream {
@@ -48,9 +49,9 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
     private long bytesRemaining;
     private long bytesTransferred;
     private long requestedLength;
-    private boolean opened;
+    private volatile boolean opened;
     private long currentOffset;
-    private CountDownLatch countDownLatch;
+    private volatile CountDownLatch countDownLatch;
     private RandomAccessFile file;
     private TLRPC.Document document;
     private Object parentObject;
@@ -99,10 +100,12 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
         TLRPC.TL_documentAttributeFilename filename = new TLRPC.TL_documentAttributeFilename();
         filename.file_name = uri.getQueryParameter("name");
         document.attributes.add(filename);
-        if (document.mime_type.startsWith("video")) {
-            document.attributes.add(new TLRPC.TL_documentAttributeVideo());
-        } else if (document.mime_type.startsWith("audio")) {
-            document.attributes.add(new TLRPC.TL_documentAttributeAudio());
+        if (document.mime_type != null) {
+            if (document.mime_type.startsWith("video")) {
+                document.attributes.add(new TLRPC.TL_documentAttributeVideo());
+            } else if (document.mime_type.startsWith("audio")) {
+                document.attributes.add(new TLRPC.TL_documentAttributeAudio());
+            }
         }
         allStreams.put(document.id, this);
         currentOffset = dataSpec.position;
@@ -132,8 +135,10 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
                 }
             }
         }
-        FileLog.e("FileStreamLoadOperation " + document.id + " open operation=" + loadOperation + " currentFile=" + currentFile + " file=" + file + " bytesRemaining=" + bytesRemaining + " me=" + this);
-        FileLog.e("FileStreamLoadOperation " + document.id + " " + MessageObject.getVideoWidth(document) + "x" + MessageObject.getVideoWidth(document) + " mime_type="+document.mime_type+" codec="+MessageObject.getVideoCodec(document)+" size="+ document.size);
+        if (BuildVars.LOGS_ENABLED) {
+            FileLog.d("FileStreamLoadOperation " + document.id + " open operation=" + loadOperation + " currentFile=" + currentFile + " file=" + file + " bytesRemaining=" + bytesRemaining + " me=" + this);
+            FileLog.d("FileStreamLoadOperation " + document.id + " " + MessageObject.getVideoWidth(document) + "x" + MessageObject.getVideoWidth(document) + " mime_type="+document.mime_type+" codec="+MessageObject.getVideoCodec(document)+" size="+ document.size);
+        }
         return bytesRemaining;
     }
 
@@ -160,19 +165,37 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
                 if (bytesRemaining < readLength) {
                     readLength = (int) bytesRemaining;
                 }
-                while ((availableLength == 0 && opened) || file == null) {
+                while (opened && (availableLength == 0 || file == null)) {
+                    if (loadOperation == null) {
+                        return C.RESULT_END_OF_INPUT;
+                    }
                     availableLength = (int) loadOperation.getDownloadedLengthFromOffset(currentOffset, readLength)[0];
                     if (availableLength == 0) {
-                        countDownLatch = new CountDownLatch(1);
+                        CountDownLatch latch = new CountDownLatch(1);
+                        countDownLatch = latch;
                         FileLoadOperation loadOperation = FileLoader.getInstance(currentAccount).loadStreamFile(this, document, null, parentObject, currentOffset, false, getCurrentPriority());
                         if (this.loadOperation != loadOperation) {
 //                            FileLog.e("FileStreamLoadOperation " + document.id + " read: changed operation!");
-                            this.loadOperation.removeStreamListener(this);
+                            if (this.loadOperation != null) {
+                                this.loadOperation.removeStreamListener(this);
+                            }
                             this.loadOperation = loadOperation;
                         }
 //                        FileLog.e("FileStreamLoadOperation " + document.id + " read sleeping.... Zzz");
-                        if (countDownLatch != null) {
-                            countDownLatch.await();
+                        if (!opened) {
+                            if (countDownLatch == latch) {
+                                countDownLatch = null;
+                            }
+                            break;
+                        }
+                        if (loadOperation == null) {
+                            if (countDownLatch == latch) {
+                                countDownLatch = null;
+                            }
+                            return C.RESULT_END_OF_INPUT;
+                        }
+                        latch.await(15, TimeUnit.SECONDS);
+                        if (countDownLatch == latch) {
                             countDownLatch = null;
                         }
                     }
@@ -246,7 +269,9 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
 
     @Override
     public void close() {
-        FileLog.e("FileStreamLoadOperation " + document.id + " close me=" + this);
+        if (BuildVars.LOGS_ENABLED && document != null) {
+            FileLog.d("FileStreamLoadOperation " + document.id + " close me=" + this);
+        }
         if (loadOperation != null) {
             loadOperation.removeStreamListener(this);
         }
@@ -259,15 +284,17 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
             file = null;
         }
         uri = null;
-        allStreams.remove(document.id);
+        if (document != null) {
+            allStreams.remove(document.id, this);
+        }
         if (opened) {
             opened = false;
             transferEnded();
         }
-        if (countDownLatch != null) {
-         //   FileLog.d("FileStreamLoadOperation count down");
-            countDownLatch.countDown();
-            countDownLatch = null;
+        CountDownLatch latch = countDownLatch;
+        countDownLatch = null;
+        if (latch != null) {
+            latch.countDown();
         }
     }
 
