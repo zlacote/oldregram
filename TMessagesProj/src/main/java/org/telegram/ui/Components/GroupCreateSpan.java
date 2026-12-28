@@ -29,6 +29,8 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import androidx.annotation.NonNull;
 import androidx.core.graphics.ColorUtils;
 
+import com.exteragram.messenger.ExteraConfig;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.ContactsController;
@@ -230,7 +232,7 @@ public class GroupCreateSpan extends View implements Theme.Colorable {
         }
 
         imageReceiver = new ImageReceiver();
-        imageReceiver.setRoundRadius(dp(16));
+        imageReceiver.setRoundRadius(ExteraConfig.getAvatarCorners(32));
         imageReceiver.setParentView(this);
         imageReceiver.setImageCoords(drawAvatarBackground ? 0 : dp(4), 0, dp(small ? 28 : 32), dp(small ? 28 : 32));
 
