@@ -11,16 +11,16 @@ package com.radolyn.ayugram;
 
 import android.text.TextUtils;
 import android.util.LongSparseArray;
+import android.util.SparseBooleanArray;
 import com.exteragram.messenger.utils.ChatUtils;
 import org.telegram.messenger.MessageObject;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.regex.Pattern;
 
 public class AyuFilter {
     private static ArrayList<Pattern> patterns;
-    private static LongSparseArray<HashMap<Integer, Boolean>> filteredCache;
+    private static LongSparseArray<SparseBooleanArray> filteredCache;
 
     public static void rebuildCache() {
         var filters = AyuConfig.getRegexFilters();
@@ -30,25 +30,22 @@ public class AyuFilter {
             flags |= Pattern.CASE_INSENSITIVE;
         }
 
-        patterns = new ArrayList<>();
+        var nextPatterns = new ArrayList<Pattern>(filters.size());
         for (var filter : filters) {
-            patterns.add(Pattern.compile(filter, flags));
+            nextPatterns.add(Pattern.compile(filter, flags));
         }
 
+        patterns = nextPatterns;
         filteredCache = new LongSparseArray<>();
     }
 
-    private static boolean isFiltered(CharSequence text) {
-        if (!AyuConfig.regexFiltersEnabled) {
-            return false;
-        }
-
+    private static boolean isFiltered(CharSequence text, ArrayList<Pattern> activePatterns) {
         if (TextUtils.isEmpty(text)) {
             return false;
         }
 
-        for (var pattern : patterns) {
-            if (pattern.matcher(text).find()) {
+        for (int i = 0, size = activePatterns.size(); i < size; i++) {
+            if (activePatterns.get(i).matcher(text).find()) {
                 return true;
             }
         }
@@ -57,11 +54,7 @@ public class AyuFilter {
     }
 
     public static boolean isFiltered(MessageObject msg, MessageObject.GroupedMessages group) {
-        if (!AyuConfig.regexFiltersEnabled) {
-            return false;
-        }
-
-        if (msg == null) {
+        if (!AyuConfig.regexFiltersEnabled || msg == null) {
             return false;
         }
 
@@ -69,28 +62,33 @@ public class AyuFilter {
             rebuildCache();
         }
 
-        Boolean res;
+        var activePatterns = patterns;
+        if (activePatterns.isEmpty()) {
+            return false;
+        }
 
-        var cached = filteredCache.get(msg.getDialogId());
+        var dialogId = msg.getDialogId();
+        var msgId = msg.getId();
+        var cached = filteredCache.get(dialogId);
         if (cached != null) {
-            res = cached.get(msg.getId());
-            if (res != null) {
-                return res;
+            var idx = cached.indexOfKey(msgId);
+            if (idx >= 0) {
+                return cached.valueAt(idx);
             }
         }
 
-        res = isFiltered(ChatUtils.getMessageText(msg, group));
+        var res = isFiltered(ChatUtils.getMessageText(msg, group), activePatterns);
 
         if (cached == null) {
-            cached = new HashMap<>();
-            filteredCache.put(msg.getDialogId(), cached);
+            cached = new SparseBooleanArray();
+            filteredCache.put(dialogId, cached);
         }
 
-        cached.put(msg.getId(), res);
+        cached.put(msgId, res);
 
         if (group != null && group.messages != null && !group.messages.isEmpty()) {
-            for (var m : group.messages) {
-                cached.put(m.getId(), res);
+            for (int i = 0, size = group.messages.size(); i < size; i++) {
+                cached.put(group.messages.get(i).getId(), res);
             }
         }
 

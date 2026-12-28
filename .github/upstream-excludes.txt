@@ -35,6 +35,7 @@
 /TMessagesProj/src/main/java/com/google/android/exoplayer2/util/UnknownNull.java
 /TMessagesProj/src/main/java/com/radolyn/ayugram/AyuConfig.java
 /TMessagesProj/src/main/java/com/radolyn/ayugram/AyuConstants.java
+/TMessagesProj/src/main/java/com/radolyn/ayugram/AyuFilter.java
 /TMessagesProj/src/main/java/com/radolyn/ayugram/AyuUtils.java
 /TMessagesProj/src/main/java/com/radolyn/ayugram/proprietary
 /TMessagesProj/src/main/java/com/radolyn/ayugram/sync/models/SyncMessageEntity.java
