@@ -43,6 +43,8 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.LinearSmoothScroller;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.exteragram.messenger.ExteraConfig;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AnimationNotificationsLocker;
 import org.telegram.messenger.Emoji;
@@ -1650,13 +1652,18 @@ public class ViewPagerFixed extends FrameLayout {
             deletePaint.setStrokeWidth(dp(1.5f));
 
             selectorDrawable = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, null);
-            selectorDrawable.setColor(Theme.getColor(tabLineColorKey, resourcesProvider));
             if (tabsSelectorType == SELECTOR_TYPE_BUBBLE_STYLE) {
+                selectorDrawable.setColor(Theme.getColor(tabLineColorKey, resourcesProvider));
                 float rad = AndroidUtilities.dpf2(13);
                 selectorDrawable.setCornerRadii(new float[]{rad, rad, rad, rad, rad, rad, rad, rad});
             } else {
-                float rad = AndroidUtilities.dpf2(3);
-                selectorDrawable.setCornerRadii(new float[]{rad, rad, rad, rad, 0, 0, 0, 0});
+                float rad = AndroidUtilities.dpf2(ExteraConfig.tabStyle == 3 ? 8 : ExteraConfig.tabStyle == 4 ? 30 : 3);
+                if (ExteraConfig.tabStyle == 1 || ExteraConfig.tabStyle >= 3) {
+                    selectorDrawable.setCornerRadii(new float[]{rad, rad, rad, rad, rad, rad, rad, rad});
+                } else {
+                    selectorDrawable.setCornerRadii(new float[]{rad, rad, rad, rad, 0, 0, 0, 0});
+                }
+                selectorDrawable.setColor(ColorUtils.setAlphaComponent(Theme.getColor(tabLineColorKey, resourcesProvider), ExteraConfig.tabStyle >= 3 ? 0x2F : 0xFF));
             }
 
             setHorizontalScrollBarEnabled(false);
@@ -2097,8 +2104,14 @@ public class ViewPagerFixed extends FrameLayout {
                             selectorDrawable.setAlpha(31);
                             selectorDrawable.draw(canvas);
                         } else {
-                            selectorDrawable.setBounds(indicatorX, (int) (height - AndroidUtilities.dpr(4) + hideProgress * AndroidUtilities.dpr(4)), indicatorX + indicatorWidth, (int) (height + hideProgress * AndroidUtilities.dpr(4)));
-                            selectorDrawable.draw(canvas);
+                            selectorDrawable.setBounds(
+                                indicatorX - (ExteraConfig.tabStyle == 3 ? AndroidUtilities.dp(10) : ExteraConfig.tabStyle == 4 ? AndroidUtilities.dp(12) : 0),
+                                (int) (ExteraConfig.tabStyle >= 3 ? height / 2 - AndroidUtilities.dp(ExteraConfig.tabStyle == 3 ? 17 : 18) * (1f - hideProgress) : height - AndroidUtilities.dpr(4) + hideProgress * AndroidUtilities.dpr(4)),
+                                indicatorX + indicatorWidth + (ExteraConfig.tabStyle == 3 ? AndroidUtilities.dp(10) : ExteraConfig.tabStyle == 4 ? AndroidUtilities.dp(12) : 0),
+                                (int) (ExteraConfig.tabStyle >= 3 ? height / 2 + AndroidUtilities.dp(ExteraConfig.tabStyle == 3 ? 17 : 18) * (1f - hideProgress) : height + hideProgress * AndroidUtilities.dpr(4)));
+                            if (ExteraConfig.tabStyle != 2) {
+                                selectorDrawable.draw(canvas);
+                            }
                         }
                     }
                 }
@@ -2134,7 +2147,7 @@ public class ViewPagerFixed extends FrameLayout {
                 blurredBackgroundDrawable.updateColors();
             }
             if (selectorDrawable != null) {
-                selectorDrawable.setColor(Theme.getColor(tabLineColorKey, resourcesProvider));
+                selectorDrawable.setColor(ColorUtils.setAlphaComponent(Theme.getColor(tabLineColorKey, resourcesProvider), selectorType == SELECTOR_TYPE_BUBBLE_STYLE ? 0xFF : (ExteraConfig.tabStyle >= 3 ? 0x2F : 0xFF)));
             }
             if (listView != null) {
                 listView.invalidateViews();

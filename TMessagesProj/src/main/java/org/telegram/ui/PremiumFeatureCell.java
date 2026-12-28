@@ -23,6 +23,8 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
+
+import com.exteragram.messenger.ExteraConfig;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
@@ -140,7 +142,7 @@ public class PremiumFeatureCell extends FrameLayout {
             imageDrawable.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueIcon));
             imageDrawable.draw(canvas);
         }
-        if (drawDivider) {
+        if (drawDivider && !ExteraConfig.disableDividers) {
             canvas.drawRect(AndroidUtilities.dp(62), getMeasuredHeight() - 1, getMeasuredWidth(), getMeasuredHeight(), Theme.dividerPaint);
         }
     }

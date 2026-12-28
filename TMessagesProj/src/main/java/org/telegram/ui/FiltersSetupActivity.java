@@ -31,6 +31,8 @@ import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.exteragram.messenger.ExteraConfig;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLog;
@@ -248,7 +250,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
 
         @Override
         protected void onDraw(Canvas canvas) {
-            if (needDivider) {
+            if (needDivider && !ExteraConfig.disableDividers) {
                 canvas.drawLine(0, getHeight() - 1, getWidth() - getPaddingRight(), getHeight() - 1, Theme.dividerPaint);
             }
         }
@@ -590,7 +592,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                 final float radius = dp(12) * dragging;
                 canvas.drawRoundRect(horizontalPadding, 0, getWidth() - horizontalPadding, getHeight(), radius, radius, draggingPaint);
             }
-            if (needDivider && dragging < 1) {
+            if (needDivider && dragging < 1 && !ExteraConfig.disableDividers) {
                 final int wasAlpha = Theme.dividerPaint.getAlpha();
                 Theme.dividerPaint.setAlpha((int) (wasAlpha * (1f - dragging)));
                 canvas.drawLine(LocaleController.isRTL ? 0 : dp(62), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? dp(62) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
