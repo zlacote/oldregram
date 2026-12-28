@@ -9,6 +9,8 @@ import android.security.keystore.KeyProperties;
 
 import androidx.annotation.RequiresApi;
 
+import com.exteragram.messenger.utils.SystemUtils;
+
 import org.telegram.messenger.support.fingerprint.FingerprintManagerCompat;
 
 import java.security.InvalidAlgorithmParameterException;
@@ -102,8 +104,7 @@ public class FingerprintController {
     }
 
     public static void checkKeyReady(boolean notifyCheckFingerprint) {
-        if (!isKeyReady() && AndroidUtilities.isKeyguardSecure() && FingerprintManagerCompat.from(ApplicationLoader.applicationContext).isHardwareDetected()
-                && FingerprintManagerCompat.from(ApplicationLoader.applicationContext).hasEnrolledFingerprints()) {
+        if (!isKeyReady() && AndroidUtilities.isKeyguardSecure() && SystemUtils.hasBiometrics()) {
             Utilities.globalQueue.postRunnable(() -> generateNewKey(notifyCheckFingerprint));
         }
     }

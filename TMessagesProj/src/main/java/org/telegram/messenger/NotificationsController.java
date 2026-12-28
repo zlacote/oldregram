@@ -64,6 +64,7 @@ import androidx.core.content.pm.ShortcutManagerCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.drawable.IconCompat;
 
+import com.exteragram.messenger.utils.AppUtils;
 import com.google.common.collect.Lists;
 
 import org.telegram.messenger.support.LongSparseIntArray;
@@ -4670,7 +4671,7 @@ public class NotificationsController extends BaseController implements Notificat
                     .setGroupSummary(true)
                     .setShowWhen(true)
                     .setWhen(((long) lastMessageObject.messageOwner.date) * 1000)
-                    .setColor(0xff11acfa);
+                    .setColor(getNotificationColor());
 
             long[] vibrationPattern = null;
             Uri sound = null;
@@ -5669,7 +5670,7 @@ public class NotificationsController extends BaseController implements Notificat
                     .setContentText(text.toString())
                     .setAutoCancel(true)
                     .setNumber(dialogKey.story ? storyPushMessages.size() : messageObjects.size())
-                    .setColor(0xff11acfa)
+                    .setColor(getNotificationColor())
                     .setGroupSummary(false)
                     .setWhen(date)
                     .setShowWhen(true)
@@ -6502,5 +6503,9 @@ public class NotificationsController extends BaseController implements Notificat
         } else {
             return chat.title;
         }
+    }
+
+    private int getNotificationColor() {
+        return AppUtils.getNotificationIconColor();
     }
 }

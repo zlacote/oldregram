@@ -37,6 +37,8 @@ import android.widget.RemoteViews;
 
 import androidx.core.app.NotificationCompat;
 
+import com.exteragram.messenger.utils.AppUtils;
+
 import androidx.media3.common.C;
 
 import org.telegram.messenger.audioinfo.AudioInfo;
@@ -464,6 +466,9 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
                     .setCategory(Notification.CATEGORY_TRANSPORT)
                     .setPriority(Notification.PRIORITY_MAX)
                     .setStyle(mediaStyle);
+            if (Build.VERSION.SDK_INT < 31) {
+                bldr.setColor(AppUtils.getNotificationIconColor());
+            }
             if (Build.VERSION.SDK_INT >= 26) {
                 NotificationsController.checkOtherNotificationsChannel();
                 bldr.setChannelId(NotificationsController.OTHER_NOTIFICATIONS_CHANNEL);

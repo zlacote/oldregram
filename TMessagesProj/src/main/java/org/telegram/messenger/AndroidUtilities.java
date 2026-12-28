@@ -146,6 +146,8 @@ import androidx.recyclerview.widget.RecyclerView;
 import androidx.viewpager.widget.ViewPager;
 
 import com.android.internal.telephony.ITelephony;
+import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.utils.FontUtils;
 import com.google.android.gms.auth.api.phone.SmsRetriever;
 import com.google.android.gms.auth.api.phone.SmsRetrieverClient;
 import com.google.android.gms.tasks.Task;
@@ -2524,20 +2526,51 @@ public class AndroidUtilities {
             if (!typefaceCache.containsKey(assetPath)) {
                 try {
                     Typeface t;
-                    if (Build.VERSION.SDK_INT >= 26) {
-                        Typeface.Builder builder = new Typeface.Builder(ApplicationLoader.applicationContext.getAssets(), assetPath);
-                        if (assetPath.contains("rextrabold")) {
-                            builder.setWeight(800);
+                    if (ExteraConfig.useSystemFonts) {
+                        switch (assetPath) {
+                            case TYPEFACE_ROBOTO_MONO:
+                                t = Typeface.MONOSPACE;
+                                break;
+                            case TYPEFACE_ROBOTO_CONDENSED_BOLD:
+                                t = Typeface.create("sans-serif-condensed", Typeface.BOLD);
+                                break;
+                            case TYPEFACE_ROBOTO_MEDIUM_ITALIC:
+                                if (FontUtils.isMediumWeightSupported()) {
+                                    t = Typeface.create("sans-serif-medium", Typeface.ITALIC);
+                                } else {
+                                    t = Typeface.create("sans-serif", Typeface.BOLD_ITALIC);
+                                }
+                                break;
+                            case TYPEFACE_ROBOTO_MEDIUM:
+                                if (FontUtils.isMediumWeightSupported()) {
+                                    t = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+                                } else {
+                                    t = Typeface.create("sans-serif", Typeface.BOLD);
+                                }
+                                break;
+                            case TYPEFACE_ROBOTO_ITALIC:
+                                t = Build.VERSION.SDK_INT >= 28 ? Typeface.create(Typeface.SANS_SERIF, 400, true) : Typeface.create("sans-serif", Typeface.ITALIC);
+                                break;
+                            default:
+                                t = Build.VERSION.SDK_INT >= 28 ? Typeface.create(Typeface.SANS_SERIF, 400, false) : Typeface.create("sans-serif", Typeface.NORMAL);
+                                break;
                         }
-                        if (assetPath.contains("medium") || assetPath.contains("rbold")) {
-                            builder.setWeight(700);
-                        }
-                        if (assetPath.contains("italic")) {
-                            builder.setItalic(true);
-                        }
-                        t = builder.build();
                     } else {
-                        t = Typeface.createFromAsset(ApplicationLoader.applicationContext.getAssets(), assetPath);
+                        if (Build.VERSION.SDK_INT >= 26) {
+                            Typeface.Builder builder = new Typeface.Builder(ApplicationLoader.applicationContext.getAssets(), assetPath);
+                            if (assetPath.contains("rextrabold")) {
+                                builder.setWeight(800);
+                            }
+                            if (assetPath.contains("medium") || assetPath.contains("rbold")) {
+                                builder.setWeight(700);
+                            }
+                            if (assetPath.contains("italic")) {
+                                builder.setItalic(true);
+                            }
+                            t = builder.build();
+                        } else {
+                            t = Typeface.createFromAsset(ApplicationLoader.applicationContext.getAssets(), assetPath);
+                        }
                     }
                     typefaceCache.put(assetPath, t);
                 } catch (Exception e) {
@@ -2579,7 +2612,9 @@ public class AndroidUtilities {
     }
 
     public static int getShadowHeight() {
-        if (density >= 4.0f) {
+        if (ExteraConfig.disableDividers) {
+            return 0;
+        } else if (density >= 4.0f) {
             return 3;
         } else if (density >= 2.0f) {
             return 2;
@@ -3089,6 +3124,8 @@ public class AndroidUtilities {
     }
 
     public static boolean isTabletInternal() {
+        if (ExteraConfig.tabletMode == 1) isTablet = true;
+        else if (ExteraConfig.tabletMode == 2) isTablet = false;
         if (isTablet == null) {
             isTablet = isTabletForce();
         }

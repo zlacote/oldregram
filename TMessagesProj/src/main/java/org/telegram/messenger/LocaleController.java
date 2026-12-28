@@ -67,6 +67,9 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.TimeZone;
 
+import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.utils.LocaleUtils;
+
 public class LocaleController {
 
     static final int QUANTITY_OTHER = 0x0000;
@@ -91,7 +94,7 @@ public class LocaleController {
                         lang = "en";
                     }
                     lang = lang.toLowerCase();
-                    formatterDay = createFormatter(lang.toLowerCase().equals("ar") || lang.toLowerCase().equals("ko") ? locale : Locale.US, is24HourFormat ? getStringInternal("formatterDay24H", R.string.formatterDay24H) : getStringInternal("formatterDay12H", R.string.formatterDay12H), is24HourFormat ? "HH:mm" : "h:mm a");
+                    formatterDay = createFormatter(lang.toLowerCase().equals("ar") || lang.toLowerCase().equals("ko") ? locale : Locale.US, is24HourFormat ? (ExteraConfig.formatTimeWithSeconds ? getStringInternal("formatterDay24HSec", R.string.formatterDay24HSec) : getStringInternal("formatterDay24H", R.string.formatterDay24H)) : (ExteraConfig.formatTimeWithSeconds ? getStringInternal("formatterDay12HSec", R.string.formatterDay12HSec) : getStringInternal("formatterDay12H", R.string.formatterDay12H)), is24HourFormat ? (ExteraConfig.formatTimeWithSeconds ? "HH:mm:ss" : "HH:mm") : (ExteraConfig.formatTimeWithSeconds ? "h:mm:ss a" : "h:mm a"));
                 }
             }
         }
@@ -1470,6 +1473,9 @@ public class LocaleController {
     }
 
     private String getStringInternal(String key, String fallback, int res) {
+        if (key.contains("AppName")) {
+            return LocaleUtils.getAppName();
+        }
         final String value = getStringV2(key, res, fallback);
         if (value == null) {
             return "LOC_ERR:" + key;
@@ -2890,6 +2896,13 @@ public class LocaleController {
     }
 
     public static String formatShortNumber(int number, int[] rounded) {
+        if (ExteraConfig.disableNumberRounding) {
+            StringBuilder stringBuilder = new StringBuilder(String.format(Locale.US, "%d", number));
+            for (int n = stringBuilder.length() - 3; n > 0; n -= 3) {
+                stringBuilder.insert(n, ',');
+            }
+            return stringBuilder.toString();
+        }
         StringBuilder K = new StringBuilder();
         int lastDec = 0;
         int KCount = 0;
