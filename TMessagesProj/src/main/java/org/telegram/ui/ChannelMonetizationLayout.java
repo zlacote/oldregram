@@ -175,7 +175,29 @@ public class ChannelMonetizationLayout extends SiblingRecyclerPagerLayout implem
     public final UniversalRecyclerView listView;
     private final FrameLayout progress;
 
-    private DecimalFormat formatter;
+    private static DecimalFormat createFormatter(int maxFractionDigits) {
+        DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
+        symbols.setDecimalSeparator('.');
+        DecimalFormat formatter = new DecimalFormat("#.##", symbols);
+        formatter.setMinimumFractionDigits(2);
+        formatter.setMaximumFractionDigits(maxFractionDigits);
+        formatter.setGroupingUsed(false);
+        return formatter;
+    }
+
+    private static final ThreadLocal<DecimalFormat> TON_FORMATTER = new ThreadLocal<DecimalFormat>() {
+        @Override
+        protected DecimalFormat initialValue() {
+            return createFormatter(12);
+        }
+    };
+
+    private static final ThreadLocal<DecimalFormat> BALANCE_FORMATTER = new ThreadLocal<DecimalFormat>() {
+        @Override
+        protected DecimalFormat initialValue() {
+            return createFormatter(6);
+        }
+    };
 
     public final ChannelTransactionsView transactionsLayout;
     public void updateList() {
@@ -210,13 +232,6 @@ public class ChannelMonetizationLayout extends SiblingRecyclerPagerLayout implem
         this.glassEngine = glassEngine;
         this.tonRevenueAvailable = tonRevenueAvailable;
         this.starsRevenueAvailable = starsRevenueAvailable;
-
-        DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
-        symbols.setDecimalSeparator('.');
-        formatter = new DecimalFormat("#.##", symbols);
-        formatter.setMinimumFractionDigits(2);
-        formatter.setMaximumFractionDigits(12);
-        formatter.setGroupingUsed(false);
 
         this.fragment = fragment;
         this.resourcesProvider = resourcesProvider;
@@ -721,14 +736,7 @@ public class ChannelMonetizationLayout extends SiblingRecyclerPagerLayout implem
     }
 
     private void setBalance(long crypto_amount, long amount) {
-        if (formatter == null) {
-            DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
-            symbols.setDecimalSeparator('.');
-            formatter = new DecimalFormat("#.##", symbols);
-            formatter.setMinimumFractionDigits(2);
-            formatter.setMaximumFractionDigits(6);
-            formatter.setGroupingUsed(false);
-        }
+        DecimalFormat formatter = BALANCE_FORMATTER.get();
         formatter.setMaximumFractionDigits(crypto_amount / 1_000_000_000.0 > 1.5 ? 2 : 6);
         SpannableStringBuilder ssb = new SpannableStringBuilder(replaceTON("TON " + formatter.format(crypto_amount / 1_000_000_000.0), balanceTitle.getPaint(), .9f, true));
         int index = TextUtils.indexOf(ssb, ".");
@@ -1134,8 +1142,6 @@ public class ChannelMonetizationLayout extends SiblingRecyclerPagerLayout implem
         private final TextView amountView[] = new TextView[2];
         private final TextView titleView;
 
-        private final DecimalFormat formatter;
-
         public ProceedOverviewCell(Context context, Theme.ResourcesProvider resourcesProvider) {
             super(context);
             this.resourcesProvider = resourcesProvider;
@@ -1167,13 +1173,6 @@ public class ChannelMonetizationLayout extends SiblingRecyclerPagerLayout implem
             titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             ThemeBind.textColor(titleView, Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
             addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.FILL_HORIZONTAL, 22, 5, 22, 9));
-
-            DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
-            symbols.setDecimalSeparator('.');
-            formatter = new DecimalFormat("#.##", symbols);
-            formatter.setMinimumFractionDigits(2);
-            formatter.setMaximumFractionDigits(12);
-            formatter.setGroupingUsed(false);
         }
 
         public void set(ProceedOverview value) {
@@ -1200,7 +1199,7 @@ public class ChannelMonetizationLayout extends SiblingRecyclerPagerLayout implem
                 SpannableStringBuilder s = new SpannableStringBuilder(crypto_currency + " ");
                 CharSequence finalS;
                 if ("TON".equalsIgnoreCase(crypto_currency)) {
-                    String formatted = formatter.format(value.crypto_amount / 1_000_000_000.0);
+                    String formatted = TON_FORMATTER.get().format(value.crypto_amount / 1_000_000_000.0);
                     int index = formatted.indexOf('.');
                     if (index >= 0) {
                         s.append(LocaleController.formatNumber((long) Math.floor(value.crypto_amount / 1_000_000_000.0), ' '));
@@ -1280,8 +1279,6 @@ public class ChannelMonetizationLayout extends SiblingRecyclerPagerLayout implem
 //        private final TextView addressView;
         private final TextView dateView;
 
-        private final DecimalFormat formatter;
-
         public TransactionCell(Context context, Theme.ResourcesProvider resourcesProvider) {
             super(context);
             this.resourcesProvider = resourcesProvider;
@@ -1312,13 +1309,6 @@ public class ChannelMonetizationLayout extends SiblingRecyclerPagerLayout implem
             valueText.setTypeface(AndroidUtilities.bold());
             valueText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             addView(valueText, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.RIGHT, 0, 0, 18, 0));
-
-            DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
-            symbols.setDecimalSeparator('.');
-            formatter = new DecimalFormat("#.##", symbols);
-            formatter.setMinimumFractionDigits(2);
-            formatter.setMaximumFractionDigits(12);
-            formatter.setGroupingUsed(false);
         }
 
         private boolean needDivider;
@@ -1359,7 +1349,7 @@ public class ChannelMonetizationLayout extends SiblingRecyclerPagerLayout implem
             SpannableStringBuilder value = new SpannableStringBuilder();
             value.append(type < 0 ? "-" : "+");
             value.append("TON ");
-            value.append(formatter.format((Math.abs(amount) / 1_000_000_000.0)));
+            value.append(TON_FORMATTER.get().format((Math.abs(amount) / 1_000_000_000.0)));
             int index = TextUtils.indexOf(value, ".");
             if (index >= 0) {
                 value.setSpan(new RelativeSizeSpan(1.15f), 0, index + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -1487,13 +1477,6 @@ public class ChannelMonetizationLayout extends SiblingRecyclerPagerLayout implem
             return;
         }
 
-        DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
-        symbols.setDecimalSeparator('.');
-        final DecimalFormat formatter = new DecimalFormat("#.##", symbols);
-        formatter.setMinimumFractionDigits(2);
-        formatter.setMaximumFractionDigits(12);
-        formatter.setGroupingUsed(false);
-
         TextView textView = new TextView(context);
         textView.setGravity(Gravity.CENTER);
         textView.setTypeface(AndroidUtilities.bold());
@@ -1501,7 +1484,7 @@ public class ChannelMonetizationLayout extends SiblingRecyclerPagerLayout implem
         ThemeBind.textColor(textView, type < 0 ? Theme.key_text_RedBold : Theme.key_avatar_nameInMessageGreen);
         SpannableStringBuilder amountText = new SpannableStringBuilder();
         amountText.append(type < 0 ? "-" : "+");
-        amountText.append(formatter.format(Math.round(Math.abs(amount) / 1_000_000_000.0 * 100000.0) / 100000.0));
+        amountText.append(TON_FORMATTER.get().format(Math.round(Math.abs(amount) / 1_000_000_000.0 * 100000.0) / 100000.0));
         amountText.append(" TON");
         int index = TextUtils.indexOf(amountText, ".");
         if (index >= 0) {

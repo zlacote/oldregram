@@ -66,12 +66,24 @@ public class DownloadProgressIcon extends View implements NotificationCenter.Not
             return; // every theme frame (Theme.Colorable): allocate filters only when the color changed
         }
         lastIconColor = color;
-        downloadDrawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
-        downloadCompleteDrawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC));
+        if (srcInColorFilter == null || srcInColorFilterColor != color) {
+            srcInColorFilterColor = color;
+            srcInColorFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN);
+        }
+        if (srcColorFilter == null || srcColorFilterColor != color) {
+            srcColorFilterColor = color;
+            srcColorFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC);
+        }
+        downloadDrawable.setColorFilter(srcInColorFilter);
+        downloadCompleteDrawable.setColorFilter(srcColorFilter);
         invalidate();
     }
 
     private int lastIconColor;
+    private PorterDuffColorFilter srcInColorFilter;
+    private int srcInColorFilterColor;
+    private PorterDuffColorFilter srcColorFilter;
+    private int srcColorFilterColor;
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
@@ -88,12 +100,17 @@ public class DownloadProgressIcon extends View implements NotificationCenter.Not
             return;
         }
 
-        if (currentColor != Theme.getColor(Theme.key_actionBarDefaultIcon)) {
-            currentColor = Theme.getColor(Theme.key_actionBarDefaultIcon);
-            paint.setColor(Theme.getColor(Theme.key_actionBarDefaultIcon));
-            paint2.setColor(Theme.getColor(Theme.key_actionBarDefaultIcon));
-            downloadImageReceiver.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_actionBarDefaultIcon), PorterDuff.Mode.SRC_IN));
-            downloadCompleteImageReceiver.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_actionBarDefaultIcon), PorterDuff.Mode.SRC_IN));
+        final int color = Theme.getColor(Theme.key_actionBarDefaultIcon);
+        if (currentColor != color) {
+            currentColor = color;
+            paint.setColor(color);
+            paint2.setColor(color);
+            if (srcInColorFilter == null || srcInColorFilterColor != color) {
+                srcInColorFilterColor = color;
+                srcInColorFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN);
+            }
+            downloadImageReceiver.setColorFilter(srcInColorFilter);
+            downloadCompleteImageReceiver.setColorFilter(srcInColorFilter);
             paint2.setAlpha(100);
         }
 

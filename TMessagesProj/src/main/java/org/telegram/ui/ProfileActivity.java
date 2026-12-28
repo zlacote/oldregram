@@ -13960,6 +13960,19 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private class ListAdapter extends RecyclerListView.SelectionAdapter {
         /** The rows take the content's colours: light over the profile's colours, see {@link #getContentColor}. */
         private final Theme.ResourcesProvider resourcesProvider = contentResourcesProvider;
+        private DecimalFormat formatterTON;
+
+        private DecimalFormat getFormatterTON() {
+            if (formatterTON == null) {
+                DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
+                symbols.setDecimalSeparator('.');
+                formatterTON = new DecimalFormat("#.##", symbols);
+                formatterTON.setMinimumFractionDigits(2);
+                formatterTON.setMaximumFractionDigits(3);
+                formatterTON.setGroupingUsed(false);
+            }
+            return formatterTON;
+        }
 
         private int getThemedColor(int key) {
             return Theme.getColor(key, contentResourcesProvider);
@@ -14641,13 +14654,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             if (ton_balance / 1_000_000_000.0 > 1000.0) {
                                 ssb.append("TON ").append(AndroidUtilities.formatWholeNumber((int) (ton_balance / 1_000_000_000.0), 0));
                             } else {
-                                DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
-                                symbols.setDecimalSeparator('.');
-                                DecimalFormat formatterTON = new DecimalFormat("#.##", symbols);
-                                formatterTON.setMinimumFractionDigits(2);
-                                formatterTON.setMaximumFractionDigits(3);
-                                formatterTON.setGroupingUsed(false);
-                                ssb.append("TON ").append(formatterTON.format(ton_balance / 1_000_000_000.0));
+                                ssb.append("TON ").append(getFormatterTON().format(ton_balance / 1_000_000_000.0));
                             }
                         }
                         if (stars_balance.amount > 0) {
@@ -14669,13 +14676,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             if (ton_balance / 1_000_000_000.0 > 1000.0) {
                                 ssb.append("TON ").append(AndroidUtilities.formatWholeNumber((int) (ton_balance / 1_000_000_000.0), 0));
                             } else {
-                                DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
-                                symbols.setDecimalSeparator('.');
-                                DecimalFormat formatterTON = new DecimalFormat("#.##", symbols);
-                                formatterTON.setMinimumFractionDigits(2);
-                                formatterTON.setMaximumFractionDigits(3);
-                                formatterTON.setGroupingUsed(false);
-                                ssb.append("TON ").append(formatterTON.format(ton_balance / 1_000_000_000.0));
+                                ssb.append("TON ").append(getFormatterTON().format(ton_balance / 1_000_000_000.0));
                             }
                         }
                         textCell.setTextAndValueAndIcon(getString(R.string.BotBalanceTON), ChannelMonetizationLayout.replaceTON(StarsIntroActivity.replaceStarsWithPlain(ssb, .7f), textCell.getTextView().getPaint()), R.drawable.outline_gram_24, true);

@@ -2432,6 +2432,8 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         containerView = sizeNotifierFrameLayout = new SizeNotifierFrameLayout(context) {
             private boolean ignoreLayout = false;
             private RectF rect = new RectF();
+            private final float[] radii = new float[8];
+            private final Path roundPath = new Path();
             private int lastSize;
             private boolean updateRenderers;
 
@@ -3022,9 +3024,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                             canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
                         }
                         float listTop = listView.getY();
-
-                        float[] radii = new float[8];
-                        Path roundPath = new Path();
 
                         int count = listView.getChildCount();
                         float viewClipBottom = listView.getY() + listView.getMeasuredHeight();
@@ -5033,6 +5032,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             final Rect rect = new Rect();
             final RectF rectF = new RectF();
             final Path path = new Path();
+            final float[] radii = new float[8];
 
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
@@ -5075,7 +5075,8 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
 
                 path.reset();
                 rectF.set(0, 0, getMeasuredHeight(), getMeasuredWidth());
-                path.addRoundRect(rectF, new float[]{dp(13), dp(13), dp(13), dp(13), 0, 0, 0, 0}, Path.Direction.CCW);
+                radii[0] = radii[1] = radii[2] = radii[3] = dp(13);
+                path.addRoundRect(rectF, radii, Path.Direction.CCW);
                 canvas.save();
                 canvas.clipPath(path);
                 View textureView = avatarsViewPager.findVideoActiveView();
