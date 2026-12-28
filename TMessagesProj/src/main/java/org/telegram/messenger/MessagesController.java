@@ -10588,6 +10588,49 @@ public class MessagesController extends BaseController implements NotificationCe
         getTranslateController().checkDialogMessage(dialogId);
     }
 
+    private void applyMessageIdUpdates(ArrayList<TLRPC.TL_updateMessageID> msgUpdates, long dialogId) {
+        SparseArray<long[]> corrected = new SparseArray<>();
+        for (int a = 0; a < msgUpdates.size(); a++) {
+            TLRPC.TL_updateMessageID update = msgUpdates.get(a);
+            long[] ids = getMessagesStorage().updateMessageStateAndId(update.random_id, dialogId, null, update.id, 0, false, -1);
+            if (ids != null) {
+                corrected.put(update.id, ids);
+            }
+        }
+        if (corrected.size() != 0) {
+            AndroidUtilities.runOnUIThread(() -> {
+                for (int a = 0; a < corrected.size(); a++) {
+                    int newId = corrected.keyAt(a);
+                    long[] ids = corrected.valueAt(a);
+                    getSendMessagesHelper().processSentMessage((int) ids[1]);
+                    getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer, (int) ids[1], newId, null, ids[0], 0L, -1, false);
+                }
+            });
+        }
+    }
+
+    private TLRPC.TL_updates collectPtsUpdates(ArrayList<TLRPC.Update> updatesList, int startIndex, TLRPC.Update firstUpdate, int type, long channelId) {
+        TLRPC.TL_updates updatesNew = new TLRPC.TL_updates();
+        updatesNew.updates.add(firstUpdate);
+        updatesNew.pts = getUpdatePts(firstUpdate);
+        updatesNew.pts_count = getUpdatePtsCount(firstUpdate);
+        for (int b = startIndex + 1; b < updatesList.size(); b++) {
+            TLRPC.Update update2 = updatesList.get(b);
+            int pts2 = getUpdatePts(update2);
+            int count2 = getUpdatePtsCount(update2);
+            if (getUpdateType(update2) == type && (type != 2 || channelId == getUpdateChannelId(update2)) && updatesNew.pts + count2 == pts2) {
+                updatesNew.updates.add(update2);
+                updatesNew.pts = pts2;
+                updatesNew.pts_count += count2;
+                updatesList.remove(b);
+                b--;
+            } else {
+                break;
+            }
+        }
+        return updatesNew;
+    }
+
     public void convertToMegaGroup(Context context, long chatId, BaseFragment fragment, MessagesStorage.LongCallback convertRunnable) {
         convertToMegaGroup(context, chatId, fragment, convertRunnable, null);
     }
@@ -11810,24 +11853,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
                     if (!msgUpdates.isEmpty()) {
-                        SparseArray<long[]> corrected = new SparseArray<>();
-                        for (TLRPC.TL_updateMessageID update : msgUpdates) {
-                            long[] ids = getMessagesStorage().updateMessageStateAndId(update.random_id, -channelId, null, update.id, 0, false, -1);
-                            if (ids != null) {
-                                corrected.put(update.id, ids);
-                            }
-                        }
-
-                        if (corrected.size() != 0) {
-                            AndroidUtilities.runOnUIThread(() -> {
-                                for (int a = 0; a < corrected.size(); a++) {
-                                    int newId = corrected.keyAt(a);
-                                    long[] ids = corrected.valueAt(a);
-                                    getSendMessagesHelper().processSentMessage((int) ids[1]);
-                                    getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer, (int) ids[1], newId, null, ids[0], 0L, -1, false);
-                                }
-                            });
-                        }
+                        applyMessageIdUpdates(msgUpdates, -channelId);
                     }
 
                     Utilities.stageQueue.postRunnable(() -> {
@@ -12038,25 +12064,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     getMessagesStorage().getStorageQueue().postRunnable(() -> {
                         getMessagesStorage().putUsersAndChats(res.users, res.chats, true, false);
                         if (!msgUpdates.isEmpty()) {
-                            SparseArray<long[]> corrected = new SparseArray<>();
-                            for (int a = 0; a < msgUpdates.size(); a++) {
-                                TLRPC.TL_updateMessageID update = msgUpdates.get(a);
-                                long[] ids = getMessagesStorage().updateMessageStateAndId(update.random_id, 0, null, update.id, 0, false, -1);
-                                if (ids != null) {
-                                    corrected.put(update.id, ids);
-                                }
-                            }
-
-                            if (corrected.size() != 0) {
-                                AndroidUtilities.runOnUIThread(() -> {
-                                    for (int a = 0; a < corrected.size(); a++) {
-                                        int newId = corrected.keyAt(a);
-                                        long[] ids = corrected.valueAt(a);
-                                        getSendMessagesHelper().processSentMessage((int) ids[1]);
-                                        getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer, (int) ids[1], newId, null, ids[0], 0L, -1, false);
-                                    }
-                                });
-                            }
+                            applyMessageIdUpdates(msgUpdates, 0);
                         }
 
                         Utilities.stageQueue.postRunnable(() -> {
@@ -13080,24 +13088,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 for (int a = 0; a < updates.updates.size(); a++) {
                     TLRPC.Update update = updates.updates.get(a);
                     if (getUpdateType(update) == 0) {
-                        TLRPC.TL_updates updatesNew = new TLRPC.TL_updates();
-                        updatesNew.updates.add(update);
-                        updatesNew.pts = getUpdatePts(update);
-                        updatesNew.pts_count = getUpdatePtsCount(update);
-                        for (int b = a + 1; b < updates.updates.size(); b++) {
-                            TLRPC.Update update2 = updates.updates.get(b);
-                            int pts2 = getUpdatePts(update2);
-                            int count2 = getUpdatePtsCount(update2);
-                            if (getUpdateType(update2) == 0 && updatesNew.pts + count2 == pts2) {
-                                updatesNew.updates.add(update2);
-                                updatesNew.pts = pts2;
-                                updatesNew.pts_count += count2;
-                                updates.updates.remove(b);
-                                b--;
-                            } else {
-                                break;
-                            }
-                        }
+                        TLRPC.TL_updates updatesNew = collectPtsUpdates(updates.updates, a, update, 0, 0);
                         if (getMessagesStorage().getLastPtsValue() + updatesNew.pts_count == updatesNew.pts) {
                             if (!processUpdateArray(updatesNew.updates, updates.users, updates.chats, false, updates.date)) {
                                 if (BuildVars.LOGS_ENABLED) {
@@ -13178,24 +13169,7 @@ public class MessagesController extends BaseController implements NotificationCe
                                 channelsPts.put(channelId, channelPts);
                             }
                         }
-                        TLRPC.TL_updates updatesNew = new TLRPC.TL_updates();
-                        updatesNew.updates.add(update);
-                        updatesNew.pts = getUpdatePts(update);
-                        updatesNew.pts_count = getUpdatePtsCount(update);
-                        for (int b = a + 1; b < updates.updates.size(); b++) {
-                            TLRPC.Update update2 = updates.updates.get(b);
-                            int pts2 = getUpdatePts(update2);
-                            int count2 = getUpdatePtsCount(update2);
-                            if (getUpdateType(update2) == 2 && channelId == getUpdateChannelId(update2) && updatesNew.pts + count2 == pts2) {
-                                updatesNew.updates.add(update2);
-                                updatesNew.pts = pts2;
-                                updatesNew.pts_count += count2;
-                                updates.updates.remove(b);
-                                b--;
-                            } else {
-                                break;
-                            }
-                        }
+                        TLRPC.TL_updates updatesNew = collectPtsUpdates(updates.updates, a, update, 2, channelId);
                         if (!skipUpdate) {
                             if (channelPts + updatesNew.pts_count == updatesNew.pts) {
                                 if (!processUpdateArray(updatesNew.updates, updates.users, updates.chats, false, updates.date)) {
