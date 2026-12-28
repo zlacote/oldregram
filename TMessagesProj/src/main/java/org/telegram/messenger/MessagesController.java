@@ -83,6 +83,13 @@ import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.tgnet.tl.TL_stories;
 import org.telegram.tgnet.tl.TL_chatlists;
 import org.telegram.tgnet.tl.TL_update;
+
+import com.radolyn.ayugram.AyuConfig;
+import com.radolyn.ayugram.AyuConstants;
+import com.radolyn.ayugram.messages.AyuMessagesController;
+import com.radolyn.ayugram.messages.AyuSavePreferences;
+import com.radolyn.ayugram.utils.AyuState;
+
 import org.telegram.ui.ActionBar.ActionBarLayout;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -762,7 +769,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isPremiumUser(TLRPC.User currentUser) {
-        return currentUser != null && currentUser.premium && !isSupportUser(currentUser);
+        return currentUser != null && !isSupportUser(currentUser) && (currentUser.premium || currentUser.id == getUserConfig().getClientUserId() && AyuConfig.localPremium);
     }
 
     public boolean didPressTranscribeButtonEnough() {
@@ -7440,6 +7447,73 @@ public class MessagesController extends BaseController implements NotificationCe
         if ((messages == null || messages.isEmpty()) && taskId == 0) {
             return;
         }
+
+        // --- AyuGram hook
+        if (!scheduled && AyuConfig.saveDeletedMessages) {
+            if (DialogObject.isEncryptedDialog(dialogId) && messages != null && !messages.isEmpty()) { // process TTL messages from secrets
+                for (int a = 0; a < messages.size(); a++) {
+                    int id = messages.get(a);
+
+                    if (AyuState.isDeletePermitted(dialogId, id)) {
+                        continue;
+                    }
+
+                    MessageObject obj = dialogMessagesByIds.get(id);
+                    if (obj == null) {
+                        var msg = getMessagesStorage().getMessage(dialogId, id);
+                        if (msg != null) {
+                            obj = new MessageObject(currentAccount, msg, false, false);
+                        }
+                    }
+
+                    if (obj != null) {
+                        var prefs = new AyuSavePreferences(obj.messageOwner, currentAccount);
+                        prefs.setDialogId(dialogId);
+                        AyuMessagesController.getInstance().onMessageDeleted(prefs);
+                    }
+                }
+
+                AndroidUtilities.runOnUIThread(() -> {
+                    // invalidating views
+                    getNotificationCenter().postNotificationName(AyuConstants.MESSAGES_DELETED_NOTIFICATION, dialogId, messages);
+                });
+            } else if (messages != null && !messages.isEmpty() && taskId != 0) { // process TTL messages
+                var invalidate = new ArrayList<Integer>();
+
+                for (var msgId : messages) {
+                    if (AyuState.isDeletePermitted(dialogId, msgId)) {
+                        continue;
+                    }
+
+                    var msg = getMessagesStorage().getMessage(dialogId, msgId);
+                    if (msg != null) {
+                        if (msg.ttl > 0 || msg.ttl_period > 0) {
+                            invalidate.add(msgId);
+
+                            var prefs = new AyuSavePreferences(msg, currentAccount);
+                            prefs.setDialogId(dialogId);
+                            AyuMessagesController.getInstance().onMessageDeleted(prefs);
+                        }
+                    }
+                }
+
+                AndroidUtilities.runOnUIThread(() -> {
+                    // invalidating views
+                    getNotificationCenter().postNotificationName(AyuConstants.MESSAGES_DELETED_NOTIFICATION, dialogId, invalidate);
+                });
+            } else if (messages != null && !messages.isEmpty()) { // process manual deletion of deleted messages
+                var ayuMessagesController = AyuMessagesController.getInstance();
+                var userId = UserConfig.getInstance(currentAccount).clientUserId;
+
+                for (var msgId : messages) {
+                    if (AyuState.isDeletePermitted(dialogId, msgId)) {
+                        ayuMessagesController.delete(userId, dialogId, msgId);
+                    }
+                }
+            }
+        }
+        // --- AyuGram hook
+
         ArrayList<Integer> toSend = null;
         long channelId;
         if (taskId == 0) {
@@ -12718,7 +12792,7 @@ public class MessagesController extends BaseController implements NotificationCe
         ArrayList<Long> randomIds = new ArrayList<>();
         randomIds.add(randomId);
         getSecretChatHelper().sendMessagesReadMessage(chat, randomIds, null);
-        if (ttl > 0) {
+        if (ttl > 0 && !AyuConfig.saveDeletedMessages) {
             int time = getConnectionsManager().getCurrentTime();
             getMessagesStorage().createTaskForSecretChat(chat.id, time, time, 0, randomIds);
         }
@@ -15038,6 +15112,10 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private void checkChannelError(String text, long channelId) {
+        if (AyuConfig.saveDeletedMessages) {
+            return;
+        }
+
         switch (text) {
             case "CHANNEL_PRIVATE":
                 getNotificationCenter().postNotificationName(NotificationCenter.chatInfoCantLoad, channelId, 0);
@@ -19290,6 +19368,49 @@ public class MessagesController extends BaseController implements NotificationCe
             }
         });
 
+        // --- AyuGram request hook
+        if (AyuConfig.saveDeletedMessages && deletedMessages != null) {
+            var currentTimeS = (int) (currentTime / 1000);
+            var messagesStorage = getMessagesStorage();
+            var userId = getAccountInstance().getUserConfig().clientUserId;
+            var ayuMessagesController = AyuMessagesController.getInstance();
+            for (int a = 0, size = deletedMessages.size(); a < size; a++) {
+                var possibleDialogId = deletedMessages.keyAt(a);
+                var messageIds = deletedMessages.valueAt(a);
+
+                var dialogIds = new ArrayList<Long>();
+
+                if (possibleDialogId == 0) {
+                    // Telegram sometimes won't give us dialog id directly...
+                    var possibleIds = messagesStorage.getDialogIdsToUpdate(possibleDialogId, messageIds);
+                    if (possibleIds != null && !possibleIds.isEmpty()) {
+                        dialogIds = possibleIds;
+                    }
+                }
+
+                if (dialogIds.isEmpty()) {
+                    dialogIds.add(possibleDialogId);
+                }
+
+                for (var dialogId : dialogIds) {
+                    for (var msgId : messageIds) {
+                        var msg = messagesStorage.getMessage(dialogId, msgId);
+                        var topicId = msg != null ? MessageObject.getTopicId(msg, isForum(dialogId)) : 0;
+
+                        // TLRPC.Message msg, int accountId, long dialogId, int topicId, int messageId, int requestCatchTime
+                        var prefs = new AyuSavePreferences(msg, currentAccount, dialogId, topicId, msgId, currentTimeS);
+                        ayuMessagesController.onMessageDeleted(prefs);
+                    }
+
+                    AndroidUtilities.runOnUIThread(() -> {
+                        // invalidating views
+                        getNotificationCenter().postNotificationName(AyuConstants.MESSAGES_DELETED_NOTIFICATION, dialogId, messageIds);
+                    });
+                }
+            }
+        }
+        // --- AyuGram request hook
+
         LongSparseIntArray markAsReadMessagesInboxFinal = markAsReadMessagesInbox;
         LongSparseIntArray markAsReadMessagesOutboxFinal = markAsReadMessagesOutbox;
         LongSparseArray<ArrayList<Integer>> markContentAsReadMessagesFinal = markContentAsReadMessages;
@@ -20036,6 +20157,9 @@ public class MessagesController extends BaseController implements NotificationCe
                 if (res.peers.isEmpty()) {
                     result = null;
                 } else {
+                    if (!AyuConfig.localPremium) {
+                        res.peers.removeIf(element -> element.premium_required);
+                    }
                     result = res;
                     AndroidUtilities.runOnUIThread(() -> {
                         putUsers(res.users, false);

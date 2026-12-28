@@ -51,6 +51,11 @@ import androidx.annotation.UiThread;
 import androidx.collection.LongSparseArray;
 import androidx.core.view.inputmethod.InputContentInfoCompat;
 
+import com.radolyn.ayugram.AyuConfig;
+import com.radolyn.ayugram.AyuForwarder;
+import com.radolyn.ayugram.AyuUtils;
+import com.radolyn.ayugram.utils.AyuState;
+
 import org.json.JSONObject;
 import org.telegram.messenger.audioinfo.AudioInfo;
 import org.telegram.messenger.support.SparseLongArray;
@@ -2236,7 +2241,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         boolean forwardFromMyName,
         boolean hideCaption,
         boolean notify,
-        int scheduleDate,
+        int scheduleDateOrig,
         int scheduleRepeatPeriod,
         MessageObject replyToTopMsg,
         int video_timestamp,
@@ -2247,6 +2252,46 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (messages == null || messages.isEmpty()) {
             return 0;
         }
+
+        // --- AyuGram scheduled hook
+        if (AyuConfig.useScheduledMessages && !DialogObject.isEncryptedDialog(peer) && scheduleDateOrig == 0) {
+            scheduleDateOrig = ConnectionsManager.getInstance(currentAccount).getCurrentTime() + 10; // min t = 10 sec
+
+            // ..but here's the problem:
+            // "If the schedule_date is less than 10 seconds in the future, the message will be sent immediately, generating a normal updateNewMessage/updateNewChannelMessage."
+            // we have to ensure that we have a small window for an error
+            scheduleDateOrig += 1; // 1 sec
+
+            AyuState.setAutomaticallyScheduled(true, 1);
+        }
+        var scheduleDate = scheduleDateOrig;
+
+        var ayuForwardNeeded = AyuForwarder.isFullAyuForwardsNeeded(currentAccount, messages);
+        if (ayuForwardNeeded) {
+            new Thread(() -> {
+                try {
+                    AyuForwarder.forwardMessages(currentAccount, messages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, replyToTopMsg);
+                } catch (Exception e) {
+                    Log.e("Regram", "Failed to forward messages", e);
+                }
+            }).start();
+            return 0;
+        }
+
+        var ayuIntelligentForwardNeeded = AyuForwarder.isAyuForwardNeeded(messages);
+        if (ayuIntelligentForwardNeeded) {
+            new Thread(() -> {
+                try {
+                    AyuForwarder.intelligentForward(currentAccount, messages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, replyToTopMsg);
+                } catch (Exception e) {
+                    Log.e("Regram", "Failed to forward messages", e);
+                }
+            }).start();
+            return 0;
+        }
+
+        // --- AyuGram hook
+
         int sendResult = 0;
         long myId = getUserConfig().getClientUserId();
         boolean isChannel = false;
@@ -4538,6 +4583,59 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (replyQuote != null && replyQuote.message != null && replyToMsg != null) {
             replyToMsg = replyQuote.message;
         }
+
+        // --- AyuGram scheduled hook
+        if (AyuConfig.useScheduledMessages && !DialogObject.isEncryptedDialog(peer) && scheduleDate == 0) {
+            scheduleDate = ConnectionsManager.getInstance(currentAccount).getCurrentTime() + 10; // min t = 10 sec
+
+            // ..but here's the problem:
+            // "If the schedule_date is less than 10 seconds in the future, the message will be sent immediately, generating a normal updateNewMessage/updateNewChannelMessage."
+            // we have to ensure that we have a small window for an error
+            scheduleDate += 1; // 1 sec
+
+            if (document != null) {
+                scheduleDate += 15;
+            } else if (photo != null) {
+                scheduleDate += 10;
+            }
+
+            AyuState.setAutomaticallyScheduled(true, 1);
+        }
+
+        // user can't reply to deleted messages
+        if (replyToMsg != null && replyToMsg.messageOwner != null && replyToMsg.messageOwner.ayuDeleted) {
+            if ((!TextUtils.isEmpty(message) || !TextUtils.isEmpty(caption) || photo != null) && !TextUtils.isEmpty(replyToMsg.messageText)) {
+                var fromPeer = replyToMsg.getFromPeerObject();
+                var name = "";
+
+                if (!DialogObject.isUserDialog(peer)) {
+                    if (fromPeer instanceof TLRPC.Chat) {
+                        var fromPeerChat = (TLRPC.Chat) fromPeer;
+                        name = fromPeerChat.title;
+                    } else if (fromPeer instanceof TLRPC.User) {
+                        var fromPeerUser = (TLRPC.User) fromPeer;
+                        name = ContactsController.formatName(fromPeerUser.first_name, fromPeerUser.last_name);
+                    }
+
+                    name += "\n";
+                }
+
+                var prefix = name + "> " + AyuUtils.shortify(replyToMsg.messageText, 20);
+
+                if (!TextUtils.isEmpty(message)) {
+                    message = prefix + "\n\n" + message;
+                } else if (!TextUtils.isEmpty(caption)) {
+                    caption = prefix + "\n\n" + caption;
+                } else if (photo != null) {
+                    caption = prefix;
+                }
+
+                AyuUtils.shiftEntities(entities, prefix.length());
+            }
+
+            replyToMsg = null;
+        }
+        // --- AyuGram hook
 
         String originalPath = null;
         if (params != null && params.containsKey("originalPath")) {

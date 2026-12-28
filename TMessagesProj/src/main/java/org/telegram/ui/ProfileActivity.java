@@ -131,6 +131,9 @@ import androidx.recyclerview.widget.RecyclerView;
 import androidx.viewpager.widget.PagerAdapter;
 import androidx.viewpager.widget.ViewPager;
 
+import com.radolyn.ayugram.AyuConfig;
+import com.radolyn.ayugram.ui.preferences.AyuGramPreferencesActivity;
+
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
@@ -12415,7 +12418,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (userInfo != null && userInfo.stars_rating != null && userInfo.stars_rating.stars < 0) {
                         newString2 = getString(R.string.StarRatingLevelNegative).toLowerCase(Locale.ROOT);
                     } else {
-                        newString2 = LocaleController.getString(R.string.Online);
+                        if (!AyuConfig.sendReadPackets || AyuConfig.sendOfflinePacketAfterOnline) {
+                            newString2 = LocaleController.getString("LikelyOfflineStatus", R.string.LikelyOfflineStatus);
+                        } else {
+                            newString2 = LocaleController.getString(R.string.Online);
+                        }
                     }
                 }
             } else if (user.id == UserObject.VERIFY) {
@@ -12571,7 +12578,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (userInfo != null && userInfo.stars_rating != null && userInfo.stars_rating.stars < 0) {
                         newString2 = getString(R.string.StarRatingLevelNegative).toLowerCase(Locale.ROOT);
                     } else {
-                        newString2 = LocaleController.getString(R.string.Online);
+                        if (!AyuConfig.sendReadPackets || AyuConfig.sendOfflinePacketAfterOnline) {
+                            newString2 = LocaleController.getString("LikelyOfflineStatus", R.string.LikelyOfflineStatus);
+                        } else {
+                            newString2 = LocaleController.getString(R.string.Online);
+                        }
                     }
                 }
                 photoDescriptionText = LocaleController.getString(R.string.FallbackTooltip);

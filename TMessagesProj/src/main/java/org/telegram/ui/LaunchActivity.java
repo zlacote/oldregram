@@ -95,6 +95,9 @@ import com.google.common.primitives.Longs;
 import com.google.firebase.appindexing.Action;
 import com.google.firebase.appindexing.FirebaseUserActions;
 import com.google.firebase.appindexing.builders.AssistActionBuilder;
+import com.radolyn.ayugram.AyuConfig;
+import com.radolyn.ayugram.AyuConstants;
+import com.radolyn.ayugram.AyuCustomHandlers;
 
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.AccountInstance;
@@ -2847,6 +2850,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                         }
 
                                         return pushOpened;
+                                    } else if ((url.startsWith("tg:ayu") || url.startsWith("tg://ayu"))) {
+                                        AyuCustomHandlers.handleAyu(getLastFragment());
+                                    } else if ((url.startsWith("tg:xiaomi") || url.startsWith("tg://xiaomi"))) {
+                                        AyuCustomHandlers.handleXiaomi(getLastFragment());
                                     } else {
                                         unsupportedUrl = url.replace("tg://", "").replace("tg:", "");
                                         int index;
@@ -2942,6 +2949,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     open_settings = 1;
                 } else if (intent.getAction().equals("new_dialog")) {
                     open_new_dialog = 1;
+                } else if (intent.getAction().equals("ghost_mode")) {
+                    AyuConfig.setGhostMode(true);
+
+                    // update button text
+                    NotificationCenter.getInstance(UserConfig.selectedAccount).postNotificationName(NotificationCenter.mainUserInfoChanged);
+
+                    open_settings = 1;
                 } else if (intent.getAction().startsWith("com.tmessages.openchat")) {
 //                    Integer chatIdInt = intent.getIntExtra("chatId", 0);
                     long chatId = intent.getLongExtra("chatId", 0);
@@ -6167,7 +6181,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
         final TLRPC.TL_help_getAppUpdate req = new TLRPC.TL_help_getAppUpdate();
         try {
-            req.source = ApplicationLoader.applicationContext.getPackageManager().getInstallerPackageName(ApplicationLoader.applicationContext.getPackageName());
+            req.source = AyuConstants.BUILD_STORE_PACKAGE;
         } catch (Exception ignore) {
 
         }
