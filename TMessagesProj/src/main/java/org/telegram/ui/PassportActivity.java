@@ -5367,36 +5367,6 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         }
     }
 
-    private String getErrorsString(HashMap<String, String> errors, HashMap<String, String> documentErrors) {
-        StringBuilder stringBuilder = new StringBuilder();
-        for (int a = 0; a < 2; a++) {
-            HashMap<String, String> hashMap;
-            if (a == 0) {
-                hashMap = errors;
-            } else {
-                hashMap = documentErrors;
-            }
-            if (hashMap == null) {
-                continue;
-            }
-            for (HashMap.Entry<String, String> entry : hashMap.entrySet()) {
-                String value = entry.getValue();
-                if (stringBuilder.length() > 0) {
-                    stringBuilder.append(", ");
-                    value = value.toLowerCase();
-                }
-                if (value.endsWith(".")) {
-                    value = value.substring(0, value.length() - 1);
-                }
-                stringBuilder.append(value);
-            }
-        }
-        if (stringBuilder.length() > 0) {
-            stringBuilder.append('.');
-        }
-        return stringBuilder.toString();
-    }
-
     private TLRPC.TL_secureValue getValueByType(TLRPC.TL_secureRequiredType requiredType, boolean check) {
         if (requiredType == null) {
             return null;
@@ -7756,14 +7726,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 return;
             }
             nextPressed = true;
-            if (verificationType == 2) {
-                AndroidUtilities.setWaitingForSms(false);
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveSmsCode);
-            } else if (verificationType == 3) {
-                AndroidUtilities.setWaitingForCall(false);
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveCall);
-            }
-            waitingForEvent = false;
+            stopWaitingForEvent();
             showEditDoneProgress(true, true);
             final TLRPC.TL_account_verifyPhone req = new TLRPC.TL_account_verifyPhone();
             req.phone_number = phone;
@@ -7808,6 +7771,17 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             }), ConnectionsManager.RequestFlagFailOnServerErrors);
         }
 
+        private void stopWaitingForEvent() {
+            if (verificationType == 2) {
+                AndroidUtilities.setWaitingForSms(false);
+                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveSmsCode);
+            } else if (verificationType == 3) {
+                AndroidUtilities.setWaitingForCall(false);
+                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveCall);
+            }
+            waitingForEvent = false;
+        }
+
         @Override
         public boolean onBackPressed(boolean force) {
             if (!force) {
@@ -7833,28 +7807,14 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             destroyTimer();
             destroyCodeTimer();
             currentParams = null;
-            if (verificationType == 2) {
-                AndroidUtilities.setWaitingForSms(false);
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveSmsCode);
-            } else if (verificationType == 3) {
-                AndroidUtilities.setWaitingForCall(false);
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveCall);
-            }
-            waitingForEvent = false;
+            stopWaitingForEvent();
             return true;
         }
 
         @Override
         public void onDestroyActivity() {
             super.onDestroyActivity();
-            if (verificationType == 2) {
-                AndroidUtilities.setWaitingForSms(false);
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveSmsCode);
-            } else if (verificationType == 3) {
-                AndroidUtilities.setWaitingForCall(false);
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didReceiveCall);
-            }
-            waitingForEvent = false;
+            stopWaitingForEvent();
             destroyTimer();
             destroyCodeTimer();
         }

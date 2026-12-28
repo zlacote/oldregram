@@ -2635,108 +2635,12 @@ public class MessagesStorage extends BaseController {
                     }
                 }
                 if (filter != null) {
-                    for (int b = 0, N2 = filter.alwaysShow.size(); b < N2; b++) {
-                        long did = filter.alwaysShow.get(b);
-                        if (DialogObject.isUserDialog(did)) {
-                            for (int i = 0; i < 2; i++) {
-                                LongSparseArray<TLRPC.User> dict = i == 0 ? usersDict : encUsersDict;
-                                TLRPC.User user = dict.get(did);
-                                if (user != null) {
-                                    int count;
-                                    if (i == 0) {
-                                        count = 1;
-                                    } else {
-                                        count = encryptedChatsByUsersCount.get(did, 0);
-                                        if (count == 0) {
-                                            continue;
-                                        }
-                                    }
-                                    int flag;
-                                    if (user.bot) {
-                                        flag = MessagesController.DIALOG_FILTER_FLAG_BOTS;
-                                    } else if (user.self || user.contact) {
-                                        flag = MessagesController.DIALOG_FILTER_FLAG_CONTACTS;
-                                    } else {
-                                        flag = MessagesController.DIALOG_FILTER_FLAG_NON_CONTACTS;
-                                    }
-                                    if ((flags & flag) == 0) {
-                                        unreadCount += count;
-                                    } else if ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED) != 0 && mutedDialogs.indexOfKey(user.id) >= 0) {
-                                        unreadCount += count;
-                                    } else if ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED) != 0 && archivedDialogs.indexOfKey(user.id) >= 0) {
-                                        unreadCount += count;
-                                    }
-                                }
-                            }
-                        } else {
-                            TLRPC.Chat chat = chatsDict.get(-did);
-                            if (chat != null) {
-                                int flag;
-                                if (ChatObject.isChannel(chat) && !chat.megagroup) {
-                                    flag = MessagesController.DIALOG_FILTER_FLAG_CHANNELS;
-                                } else {
-                                    flag = MessagesController.DIALOG_FILTER_FLAG_GROUPS;
-                                }
-                                if ((flags & flag) == 0) {
-                                    unreadCount++;
-                                } else if ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED) != 0 && mutedDialogs.indexOfKey(-chat.id) >= 0 && dialogsWithMentions.indexOfKey(-chat.id) < 0) {
-                                    unreadCount++;
-                                } else if ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED) != 0 && archivedDialogs.indexOfKey(-chat.id) >= 0) {
-                                    unreadCount++;
-                                }
-                            }
-                        }
-                    }
-                    for (int b = 0, N2 = filter.neverShow.size(); b < N2; b++) {
-                        long did = filter.neverShow.get(b);
-                        if (DialogObject.isUserDialog(did)) {
-                            for (int i = 0; i < 2; i++) {
-                                LongSparseArray<TLRPC.User> dict = i == 0 ? usersDict : encUsersDict;
-                                TLRPC.User user = dict.get(did);
-                                if (user != null) {
-                                    int count;
-                                    if (i == 0) {
-                                        count = 1;
-                                    } else {
-                                        count = encryptedChatsByUsersCount.get(did, 0);
-                                        if (count == 0) {
-                                            continue;
-                                        }
-                                    }
-                                    int flag;
-                                    if (user.bot) {
-                                        flag = MessagesController.DIALOG_FILTER_FLAG_BOTS;
-                                    } else if (user.self || user.contact) {
-                                        flag = MessagesController.DIALOG_FILTER_FLAG_CONTACTS;
-                                    } else {
-                                        flag = MessagesController.DIALOG_FILTER_FLAG_NON_CONTACTS;
-                                    }
-                                    if ((flags & flag) != 0) {
-                                        if (((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED) == 0 || archivedDialogs.indexOfKey(user.id) < 0) &&
-                                                ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED) == 0 || mutedDialogs.indexOfKey(user.id) < 0)) {
-                                            unreadCount -= count;
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            TLRPC.Chat chat = chatsDict.get(-did);
-                            if (chat != null) {
-                                int flag;
-                                if (ChatObject.isChannel(chat) && !chat.megagroup) {
-                                    flag = MessagesController.DIALOG_FILTER_FLAG_CHANNELS;
-                                } else {
-                                    flag = MessagesController.DIALOG_FILTER_FLAG_GROUPS;
-                                }
-                                if ((flags & flag) != 0) {
-                                    if (((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED) == 0 || archivedDialogs.indexOfKey(-chat.id) < 0) &&
-                                            ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED) == 0 || mutedDialogs.indexOfKey(-chat.id) < 0 || dialogsWithMentions.indexOfKey(-chat.id) >= 0)) {
-                                        unreadCount--;
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    unreadCount += adjustFilterUnreadCount(filter.alwaysShow, true, 1, flags,
+                            usersDict, encUsersDict, chatsDict, encryptedChatsByUsersCount,
+                            mutedDialogs, archivedDialogs, dialogsWithMentions, null);
+                    unreadCount += adjustFilterUnreadCount(filter.neverShow, false, -1, flags,
+                            usersDict, encUsersDict, chatsDict, encryptedChatsByUsersCount,
+                            mutedDialogs, archivedDialogs, dialogsWithMentions, null);
                     filter.pendingUnreadCount = unreadCount;
                     /*if (BuildVars.DEBUG_VERSION) {
                         FileLog.d("filter " + filter.name + " flags = " + filter.flags + " unread count = " + filter.pendingUnreadCount);
@@ -4995,6 +4899,78 @@ public class MessagesStorage extends BaseController {
         });
     }
 
+    private int adjustFilterUnreadCount(ArrayList<Long> dialogs, boolean isAlwaysShow, int delta, int flags,
+                                        LongSparseArray<TLRPC.User> usersDict, LongSparseArray<TLRPC.User> encUsersDict,
+                                        LongSparseArray<TLRPC.Chat> chatsDict, LongSparseIntArray encryptedChatsByUsersCount,
+                                        LongSparseArray<Boolean> mutedDialogs, LongSparseArray<Boolean> archivedDialogs,
+                                        LongSparseArray<Integer> dialogsWithMentions, LongSparseIntArray dialogsToUpdateMentions) {
+        int result = 0;
+        for (int b = 0, N2 = dialogs.size(); b < N2; b++) {
+            long did = dialogs.get(b);
+            if (!isAlwaysShow && dialogsToUpdateMentions != null && dialogsToUpdateMentions.indexOfKey(did) >= 0 && mutedDialogs.indexOfKey(did) < 0) {
+                continue;
+            }
+            if (DialogObject.isUserDialog(did)) {
+                for (int i = 0; i < 2; i++) {
+                    LongSparseArray<TLRPC.User> dict = i == 0 ? usersDict : encUsersDict;
+                    TLRPC.User user = dict.get(did);
+                    if (user != null) {
+                        int count;
+                        if (i == 0) {
+                            count = 1;
+                        } else {
+                            count = encryptedChatsByUsersCount.get(did, 0);
+                            if (count == 0) {
+                                continue;
+                            }
+                        }
+                        int flag;
+                        if (user.bot) {
+                            flag = MessagesController.DIALOG_FILTER_FLAG_BOTS;
+                        } else if (user.self || user.contact) {
+                            flag = MessagesController.DIALOG_FILTER_FLAG_CONTACTS;
+                        } else {
+                            flag = MessagesController.DIALOG_FILTER_FLAG_NON_CONTACTS;
+                        }
+                        if (isAlwaysShow) {
+                            if ((flags & flag) == 0
+                                    || ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED) != 0 && mutedDialogs.indexOfKey(user.id) >= 0)
+                                    || ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED) != 0 && archivedDialogs.indexOfKey(user.id) >= 0)) {
+                                result += delta * count;
+                            }
+                        } else if ((flags & flag) != 0
+                                && ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED) == 0 || archivedDialogs.indexOfKey(user.id) < 0)
+                                && ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED) == 0 || mutedDialogs.indexOfKey(user.id) < 0)) {
+                            result += delta * count;
+                        }
+                    }
+                }
+            } else {
+                TLRPC.Chat chat = chatsDict.get(-did);
+                if (chat != null) {
+                    int flag;
+                    if (ChatObject.isChannel(chat) && !chat.megagroup) {
+                        flag = MessagesController.DIALOG_FILTER_FLAG_CHANNELS;
+                    } else {
+                        flag = MessagesController.DIALOG_FILTER_FLAG_GROUPS;
+                    }
+                    if (isAlwaysShow) {
+                        if ((flags & flag) == 0
+                                || ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED) != 0 && mutedDialogs.indexOfKey(-chat.id) >= 0 && dialogsWithMentions.indexOfKey(-chat.id) < 0)
+                                || ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED) != 0 && archivedDialogs.indexOfKey(-chat.id) >= 0)) {
+                            result += delta;
+                        }
+                    } else if ((flags & flag) != 0
+                            && ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED) == 0 || archivedDialogs.indexOfKey(-chat.id) < 0)
+                            && ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED) == 0 || mutedDialogs.indexOfKey(-chat.id) < 0 || dialogsWithMentions.indexOfKey(-chat.id) >= 0)) {
+                        result += delta;
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
     private void updateFiltersReadCounter(LongSparseIntArray dialogsToUpdate, LongSparseIntArray dialogsToUpdateMentions, boolean read) throws Exception {
         if ((dialogsToUpdate == null || dialogsToUpdate.size() == 0) && (dialogsToUpdateMentions == null || dialogsToUpdateMentions.size() == 0)) {
             return;
@@ -5084,7 +5060,7 @@ public class MessagesStorage extends BaseController {
         LongSparseArray<TLRPC.User> usersDict = new LongSparseArray<>();
         LongSparseArray<TLRPC.Chat> chatsDict = new LongSparseArray<>();
         LongSparseArray<TLRPC.User> encUsersDict = new LongSparseArray<>();
-        LongSparseArray<Integer> encryptedChatsByUsersCount = new LongSparseArray<>();
+        LongSparseIntArray encryptedChatsByUsersCount = new LongSparseIntArray();
         LongSparseArray<Boolean> mutedDialogs = new LongSparseArray<>();
         LongSparseArray<Boolean> archivedDialogs = new LongSparseArray<>();
         if (!usersToLoad.isEmpty()) {
@@ -5299,111 +5275,12 @@ public class MessagesStorage extends BaseController {
                     }
                 }
                 if (filter != null) {
-                    for (int b = 0, N2 = filter.alwaysShow.size(); b < N2; b++) {
-                        long did = filter.alwaysShow.get(b);
-                        if (DialogObject.isUserDialog(did)) {
-                            for (int i = 0; i < 2; i++) {
-                                LongSparseArray<TLRPC.User> dict = i == 0 ? usersDict : encUsersDict;
-                                TLRPC.User user = dict.get(did);
-                                if (user != null) {
-                                    int count;
-                                    if (i == 0) {
-                                        count = 1;
-                                    } else {
-                                        count = encryptedChatsByUsersCount.get(did, 0);
-                                        if (count == 0) {
-                                            continue;
-                                        }
-                                    }
-                                    int flag;
-                                    if (user.bot) {
-                                        flag = MessagesController.DIALOG_FILTER_FLAG_BOTS;
-                                    } else if (user.self || user.contact) {
-                                        flag = MessagesController.DIALOG_FILTER_FLAG_CONTACTS;
-                                    } else {
-                                        flag = MessagesController.DIALOG_FILTER_FLAG_NON_CONTACTS;
-                                    }
-                                    if ((flags & flag) == 0) {
-                                        unreadCount -= count;
-                                    } else if ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED) != 0 && mutedDialogs.indexOfKey(user.id) >= 0) {
-                                        unreadCount -= count;
-                                    } else if ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED) != 0 && archivedDialogs.indexOfKey(user.id) >= 0) {
-                                        unreadCount -= count;
-                                    }
-                                }
-                            }
-                        } else {
-                            TLRPC.Chat chat = chatsDict.get(-did);
-                            if (chat != null) {
-                                int flag;
-                                if (ChatObject.isChannel(chat) && !chat.megagroup) {
-                                    flag = MessagesController.DIALOG_FILTER_FLAG_CHANNELS;
-                                } else {
-                                    flag = MessagesController.DIALOG_FILTER_FLAG_GROUPS;
-                                }
-                                if ((flags & flag) == 0) {
-                                    unreadCount--;
-                                } else if ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED) != 0 && mutedDialogs.indexOfKey(-chat.id) >= 0 && dialogsWithMentions.indexOfKey(-chat.id) < 0) {
-                                    unreadCount--;
-                                } else if ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED) != 0 && archivedDialogs.indexOfKey(-chat.id) >= 0) {
-                                    unreadCount--;
-                                }
-                            }
-                        }
-                    }
-                    for (int b = 0, N2 = filter.neverShow.size(); b < N2; b++) {
-                        long did = filter.neverShow.get(b);
-                        if (dialogsToUpdateMentions != null && dialogsToUpdateMentions.indexOfKey(did) >= 0 && mutedDialogs.indexOfKey(did) < 0) {
-                            continue;
-                        }
-                        if (DialogObject.isUserDialog(did)) {
-                            for (int i = 0; i < 2; i++) {
-                                LongSparseArray<TLRPC.User> dict = i == 0 ? usersDict : encUsersDict;
-                                TLRPC.User user = dict.get(did);
-                                if (user != null) {
-                                    int count;
-                                    if (i == 0) {
-                                        count = 1;
-                                    } else {
-                                        count = encryptedChatsByUsersCount.get(did, 0);
-                                        if (count == 0) {
-                                            continue;
-                                        }
-                                    }
-                                    int flag;
-                                    if (user.bot) {
-                                        flag = MessagesController.DIALOG_FILTER_FLAG_BOTS;
-                                    } else if (user.self || user.contact) {
-                                        flag = MessagesController.DIALOG_FILTER_FLAG_CONTACTS;
-                                    } else {
-                                        flag = MessagesController.DIALOG_FILTER_FLAG_NON_CONTACTS;
-                                    }
-                                    if ((flags & flag) != 0) {
-                                        if (((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED) == 0 || archivedDialogs.indexOfKey(user.id) < 0) &&
-                                                ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED) == 0 || mutedDialogs.indexOfKey(user.id) < 0)) {
-                                            unreadCount += count;
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            TLRPC.Chat chat = chatsDict.get(-did);
-                            if (chat != null) {
-                                int flag;
-                                if (ChatObject.isChannel(chat) && !chat.megagroup) {
-                                    flag = MessagesController.DIALOG_FILTER_FLAG_CHANNELS;
-                                } else {
-                                    flag = MessagesController.DIALOG_FILTER_FLAG_GROUPS;
-                                }
-                                if ((flags & flag) != 0) {
-                                    if (((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED) == 0 || archivedDialogs.indexOfKey(-chat.id) < 0) &&
-                                            ((flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED) == 0 || mutedDialogs.indexOfKey(-chat.id) < 0 || dialogsWithMentions.indexOfKey(-chat.id) >= 0)) {
-                                        unreadCount++;
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    unreadCount += adjustFilterUnreadCount(filter.alwaysShow, true, -1, flags,
+                            usersDict, encUsersDict, chatsDict, encryptedChatsByUsersCount,
+                            mutedDialogs, archivedDialogs, dialogsWithMentions, null);
+                    unreadCount += adjustFilterUnreadCount(filter.neverShow, false, 1, flags,
+                            usersDict, encUsersDict, chatsDict, encryptedChatsByUsersCount,
+                            mutedDialogs, archivedDialogs, dialogsWithMentions, dialogsToUpdateMentions);
                 }
                 if (unreadCount < 0) {
                     unreadCount = 0;
