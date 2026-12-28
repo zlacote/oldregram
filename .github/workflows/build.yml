@@ -2,11 +2,11 @@ name: build
 
 on:
   push:
-    branches: [main]
+    branches: [main, telegram-13.4]
     paths-ignore:
       - '**.md'
   pull_request:
-    branches: [main]
+    branches: [main, telegram-13.4]
     paths-ignore:
       - '**.md'
   workflow_dispatch:
