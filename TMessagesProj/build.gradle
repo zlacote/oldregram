@@ -63,7 +63,7 @@ dependencies {
 
     implementation 'androidx.room:room-runtime:2.8.5'
     annotationProcessor 'androidx.room:room-compiler:2.8.5'
-    implementation 'tech.gusavila92:java-android-websocket-client:2.0.2'
+    implementation 'dev.gustavoavila:java-android-websocket-client:2.0.2'
 
     implementation 'com.google.android.gms:play-services-cast-framework:21.4.0'
     implementation "androidx.mediarouter:mediarouter:1.7.0"
