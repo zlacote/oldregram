@@ -27,6 +27,7 @@ import java.nio.channels.FileChannel;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Scanner;
 import java.util.concurrent.CountDownLatch;
@@ -546,8 +547,10 @@ public class FileLoadOperation {
     long stallCheckTime;
     long lastStallRestartTime;
 
+    private static final Comparator<Range> RANGE_START_COMPARATOR = (o1, o2) -> Long.compare(o1.start, o2.start);
+
     long getProgressBytes() {
-        return downloadedBytes + requestedBytesCount;
+        return isPreloadVideoOperation ? totalPreloadedBytes : downloadedBytes;
     }
 
     void restartStalled() {
@@ -555,7 +558,26 @@ public class FileLoadOperation {
             if (state != stateDownloading || paused || requestingReference) {
                 return;
             }
-            clearOperation(null, false, true);
+            int stalledConnectionMask = 0;
+            for (int a = 0; a < requestInfos.size(); a++) {
+                RequestInfo info = requestInfos.get(a);
+                if (info.requestToken != 0) {
+                    int idx = info.connectionType >>> 16;
+                    if (idx >= 0 && idx < ConnectionsManager.DownloadConnectionsCount) {
+                        stalledConnectionMask |= (1 << idx);
+                    }
+                }
+            }
+            clearOperation(null, false, false);
+            if (stalledConnectionMask != 0) {
+                int dcId = isCdn ? cdnDatacenterId : datacenterId;
+                ConnectionsManager connectionsManager = ConnectionsManager.getInstance(currentAccount);
+                for (int i = 0; i < ConnectionsManager.DownloadConnectionsCount; i++) {
+                    if ((stalledConnectionMask & (1 << i)) != 0) {
+                        connectionsManager.discardConnection(dcId, ConnectionsManager.ConnectionTypeDownload | (i << 16));
+                    }
+                }
+            }
             startDownloadRequest(-1);
         });
     }
@@ -587,14 +609,9 @@ public class FileLoadOperation {
                 break;
             }
         }
-        Collections.sort(ranges, (o1, o2) -> {
-            if (o1.start > o2.start) {
-                return 1;
-            } else if (o1.start < o2.start) {
-                return -1;
-            }
-            return 0;
-        });
+        if (ranges.size() > 1) {
+            Collections.sort(ranges, RANGE_START_COMPARATOR);
+        }
         for (int a = 0; a < ranges.size() - 1; a++) {
             Range r1 = ranges.get(a);
             Range r2 = ranges.get(a + 1);
@@ -2288,7 +2305,7 @@ public class FileLoadOperation {
         requestsCount = 0;
         if (!preloadChanged && isPreloadVideoOperation) {
             requestedBytesCount = totalPreloadedBytes;
-        } else if (notLoadedBytesRanges == null) {
+        } else if (notLoadedBytesRanges == null && minOffset != Long.MAX_VALUE) {
             requestedBytesCount = downloadedBytes = minOffset;
         }
     }

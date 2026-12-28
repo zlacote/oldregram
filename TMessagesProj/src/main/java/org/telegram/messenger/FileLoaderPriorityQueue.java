@@ -97,6 +97,8 @@ public class FileLoaderPriorityQueue {
         int max = type == TYPE_LARGE
                 ? Math.max(1, ExteraConfig.largeQueueMaxActiveOperations)
                 : Math.max(1, ExteraConfig.smallQueueMaxActiveOperations);
+        int baseMax = max;
+        int stalledSlots = 0;
         tmpListOperations.clear();
         boolean hasActive = false;
         // Until the visible story can be shown, other large downloads wait, as they would share its bandwidth.
@@ -144,13 +146,14 @@ public class FileLoaderPriorityQueue {
                     operation.stallCheckTime = now;
                     operation.restartStalled();
                 }
-                max++;
+                if (stalledSlots < baseMax) {
+                    max++;
+                    stalledSlots++;
+                }
                 hasActive = true;
                 tmpListOperations.add(operation);
             } else if (!pauseAllNextOperations && i < max) {
-                if (operation.wasStarted()) {
-                    hasActive = true;
-                }
+                hasActive = true;
 //                if (BuildVars.DEBUG_PRIVATE_VERSION)
 //                    FileLog.d("{"+name+"}.checkLoadingOperationInternal: #" + i + " " +operation.getFileName()+" priority="+operation.getPriority()+" isStory="+operation.isStory+" preFinished="+ operation.preFinished+" pauseAllNextOperations=" + pauseAllNextOperations + " max=" + max + " => start");
                 tmpListOperations.add(operation);
@@ -167,8 +170,8 @@ public class FileLoaderPriorityQueue {
         for (int i = 0; i < tmpListOperations.size(); i++) {
             tmpListOperations.get(i).start();
         }
+        workerQueue.cancelRunnable(stallRecheckRunnable);
         if (hasActive) {
-            workerQueue.cancelRunnable(stallRecheckRunnable);
             workerQueue.postRunnable(stallRecheckRunnable, 5000);
         }
     }
