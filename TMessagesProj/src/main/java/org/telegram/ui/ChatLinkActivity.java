@@ -60,6 +60,8 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LoadingStickerDrawable;
 import org.telegram.ui.Components.RecyclerListView;
 
+import com.exteragram.messenger.ExteraConfig;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -546,7 +548,7 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
         avatarDrawable.setTextSize(dp(12));
 
         BackupImageView imageView = new BackupImageView(getParentActivity());
-        imageView.setRoundRadius(dp(20));
+        imageView.setRoundRadius(ExteraConfig.getAvatarCorners(40));
         frameLayout2.addView(imageView, LayoutHelper.createFrame(40, 40, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 22, 5, 22, 0));
 
         TextView textView = new TextView(getParentActivity());

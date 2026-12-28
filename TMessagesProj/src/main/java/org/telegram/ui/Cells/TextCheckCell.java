@@ -44,6 +44,9 @@ import org.telegram.ui.Components.Switch;
 import java.util.ArrayList;
 import java.util.Locale;
 
+import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.components.VerticalImageSpan;
+
 public class TextCheckCell extends FrameLayout {
     private boolean isAnimatingToThumbInsteadOfTouch;
 
@@ -231,7 +234,11 @@ public class TextCheckCell extends FrameLayout {
     public void setTextAndValueAndCheck(String text, String value, boolean checked, boolean multiline, boolean divider) {
         AvatarSpan.checkSpansParent(text, this);
         textView.setText(text);
-        valueTextView.setText(value);
+        if (value != null && value.contains("->")) {
+            valueTextView.setText(VerticalImageSpan.createSpan(getContext(), R.drawable.search_arrow, value, "->", Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
+        } else {
+            valueTextView.setText(value);
+        }
         checkBox.setVisibility(View.VISIBLE);
         checkBox.setChecked(checked, false);
         needDivider = divider;
@@ -397,7 +404,7 @@ public class TextCheckCell extends FrameLayout {
             float animatedRad = rad * animationProgress;
             canvas.drawCircle(cx, cy, animatedRad, animationPaint);
         }
-        if (needDivider) {
+        if (needDivider && !ExteraConfig.disableDividers) {
             Paint dividerPaint = resourcesProvider != null ? resourcesProvider.getPaint(Theme.key_paint_divider) : Theme.dividerPaint;
             if (dividerPaint != null) {
                 if (imageView != null) {

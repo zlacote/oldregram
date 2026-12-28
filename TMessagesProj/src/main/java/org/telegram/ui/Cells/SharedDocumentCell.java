@@ -61,6 +61,8 @@ import java.io.File;
 import java.util.Date;
 import java.util.Locale;
 
+import com.exteragram.messenger.ExteraConfig;
+
 public class SharedDocumentCell extends FrameLayout implements Theme.Colorable, DownloadController.FileDownloadProgressListener {
 
     private ImageView placeholderImageView;
@@ -751,7 +753,7 @@ public class SharedDocumentCell extends FrameLayout implements Theme.Colorable, 
     }
 
     private void drawDivider(Canvas canvas) {
-        if (needDivider) {
+        if (needDivider && !ExteraConfig.disableDividers) {
             canvas.drawLine(AndroidUtilities.dp(72), getHeight() - 1, getWidth() - getPaddingRight(), getHeight() - 1, Theme.getThemePaint(Theme.key_paint_divider, resourcesProvider));
         }
     }

@@ -51,6 +51,8 @@ import org.telegram.ui.PeerColorActivity;
 import org.telegram.ui.SettingsActivity;
 import org.telegram.ui.Stories.recorder.HintView2;
 
+import com.exteragram.messenger.ExteraConfig;
+
 public class TextCell extends FrameLayout implements Theme.Colorable {
 
     public final SimpleTextView textView;
@@ -890,7 +892,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (needDivider) {
+        if (needDivider && !ExteraConfig.disableDividers) {
             Paint paint = resourcesProvider != null ? resourcesProvider.getPaint(Theme.key_paint_divider) : null;
             if (paint == null) {
                 paint = Theme.dividerPaint;

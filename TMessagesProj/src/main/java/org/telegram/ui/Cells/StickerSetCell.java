@@ -69,6 +69,8 @@ import java.util.ArrayList;
 import java.util.Locale;
 import android.graphics.drawable.Drawable;
 
+import com.exteragram.messenger.ExteraConfig;
+
 public class StickerSetCell extends FrameLayout implements Theme.Colorable {
     private final static String LINK_PREFIX = "t.me/addstickers/";
     private final static String LINK_PREFIX_EMOJI = "t.me/addemoji/";
@@ -624,7 +626,7 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (needDivider) {
+        if (needDivider && !ExteraConfig.disableDividers) {
             canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(71), getHeight() - 1, getWidth() - getPaddingRight() - (LocaleController.isRTL ? AndroidUtilities.dp(71) : 0), getHeight() - 1, Theme.dividerPaint);
         }
     }

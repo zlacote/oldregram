@@ -72,6 +72,8 @@ import org.telegram.ui.Components.ScamDrawable;
 import org.telegram.ui.Components.Text;
 import org.telegram.ui.Stars.StarsIntroActivity;
 
+import com.exteragram.messenger.ExteraConfig;
+
 public class ShareDialogCell extends FrameLayout implements NotificationCenter.NotificationCenterDelegate {
 
     private final BackupImageView imageView;
@@ -128,10 +130,11 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
         currentType = type;
 
         imageView = new BackupImageView(context);
-        imageView.setRoundRadius(dp(28));
         if (type == TYPE_CREATE) {
+            imageView.setRoundRadius(ExteraConfig.getAvatarCorners(48));
             addView(imageView, LayoutHelper.createFrame(48, 48, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 7, 0, 0));
         } else {
+            imageView.setRoundRadius(ExteraConfig.getAvatarCorners(56));
             addView(imageView, LayoutHelper.createFrame(56, 56, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 7, 0, 0));
         }
 
@@ -262,7 +265,7 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
                 nameTextView.setText(userName);
                 imageView.setForUserOrChat(user, avatarDrawable);
             }
-            imageView.setRoundRadius(dp(28));
+            imageView.setRoundRadius(ExteraConfig.getAvatarCorners(56));
         } else {
             user = null;
             premiumBlocked = false;
@@ -287,7 +290,7 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
                 avatarDrawable.setInfo(currentAccount, chat);
                 imageView.setForUserOrChat(chat, avatarDrawable);
             }
-            imageView.setRoundRadius(chat != null && (chat.forum || chat.monoforum)? dp(16) : dp(28));
+            imageView.setRoundRadius(ExteraConfig.getAvatarCorners(chat != null && (chat.forum || chat.monoforum) ? 56 * 0.65f : 56));
         }
         currentDialog = uid;
         checkBox.setChecked(checked, false);

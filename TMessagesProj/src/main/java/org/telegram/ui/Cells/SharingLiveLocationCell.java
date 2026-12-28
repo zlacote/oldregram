@@ -60,6 +60,8 @@ import org.telegram.ui.LocationActivity;
 import java.util.HashSet;
 import java.util.List;
 
+import com.exteragram.messenger.ExteraConfig;
+
 public class SharingLiveLocationCell extends FrameLayout implements Theme.Colorable {
 
     private Drawable placeCircleDrawable;
@@ -116,7 +118,7 @@ public class SharingLiveLocationCell extends FrameLayout implements Theme.Colora
         this.padding = padding;
 
         avatarImageView = new BackupImageView(context);
-        avatarImageView.setRoundRadius(dp(21));
+        avatarImageView.setRoundRadius(ExteraConfig.getAvatarCorners(42));
 
         avatarDrawable = new AvatarDrawable();
 

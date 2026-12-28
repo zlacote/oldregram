@@ -63,6 +63,8 @@ import java.util.Locale;
 import java.util.Stack;
 import java.util.concurrent.atomic.AtomicReference;
 
+import com.exteragram.messenger.ExteraConfig;
+
 public class SharedLinkCell extends FrameLayout implements Theme.Colorable {
 
     @Override
@@ -976,7 +978,7 @@ public class SharedLinkCell extends FrameLayout implements Theme.Colorable {
             linkImageView.draw(canvas);
         }
 
-        if (needDivider) {
+        if (needDivider && !ExteraConfig.disableDividers) {
             if (LocaleController.isRTL) {
                 canvas.drawLine(0, getMeasuredHeight() - 1, getMeasuredWidth() - dp(AndroidUtilities.leftBaseline), getMeasuredHeight() - 1, Theme.dividerPaint);
             } else {

@@ -60,6 +60,8 @@ import java.util.ArrayList;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 
+import com.exteragram.messenger.ExteraConfig;
+
 @SuppressLint("ViewConstructor")
 public class PollEditTextCell extends FrameLayout implements SuggestEmojiView.AnchorViewDelegate, FactorAnimator.Target {
     private static final int ANIMATOR_ID_CHECKBOX_MULTISELECT = 0;
@@ -504,7 +506,7 @@ public class PollEditTextCell extends FrameLayout implements SuggestEmojiView.An
 
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
-        if (needDivider && drawDivider()) {
+        if (needDivider && drawDivider() && !ExteraConfig.disableDividers) {
             canvas.drawLine(LocaleController.isRTL ? 0 : dp(moveImageView != null ? 58 : 20), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? dp(moveImageView != null ? 58 : 20) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
         }
     }
