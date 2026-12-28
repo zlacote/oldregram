@@ -1548,95 +1548,104 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                 super.requestLayout();
             }
 
+            private void drawRoundedTopCap(Canvas canvas, int backgroundColor, int viewAlpha, int top, float rad) {
+                Theme.dialogs_onlineCirclePaint.setColor(backgroundColor);
+                Theme.dialogs_onlineCirclePaint.setAlpha(viewAlpha);
+                rect.set(backgroundPaddingLeft, backgroundPaddingTop + top, getMeasuredWidth() - backgroundPaddingLeft, backgroundPaddingTop + top + AndroidUtilities.dp(24));
+                canvas.save();
+                canvas.clipRect(rect.left, rect.top, rect.right, rect.top + rect.height() / 2);
+                canvas.drawRoundRect(rect, AndroidUtilities.dp(12) * rad, AndroidUtilities.dp(12) * rad, Theme.dialogs_onlineCirclePaint);
+                canvas.restore();
+            }
+
+            private void drawSheetHandle(Canvas canvas, View child, int actionBarType, int y, float rad) {
+                if ((headerView == null || headerView.getAlpha() != 1.0f) && rad != 0) {
+                    int w = AndroidUtilities.dp(36);
+                    rect.set((getMeasuredWidth() - w) / 2, y, (getMeasuredWidth() + w) / 2, y + AndroidUtilities.dp(4));
+                    int color;
+                    float alphaProgress;
+                    if (actionBarType == 2) {
+                        color = 0x20000000;
+                        alphaProgress = rad;
+                    } else {
+                        color = getThemedColor(Theme.key_sheet_scrollUp);
+                        alphaProgress = headerView == null ? 1.0f : 1.0f - headerView.getAlpha();
+                    }
+                    int alpha = Color.alpha(color);
+                    Theme.dialogs_onlineCirclePaint.setColor(color);
+                    Theme.dialogs_onlineCirclePaint.setAlpha((int) (alpha * alphaProgress * rad * child.getAlpha()));
+                    canvas.drawRoundRect(rect, AndroidUtilities.dp(2), AndroidUtilities.dp(2), Theme.dialogs_onlineCirclePaint);
+                }
+            }
+
+            private void drawSheetBackgroundMetrics(View child, AttachAlertLayout layout, int scrollOffsetIndex, int[] outMetrics, float[] outRad) {
+                int actionBarType = layout.needsActionBar();
+                int offset = AndroidUtilities.dp(13) + (headerView != null ? AndroidUtilities.dp(headerView.getAlpha() * 26) : 0);
+                int top = getScrollOffsetY(scrollOffsetIndex) - backgroundPaddingTop - offset;
+                if (currentSheetAnimationType == 1 || viewChangeAnimator != null) {
+                    top += child.getTranslationY();
+                }
+                int y = top + AndroidUtilities.dp(20);
+                int height = getMeasuredHeight() + AndroidUtilities.dp(45) + backgroundPaddingTop;
+                float rad = 1.0f;
+
+                int h = (actionBarType != 0 ? ActionBar.getCurrentActionBarHeight() : backgroundPaddingTop);
+                if (actionBarType == 2) {
+                    if (top < h) {
+                        rad = Math.max(0, 1.0f - (h - top) / (float) backgroundPaddingTop);
+                    }
+                } else if (top + backgroundPaddingTop < h) {
+                    float toMove = offset;
+                    if (layout == locationLayout) {
+                        toMove += AndroidUtilities.dp(11);
+                    } else if (layout == pollLayout) {
+                        toMove -= AndroidUtilities.dp(3);
+                    } else {
+                        toMove += AndroidUtilities.dp(4);
+                    }
+                    float moveProgress = Math.min(1.0f, (h - top - backgroundPaddingTop) / toMove);
+                    float availableToMove = h - toMove;
+
+                    int diff = (int) (availableToMove * moveProgress);
+                    top -= diff;
+                    y -= diff;
+                    height += diff;
+                    rad = 1.0f - moveProgress;
+                }
+
+                if (!inBubbleMode) {
+                    top += AndroidUtilities.statusBarHeight;
+                    y += AndroidUtilities.statusBarHeight;
+                    height -= AndroidUtilities.statusBarHeight;
+                }
+
+                outMetrics[0] = top;
+                outMetrics[1] = y;
+                outMetrics[2] = height;
+                outMetrics[3] = actionBarType;
+                outRad[0] = rad;
+            }
+
             private void drawChildBackground(Canvas canvas, View child) {
                 if (child instanceof AttachAlertLayout) {
                     canvas.save();
                     canvas.translate(0, currentPanTranslationY);
                     int viewAlpha = (int) (255 * child.getAlpha());
                     AttachAlertLayout layout = (AttachAlertLayout) child;
-                    int actionBarType = layout.needsActionBar();
-
-                    int offset = AndroidUtilities.dp(13) + (headerView != null ? AndroidUtilities.dp(headerView.getAlpha() * 26) : 0);
-                    int top = getScrollOffsetY(0) - backgroundPaddingTop - offset;
-                    if (currentSheetAnimationType == 1 || viewChangeAnimator != null) {
-                        top += child.getTranslationY();
-                    }
-                    int y = top + AndroidUtilities.dp(20);
-
-                    int height = getMeasuredHeight() + AndroidUtilities.dp(45) + backgroundPaddingTop;
-                    float rad = 1.0f;
-
-                    int h = (actionBarType != 0 ? ActionBar.getCurrentActionBarHeight() : backgroundPaddingTop);
-                    if (actionBarType == 2) {
-                        if (top < h) {
-                            rad = Math.max(0, 1.0f - (h - top) / (float) backgroundPaddingTop);
-                        }
-                    } else if (top + backgroundPaddingTop < h) {
-                        float toMove = offset;
-                        if (layout == locationLayout) {
-                            toMove += AndroidUtilities.dp(11);
-                        } else if (layout == pollLayout) {
-                            toMove -= AndroidUtilities.dp(3);
-                        } else {
-                            toMove += AndroidUtilities.dp(4);
-                        }
-                        float moveProgress = Math.min(1.0f, (h - top - backgroundPaddingTop) / toMove);
-                        float availableToMove = h - toMove;
-
-                        int diff = (int) (availableToMove * moveProgress);
-                        top -= diff;
-                        y -= diff;
-                        height += diff;
-                        rad = 1.0f - moveProgress;
-                    }
-
-                    if (!inBubbleMode) {
-                        top += AndroidUtilities.statusBarHeight;
-                        y += AndroidUtilities.statusBarHeight;
-                        height -= AndroidUtilities.statusBarHeight;
-                    }
+                    int[] m = new int[4];
+                    float[] r = new float[1];
+                    drawSheetBackgroundMetrics(child, layout, 0, m, r);
+                    int top = m[0], y = m[1], height = m[2], actionBarType = m[3];
+                    float rad = r[0];
 
                     int backgroundColor = currentAttachLayout.hasCustomBackground() ? currentAttachLayout.getCustomBackground() : getThemedColor(forceDarkTheme ? Theme.key_voipgroup_listViewBackground : Theme.key_dialogBackground);
                     shadowDrawable.setAlpha(viewAlpha);
                     shadowDrawable.setBounds(0, top, getMeasuredWidth(), height);
                     shadowDrawable.draw(canvas);
-                    if (actionBarType == 2) {
-                        Theme.dialogs_onlineCirclePaint.setColor(backgroundColor);
-                        Theme.dialogs_onlineCirclePaint.setAlpha(viewAlpha);
-                        rect.set(backgroundPaddingLeft, backgroundPaddingTop + top, getMeasuredWidth() - backgroundPaddingLeft, backgroundPaddingTop + top + AndroidUtilities.dp(24));
-                        canvas.save();
-                        canvas.clipRect(rect.left, rect.top, rect.right, rect.top + rect.height() / 2);
-                        canvas.drawRoundRect(rect, AndroidUtilities.dp(12) * rad, AndroidUtilities.dp(12) * rad, Theme.dialogs_onlineCirclePaint);
-                        canvas.restore();
+                    if (actionBarType == 2 || rad != 1.0f) {
+                        drawRoundedTopCap(canvas, backgroundColor, viewAlpha, top, rad);
                     }
-
-                    if (rad != 1.0f && actionBarType != 2) {
-                        Theme.dialogs_onlineCirclePaint.setColor(backgroundColor);
-                        Theme.dialogs_onlineCirclePaint.setAlpha(viewAlpha);
-                        rect.set(backgroundPaddingLeft, backgroundPaddingTop + top, getMeasuredWidth() - backgroundPaddingLeft, backgroundPaddingTop + top + AndroidUtilities.dp(24));
-                        canvas.save();
-                        canvas.clipRect(rect.left, rect.top, rect.right, rect.top + rect.height() / 2);
-                        canvas.drawRoundRect(rect, AndroidUtilities.dp(12) * rad, AndroidUtilities.dp(12) * rad, Theme.dialogs_onlineCirclePaint);
-                        canvas.restore();
-                    }
-
-                    if ((headerView == null || headerView.getAlpha() != 1.0f) && rad != 0) {
-                        int w = AndroidUtilities.dp(36);
-                        rect.set((getMeasuredWidth() - w) / 2, y, (getMeasuredWidth() + w) / 2, y + AndroidUtilities.dp(4));
-                        int color;
-                        float alphaProgress;
-                        if (actionBarType == 2) {
-                            color = 0x20000000;
-                            alphaProgress = rad;
-                        } else {
-                            color = getThemedColor(Theme.key_sheet_scrollUp);
-                            alphaProgress = headerView == null ? 1.0f : 1.0f - headerView.getAlpha();
-                        }
-                        int alpha = Color.alpha(color);
-                        Theme.dialogs_onlineCirclePaint.setColor(color);
-                        Theme.dialogs_onlineCirclePaint.setAlpha((int) (alpha * alphaProgress * rad * child.getAlpha()));
-                        canvas.drawRoundRect(rect, AndroidUtilities.dp(2), AndroidUtilities.dp(2), Theme.dialogs_onlineCirclePaint);
-                    }
+                    drawSheetHandle(canvas, child, actionBarType, y, rad);
                     canvas.restore();
                 }
             }
@@ -1648,47 +1657,11 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                     canvas.translate(0, currentPanTranslationY);
                     int viewAlpha = (int) (255 * child.getAlpha());
                     AttachAlertLayout layout = (AttachAlertLayout) child;
-                    int actionBarType = layout.needsActionBar();
-
-                    int offset = AndroidUtilities.dp(13) + (headerView != null ? AndroidUtilities.dp(headerView.getAlpha() * 26) : 0);
-                    int top = getScrollOffsetY(layout == currentAttachLayout ? 0 : 1) - backgroundPaddingTop - offset;
-                    if (currentSheetAnimationType == 1 || viewChangeAnimator != null) {
-                        top += child.getTranslationY();
-                    }
-                    int y = top + AndroidUtilities.dp(20);
-
-                    int height = getMeasuredHeight() + AndroidUtilities.dp(45) + backgroundPaddingTop;
-                    float rad = 1.0f;
-
-                    int h = (actionBarType != 0 ? ActionBar.getCurrentActionBarHeight() : backgroundPaddingTop);
-                    if (actionBarType == 2) {
-                        if (top < h) {
-                            rad = Math.max(0, 1.0f - (h - top) / (float) backgroundPaddingTop);
-                        }
-                    } else if (top + backgroundPaddingTop < h) {
-                        float toMove = offset;
-                        if (layout == locationLayout) {
-                            toMove += AndroidUtilities.dp(11);
-                        } else if (layout == pollLayout) {
-                            toMove -= AndroidUtilities.dp(3);
-                        } else {
-                            toMove += AndroidUtilities.dp(4);
-                        }
-                        float moveProgress = Math.min(1.0f, (h - top - backgroundPaddingTop) / toMove);
-                        float availableToMove = h - toMove;
-
-                        int diff = (int) (availableToMove * moveProgress);
-                        top -= diff;
-                        y -= diff;
-                        height += diff;
-                        rad = 1.0f - moveProgress;
-                    }
-
-                    if (!inBubbleMode) {
-                        top += AndroidUtilities.statusBarHeight;
-                        y += AndroidUtilities.statusBarHeight;
-                        height -= AndroidUtilities.statusBarHeight;
-                    }
+                    int[] m = new int[4];
+                    float[] r = new float[1];
+                    drawSheetBackgroundMetrics(child, layout, layout == currentAttachLayout ? 0 : 1, m, r);
+                    int top = m[0], y = m[1], height = m[2], actionBarType = m[3];
+                    float rad = r[0];
 
                     int backgroundColor = currentAttachLayout.hasCustomBackground() ? currentAttachLayout.getCustomBackground() : getThemedColor(forceDarkTheme ? Theme.key_voipgroup_listViewBackground : Theme.key_dialogBackground);
                     boolean drawBackground = !(currentAttachLayout == photoPreviewLayout || nextAttachLayout == photoPreviewLayout || (currentAttachLayout == photoLayout && nextAttachLayout == null));
@@ -1697,13 +1670,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                         shadowDrawable.setBounds(0, top, getMeasuredWidth(), height);
                         shadowDrawable.draw(canvas);
                         if (actionBarType == 2) {
-                            Theme.dialogs_onlineCirclePaint.setColor(backgroundColor);
-                            Theme.dialogs_onlineCirclePaint.setAlpha(viewAlpha);
-                            rect.set(backgroundPaddingLeft, backgroundPaddingTop + top, getMeasuredWidth() - backgroundPaddingLeft, backgroundPaddingTop + top + AndroidUtilities.dp(24));
-                            canvas.save();
-                            canvas.clipRect(rect.left, rect.top, rect.right, rect.top + rect.height() / 2);
-                            canvas.drawRoundRect(rect, AndroidUtilities.dp(12) * rad, AndroidUtilities.dp(12) * rad, Theme.dialogs_onlineCirclePaint);
-                            canvas.restore();
+                            drawRoundedTopCap(canvas, backgroundColor, viewAlpha, top, rad);
                         }
                     }
 
@@ -1728,32 +1695,9 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
                     if (drawBackground) {
                         if (rad != 1.0f && actionBarType != 2) {
-                            Theme.dialogs_onlineCirclePaint.setColor(backgroundColor);
-                            Theme.dialogs_onlineCirclePaint.setAlpha(viewAlpha);
-                            rect.set(backgroundPaddingLeft, backgroundPaddingTop + top, getMeasuredWidth() - backgroundPaddingLeft, backgroundPaddingTop + top + AndroidUtilities.dp(24));
-                            canvas.save();
-                            canvas.clipRect(rect.left, rect.top, rect.right, rect.top + rect.height() / 2);
-                            canvas.drawRoundRect(rect, AndroidUtilities.dp(12) * rad, AndroidUtilities.dp(12) * rad, Theme.dialogs_onlineCirclePaint);
-                            canvas.restore();
+                            drawRoundedTopCap(canvas, backgroundColor, viewAlpha, top, rad);
                         }
-
-                        if ((headerView == null || headerView.getAlpha() != 1.0f) && rad != 0) {
-                            int w = AndroidUtilities.dp(36);
-                            rect.set((getMeasuredWidth() - w) / 2, y, (getMeasuredWidth() + w) / 2, y + AndroidUtilities.dp(4));
-                            int color;
-                            float alphaProgress;
-                            if (actionBarType == 2) {
-                                color = 0x20000000;
-                                alphaProgress = rad;
-                            } else {
-                                color = getThemedColor(Theme.key_sheet_scrollUp);
-                                alphaProgress = headerView == null ? 1.0f : 1.0f - headerView.getAlpha();
-                            }
-                            int alpha = Color.alpha(color);
-                            Theme.dialogs_onlineCirclePaint.setColor(color);
-                            Theme.dialogs_onlineCirclePaint.setAlpha((int) (alpha * alphaProgress * rad * child.getAlpha()));
-                            canvas.drawRoundRect(rect, AndroidUtilities.dp(2), AndroidUtilities.dp(2), Theme.dialogs_onlineCirclePaint);
-                        }
+                        drawSheetHandle(canvas, child, actionBarType, y, rad);
                     }
                     canvas.restore();
                     return result;

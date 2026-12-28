@@ -965,16 +965,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                             Theme.applyChatServiceMessageColor(AndroidUtilities.calcDrawableColor(dr), dr);
                        // }
                         listView2.invalidateViews();
-                        if (backgroundButtonsContainer != null) {
-                            for (int a = 0, N = backgroundButtonsContainer.getChildCount(); a < N; a++) {
-                                backgroundButtonsContainer.getChildAt(a).invalidate();
-                            }
-                        }
-                        if (messagesButtonsContainer != null) {
-                            for (int a = 0, N = messagesButtonsContainer.getChildCount(); a < N; a++) {
-                                messagesButtonsContainer.getChildAt(a).invalidate();
-                            }
-                        }
+                        invalidateButtonContainers();
                         if (!thumb && isBlurred && blurredBitmap == null) {
                             backgroundImage.getImageReceiver().setCrossfadeWithOldImage(false);
                             updateBlurred();
@@ -2508,11 +2499,6 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
         }
     }
 
-    private void showProgress() {
-        AndroidUtilities.updateViewVisibilityAnimated(buttonProgressView, true, 0.5f, true);
-        AndroidUtilities.updateViewVisibilityAnimated(bottomOverlayChatText, false, 0.8f, true);
-    }
-
     private void onColorsRotate() {
         if (screenType == SCREEN_TYPE_CHANGE_BACKGROUND) {
             backgroundRotation += 45;
@@ -2542,19 +2528,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
             builder.setTitle(LocaleController.getString("ChangeChatBackground", R.string.ChangeChatBackground));
             if (!Theme.hasCustomWallpaper() || Theme.isCustomWallpaperColor()) {
                 builder.setMessage(LocaleController.getString("ChangeColorToColor", R.string.ChangeColorToColor));
-                builder.setPositiveButton(LocaleController.getString("Reset", R.string.Reset), (dialog, which) -> {
-                    if (accent.backgroundOverrideColor == 0x100000000L) {
-                        accent.backgroundOverrideColor = 0;
-                        accent.backgroundGradientOverrideColor1 = 0;
-                        accent.backgroundGradientOverrideColor2 = 0;
-                        accent.backgroundGradientOverrideColor3 = 0;
-                        updatePlayAnimationView(false);
-                        Theme.refreshThemeColors();
-                    }
-                    removeBackgroundOverride = true;
-                    Theme.resetCustomWallpaper(true);
-                    selectColorType(2, false);
-                });
+                builder.setPositiveButton(LocaleController.getString("Reset", R.string.Reset), (dialog, which) -> resetAccentBackgroundOverride());
                 builder.setNegativeButton(LocaleController.getString("Continue", R.string.Continue), (dialog, which) -> {
                     if (Theme.isCustomWallpaperColor()) {
                         accent.backgroundOverrideColor = accent.overrideWallpaper.color;
@@ -2605,19 +2579,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                 });
             } else {
                 builder.setMessage(LocaleController.getString("ChangeWallpaperToColor", R.string.ChangeWallpaperToColor));
-                builder.setPositiveButton(LocaleController.getString("Change", R.string.Change), (dialog, which) -> {
-                    if (accent.backgroundOverrideColor == 0x100000000L) {
-                        accent.backgroundOverrideColor = 0;
-                        accent.backgroundGradientOverrideColor1 = 0;
-                        accent.backgroundGradientOverrideColor2 = 0;
-                        accent.backgroundGradientOverrideColor3 = 0;
-                        updatePlayAnimationView(false);
-                        Theme.refreshThemeColors();
-                    }
-                    removeBackgroundOverride = true;
-                    Theme.resetCustomWallpaper(true);
-                    selectColorType(2, false);
-                });
+                builder.setPositiveButton(LocaleController.getString("Change", R.string.Change), (dialog, which) -> resetAccentBackgroundOverride());
                 builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
             }
             showDialog(builder.create());
@@ -3745,19 +3707,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                 @Override
                 public void onAnimationEnd(Animator animation) {
                     patternViewAnimation = null;
-                    if (show && patternLayout[otherNum].getVisibility() == View.VISIBLE) {
-                        patternLayout[otherNum].setAlpha(1.0f);
-                        patternLayout[otherNum].setVisibility(View.INVISIBLE);
-                    } else if (!show) {
-                        patternLayout[num].setVisibility(View.INVISIBLE);
-                    }
-                    if (screenType == SCREEN_TYPE_ACCENT_COLOR || screenType == SCREEN_TYPE_CHANGE_BACKGROUND) {
-                        backgroundCheckBoxView[showMotion ? 0 : 2].setVisibility(View.INVISIBLE);
-                    } else {
-                        if (num == 1) {
-                            patternLayout[otherNum].setAlpha(0.0f);
-                        }
-                    }
+                    finishPatternViewAnimation(num, otherNum, show);
                 }
             });
             patternViewAnimation.setInterpolator(CubicBezierInterpolator.EASE_OUT);
@@ -3807,19 +3757,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                 backgroundImage.setAlpha(1.0f);
             }
 
-            if (show && patternLayout[otherNum].getVisibility() == View.VISIBLE) {
-                patternLayout[otherNum].setAlpha(1.0f);
-                patternLayout[otherNum].setVisibility(View.INVISIBLE);
-            } else if (!show) {
-                patternLayout[num].setVisibility(View.INVISIBLE);
-            }
-            if (screenType == SCREEN_TYPE_ACCENT_COLOR || screenType == SCREEN_TYPE_CHANGE_BACKGROUND) {
-                backgroundCheckBoxView[showMotion ? 0 : 2].setVisibility(View.INVISIBLE);
-            } else {
-                if (num == 1) {
-                    patternLayout[otherNum].setAlpha(0.0f);
-                }
-            }
+            finishPatternViewAnimation(num, otherNum, show);
         }
     }
 
@@ -3999,18 +3937,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
             if (intensitySeekBar != null && Theme.getActiveTheme().isDark()) {
                 intensitySeekBar.setTwoSided(true);
             }
-            Drawable currentBackground = backgroundImage.getBackground();
-            MotionBackgroundDrawable motionBackgroundDrawable;
-            if (currentBackground instanceof MotionBackgroundDrawable) {
-                motionBackgroundDrawable = (MotionBackgroundDrawable) currentBackground;
-            } else {
-                motionBackgroundDrawable = new MotionBackgroundDrawable();
-                motionBackgroundDrawable.setParentView(backgroundImage);
-                if (rotatePreview) {
-                    motionBackgroundDrawable.rotatePreview(false);
-                }
-            }
-            motionBackgroundDrawable.setColors(backgroundColor, backgroundGradientColor1, backgroundGradientColor2, backgroundGradientColor3);
+            MotionBackgroundDrawable motionBackgroundDrawable = obtainMotionBackgroundDrawable(backgroundColor, backgroundGradientColor1, backgroundGradientColor2, backgroundGradientColor3);
             backgroundImage.setBackground(motionBackgroundDrawable);
             patternColor = motionBackgroundDrawable.getPatternColor();
             checkColor = 0x2D000000;
@@ -4028,46 +3955,11 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
             int c = getThemedColor(Theme.key_chat_serviceBackground);
             Theme.applyChatServiceMessageColor(new int[]{c, c, c, c}, backgroundImage.getBackground());
         }
-        if (backgroundPlayAnimationImageView != null) {
-            backgroundPlayAnimationImageView.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_chat_serviceText), PorterDuff.Mode.MULTIPLY));
-        }
-        if (messagesPlayAnimationImageView != null) {
-            messagesPlayAnimationImageView.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_chat_serviceText), PorterDuff.Mode.MULTIPLY));
-        }
-        if (backgroundImage != null) {
-            backgroundImage.getImageReceiver().setColorFilter(new PorterDuffColorFilter(patternColor, blendMode));
-            backgroundImage.getImageReceiver().setAlpha(Math.abs(currentIntensity));
-            backgroundImage.invalidate();
-            if (Theme.getActiveTheme().isDark() && backgroundImage.getBackground() instanceof MotionBackgroundDrawable) {
-                if (intensitySeekBar != null) {
-                    intensitySeekBar.setTwoSided(true);
-                }
-                if (currentIntensity < 0) {
-                    backgroundImage.getImageReceiver().setGradientBitmap(((MotionBackgroundDrawable) backgroundImage.getBackground()).getBitmap());
-                }
-            } else {
-                backgroundImage.getImageReceiver().setGradientBitmap(null);
-                if (intensitySeekBar != null) {
-                    intensitySeekBar.setTwoSided(false);
-                }
-            }
-            if (intensitySeekBar != null) {
-                intensitySeekBar.setProgress(currentIntensity);
-            }
-        }
+        updateBackgroundImageAndControls();
         if (listView2 != null) {
             listView2.invalidateViews();
         }
-        if (backgroundButtonsContainer != null) {
-            for (int a = 0, N = backgroundButtonsContainer.getChildCount(); a < N; a++) {
-                backgroundButtonsContainer.getChildAt(a).invalidate();
-            }
-        }
-        if (messagesButtonsContainer != null) {
-            for (int a = 0, N = messagesButtonsContainer.getChildCount(); a < N; a++) {
-                messagesButtonsContainer.getChildAt(a).invalidate();
-            }
-        }
+        invalidateButtonContainers();
     }
 
     private void setCurrentImage(boolean setThumb) {
@@ -4165,19 +4057,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
             if (!TextUtils.isEmpty(accent.patternSlug) && !Theme.hasCustomWallpaper()) {
                 Drawable backgroundDrawable;
                 if (color2 != 0) {
-                    Drawable currentBackground = backgroundImage.getBackground();
-                    MotionBackgroundDrawable motionBackgroundDrawable;
-                    if (currentBackground instanceof MotionBackgroundDrawable) {
-                        motionBackgroundDrawable = (MotionBackgroundDrawable) currentBackground;
-                    } else {
-                        motionBackgroundDrawable = new MotionBackgroundDrawable();
-                        motionBackgroundDrawable.setParentView(backgroundImage);
-                        if (rotatePreview) {
-                            motionBackgroundDrawable.rotatePreview(false);
-                        }
-                    }
-                    motionBackgroundDrawable.setColors(backgroundColor, color1, color2, color3);
-                    backgroundDrawable = motionBackgroundDrawable;
+                    backgroundDrawable = obtainMotionBackgroundDrawable(backgroundColor, color1, color2, color3);
                 } else if (color1 != 0) {
                     final BackgroundGradientDrawable.Orientation orientation = BackgroundGradientDrawable.getGradientOrientation(accent.backgroundRotation);
                     final BackgroundGradientDrawable backgroundGradientDrawable = new BackgroundGradientDrawable(orientation, new int[]{backgroundColor, color1});
@@ -4219,27 +4099,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                     patternColor = checkColor = AndroidUtilities.getPatternColor(AndroidUtilities.getAverageColor(backgroundColor, color1));
                 }
             }
-            if (backgroundImage != null) {
-                backgroundImage.getImageReceiver().setColorFilter(new PorterDuffColorFilter(patternColor, blendMode));
-                backgroundImage.getImageReceiver().setAlpha(Math.abs(currentIntensity));
-                backgroundImage.invalidate();
-                if (Theme.getActiveTheme().isDark() && backgroundImage.getBackground() instanceof MotionBackgroundDrawable) {
-                    if (intensitySeekBar != null) {
-                        intensitySeekBar.setTwoSided(true);
-                    }
-                    if (currentIntensity < 0) {
-                        backgroundImage.getImageReceiver().setGradientBitmap(((MotionBackgroundDrawable) backgroundImage.getBackground()).getBitmap());
-                    }
-                } else {
-                    backgroundImage.getImageReceiver().setGradientBitmap(null);
-                    if (intensitySeekBar != null) {
-                        intensitySeekBar.setTwoSided(false);
-                    }
-                }
-                if (intensitySeekBar != null) {
-                    intensitySeekBar.setProgress(currentIntensity);
-                }
-            }
+            updateBackgroundImageAndControls();
             if (backgroundCheckBoxView != null) {
                 for (int a = 0; a < backgroundCheckBoxView.length; a++) {
                     backgroundCheckBoxView[a].setColor(0, backgroundColor);
@@ -4248,24 +4108,96 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                     backgroundCheckBoxView[a].setColor(3, color3);
                 }
             }
-            if (backgroundPlayAnimationImageView != null) {
-                backgroundPlayAnimationImageView.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_chat_serviceText), PorterDuff.Mode.MULTIPLY));
-            }
-            if (messagesPlayAnimationImageView != null) {
-                messagesPlayAnimationImageView.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_chat_serviceText), PorterDuff.Mode.MULTIPLY));
-            }
-            if (backgroundButtonsContainer != null) {
-                for (int a = 0, N = backgroundButtonsContainer.getChildCount(); a < N; a++) {
-                    backgroundButtonsContainer.getChildAt(a).invalidate();
-                }
-            }
-            if (messagesButtonsContainer != null) {
-                for (int a = 0, N = messagesButtonsContainer.getChildCount(); a < N; a++) {
-                    messagesButtonsContainer.getChildAt(a).invalidate();
-                }
-            }
+            invalidateButtonContainers();
         }
         rotatePreview = false;
+    }
+
+    private void invalidateButtonContainers() {
+        if (backgroundButtonsContainer != null) {
+            for (int a = 0, N = backgroundButtonsContainer.getChildCount(); a < N; a++) {
+                backgroundButtonsContainer.getChildAt(a).invalidate();
+            }
+        }
+        if (messagesButtonsContainer != null) {
+            for (int a = 0, N = messagesButtonsContainer.getChildCount(); a < N; a++) {
+                messagesButtonsContainer.getChildAt(a).invalidate();
+            }
+        }
+    }
+
+    private MotionBackgroundDrawable obtainMotionBackgroundDrawable(int color, int color1, int color2, int color3) {
+        Drawable currentBackground = backgroundImage.getBackground();
+        MotionBackgroundDrawable motionBackgroundDrawable;
+        if (currentBackground instanceof MotionBackgroundDrawable) {
+            motionBackgroundDrawable = (MotionBackgroundDrawable) currentBackground;
+        } else {
+            motionBackgroundDrawable = new MotionBackgroundDrawable();
+            motionBackgroundDrawable.setParentView(backgroundImage);
+            if (rotatePreview) {
+                motionBackgroundDrawable.rotatePreview(false);
+            }
+        }
+        motionBackgroundDrawable.setColors(color, color1, color2, color3);
+        return motionBackgroundDrawable;
+    }
+
+    private void updateBackgroundImageAndControls() {
+        if (backgroundPlayAnimationImageView != null) {
+            backgroundPlayAnimationImageView.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_chat_serviceText), PorterDuff.Mode.MULTIPLY));
+        }
+        if (messagesPlayAnimationImageView != null) {
+            messagesPlayAnimationImageView.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_chat_serviceText), PorterDuff.Mode.MULTIPLY));
+        }
+        if (backgroundImage != null) {
+            backgroundImage.getImageReceiver().setColorFilter(new PorterDuffColorFilter(patternColor, blendMode));
+            backgroundImage.getImageReceiver().setAlpha(Math.abs(currentIntensity));
+            backgroundImage.invalidate();
+            if (Theme.getActiveTheme().isDark() && backgroundImage.getBackground() instanceof MotionBackgroundDrawable) {
+                if (intensitySeekBar != null) {
+                    intensitySeekBar.setTwoSided(true);
+                }
+                if (currentIntensity < 0) {
+                    backgroundImage.getImageReceiver().setGradientBitmap(((MotionBackgroundDrawable) backgroundImage.getBackground()).getBitmap());
+                }
+            } else {
+                backgroundImage.getImageReceiver().setGradientBitmap(null);
+                if (intensitySeekBar != null) {
+                    intensitySeekBar.setTwoSided(false);
+                }
+            }
+            if (intensitySeekBar != null) {
+                intensitySeekBar.setProgress(currentIntensity);
+            }
+        }
+    }
+
+    private void finishPatternViewAnimation(int num, int otherNum, boolean show) {
+        if (show && patternLayout[otherNum].getVisibility() == View.VISIBLE) {
+            patternLayout[otherNum].setAlpha(1.0f);
+            patternLayout[otherNum].setVisibility(View.INVISIBLE);
+        } else if (!show) {
+            patternLayout[num].setVisibility(View.INVISIBLE);
+        }
+        if (screenType == SCREEN_TYPE_ACCENT_COLOR || screenType == SCREEN_TYPE_CHANGE_BACKGROUND) {
+            backgroundCheckBoxView[showMotion ? 0 : 2].setVisibility(View.INVISIBLE);
+        } else if (num == 1) {
+            patternLayout[otherNum].setAlpha(0.0f);
+        }
+    }
+
+    private void resetAccentBackgroundOverride() {
+        if (accent.backgroundOverrideColor == 0x100000000L) {
+            accent.backgroundOverrideColor = 0;
+            accent.backgroundGradientOverrideColor1 = 0;
+            accent.backgroundGradientOverrideColor2 = 0;
+            accent.backgroundGradientOverrideColor3 = 0;
+            updatePlayAnimationView(false);
+            Theme.refreshThemeColors();
+        }
+        removeBackgroundOverride = true;
+        Theme.resetCustomWallpaper(true);
+        selectColorType(2, false);
     }
 
     public static class DialogsAdapter extends RecyclerListView.SelectionAdapter {

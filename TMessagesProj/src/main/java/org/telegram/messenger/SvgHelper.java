@@ -216,11 +216,7 @@ public class SvgHelper {
                 int index = drawInBackground ? 1 + threadIndex : 0;
                 if (placeholderMatrix[index] != null) {
                     placeholderMatrix[index].reset();
-                    if (drawInBackground) {
-                        placeholderMatrix[index].postTranslate(-offset + totalTranslation - x, 0);
-                    } else {
-                        placeholderMatrix[index].postTranslate(-offset + totalTranslation - x, 0);
-                    }
+                    placeholderMatrix[index].postTranslate(-offset + totalTranslation - x, 0);
 
                     placeholderMatrix[index].postScale(1.0f / scale, 1.0f / scale);
                     placeholderGradient[index].setLocalMatrix(placeholderMatrix[index]);
@@ -435,15 +431,19 @@ public class SvgHelper {
         return getBitmap(res, width, height, color, 1f);
     }
 
+    private static SVGHandler parseSvg(InputSource source, int width, int height, Integer color, boolean asDrawable, float scale) throws Exception {
+        SAXParserFactory spf = SAXParserFactory.newInstance();
+        SAXParser sp = spf.newSAXParser();
+        XMLReader xr = sp.getXMLReader();
+        SVGHandler handler = new SVGHandler(width, height, color, asDrawable, scale);
+        xr.setContentHandler(handler);
+        xr.parse(source);
+        return handler;
+    }
+
     public static Bitmap getBitmap(int res, int width, int height, int color, float scale) {
         try (InputStream stream = ApplicationLoader.applicationContext.getResources().openRawResource(res)) {
-            SAXParserFactory spf = SAXParserFactory.newInstance();
-            SAXParser sp = spf.newSAXParser();
-            XMLReader xr = sp.getXMLReader();
-            SVGHandler handler = new SVGHandler(width, height, color, false, scale);
-            xr.setContentHandler(handler);
-            xr.parse(new InputSource(stream));
-            return handler.getBitmap();
+            return parseSvg(new InputSource(stream), width, height, color, false, scale).getBitmap();
         } catch (Exception e) {
             FileLog.e(e);
             return null;
@@ -452,13 +452,7 @@ public class SvgHelper {
 
     public static Bitmap getBitmap(File file, int width, int height, boolean white) {
         try (FileInputStream stream = new FileInputStream(file)) {
-            SAXParserFactory spf = SAXParserFactory.newInstance();
-            SAXParser sp = spf.newSAXParser();
-            XMLReader xr = sp.getXMLReader();
-            SVGHandler handler = new SVGHandler(width, height, white ? 0xffffffff : null, false, 1f);
-            xr.setContentHandler(handler);
-            xr.parse(new InputSource(stream));
-            return handler.getBitmap();
+            return parseSvg(new InputSource(stream), width, height, white ? 0xffffffff : null, false, 1f).getBitmap();
         } catch (Exception e) {
             FileLog.e(e);
             return null;
@@ -467,13 +461,7 @@ public class SvgHelper {
 
     public static Bitmap getBitmap(String xml, int width, int height, boolean white) {
         try {
-            SAXParserFactory spf = SAXParserFactory.newInstance();
-            SAXParser sp = spf.newSAXParser();
-            XMLReader xr = sp.getXMLReader();
-            SVGHandler handler = new SVGHandler(width, height, white ? 0xffffffff : null, false, 1f);
-            xr.setContentHandler(handler);
-            xr.parse(new InputSource(new StringReader(xml)));
-            return handler.getBitmap();
+            return parseSvg(new InputSource(new StringReader(xml)), width, height, white ? 0xffffffff : null, false, 1f).getBitmap();
         } catch (Exception e) {
             FileLog.e(e);
             return null;
@@ -482,13 +470,7 @@ public class SvgHelper {
 
     public static SvgDrawable getDrawable(String xml) {
         try {
-            SAXParserFactory spf = SAXParserFactory.newInstance();
-            SAXParser sp = spf.newSAXParser();
-            XMLReader xr = sp.getXMLReader();
-            SVGHandler handler = new SVGHandler(0, 0, null, true, 1f);
-            xr.setContentHandler(handler);
-            xr.parse(new InputSource(new StringReader(xml)));
-            return handler.getDrawable();
+            return parseSvg(new InputSource(new StringReader(xml)), 0, 0, null, true, 1f).getDrawable();
         } catch (Exception e) {
             FileLog.e(e);
             return null;
@@ -497,13 +479,7 @@ public class SvgHelper {
 
     public static SvgDrawable getDrawable(int resId, Integer color) {
         try {
-            SAXParserFactory spf = SAXParserFactory.newInstance();
-            SAXParser sp = spf.newSAXParser();
-            XMLReader xr = sp.getXMLReader();
-            SVGHandler handler = new SVGHandler(0, 0, color, true, 1f);
-            xr.setContentHandler(handler);
-            xr.parse(new InputSource(ApplicationLoader.applicationContext.getResources().openRawResource(resId)));
-            return handler.getDrawable();
+            return parseSvg(new InputSource(ApplicationLoader.applicationContext.getResources().openRawResource(resId)), 0, 0, color, true, 1f).getDrawable();
         } catch (Exception e) {
             FileLog.e(e);
             return null;
@@ -512,13 +488,7 @@ public class SvgHelper {
 
     public static SvgDrawable getDrawableByPath(String pathString, int w, int h) {
         try {
-            Path path = doPath(pathString);
-            SvgDrawable drawable = new SvgDrawable();
-            drawable.commands.add(path);
-            drawable.paints.put(path, new Paint(Paint.ANTI_ALIAS_FLAG));
-            drawable.width = w;
-            drawable.height = h;
-            return drawable;
+            return getDrawableByPath(doPath(pathString), w, h);
         } catch (Exception e) {
             FileLog.e(e);
             return null;
@@ -735,19 +705,11 @@ public class SvgHelper {
                     if (prevCmd == 'm' || prevCmd == 'M') {
                         cmd = (char) (((int) prevCmd) - 1);
                         break;
-                    } else if (prevCmd == 'c' || prevCmd == 'C') {
-                        cmd = prevCmd;
-                        break;
-                    } else if (prevCmd == 'l' || prevCmd == 'L') {
-                        cmd = prevCmd;
-                        break;
-                    } else if (prevCmd == 's' || prevCmd == 'S') {
-                        cmd = prevCmd;
-                        break;
-                    } else if (prevCmd == 'h' || prevCmd == 'H') {
-                        cmd = prevCmd;
-                        break;
-                    } else if (prevCmd == 'v' || prevCmd == 'V') {
+                    } else if (prevCmd == 'c' || prevCmd == 'C'
+                            || prevCmd == 'l' || prevCmd == 'L'
+                            || prevCmd == 's' || prevCmd == 'S'
+                            || prevCmd == 'h' || prevCmd == 'H'
+                            || prevCmd == 'v' || prevCmd == 'V') {
                         cmd = prevCmd;
                         break;
                     }
@@ -940,19 +902,6 @@ public class SvgHelper {
         }
     }
 
-    private static Integer getHexAttr(String name, Attributes attributes) {
-        String v = getStringAttr(name, attributes);
-        if (v == null) {
-            return null;
-        } else {
-            try {
-                return Integer.parseInt(v.substring(1), 16);
-            } catch (NumberFormatException nfe) {
-                return getColorByName(v);
-            }
-        }
-    }
-
     private static Integer getColorByName(String name) {
         switch (name.toLowerCase()) {
             case "black":
@@ -985,23 +934,10 @@ public class SvgHelper {
             this.numbers = numbers;
             this.nextCmd = nextCmd;
         }
-
-        public int getNextCmd() {
-            return nextCmd;
-        }
-
-        public float getNumber(int index) {
-            return numbers.get(index);
-        }
-
     }
 
     private static class StyleSet {
         HashMap<String, String> styleMap = new HashMap<>();
-
-        private StyleSet(StyleSet styleSet) {
-            styleMap.putAll(styleSet.styleMap);
-        }
 
         private StyleSet(String string) {
             String[] styles = string.split(";");
@@ -1243,6 +1179,42 @@ public class SvgHelper {
             }
         }
 
+        private void drawRect(float x, float y, float width, float height, Float rx) {
+            if (drawable != null) {
+                RectF rectF = new RectF(x, y, x + width, y + height);
+                drawable.addCommand(rx != null ? new RoundRect(rectF, rx) : rectF, paint);
+            } else if (rx != null) {
+                rectTmp.set(x, y, x + width, y + height);
+                canvas.drawRoundRect(rectTmp, rx, rx, paint);
+            } else {
+                canvas.drawRect(x, y, x + width, y + height, paint);
+            }
+        }
+
+        private void drawCircle(float cx, float cy, float radius) {
+            if (drawable != null) {
+                drawable.addCommand(new Circle(cx, cy, radius), paint);
+            } else {
+                canvas.drawCircle(cx, cy, radius, paint);
+            }
+        }
+
+        private void drawOval(RectF ovalRect) {
+            if (drawable != null) {
+                drawable.addCommand(new Oval(ovalRect), paint);
+            } else {
+                canvas.drawOval(ovalRect, paint);
+            }
+        }
+
+        private void drawPath(Path p) {
+            if (drawable != null) {
+                drawable.addCommand(p, paint);
+            } else {
+                canvas.drawPath(p, paint);
+            }
+        }
+
         @Override
         public void startElement(String namespaceURI, String localName, String qName, Attributes atts) {
             if (boundsMode && !localName.equals("style")) {
@@ -1314,36 +1286,10 @@ public class SvgHelper {
                     pushTransform(atts);
                     Properties props = new Properties(atts, globalStyles);
                     if (doFill(props)) {
-                        if (drawable != null) {
-                            if (rx != null) {
-                                drawable.addCommand(new RoundRect(new RectF(x, y, x + width, y + height), rx), paint);
-                            } else {
-                                drawable.addCommand(new RectF(x, y, x + width, y + height), paint);
-                            }
-                        } else {
-                            if (rx != null) {
-                                rectTmp.set(x, y, x + width, y + height);
-                                canvas.drawRoundRect(rectTmp, rx, rx, paint);
-                            } else {
-                                canvas.drawRect(x, y, x + width, y + height, paint);
-                            }
-                        }
+                        drawRect(x, y, width, height, rx);
                     }
                     if (doStroke(props)) {
-                        if (drawable != null) {
-                            if (rx != null) {
-                                drawable.addCommand(new RoundRect(new RectF(x, y, x + width, y + height), rx), paint);
-                            } else {
-                                drawable.addCommand(new RectF(x, y, x + width, y + height), paint);
-                            }
-                        } else {
-                            if (rx != null) {
-                                rectTmp.set(x, y, x + width, y + height);
-                                canvas.drawRoundRect(rectTmp, rx, rx, paint);
-                            } else {
-                                canvas.drawRect(x, y, x + width, y + height, paint);
-                            }
-                        }
+                        drawRect(x, y, width, height, rx);
                     }
                     popTransform();
                     break;
@@ -1373,18 +1319,10 @@ public class SvgHelper {
                         pushTransform(atts);
                         Properties props = new Properties(atts, globalStyles);
                         if (doFill(props)) {
-                            if (drawable != null) {
-                                drawable.addCommand(new Circle(centerX, centerY, radius), paint);
-                            } else {
-                                canvas.drawCircle(centerX, centerY, radius, paint);
-                            }
+                            drawCircle(centerX, centerY, radius);
                         }
                         if (doStroke(props)) {
-                            if (drawable != null) {
-                                drawable.addCommand(new Circle(centerX, centerY, radius), paint);
-                            } else {
-                                canvas.drawCircle(centerX, centerY, radius, paint);
-                            }
+                            drawCircle(centerX, centerY, radius);
                         }
                         popTransform();
                     }
@@ -1400,18 +1338,10 @@ public class SvgHelper {
                         Properties props = new Properties(atts, globalStyles);
                         rect.set(centerX - radiusX, centerY - radiusY, centerX + radiusX, centerY + radiusY);
                         if (doFill(props)) {
-                            if (drawable != null) {
-                                drawable.addCommand(new Oval(rect), paint);
-                            } else {
-                                canvas.drawOval(rect, paint);
-                            }
+                            drawOval(rect);
                         }
                         if (doStroke(props)) {
-                            if (drawable != null) {
-                                drawable.addCommand(new Oval(rect), paint);
-                            } else {
-                                canvas.drawOval(rect, paint);
-                            }
+                            drawOval(rect);
                         }
                         popTransform();
                     }
@@ -1436,18 +1366,10 @@ public class SvgHelper {
                                 p.close();
                             }
                             if (doFill(props)) {
-                                if (drawable != null) {
-                                    drawable.addCommand(p, paint);
-                                } else {
-                                    canvas.drawPath(p, paint);
-                                }
+                                drawPath(p);
                             }
                             if (doStroke(props)) {
-                                if (drawable != null) {
-                                    drawable.addCommand(p, paint);
-                                } else {
-                                    canvas.drawPath(p, paint);
-                                }
+                                drawPath(p);
                             }
                             popTransform();
                         }
@@ -1458,18 +1380,10 @@ public class SvgHelper {
                     pushTransform(atts);
                     Properties props = new Properties(atts, globalStyles);
                     if (doFill(props)) {
-                        if (drawable != null) {
-                            drawable.addCommand(p, paint);
-                        } else {
-                            canvas.drawPath(p, paint);
-                        }
+                        drawPath(p);
                     }
                     if (doStroke(props)) {
-                        if (drawable != null) {
-                            drawable.addCommand(p, paint);
-                        } else {
-                            canvas.drawPath(p, paint);
-                        }
+                        drawPath(p);
                     }
                     popTransform();
                     break;

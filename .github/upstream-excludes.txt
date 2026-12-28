@@ -72,6 +72,7 @@
 /TMessagesProj/src/main/java/org/telegram/messenger/SecretChatHelper.java
 /TMessagesProj/src/main/java/org/telegram/messenger/SegmentTree.java
 /TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
+/TMessagesProj/src/main/java/org/telegram/messenger/SvgHelper.java
 /TMessagesProj/src/main/java/org/telegram/messenger/TranslateController.java
 /TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java
 /TMessagesProj/src/main/java/org/telegram/messenger/UserObject.java
@@ -372,6 +373,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/StickersActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/Storage/CacheModel.java
 /TMessagesProj/src/main/java/org/telegram/ui/TestActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/ThemePreviewActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/ThemeSetUrlActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/TopicCreateFragment.java
 /TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationActivity.java
