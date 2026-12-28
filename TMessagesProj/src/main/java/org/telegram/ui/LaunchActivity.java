@@ -392,7 +392,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     private FlagSecureReason flagSecureReason;
     private BroadcastReceiver debugThemeReceiver;
-    private boolean debugInstantThemeSwitch;
     private WindowAnimatedInsetsProvider rootAnimatedInsetsListener;
 
     public static LaunchActivity instance;
@@ -429,20 +428,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
         if (!UserConfig.getInstance(currentAccount).isClientActivated()) {
             Intent intent = getIntent();
-            boolean isProxy = false;
             if (intent != null && intent.getAction() != null) {
                 if (Intent.ACTION_SEND.equals(intent.getAction()) || Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())) {
                     super.onCreate(savedInstanceState);
                     finish();
                     return;
-                } else if (Intent.ACTION_VIEW.equals(intent.getAction())) {
-                    Uri uri = intent.getData();
-                    if (uri != null) {
-                        String url = uri.toString().toLowerCase();
-                        isProxy = url.startsWith("tg:proxy") || url.startsWith("tg://proxy")
-                                || url.startsWith("tg:webproxy") || url.startsWith("tg://webproxy")
-                                || url.startsWith("tg:socks") || url.startsWith("tg://socks");
-                    }
                 }
             }
         }
@@ -799,7 +789,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
                     private static final float LAZY_START = 0.015f;
                     private boolean predictiveBackStarted;
-                    private boolean predictiveBackInvoked;
 
                     @Override
                     public void onBackProgressed(@NonNull BackEvent backEvent) {
@@ -1051,10 +1040,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             backgroundTablet.setBackgroundImage(Theme.getCachedWallpaper(), Theme.isWallpaperMotion());
             launchLayout.addView(backgroundTablet, LayoutHelper.createRelative(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
-            ViewGroup parent = (ViewGroup) actionBarLayout.getView().getParent();
-            if (parent != null) {
-                parent.removeView(actionBarLayout.getView());
-            }
+            detachActionBarLayoutFromParent();
             launchLayout.addView(actionBarLayout.getView());
 
             rightActionBarLayout = new ActionBarLayout(this, false);
@@ -1079,13 +1065,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     if (layersActionBarLayout.checkTransitionAnimation() || x > viewX && x < viewX + layersActionBarLayout.getView().getWidth() && y > viewY && y < viewY + layersActionBarLayout.getView().getHeight()) {
                         return false;
                     } else {
-                        if (!layersActionBarLayout.getFragmentStack().isEmpty()) {
-                            for (int a = 0; a < layersActionBarLayout.getFragmentStack().size() - 1; a++) {
-                                layersActionBarLayout.removeFragmentFromStack(layersActionBarLayout.getFragmentStack().get(0));
-                                a--;
-                            }
-                            layersActionBarLayout.closeLastFragment(true);
-                        }
+                        closeLayerFragments(true);
                         return true;
                     }
                 }
@@ -1109,10 +1089,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             layersView.setVisibility(layerFragmentsStack.isEmpty() ? View.GONE : View.VISIBLE);
             launchLayout.addView(layersView);
         } else {
-            ViewGroup parent = (ViewGroup) actionBarLayout.getView().getParent();
-            if (parent != null) {
-                parent.removeView(actionBarLayout.getView());
-            }
+            detachActionBarLayoutFromParent();
 
             actionBarLayout.setFragmentStack(mainFragmentsStack);
             if (i != -1) {
@@ -1122,6 +1099,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             }
         }
         FloatingDebugController.setActive(this, SharedConfig.isFloatingDebugActive, false);
+    }
+
+    private void detachActionBarLayoutFromParent() {
+        ViewGroup parent = (ViewGroup) actionBarLayout.getView().getParent();
+        if (parent != null) {
+            parent.removeView(actionBarLayout.getView());
+        }
     }
 
     public void addOnUserLeaveHintListener(Runnable callback) {
@@ -1285,13 +1269,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     }
 
     private void switchToAvailableAccountOrLogout() {
-        int account = -1;
-        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            if (UserConfig.getInstance(a).isClientActivated()) {
-                account = a;
-                break;
-            }
-        }
+        int account = findActivatedAccount();
         if (termsOfServiceView != null) {
             termsOfServiceView.setVisibility(View.GONE);
         }
@@ -1371,6 +1349,22 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         return !AndroidUtilities.isInMultiwindow && (!AndroidUtilities.isSmallTablet() || getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE);
     }
 
+    private static void moveFragments(List<BaseFragment> fromStack, ActionBarLayout toLayout, int startIndex) {
+        for (int a = startIndex; a < fromStack.size(); a++) {
+            BaseFragment chatFragment = fromStack.get(a);
+            if (chatFragment instanceof ChatActivity) {
+                ((ChatActivity) chatFragment).setIgnoreAttachOnPause(true);
+                ((ChatActivity) chatFragment).setKeepVoiceRecordingOnPause(true);
+            }
+            chatFragment.onPause();
+            chatFragment.onFragmentDestroy();
+            chatFragment.setParentLayout(null);
+            fromStack.remove(chatFragment);
+            toLayout.addFragmentToStack(chatFragment);
+            a--;
+        }
+    }
+
     private void checkLayout() {
         if (!AndroidUtilities.isTablet() || rightActionBarLayout == null || AndroidUtilities.getWasTablet() != null && AndroidUtilities.getWasTablet() != AndroidUtilities.isTabletForce()) {
             return;
@@ -1380,19 +1374,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             tabletFullSize = false;
             List<BaseFragment> fragmentStack = actionBarLayout.getFragmentStack();
             if (fragmentStack.size() >= 2) {
-                for (int a = 1; a < fragmentStack.size(); a++) {
-                    BaseFragment chatFragment = fragmentStack.get(a);
-                    if (chatFragment instanceof ChatActivity) {
-                        ((ChatActivity) chatFragment).setIgnoreAttachOnPause(true);
-                        ((ChatActivity) chatFragment).setKeepVoiceRecordingOnPause(true);
-                    }
-                    chatFragment.onPause();
-                    chatFragment.onFragmentDestroy();
-                    chatFragment.setParentLayout(null);
-                    fragmentStack.remove(chatFragment);
-                    rightActionBarLayout.addFragmentToStack(chatFragment);
-                    a--;
-                }
+                moveFragments(fragmentStack, rightActionBarLayout, 1);
                 if (passcodeDialog == null || passcodeDialog.passcodeView.getVisibility() != View.VISIBLE) {
                     actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
                     rightActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
@@ -1404,19 +1386,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             tabletFullSize = true;
             List<BaseFragment> fragmentStack = rightActionBarLayout.getFragmentStack();
             if (!fragmentStack.isEmpty()) {
-                for (int a = 0; a < fragmentStack.size(); a++) {
-                    BaseFragment chatFragment = fragmentStack.get(a);
-                    if (chatFragment instanceof ChatActivity) {
-                        ((ChatActivity) chatFragment).setIgnoreAttachOnPause(true);
-                        ((ChatActivity) chatFragment).setKeepVoiceRecordingOnPause(true);
-                    }
-                    chatFragment.onPause();
-                    chatFragment.onFragmentDestroy();
-                    chatFragment.setParentLayout(null);
-                    fragmentStack.remove(chatFragment);
-                    actionBarLayout.addFragmentToStack(chatFragment);
-                    a--;
-                }
+                moveFragments(fragmentStack, actionBarLayout, 0);
                 if (passcodeDialog == null || passcodeDialog.passcodeView.getVisibility() != View.VISIBLE) {
                     actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
                 }
@@ -1947,15 +1917,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
                     final LinkManager linkManager = new LinkManager(this, intentAccount[0], progress, openedTelegram);
                     if (linkManager.handle(data)) {
-                        if (intent.hasExtra(EXTRA_ACTION_TOKEN)) {
-                            final boolean success = true;
-                            final Action assistAction = new AssistActionBuilder()
-                                .setActionToken(intent.getStringExtra(EXTRA_ACTION_TOKEN))
-                                .setActionStatus(success ? Action.Builder.STATUS_TYPE_COMPLETED : Action.Builder.STATUS_TYPE_FAILED)
-                                .build();
-                            FirebaseUserActions.getInstance(this).end(assistAction);
-                            intent.removeExtra(EXTRA_ACTION_TOKEN);
-                        }
+                        endAssistAction(intent, true);
                         return true;
                     }
 
@@ -2046,54 +2008,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                                 wallPaper = new TLRPC.TL_wallPaper();
                                                 wallPaper.settings = new TLRPC.TL_wallPaperSettings();
                                                 wallPaper.slug = path.replace("bg/", "");
-                                                boolean ok = false;
-                                                if (wallPaper.slug != null && wallPaper.slug.length() == 6) {
-                                                    try {
-                                                        wallPaper.settings.background_color = Integer.parseInt(wallPaper.slug, 16) | 0xff000000;
-                                                        wallPaper.slug = null;
-                                                        ok = true;
-                                                    } catch (Exception ignore) {
-
-                                                    }
-                                                } else if (wallPaper.slug != null && wallPaper.slug.length() >= 13 && AndroidUtilities.isValidWallChar(wallPaper.slug.charAt(6))) {
-                                                    try {
-                                                        wallPaper.settings.background_color = Integer.parseInt(wallPaper.slug.substring(0, 6), 16) | 0xff000000;
-                                                        wallPaper.settings.second_background_color = Integer.parseInt(wallPaper.slug.substring(7, 13), 16) | 0xff000000;
-                                                        if (wallPaper.slug.length() >= 20 && AndroidUtilities.isValidWallChar(wallPaper.slug.charAt(13))) {
-                                                            wallPaper.settings.third_background_color = Integer.parseInt(wallPaper.slug.substring(14, 20), 16) | 0xff000000;
-                                                        }
-                                                        if (wallPaper.slug.length() == 27 && AndroidUtilities.isValidWallChar(wallPaper.slug.charAt(20))) {
-                                                            wallPaper.settings.fourth_background_color = Integer.parseInt(wallPaper.slug.substring(21), 16) | 0xff000000;
-                                                        }
-                                                        try {
-                                                            String rotation = data.getQueryParameter("rotation");
-                                                            if (!TextUtils.isEmpty(rotation)) {
-                                                                wallPaper.settings.rotation = Utilities.parseInt(rotation);
-                                                            }
-                                                        } catch (Exception ignore) {
-
-                                                        }
-                                                        wallPaper.slug = null;
-                                                        ok = true;
-                                                    } catch (Exception ignore) {
-
-                                                    }
-                                                }
-                                                if (!ok) {
-                                                    String mode = data.getQueryParameter("mode");
-                                                    if (mode != null) {
-                                                        mode = mode.toLowerCase();
-                                                        String[] modes = mode.split(" ");
-                                                        if (modes != null && modes.length > 0) {
-                                                            for (int a = 0; a < modes.length; a++) {
-                                                                if ("blur".equals(modes[a])) {
-                                                                    wallPaper.settings.blur = true;
-                                                                } else if ("motion".equals(modes[a])) {
-                                                                    wallPaper.settings.motion = true;
-                                                                }
-                                                            }
-                                                        }
-                                                    }
+                                                if (!parseWallPaperSlugColors(wallPaper, data)) {
+                                                    parseWallPaperMode(wallPaper, data);
                                                     String intensity = data.getQueryParameter("intensity");
                                                     if (!TextUtils.isEmpty(intensity)) {
                                                         wallPaper.settings.intensity = Utilities.parseInt(intensity);
@@ -2119,14 +2035,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                                     } catch (Exception ignore) {
 
                                                     }
-                                                    try {
-                                                        String rotation = data.getQueryParameter("rotation");
-                                                        if (!TextUtils.isEmpty(rotation)) {
-                                                            wallPaper.settings.rotation = Utilities.parseInt(rotation);
-                                                        }
-                                                    } catch (Exception ignore) {
-
-                                                    }
+                                                    parseWallPaperRotation(wallPaper, data);
                                                 }
                                             } else if (path.startsWith("login/")) {
                                                 int intCode = Utilities.parseInt(path.replace("login/", ""));
@@ -2156,23 +2065,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                             } else if (path.startsWith("addemoji/")) {
                                                 emoji = path.replace("addemoji/", "");
                                             } else if (path.startsWith("msg/") || path.startsWith("share/")) {
-                                                message = data.getQueryParameter("url");
-                                                if (message == null) {
-                                                    message = "";
-                                                }
-                                                if (data.getQueryParameter("text") != null) {
-                                                    if (message.length() > 0) {
-                                                        hasUrl = true;
-                                                        message += "\n";
-                                                    }
-                                                    message += data.getQueryParameter("text");
-                                                }
-                                                if (message.length() > 4096 * 4) {
-                                                    message = message.substring(0, 4096 * 4);
-                                                }
-                                                while (message.endsWith("\n")) {
-                                                    message = message.substring(0, message.length() - 1);
-                                                }
+                                                hasUrl = !TextUtils.isEmpty(data.getQueryParameter("url")) && data.getQueryParameter("text") != null;
+                                                message = parseShareMessage(data);
                                             } else if (path.startsWith("confirmphone")) {
                                                 phone = data.getQueryParameter("phone");
                                                 phoneHash = data.getQueryParameter("hash");
@@ -2198,16 +2092,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                                         messageId = null;
                                                         channelId = null;
                                                     }
-                                                    threadId = Utilities.parseLong(data.getQueryParameter("thread"));
-                                                    if (threadId == 0) {
-                                                        threadId = null;
-                                                    }
-                                                    if (threadId == null) {
-                                                        threadId = Utilities.parseLong(data.getQueryParameter("topic"));
-                                                        if (threadId == 0) {
-                                                            threadId = null;
-                                                        }
-                                                    }
+                                                    threadId = parseThreadId(data);
                                                     if (threadId == null && messageId != null && segments.size() >= 4) {
                                                         threadId = (long) (int) messageId;
                                                         messageId = Utilities.parseInt(segments.get(3));
@@ -2280,22 +2165,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                                 botUser = data.getQueryParameter("start");
                                                 botChat = data.getQueryParameter("startgroup");
                                                 if (!TextUtils.isEmpty(username)) {
-                                                    referrer = data.getQueryParameter("ref");
-                                                    if (TextUtils.isEmpty(referrer) && !TextUtils.isEmpty(botUser)) {
-                                                        for (String prefix : MessagesController.getInstance(intentAccount[0]).starrefStartParamPrefixes) {
-                                                            if (botUser.startsWith(prefix)) {
-                                                                referrer = botUser.substring(prefix.length());
-                                                                break;
-                                                            }
-                                                        }
-                                                    } else if (TextUtils.isEmpty(referrer) && !TextUtils.isEmpty(startApp)) {
-                                                        for (String prefix : MessagesController.getInstance(intentAccount[0]).starrefStartParamPrefixes) {
-                                                            if (startApp.startsWith(prefix)) {
-                                                                referrer = startApp.substring(prefix.length());
-                                                                break;
-                                                            }
-                                                        }
-                                                    }
+                                                    referrer = parseStarrefReferrer(data, intentAccount[0], botUser, startApp);
                                                 }
                                                 botChannel = data.getQueryParameter("startchannel");
                                                 botChatAdminParams = data.getQueryParameter("admin");
@@ -2310,29 +2180,17 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                                 botCompact = TextUtils.equals(data.getQueryParameter("mode"), "compact");
                                                 botFullscreen = TextUtils.equals(data.getQueryParameter("mode"), "fullscreen");
                                                 openProfile = data.getBooleanQueryParameter("profile", false);
-                                                threadId = Utilities.parseLong(data.getQueryParameter("thread"));
+                                                threadId = parseThreadId(data);
                                                 text = data.getQueryParameter("text");
                                                 if (data.getQuery() != null) {
                                                     isBoost = data.getQuery().equals("boost");
                                                 }
 //                                                storyId = Utilities.parseInt(data.getQueryParameter("story"));
-                                                if (threadId == 0) {
-                                                    threadId = null;
-                                                }
-                                                if (threadId == null) {
-                                                    threadId = Utilities.parseLong(data.getQueryParameter("topic"));
-                                                    if (threadId == 0) {
-                                                        threadId = null;
-                                                    }
-                                                }
                                                 if (threadId == null && messageId != null && segments.size() >= 3) {
                                                     threadId = (long) (int) messageId;
                                                     messageId = Utilities.parseInt(segments.get(2));
                                                 }
-                                                commentId = Utilities.parseInt(data.getQueryParameter("comment"));
-                                                if (commentId == 0) {
-                                                    commentId = null;
-                                                }
+                                                commentId = parseNonZeroIntQueryParam(data, "comment");
                                             }
                                         }
                                     }
@@ -2370,17 +2228,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                         noPaidMessagesToken = data.getQueryParameter("free");
                                         if ("telegrampassport".equals(username)) {
                                             username = null;
-                                            auth = new HashMap<>();
-                                            String scope = data.getQueryParameter("scope");
-                                            if (!TextUtils.isEmpty(scope) && scope.startsWith("{") && scope.endsWith("}")) {
-                                                auth.put("nonce", data.getQueryParameter("nonce"));
-                                            } else {
-                                                auth.put("payload", data.getQueryParameter("payload"));
-                                            }
-                                            auth.put("bot_id", data.getQueryParameter("bot_id"));
-                                            auth.put("scope", scope);
-                                            auth.put("public_key", data.getQueryParameter("public_key"));
-                                            auth.put("callback_url", data.getQueryParameter("callback_url"));
+                                            auth = parsePassportAuth(data);
                                         } else {
                                             botUser = data.getQueryParameter("start");
                                             botChat = data.getQueryParameter("startgroup");
@@ -2397,46 +2245,16 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                             setAsAttachBot = data.getQueryParameter("startattach");
                                             attachMenuBotChoose = data.getQueryParameter("choose");
                                             attachMenuBotToOpen = data.getQueryParameter("attach");
-                                            messageId = Utilities.parseInt(data.getQueryParameter("post"));
+                                            messageId = parseNonZeroIntQueryParam(data, "post");
                                             storyId = Utilities.parseInt(data.getQueryParameter("story"));
                                             giftCollectionId = Utilities.parseInt(data.getQueryParameter("collection"));
                                             openDirect = data.getBooleanQueryParameter("direct", false);
-                                            if (messageId == 0) {
-                                                messageId = null;
-                                            }
-                                            threadId = Utilities.parseLong(data.getQueryParameter("thread"));
-                                            if (threadId == 0) {
-                                                threadId = null;
-                                            }
-                                            if (threadId == null) {
-                                                threadId = Utilities.parseLong(data.getQueryParameter("topic"));
-                                                if (threadId == 0) {
-                                                    threadId = null;
-                                                }
-                                            }
+                                            threadId = parseThreadId(data);
                                             text = data.getQueryParameter("text");
-                                            commentId = Utilities.parseInt(data.getQueryParameter("comment"));
-                                            if (commentId == 0) {
-                                                commentId = null;
-                                            }
+                                            commentId = parseNonZeroIntQueryParam(data, "comment");
                                         }
                                         if (!TextUtils.isEmpty(username)) {
-                                            referrer = data.getQueryParameter("ref");
-                                            if (TextUtils.isEmpty(referrer) && !TextUtils.isEmpty(botUser)) {
-                                                for (String prefix : MessagesController.getInstance(intentAccount[0]).starrefStartParamPrefixes) {
-                                                    if (botUser.startsWith(prefix)) {
-                                                        referrer = botUser.substring(prefix.length());
-                                                        break;
-                                                    }
-                                                }
-                                            } else if (TextUtils.isEmpty(referrer) && !TextUtils.isEmpty(startApp)) {
-                                                for (String prefix : MessagesController.getInstance(intentAccount[0]).starrefStartParamPrefixes) {
-                                                    if (startApp.startsWith(prefix)) {
-                                                        referrer = startApp.substring(prefix.length());
-                                                        break;
-                                                    }
-                                                }
-                                            }
+                                            referrer = parseStarrefReferrer(data, intentAccount[0], botUser, startApp);
                                         }
                                     } else if (url.startsWith("tg:invoice") || url.startsWith("tg://invoice")) {
                                         url = url.replace("tg:invoice", "tg://invoice");
@@ -2464,20 +2282,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                             messageId = null;
                                             channelId = null;
                                         }
-                                        threadId = Utilities.parseLong(data.getQueryParameter("thread"));
-                                        if (threadId == 0) {
-                                            threadId = null;
-                                        }
-                                        if (threadId == null) {
-                                            threadId = Utilities.parseLong(data.getQueryParameter("topic"));
-                                            if (threadId == 0) {
-                                                threadId = null;
-                                            }
-                                        }
-                                        commentId = Utilities.parseInt(data.getQueryParameter("comment"));
-                                        if (commentId == 0) {
-                                            commentId = null;
-                                        }
+                                        threadId = parseThreadId(data);
+                                        commentId = parseNonZeroIntQueryParam(data, "comment");
                                     } else if (url.startsWith("tg:bg") || url.startsWith("tg://bg")) {
                                         url = url.replace("tg:bg", "tg://telegram.org").replace("tg://bg", "tg://telegram.org");
                                         data = Uri.parse(url);
@@ -2487,54 +2293,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                         if (wallPaper.slug == null) {
                                             wallPaper.slug = data.getQueryParameter("color");
                                         }
-                                        boolean ok = false;
-                                        if (wallPaper.slug != null && wallPaper.slug.length() == 6) {
-                                            try {
-                                                wallPaper.settings.background_color = Integer.parseInt(wallPaper.slug, 16) | 0xff000000;
-                                                wallPaper.slug = null;
-                                                ok = true;
-                                            } catch (Exception ignore) {
-
-                                            }
-                                        } else if (wallPaper.slug != null && wallPaper.slug.length() >= 13 && AndroidUtilities.isValidWallChar(wallPaper.slug.charAt(6))) {
-                                            try {
-                                                wallPaper.settings.background_color = Integer.parseInt(wallPaper.slug.substring(0, 6), 16) | 0xff000000;
-                                                wallPaper.settings.second_background_color = Integer.parseInt(wallPaper.slug.substring(7, 13), 16) | 0xff000000;
-                                                if (wallPaper.slug.length() >= 20 && AndroidUtilities.isValidWallChar(wallPaper.slug.charAt(13))) {
-                                                    wallPaper.settings.third_background_color = Integer.parseInt(wallPaper.slug.substring(14, 20), 16) | 0xff000000;
-                                                }
-                                                if (wallPaper.slug.length() == 27 && AndroidUtilities.isValidWallChar(wallPaper.slug.charAt(20))) {
-                                                    wallPaper.settings.fourth_background_color = Integer.parseInt(wallPaper.slug.substring(21), 16) | 0xff000000;
-                                                }
-                                                try {
-                                                    String rotation = data.getQueryParameter("rotation");
-                                                    if (!TextUtils.isEmpty(rotation)) {
-                                                        wallPaper.settings.rotation = Utilities.parseInt(rotation);
-                                                    }
-                                                } catch (Exception ignore) {
-
-                                                }
-                                                wallPaper.slug = null;
-                                                ok = true;
-                                            } catch (Exception ignore) {
-
-                                            }
-                                        }
-                                        if (!ok) {
-                                            String mode = data.getQueryParameter("mode");
-                                            if (mode != null) {
-                                                mode = mode.toLowerCase();
-                                                String[] modes = mode.split(" ");
-                                                if (modes != null && modes.length > 0) {
-                                                    for (int a = 0; a < modes.length; a++) {
-                                                        if ("blur".equals(modes[a])) {
-                                                            wallPaper.settings.blur = true;
-                                                        } else if ("motion".equals(modes[a])) {
-                                                            wallPaper.settings.motion = true;
-                                                        }
-                                                    }
-                                                }
-                                            }
+                                        if (!parseWallPaperSlugColors(wallPaper, data)) {
+                                            parseWallPaperMode(wallPaper, data);
                                             wallPaper.settings.intensity = Utilities.parseInt(data.getQueryParameter("intensity"));
                                             try {
                                                 String bgColor = data.getQueryParameter("bg_color");
@@ -2553,14 +2313,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                             } catch (Exception ignore) {
 
                                             }
-                                            try {
-                                                String rotation = data.getQueryParameter("rotation");
-                                                if (!TextUtils.isEmpty(rotation)) {
-                                                    wallPaper.settings.rotation = Utilities.parseInt(rotation);
-                                                }
-                                            } catch (Exception ignore) {
-
-                                            }
+                                            parseWallPaperRotation(wallPaper, data);
                                         }
                                     } else if (url.startsWith("tg:join") || url.startsWith("tg://join")) {
                                         url = url.replace("tg:join", "tg://telegram.org").replace("tg://join", "tg://telegram.org");
@@ -2577,23 +2330,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                     } else if (url.startsWith("tg:msg") || url.startsWith("tg://msg") || url.startsWith("tg://share") || url.startsWith("tg:share")) {
                                         url = url.replace("tg:msg", "tg://telegram.org").replace("tg://msg", "tg://telegram.org").replace("tg://share", "tg://telegram.org").replace("tg:share", "tg://telegram.org");
                                         data = Uri.parse(url);
-                                        message = data.getQueryParameter("url");
-                                        if (message == null) {
-                                            message = "";
-                                        }
-                                        if (data.getQueryParameter("text") != null) {
-                                            if (message.length() > 0) {
-                                                hasUrl = true;
-                                                message += "\n";
-                                            }
-                                            message += data.getQueryParameter("text");
-                                        }
-                                        if (message.length() > 4096 * 4) {
-                                            message = message.substring(0, 4096 * 4);
-                                        }
-                                        while (message.endsWith("\n")) {
-                                            message = message.substring(0, message.length() - 1);
-                                        }
+                                        hasUrl = !TextUtils.isEmpty(data.getQueryParameter("url")) && data.getQueryParameter("text") != null;
+                                        message = parseShareMessage(data);
                                     } else if (url.startsWith("tg:confirmphone") || url.startsWith("tg://confirmphone")) {
                                         url = url.replace("tg:confirmphone", "tg://telegram.org").replace("tg://confirmphone", "tg://telegram.org");
                                         data = Uri.parse(url);
@@ -2646,17 +2384,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                     } else if (url.startsWith("tg:passport") || url.startsWith("tg://passport") || url.startsWith("tg:secureid")) {
                                         url = url.replace("tg:passport", "tg://telegram.org").replace("tg://passport", "tg://telegram.org").replace("tg:secureid", "tg://telegram.org");
                                         data = Uri.parse(url);
-                                        auth = new HashMap<>();
-                                        String scope = data.getQueryParameter("scope");
-                                        if (!TextUtils.isEmpty(scope) && scope.startsWith("{") && scope.endsWith("}")) {
-                                            auth.put("nonce", data.getQueryParameter("nonce"));
-                                        } else {
-                                            auth.put("payload", data.getQueryParameter("payload"));
-                                        }
-                                        auth.put("bot_id", data.getQueryParameter("bot_id"));
-                                        auth.put("scope", scope);
-                                        auth.put("public_key", data.getQueryParameter("public_key"));
-                                        auth.put("callback_url", data.getQueryParameter("callback_url"));
+                                        auth = parsePassportAuth(data);
                                     } else if (url.startsWith("tg:setlanguage") || url.startsWith("tg://setlanguage")) {
                                         url = url.replace("tg:setlanguage", "tg://telegram.org").replace("tg://setlanguage", "tg://telegram.org");
                                         data = Uri.parse(url);
@@ -2876,15 +2604,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                 }
                             }
                         }
-                        if (intent.hasExtra(EXTRA_ACTION_TOKEN)) {
-                            final boolean success = UserConfig.getInstance(currentAccount).isClientActivated() && "tg".equals(scheme) && unsupportedUrl == null;
-                            final Action assistAction = new AssistActionBuilder()
-                                    .setActionToken(intent.getStringExtra(EXTRA_ACTION_TOKEN))
-                                    .setActionStatus(success ? Action.Builder.STATUS_TYPE_COMPLETED : Action.Builder.STATUS_TYPE_FAILED)
-                                    .build();
-                            FirebaseUserActions.getInstance(this).end(assistAction);
-                            intent.removeExtra(EXTRA_ACTION_TOKEN);
-                        }
+                        endAssistAction(intent, UserConfig.getInstance(currentAccount).isClientActivated() && "tg".equals(scheme) && unsupportedUrl == null);
                         if (code != null || UserConfig.getInstance(currentAccount).isClientActivated()) {
                             if (phone != null || phoneHash != null) {
                                 AlertDialog cancelDeleteProgressDialog = new AlertDialog(LaunchActivity.this, AlertDialog.ALERT_TYPE_SPINNER);
@@ -3148,13 +2868,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 if (!AndroidUtilities.isTablet()) {
                     actionBarLayout.removeAllFragments();
                 } else {
-                    if (layersActionBarLayout != null && !layersActionBarLayout.getFragmentStack().isEmpty()) {
-                        for (int a = 0; a < layersActionBarLayout.getFragmentStack().size() - 1; a++) {
-                            layersActionBarLayout.removeFragmentFromStack(layersActionBarLayout.getFragmentStack().get(0));
-                            a--;
-                        }
-                        layersActionBarLayout.closeLastFragment(false);
-                    }
+                    closeLayerFragments(false);
                 }
                 pushOpened = false;
                 isNew = false;
@@ -3269,19 +2983,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 } else {
                     AndroidUtilities.runOnUIThread(() -> presentFragment(fragment, closePreviousFinal, false));
                 }
-                if (AndroidUtilities.isTablet()) {
-                    actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                    rightActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                }
+                rebuildTabletBothFragments();
                 pushOpened = true;
             } else if (open_new_dialog != 0) {
                 Bundle args = new Bundle();
                 args.putBoolean("destroyAfterSelect", true);
                 getActionBarLayout().presentFragment(new INavigationLayout.NavigationParams(new ContactsActivity(args)).setNoAnimation(true));
-                if (AndroidUtilities.isTablet()) {
-                    actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                    rightActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                }
+                rebuildTabletBothFragments();
                 pushOpened = true;
             } else if (callSearchQuery != null) {
                 final Bundle args = new Bundle();
@@ -3297,10 +3005,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     VoIPHelper.startCall(user, videoCall, userFull != null && userFull.video_calls_available, LaunchActivity.this, userFull, AccountInstance.getInstance(intentAccount[0]));
                 });
                 getActionBarLayout().presentFragment(new INavigationLayout.NavigationParams(contactsFragment).setRemoveLast(actionBarLayout.getLastFragment() instanceof ContactsActivity));
-                if (AndroidUtilities.isTablet()) {
-                    actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                    rightActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                }
+                rebuildTabletBothFragments();
                 pushOpened = true;
             } else if (scanQr) {
                 ActionIntroActivity fragment = new ActionIntroActivity(ActionIntroActivity.ACTION_TYPE_QR_LOGIN);
@@ -3322,10 +3027,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     }));
                 });
                 getActionBarLayout().presentFragment(new INavigationLayout.NavigationParams(fragment).setNoAnimation(true));
-                if (AndroidUtilities.isTablet()) {
-                    actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                    rightActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                }
+                rebuildTabletBothFragments();
                 pushOpened = true;
             } else if (!TextUtils.isEmpty(conferenceSlug)) {
                 GroupCallSheet.show(this, currentAccount, 0, conferenceSlug, progress);
@@ -3340,10 +3042,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 }
                 fragment.show();
                // getActionBarLayout().presentFragment(new INavigationLayout.NavigationParams(fragment).setNoAnimation(true));
-                if (AndroidUtilities.isTablet()) {
-                    actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                    rightActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                }
+                rebuildTabletBothFragments();
                 pushOpened = true;
             } else if (showGroupVoip) {
                 GroupCallActivity.create(this, AccountInstance.getInstance(currentAccount), null, null, false, null);
@@ -3375,10 +3074,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 }
             } else if (showCallLog) {
                 getActionBarLayout().presentFragment(new INavigationLayout.NavigationParams(new CallLogActivity()).setNoAnimation(true));
-                if (AndroidUtilities.isTablet()) {
-                    actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                    rightActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
-                }
+                rebuildTabletBothFragments();
                 pushOpened = true;
             } else if (openBot) {
                 processAttachedMenuBotFromShortcut(botId);
@@ -3393,12 +3089,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     }
                 } else {
                     if (actionBarLayout.getFragmentStack().isEmpty()) {
-                        MainTabsActivity mainTabsActivity = new MainTabsActivity();
-                        DialogsActivity dialogsActivity = mainTabsActivity.prepareDialogsActivity(null);
-                        if (searchQuery != null) {
-                            dialogsActivity.setInitialSearchString(searchQuery);
-                        }
-                        actionBarLayout.addFragmentToStack(mainTabsActivity, INavigationLayout.FORCE_NOT_ATTACH_VIEW);
+                        addMainTabsToStack(searchQuery);
                     }
                 }
             } else {
@@ -3406,12 +3097,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     if (!UserConfig.getInstance(currentAccount).isClientActivated()) {
                         actionBarLayout.addFragmentToStack(getClientNotActivatedFragment(), INavigationLayout.FORCE_NOT_ATTACH_VIEW);
                     } else {
-                        MainTabsActivity mainTabsActivity = new MainTabsActivity();
-                        DialogsActivity dialogsActivity = mainTabsActivity.prepareDialogsActivity(null);
-                        if (searchQuery != null) {
-                            dialogsActivity.setInitialSearchString(searchQuery);
-                        }
-                        actionBarLayout.addFragmentToStack(mainTabsActivity, INavigationLayout.FORCE_NOT_ATTACH_VIEW);
+                        addMainTabsToStack(searchQuery);
                     }
                 }
             }
@@ -3443,6 +3129,159 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
         intent.setAction(null);
         return pushOpened;
+    }
+
+    private void rebuildTabletBothFragments() {
+        if (AndroidUtilities.isTablet()) {
+            actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
+            rightActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
+        }
+    }
+
+    private void addMainTabsToStack(String searchQuery) {
+        MainTabsActivity mainTabsActivity = new MainTabsActivity();
+        DialogsActivity dialogsActivity = mainTabsActivity.prepareDialogsActivity(null);
+        if (searchQuery != null) {
+            dialogsActivity.setInitialSearchString(searchQuery);
+        }
+        actionBarLayout.addFragmentToStack(mainTabsActivity, INavigationLayout.FORCE_NOT_ATTACH_VIEW);
+    }
+
+    private void endAssistAction(Intent intent, boolean success) {
+        if (intent.hasExtra(EXTRA_ACTION_TOKEN)) {
+            final Action assistAction = new AssistActionBuilder()
+                    .setActionToken(intent.getStringExtra(EXTRA_ACTION_TOKEN))
+                    .setActionStatus(success ? Action.Builder.STATUS_TYPE_COMPLETED : Action.Builder.STATUS_TYPE_FAILED)
+                    .build();
+            FirebaseUserActions.getInstance(this).end(assistAction);
+            intent.removeExtra(EXTRA_ACTION_TOKEN);
+        }
+    }
+
+    private static void parseWallPaperRotation(TLRPC.TL_wallPaper wallPaper, Uri data) {
+        try {
+            String rotation = data.getQueryParameter("rotation");
+            if (!TextUtils.isEmpty(rotation)) {
+                wallPaper.settings.rotation = Utilities.parseInt(rotation);
+            }
+        } catch (Exception ignore) {
+
+        }
+    }
+
+    private static boolean parseWallPaperSlugColors(TLRPC.TL_wallPaper wallPaper, Uri data) {
+        if (wallPaper.slug != null && wallPaper.slug.length() == 6) {
+            try {
+                wallPaper.settings.background_color = Integer.parseInt(wallPaper.slug, 16) | 0xff000000;
+                wallPaper.slug = null;
+                return true;
+            } catch (Exception ignore) {
+
+            }
+        } else if (wallPaper.slug != null && wallPaper.slug.length() >= 13 && AndroidUtilities.isValidWallChar(wallPaper.slug.charAt(6))) {
+            try {
+                wallPaper.settings.background_color = Integer.parseInt(wallPaper.slug.substring(0, 6), 16) | 0xff000000;
+                wallPaper.settings.second_background_color = Integer.parseInt(wallPaper.slug.substring(7, 13), 16) | 0xff000000;
+                if (wallPaper.slug.length() >= 20 && AndroidUtilities.isValidWallChar(wallPaper.slug.charAt(13))) {
+                    wallPaper.settings.third_background_color = Integer.parseInt(wallPaper.slug.substring(14, 20), 16) | 0xff000000;
+                }
+                if (wallPaper.slug.length() == 27 && AndroidUtilities.isValidWallChar(wallPaper.slug.charAt(20))) {
+                    wallPaper.settings.fourth_background_color = Integer.parseInt(wallPaper.slug.substring(21), 16) | 0xff000000;
+                }
+                parseWallPaperRotation(wallPaper, data);
+                wallPaper.slug = null;
+                return true;
+            } catch (Exception ignore) {
+
+            }
+        }
+        return false;
+    }
+
+    private static void parseWallPaperMode(TLRPC.TL_wallPaper wallPaper, Uri data) {
+        String mode = data.getQueryParameter("mode");
+        if (mode != null) {
+            mode = mode.toLowerCase();
+            String[] modes = mode.split(" ");
+            if (modes != null && modes.length > 0) {
+                for (int a = 0; a < modes.length; a++) {
+                    if ("blur".equals(modes[a])) {
+                        wallPaper.settings.blur = true;
+                    } else if ("motion".equals(modes[a])) {
+                        wallPaper.settings.motion = true;
+                    }
+                }
+            }
+        }
+    }
+
+    private static String parseShareMessage(Uri data) {
+        String message = data.getQueryParameter("url");
+        if (message == null) {
+            message = "";
+        }
+        if (data.getQueryParameter("text") != null) {
+            if (message.length() > 0) {
+                message += "\n";
+            }
+            message += data.getQueryParameter("text");
+        }
+        if (message.length() > 4096 * 4) {
+            message = message.substring(0, 4096 * 4);
+        }
+        while (message.endsWith("\n")) {
+            message = message.substring(0, message.length() - 1);
+        }
+        return message;
+    }
+
+    private static Long parseThreadId(Uri data) {
+        Long threadId = Utilities.parseLong(data.getQueryParameter("thread"));
+        if (threadId == 0) {
+            threadId = null;
+        }
+        if (threadId == null) {
+            threadId = Utilities.parseLong(data.getQueryParameter("topic"));
+            if (threadId == 0) {
+                threadId = null;
+            }
+        }
+        return threadId;
+    }
+
+    private static Integer parseNonZeroIntQueryParam(Uri data, String key) {
+        Integer value = Utilities.parseInt(data.getQueryParameter(key));
+        return value == 0 ? null : value;
+    }
+
+    private static String parseStarrefReferrer(Uri data, int account, String botUser, String startApp) {
+        String referrer = data.getQueryParameter("ref");
+        if (TextUtils.isEmpty(referrer)) {
+            String param = !TextUtils.isEmpty(botUser) ? botUser : startApp;
+            if (!TextUtils.isEmpty(param)) {
+                for (String prefix : MessagesController.getInstance(account).starrefStartParamPrefixes) {
+                    if (param.startsWith(prefix)) {
+                        return param.substring(prefix.length());
+                    }
+                }
+            }
+        }
+        return referrer;
+    }
+
+    private static HashMap<String, String> parsePassportAuth(Uri data) {
+        HashMap<String, String> auth = new HashMap<>();
+        String scope = data.getQueryParameter("scope");
+        if (!TextUtils.isEmpty(scope) && scope.startsWith("{") && scope.endsWith("}")) {
+            auth.put("nonce", data.getQueryParameter("nonce"));
+        } else {
+            auth.put("payload", data.getQueryParameter("payload"));
+        }
+        auth.put("bot_id", data.getQueryParameter("bot_id"));
+        auth.put("scope", scope);
+        auth.put("public_key", data.getQueryParameter("public_key"));
+        auth.put("callback_url", data.getQueryParameter("callback_url"));
+        return auth;
     }
 
     public void openEmailSettings(TL_account.Password currentPassword) {
@@ -3892,12 +3731,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
                     DialogsActivity fragment = new DialogsActivity(args);
                     fragment.setDelegate(this);
-                    final boolean removeLast;
-                    if (AndroidUtilities.isTablet()) {
-                        removeLast = !layersActionBarLayout.getFragmentStack().isEmpty() && layersActionBarLayout.getFragmentStack().get(layersActionBarLayout.getFragmentStack().size() - 1) instanceof MainTabsActivity;
-                    } else {
-                        removeLast = actionBarLayout.getFragmentStack().size() > 1 && actionBarLayout.getFragmentStack().get(actionBarLayout.getFragmentStack().size() - 1) instanceof MainTabsActivity;
-                    }
+                    final boolean removeLast = shouldRemoveMainTabsOnPresent();
                     getActionBarLayout().presentFragment(fragment, removeLast, false, true, false);
                 } else {
                     if (documentsUrisArray == null) {
@@ -3926,10 +3760,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         } catch (Exception ignore) {
 
         }
-    }
-
-    private void openGroupCall(AccountInstance accountInstance, TLRPC.Chat chat, String hash) {
-        VoIPHelper.startCall(chat, null, hash, false, this, mainFragmentsStack.get(mainFragmentsStack.size() - 1), accountInstance);
     }
 
     public void openMessage(long dialogId, int messageId, String quote, final Browser.Progress progress, int fromMessageId, final int quoteOffset, Integer task_id, byte[] pollOption) {
@@ -4114,6 +3944,53 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 BulletinFactory.of(chatActivity).createSimpleBulletin(R.raw.contact_check, AndroidUtilities.replaceTags(LocaleController.formatString(R.string.NoPaidMessagesTokenImported, UserObject.getFirstName(user)))).show();
             }
         }, 300);
+    }
+
+    private void openResolvedStoryItem(long peerId, TL_stories.StoryItem storyItem, Runnable dismissLoading) {
+        try {
+            dismissLoading.run();
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        BaseFragment baseFragment = getLastFragment();
+        if (storyItem == null) {
+            BulletinFactory factory = BulletinFactory.global();
+            if (factory != null) {
+                factory.createSimpleBulletin(R.raw.story_bomb2, LocaleController.getString(R.string.StoryNotFound)).show();
+            }
+            return;
+        } else if (storyItem instanceof TL_stories.TL_storyItemDeleted) {
+            BulletinFactory factory = BulletinFactory.global();
+            if (factory != null) {
+                factory.createSimpleBulletin(R.raw.story_bomb1, LocaleController.getString(R.string.StoryNotFound)).show();
+            }
+            return;
+        }
+        if (baseFragment != null) {
+            storyItem.dialogId = peerId;
+            StoryViewer storyViewer = baseFragment.createOverlayStoryViewer();
+            storyViewer.instantClose();
+            storyViewer.open(this, storyItem, null);
+        }
+    }
+
+    private void handleMessagesLoadedError(Runnable dismissLoading) {
+        if (!LaunchActivity.this.isFinishing()) {
+            BaseFragment fragment = mainFragmentsStack.get(mainFragmentsStack.size() - 1);
+            AlertsCreator.showSimpleAlert(fragment, LocaleController.getString(R.string.JoinToGroupErrorNotExist));
+        }
+        try {
+            dismissLoading.run();
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    private boolean shouldRemoveMainTabsOnPresent() {
+        if (AndroidUtilities.isTablet()) {
+            return !layersActionBarLayout.getFragmentStack().isEmpty() && layersActionBarLayout.getFragmentStack().get(layersActionBarLayout.getFragmentStack().size() - 1) instanceof MainTabsActivity;
+        }
+        return actionBarLayout.getFragmentStack().size() > 1 && actionBarLayout.getFragmentStack().get(actionBarLayout.getFragmentStack().size() - 1) instanceof MainTabsActivity;
     }
 
     private void runLinkRequest(
@@ -4434,62 +4311,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     boolean hideProgressDialog = true;
                     if (liveStory && peerId != null) {
                         hideProgressDialog = false;
-                        MessagesController.getInstance(currentAccount).getStoriesController().resolveLiveStoryLink(peerId, storyItem -> {
-                            try {
-                                dismissLoading.run();
-                            } catch (Exception e) {
-                                FileLog.e(e);
-                            }
-                            BaseFragment baseFragment = getLastFragment();
-                            if (storyItem == null) {
-                                BulletinFactory factory = BulletinFactory.global();
-                                if (factory != null) {
-                                    factory.createSimpleBulletin(R.raw.story_bomb2, LocaleController.getString(R.string.StoryNotFound)).show();
-                                }
-                                return;
-                            } else if (storyItem instanceof TL_stories.TL_storyItemDeleted) {
-                                BulletinFactory factory = BulletinFactory.global();
-                                if (factory != null) {
-                                    factory.createSimpleBulletin(R.raw.story_bomb1, LocaleController.getString(R.string.StoryNotFound)).show();
-                                }
-                                return;
-                            }
-                            if (baseFragment != null) {
-                                storyItem.dialogId = peerId;
-                                StoryViewer storyViewer = baseFragment.createOverlayStoryViewer();
-                                storyViewer.instantClose();
-                                storyViewer.open(this, storyItem, null);
-                            }
-                        });
+                        MessagesController.getInstance(currentAccount).getStoriesController().resolveLiveStoryLink(peerId, storyItem -> openResolvedStoryItem(peerId, storyItem, dismissLoading));
                     } else if (storyId != 0 && peerId != null) {
                         hideProgressDialog = false;
-                        MessagesController.getInstance(currentAccount).getStoriesController().resolveStoryLink(peerId, storyId, storyItem -> {
-                            try {
-                                dismissLoading.run();
-                            } catch (Exception e) {
-                                FileLog.e(e);
-                            }
-                            BaseFragment baseFragment = getLastFragment();
-                            if (storyItem == null) {
-                                BulletinFactory factory = BulletinFactory.global();
-                                if (factory != null) {
-                                    factory.createSimpleBulletin(R.raw.story_bomb2, LocaleController.getString(R.string.StoryNotFound)).show();
-                                }
-                                return;
-                            } else if (storyItem instanceof TL_stories.TL_storyItemDeleted) {
-                                BulletinFactory factory = BulletinFactory.global();
-                                if (factory != null) {
-                                    factory.createSimpleBulletin(R.raw.story_bomb1, LocaleController.getString(R.string.StoryNotFound)).show();
-                                }
-                                return;
-                            }
-                            if (baseFragment != null) {
-                                storyItem.dialogId = peerId;
-                                StoryViewer storyViewer = baseFragment.createOverlayStoryViewer();
-                                storyViewer.instantClose();
-                                storyViewer.open(this, storyItem, null);
-                            }
-                        });
+                        MessagesController.getInstance(currentAccount).getStoriesController().resolveStoryLink(peerId, storyId, storyItem -> openResolvedStoryItem(peerId, storyItem, dismissLoading));
                     } else if (storyAlbumId != 0 && peerId != null) {
                         hideProgressDialog = false;
                         MessagesController.getInstance(currentAccount).getStoriesController().resolveStoryAlbumLink(peerId, storyAlbumId, storyAlbum -> {
@@ -4628,27 +4453,14 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                 inputMediaGame.id.bot_id = MessagesController.getInstance(intentAccount).getInputUser(user);
                                 SendMessagesHelper.getInstance(intentAccount).sendGame(MessagesController.getInstance(intentAccount).getInputPeer(did), inputMediaGame, 0, 0);
 
-                                Bundle args1 = new Bundle();
-                                args1.putBoolean("scrollToTopOnResume", true);
-                                if (DialogObject.isEncryptedDialog(did)) {
-                                    args1.putInt("enc_id", DialogObject.getEncryptedChatId(did));
-                                } else if (DialogObject.isUserDialog(did)) {
-                                    args1.putLong("user_id", did);
-                                } else {
-                                    args1.putLong("chat_id", -did);
-                                }
+                                Bundle args1 = createChatArgsForDialog(did);
                                 if (MessagesController.getInstance(intentAccount).checkCanOpenChat(args1, fragment1)) {
                                     NotificationCenter.getInstance(intentAccount).postNotificationName(NotificationCenter.closeChats);
                                     getActionBarLayout().presentFragment(new ChatActivity(args1), true, false, true, false);
                                 }
                                 return true;
                             });
-                            final boolean removeLast;
-                            if (AndroidUtilities.isTablet()) {
-                                removeLast = !layersActionBarLayout.getFragmentStack().isEmpty() && layersActionBarLayout.getFragmentStack().get(layersActionBarLayout.getFragmentStack().size() - 1) instanceof MainTabsActivity;
-                            } else {
-                                removeLast = actionBarLayout.getFragmentStack().size() > 1 && actionBarLayout.getFragmentStack().get(actionBarLayout.getFragmentStack().size() - 1) instanceof MainTabsActivity;
-                            }
+                            final boolean removeLast = shouldRemoveMainTabsOnPresent();
                             getActionBarLayout().presentFragment(fragment, removeLast, true, true, false);
                             if (SecretMediaViewer.hasInstance() && SecretMediaViewer.getInstance().isVisible()) {
                                 SecretMediaViewer.getInstance().closePhoto(false, false);
@@ -5037,15 +4849,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
                                             @Override
                                             public void onError() {
-                                                if (!LaunchActivity.this.isFinishing()) {
-                                                    BaseFragment fragment = mainFragmentsStack.get(mainFragmentsStack.size() - 1);
-                                                    AlertsCreator.showSimpleAlert(fragment, LocaleController.getString(R.string.JoinToGroupErrorNotExist));
-                                                }
-                                                try {
-                                                    dismissLoading.run();
-                                                } catch (Exception e) {
-                                                    FileLog.e(e);
-                                                }
+                                                handleMessagesLoadedError(dismissLoading);
                                             }
                                         });
                                     }
@@ -5124,15 +4928,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
                                             @Override
                                             public void onError() {
-                                                if (!LaunchActivity.this.isFinishing()) {
-                                                    BaseFragment fragment = mainFragmentsStack.get(mainFragmentsStack.size() - 1);
-                                                    AlertsCreator.showSimpleAlert(fragment, LocaleController.getString(R.string.JoinToGroupErrorNotExist));
-                                                }
-                                                try {
-                                                    dismissLoading.run();
-                                                } catch (Exception e) {
-                                                    FileLog.e(e);
-                                                }
+                                                handleMessagesLoadedError(dismissLoading);
                                             }
                                         });
                                         hideProgressDialog = false;
@@ -5945,15 +5741,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     dialogsActivity.setDelegate((fragment, dids, message1, param, notify, scheduleDate, scheduleRepeatPeriod, topicsFragment) -> {
                         long did = dids.get(0).dialogId;
 
-                        Bundle args1 = new Bundle();
-                        args1.putBoolean("scrollToTopOnResume", true);
-                        if (DialogObject.isEncryptedDialog(did)) {
-                            args1.putInt("enc_id", DialogObject.getEncryptedChatId(did));
-                        } else if (DialogObject.isUserDialog(did)) {
-                            args1.putLong("user_id", did);
-                        } else {
-                            args1.putLong("chat_id", -did);
-                        }
+                        Bundle args1 = createChatArgsForDialog(did);
                         args1.putString("attach_bot", UserObject.getPublicUsername(user));
                         if (setAsAttachBot != null) {
                             args1.putString("attach_bot_start_command", setAsAttachBot);
@@ -5970,17 +5758,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
                 if (!attachMenuBot.inactive) {
                     if (dialogsActivity != null) {
-                        if (lastFragment != null) {
-                            lastFragment.dismissCurrentDialog();
-                        }
-                        for (int i = 0; i < visibleDialogs.size(); ++i) {
-                            Dialog dialog = visibleDialogs.get(i);
-                            if (dialog.isShowing()) {
-                                visibleDialogs.get(i).dismiss();
-                            }
-                        }
-                        visibleDialogs.clear();
-                        presentFragment(dialogsActivity);
+                        presentAttachMenuDialogs(lastFragment, dialogsActivity);
                     } else if (lastFragment instanceof ChatActivity) {
                         ChatActivity chatActivity = (ChatActivity) lastFragment;
                         if (!MediaDataController.canShowAttachMenuBot(attachMenuBot, chatActivity.getCurrentUser() != null ? chatActivity.getCurrentUser() : chatActivity.getCurrentChat())) {
@@ -6007,17 +5785,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                             if (response2 instanceof TLRPC.TL_boolTrue) {
                                 MediaDataController.getInstance(intentAccount).loadAttachMenuBots(false, true, () -> {
                                     if (dialogsActivity != null) {
-                                        if (lastFragment != null) {
-                                            lastFragment.dismissCurrentDialog();
-                                        }
-                                        for (int i = 0; i < visibleDialogs.size(); ++i) {
-                                            Dialog dialog = visibleDialogs.get(i);
-                                            if (dialog.isShowing()) {
-                                                visibleDialogs.get(i).dismiss();
-                                            }
-                                        }
-                                        visibleDialogs.clear();
-                                        presentFragment(dialogsActivity);
+                                        presentAttachMenuDialogs(lastFragment, dialogsActivity);
                                     } else if (lastFragment instanceof ChatActivity) {
                                         ((ChatActivity) lastFragment).openAttachBotLayout(user.id, setAsAttachBot, true);
                                     }
@@ -6030,6 +5798,20 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 BulletinFactory.of(mainFragmentsStack.get(mainFragmentsStack.size() - 1)).createErrorBulletin(LocaleController.getString(R.string.BotCantAddToAttachMenu)).show();
             }
         }));
+    }
+
+    private void presentAttachMenuDialogs(BaseFragment lastFragment, DialogsActivity dialogsActivity) {
+        if (lastFragment != null) {
+            lastFragment.dismissCurrentDialog();
+        }
+        for (int i = 0; i < visibleDialogs.size(); ++i) {
+            Dialog dialog = visibleDialogs.get(i);
+            if (dialog.isShowing()) {
+                visibleDialogs.get(i).dismiss();
+            }
+        }
+        visibleDialogs.clear();
+        presentFragment(dialogsActivity);
     }
 
     private void openForumFromLink(long dialogId, Integer messageId, String quote, Integer taskId, byte[] pollOptionId, Runnable onOpened, int fromMessageId, int quoteOffset) {
@@ -6175,10 +5957,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 if (progress != null) {
                     progress.end();
                     if (pendingUpdate == null) {
-                        BaseFragment fragment = getLastFragment();
-                        if (fragment != null) {
-                            BulletinFactory.of(fragment).createSimpleBulletin(R.raw.chats_infotip, LocaleController.getString(R.string.YourVersionIsLatest)).show();
-                        }
+                        showLatestVersionBulletin();
                     }
                 }
                 if (pendingUpdate != null && !ApplicationLoader.applicationLoaderInstance.isDownloadingUpdate() && (first || prevUpdate == null || pendingUpdate.higherThan(prevUpdate))) {
@@ -6221,10 +6000,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     if (progress != null) {
                         progress.end();
                         if (!newVersionAvailable) {
-                            BaseFragment fragment = getLastFragment();
-                            if (fragment != null) {
-                                BulletinFactory.of(fragment).createSimpleBulletin(R.raw.chats_infotip, LocaleController.getString(R.string.YourVersionIsLatest)).show();
-                            }
+                            showLatestVersionBulletin();
                         }
                     }
                 });
@@ -6232,10 +6008,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 AndroidUtilities.runOnUIThread(() -> {
                     if (progress != null) {
                         progress.end();
-                        BaseFragment fragment = getLastFragment();
-                        if (fragment != null) {
-                            BulletinFactory.of(fragment).createSimpleBulletin(R.raw.chats_infotip, LocaleController.getString(R.string.YourVersionIsLatest)).show();
-                        }
+                        showLatestVersionBulletin();
                     }
                 });
             } else if (error != null) {
@@ -6253,6 +6026,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (progress != null) {
             progress.init();
             progress.onCancel(() -> ConnectionsManager.getInstance(currentAccount).cancelRequest(reqId, true));
+        }
+    }
+
+    private void showLatestVersionBulletin() {
+        BaseFragment fragment = getLastFragment();
+        if (fragment != null) {
+            BulletinFactory.of(fragment).createSimpleBulletin(R.raw.chats_infotip, LocaleController.getString(R.string.YourVersionIsLatest)).show();
         }
     }
 
@@ -6396,6 +6176,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             dialogsFragment.finishFragment();
         }
 
+        clearPendingShareData();
+        return true;
+    }
+
+    private void clearPendingShareData() {
         photoPathsArray = null;
         videoPath = null;
         voicePath = null;
@@ -6405,7 +6190,53 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         contactsToSend = null;
         contactsToSendUri = null;
         exportingChatUri = null;
-        return true;
+    }
+
+    private static Bundle createChatArgsForDialog(long did) {
+        Bundle args = new Bundle();
+        args.putBoolean("scrollToTopOnResume", true);
+        if (DialogObject.isEncryptedDialog(did)) {
+            args.putInt("enc_id", DialogObject.getEncryptedChatId(did));
+        } else if (DialogObject.isUserDialog(did)) {
+            args.putLong("user_id", did);
+        } else {
+            args.putLong("chat_id", -did);
+        }
+        return args;
+    }
+
+    private static MessageObject getTopicReplyToMessage(AccountInstance accountInstance, long did, long topicId) {
+        if (topicId == 0) {
+            return null;
+        }
+        TLRPC.TL_forumTopic topic = accountInstance.getMessagesController().getTopicsController().findTopic(-did, topicId);
+        if (topic != null && topic.topicStartMessage != null) {
+            MessageObject replyToMsg = new MessageObject(accountInstance.getCurrentAccount(), topic.topicStartMessage, false, false);
+            replyToMsg.isTopicMainMessage = true;
+            return replyToMsg;
+        }
+        return null;
+    }
+
+    private CharSequence sendSharedVideo(AccountInstance accountInstance, long did, MessageObject replyToMsg, CharSequence captionToSend, boolean notify, int scheduleDate) {
+        if (sendingText != null && sendingText.length() <= 1024) {
+            captionToSend = sendingText;
+            sendingText = null;
+        }
+        ArrayList<String> arrayList = new ArrayList<>();
+        arrayList.add(videoPath);
+        SendMessagesHelper.prepareSendingDocuments(accountInstance, arrayList, arrayList, null, captionToSend, null, did, replyToMsg, replyToMsg, null, null, null, notify, scheduleDate, null, null, 0, false, 0);
+        return captionToSend;
+    }
+
+    private void sendSharedPhotos(AccountInstance accountInstance, long did, MessageObject replyToMsg, boolean forceDocument, boolean notify, int scheduleDate, int scheduleRepeatPeriod) {
+        if (sendingText != null && sendingText.length() <= 1024 && photoPathsArray.size() == 1) {
+            CharSequence[] m = new CharSequence[] { sendingText };
+            photoPathsArray.get(0).entities = MediaDataController.getInstance(currentAccount).getEntities(m, false);
+            photoPathsArray.get(0).caption = m[0].toString();
+            sendingText = null;
+        }
+        SendMessagesHelper.prepareSendingMedia(accountInstance, photoPathsArray, did, replyToMsg, replyToMsg, null, null, forceDocument, photoPathsArray.size() > 1, null, notify, scheduleDate, scheduleRepeatPeriod, 0, false, null, null, 0, false, 0, 0, null);
     }
 
     @Override
@@ -6458,18 +6289,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             if (dids.size() <= 1) {
                 final long did = dids.get(0).dialogId;
 
-                Bundle args = new Bundle();
-                args.putBoolean("scrollToTopOnResume", true);
                 if (!AndroidUtilities.isTablet()) {
                     NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.closeChats);
                 }
-                if (DialogObject.isEncryptedDialog(did)) {
-                    args.putInt("enc_id", DialogObject.getEncryptedChatId(did));
-                } else if (DialogObject.isUserDialog(did)) {
-                    args.putLong("user_id", did);
-                } else {
-                    args.putLong("chat_id", -did);
-                }
+                Bundle args = createChatArgsForDialog(did);
                 if (!MessagesController.getInstance(account).checkCanOpenChat(args, dialogsFragment)) {
                     return false;
                 }
@@ -6525,14 +6348,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     for (int i = 0; i < dids.size(); i++) {
                         long did = dids.get(i).dialogId;
                         long topicId = dids.get(i).topicId;
-                        MessageObject replyToMsg = null;
-                        if (topicId != 0) {
-                            TLRPC.TL_forumTopic topic = accountInstance.getMessagesController().getTopicsController().findTopic(-did, topicId);
-                            if (topic != null && topic.topicStartMessage != null) {
-                                replyToMsg = new MessageObject(accountInstance.getCurrentAccount(), topic.topicStartMessage, false, false);
-                                replyToMsg.isTopicMainMessage = true;
-                            }
-                        }
+                        MessageObject replyToMsg = getTopicReplyToMessage(accountInstance, did, topicId);
 
                         SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(user, did, replyToMsg, replyToMsg, null, null, notify2, scheduleDate2 != 0 ? scheduleDate2 : scheduleDate, scheduleRepeatPeriod);
                         if (TextUtils.isEmpty(finalMessage)) {
@@ -6579,14 +6395,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     final long topicId = dids.get(i).topicId;
 
                     AccountInstance accountInstance = AccountInstance.getInstance(UserConfig.selectedAccount);
-                    MessageObject replyToMsg = null;
-                    if (topicId != 0) {
-                        TLRPC.TL_forumTopic topic = accountInstance.getMessagesController().getTopicsController().findTopic(-did, topicId);
-                        if (topic != null && topic.topicStartMessage != null) {
-                            replyToMsg = new MessageObject(accountInstance.getCurrentAccount(), topic.topicStartMessage, false, false);
-                            replyToMsg.isTopicMainMessage = true;
-                        }
-                    }
+                    MessageObject replyToMsg = getTopicReplyToMessage(accountInstance, did, topicId);
                     boolean photosEditorOpened = false, videoEditorOpened = false;
                     if (fragment != null) {
                         boolean withoutAnimation = dialogsFragment == null || videoPath != null || (photoPathsArray != null && photoPathsArray.size() > 0);
@@ -6602,40 +6411,16 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                 sendingText = null;
                             }
                         } else if (videoPath != null) {
-                            if (sendingText != null && sendingText.length() <= 1024) {
-                                captionToSend = sendingText;
-                                sendingText = null;
-                            }
-                            ArrayList<String> arrayList = new ArrayList<>();
-                            arrayList.add(videoPath);
-                            SendMessagesHelper.prepareSendingDocuments(accountInstance, arrayList, arrayList, null, captionToSend, null, did, replyToMsg, replyToMsg, null, null, null, notify, scheduleDate, null, null, 0, false, 0);
+                            captionToSend = sendSharedVideo(accountInstance, did, replyToMsg, captionToSend, notify, scheduleDate);
                         } else if (photoPathsArray != null && photoPathsArray.size() > 0 && !photosEditorOpened) {
-                            if (sendingText != null && sendingText.length() <= 1024 && photoPathsArray.size() == 1) {
-                                CharSequence[] m = new CharSequence[] { sendingText };
-                                photoPathsArray.get(0).entities = MediaDataController.getInstance(currentAccount).getEntities(m, false);
-                                photoPathsArray.get(0).caption = m[0].toString();
-                                sendingText = null;
-                            }
-                            SendMessagesHelper.prepareSendingMedia(accountInstance, photoPathsArray, did, replyToMsg, replyToMsg, null, null, forceDocument, photoPathsArray.size() > 1, null, notify, scheduleDate, scheduleRepeatPeriod, 0, false, null, null, 0, false, 0, 0, null);
+                            sendSharedPhotos(accountInstance, did, replyToMsg, forceDocument, notify, scheduleDate, scheduleRepeatPeriod);
                         }
                     } else {
                         if (videoPath != null) {
-                            if (sendingText != null && sendingText.length() <= 1024) {
-                                captionToSend = sendingText;
-                                sendingText = null;
-                            }
-                            ArrayList<String> arrayList = new ArrayList<>();
-                            arrayList.add(videoPath);
-                            SendMessagesHelper.prepareSendingDocuments(accountInstance, arrayList, arrayList, null, captionToSend, null, did, replyToMsg, replyToMsg, null, null, null, notify, scheduleDate, null, null, 0, false, 0);
+                            captionToSend = sendSharedVideo(accountInstance, did, replyToMsg, captionToSend, notify, scheduleDate);
                         }
                         if (photoPathsArray != null && !photosEditorOpened) {
-                            if (sendingText != null && sendingText.length() <= 1024 && photoPathsArray.size() == 1) {
-                                CharSequence[] m = new CharSequence[] { sendingText };
-                                photoPathsArray.get(0).entities = MediaDataController.getInstance(currentAccount).getEntities(m, false);
-                                photoPathsArray.get(0).caption = m[0].toString();
-                                sendingText = null;
-                            }
-                            SendMessagesHelper.prepareSendingMedia(accountInstance, photoPathsArray, did, replyToMsg, replyToMsg, null, null, forceDocument, photoPathsArray.size() > 1, null, notify, scheduleDate, scheduleRepeatPeriod, 0, false, null, null, 0, false, 0, 0, null);
+                            sendSharedPhotos(accountInstance, did, replyToMsg, forceDocument, notify, scheduleDate, scheduleRepeatPeriod);
                         }
                     }
                     if (documentsPathsArray != null || documentsUrisArray != null) {
@@ -6694,15 +6479,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             }
         }
 
-        photoPathsArray = null;
-        videoPath = null;
-        voicePath = null;
-        sendingText = null;
-        documentsPathsArray = null;
-        documentsOriginalPathsArray = null;
-        contactsToSend = null;
-        contactsToSendUri = null;
-        exportingChatUri = null;
+        clearPendingShareData();
         return true;
     }
 
@@ -7063,8 +6840,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
     }
 
-    private final int instanceId = System.identityHashCode(this);
-
     // debug builds only: adb shell am broadcast -a org.telegram.messenger.DEBUG_THEME -p <package> [--es mode toggle|day|night|keys|rebuild] [--es style reveal|fade|instant]
     // see Tools/theme_toggle.sh
     private void registerDebugThemeReceiver() {
@@ -7131,7 +6906,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         Log.i("tmessages", "DEBUG_THEME " + (toDark ? "night" : "day") + " (" + themeInfo.getKey() + "), style " + style);
         if ("instant".equals(style)) {
             // same notification as the in-app toggle (fragments such as ChatActivity react to it), without animation
-            debugInstantThemeSwitch = true;
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.needSetDayNightTheme, themeInfo, false, null, -1);
         } else if ("fade".equals(style)) {
             // there is no fade anymore: reveal from the top middle, like automatic night mode
@@ -7661,7 +7435,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             }
             checkSystemBarColors(args.length > 2 && (boolean) args[2], true, checkNavigationBarColor && !isNavigationBarColorFrozen && !actionBarLayout.isTransitionAnimationInProgress());
         } else if (id == NotificationCenter.needSetDayNightTheme) {
-            debugInstantThemeSwitch = false;
             // theme colors never fade: a switch either plays the reveal from a point or recolors everything in one frame
             boolean instant = true;
             if (args[2] != null && themeSwitchImageView.getVisibility() != View.VISIBLE) {
@@ -7819,10 +7592,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                 return;
                             }
                         }
-                        Theme.ThemeInfo finalThemeInfo = Theme.applyThemeFile(locFile, loadingTheme.title, loadingTheme, true);
-                        if (finalThemeInfo != null) {
-                            presentFragment(new ThemePreviewActivity(finalThemeInfo, true, ThemePreviewActivity.SCREEN_TYPE_PREVIEW, false, false));
-                        }
+                        applyAndPresentTheme(locFile);
                     }
                     onThemeLoadFinish();
                 }
@@ -7842,10 +7612,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                     return;
                                 }
                                 File locFile = new File(ApplicationLoader.getFilesDirFixed(), "remote" + loadingTheme.id + ".attheme");
-                                Theme.ThemeInfo finalThemeInfo = Theme.applyThemeFile(locFile, loadingTheme.title, loadingTheme, true);
-                                if (finalThemeInfo != null) {
-                                    presentFragment(new ThemePreviewActivity(finalThemeInfo, true, ThemePreviewActivity.SCREEN_TYPE_PREVIEW, false, false));
-                                }
+                                applyAndPresentTheme(locFile);
                                 onThemeLoadFinish();
                             });
                         });
@@ -8183,6 +7950,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         presentFragment(new ThemePreviewActivity(info, lastId != info.lastAccentId, ThemePreviewActivity.SCREEN_TYPE_PREVIEW, false, false));
     }
 
+    private void applyAndPresentTheme(File locFile) {
+        Theme.ThemeInfo finalThemeInfo = Theme.applyThemeFile(locFile, loadingTheme.title, loadingTheme, true);
+        if (finalThemeInfo != null) {
+            presentFragment(new ThemePreviewActivity(finalThemeInfo, true, ThemePreviewActivity.SCREEN_TYPE_PREVIEW, false, false));
+        }
+    }
+
     private void onThemeLoadFinish() {
         if (loadingThemeProgressDialog != null) {
             try {
@@ -8200,7 +7974,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     private boolean checkFreeDiscSpaceShown;
     private long alreadyShownFreeDiscSpaceAlertForced;
-    private long lastSpaceAlert;
     private static LaunchActivity staticInstanceForAlerts;
     private void checkFreeDiscSpace(final int force) {
         staticInstanceForAlerts = this;
@@ -8388,54 +8161,40 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             englishLocaleStrings = null;
             loadingLocaleDialog = true;
 
-            TLRPC.TL_langpack_getStrings req = new TLRPC.TL_langpack_getStrings();
-            req.lang_code = infos[1].getLangCode();
-            req.keys.add("English");
-            req.keys.add("ChooseYourLanguage");
-            req.keys.add("ChooseYourLanguageOther");
-            req.keys.add("ChangeLanguageLater");
-            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
-                final HashMap<String, String> keys = new HashMap<>();
-                if (response instanceof Vector) {
-                    Vector vector = (Vector) response;
-                    for (int a = 0; a < vector.objects.size(); a++) {
-                        final TLRPC.LangPackString string = (TLRPC.LangPackString) vector.objects.get(a);
-                        keys.put(string.key, string.value);
-                    }
-                }
-                AndroidUtilities.runOnUIThread(() -> {
-                    systemLocaleStrings = keys;
-                    if (englishLocaleStrings != null && systemLocaleStrings != null) {
-                        showLanguageAlertInternal(infos[1], infos[0], systemLang);
-                    }
-                });
-            }, ConnectionsManager.RequestFlagWithoutLogin);
-
-            req = new TLRPC.TL_langpack_getStrings();
-            req.lang_code = infos[0].getLangCode();
-            req.keys.add("English");
-            req.keys.add("ChooseYourLanguage");
-            req.keys.add("ChooseYourLanguageOther");
-            req.keys.add("ChangeLanguageLater");
-            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
-                final HashMap<String, String> keys = new HashMap<>();
-                if (response instanceof Vector) {
-                    final Vector vector = (Vector) response;
-                    for (int a = 0; a < vector.objects.size(); a++) {
-                        final TLRPC.LangPackString string = (TLRPC.LangPackString) vector.objects.get(a);
-                        keys.put(string.key, string.value);
-                    }
-                }
-                AndroidUtilities.runOnUIThread(() -> {
-                    englishLocaleStrings = keys;
-                    if (englishLocaleStrings != null && systemLocaleStrings != null) {
-                        showLanguageAlertInternal(infos[1], infos[0], systemLang);
-                    }
-                });
-            }, ConnectionsManager.RequestFlagWithoutLogin);
+            loadLanguageAlertStrings(infos[1], infos[1], infos[0], systemLang, true);
+            loadLanguageAlertStrings(infos[0], infos[1], infos[0], systemLang, false);
         } catch (Exception e) {
             FileLog.e(e);
         }
+    }
+
+    private void loadLanguageAlertStrings(LocaleController.LocaleInfo targetInfo, LocaleController.LocaleInfo systemInfo, LocaleController.LocaleInfo englishInfo, String systemLang, boolean isSystemLocale) {
+        TLRPC.TL_langpack_getStrings req = new TLRPC.TL_langpack_getStrings();
+        req.lang_code = targetInfo.getLangCode();
+        req.keys.add("English");
+        req.keys.add("ChooseYourLanguage");
+        req.keys.add("ChooseYourLanguageOther");
+        req.keys.add("ChangeLanguageLater");
+        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
+            final HashMap<String, String> keys = new HashMap<>();
+            if (response instanceof Vector) {
+                final Vector vector = (Vector) response;
+                for (int a = 0; a < vector.objects.size(); a++) {
+                    final TLRPC.LangPackString string = (TLRPC.LangPackString) vector.objects.get(a);
+                    keys.put(string.key, string.value);
+                }
+            }
+            AndroidUtilities.runOnUIThread(() -> {
+                if (isSystemLocale) {
+                    systemLocaleStrings = keys;
+                } else {
+                    englishLocaleStrings = keys;
+                }
+                if (englishLocaleStrings != null && systemLocaleStrings != null) {
+                    showLanguageAlertInternal(systemInfo, englishInfo, systemLang);
+                }
+            });
+        }, ConnectionsManager.RequestFlagWithoutLogin);
     }
 
     private void onPasscodePause() {
@@ -8817,6 +8576,46 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         return super.onKeyUp(keyCode, event);
     }
 
+    private int findActivatedAccount() {
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (UserConfig.getInstance(a).isClientActivated()) {
+                return a;
+            }
+        }
+        return -1;
+    }
+
+    private void closeLayerFragments(boolean animated) {
+        if (layersActionBarLayout != null && layersActionBarLayout.getFragmentStack() != null && !layersActionBarLayout.getFragmentStack().isEmpty()) {
+            for (int a = 0; a < layersActionBarLayout.getFragmentStack().size() - 1; a++) {
+                layersActionBarLayout.removeFragmentFromStack(layersActionBarLayout.getFragmentStack().get(0));
+                a--;
+            }
+            layersActionBarLayout.closeLastFragment(animated);
+        }
+    }
+
+    private void finishRootFragmentReplacement() {
+        layersActionBarLayout.removeAllFragments();
+        layersActionBarLayout.getView().setVisibility(View.GONE);
+        if (!tabletFullSize) {
+            if (rightActionBarLayout.getFragmentStack().isEmpty()) {
+                backgroundTablet.setVisibility(View.VISIBLE);
+            }
+        }
+    }
+
+    private void prepareLayersOverlayForFragment(BaseFragment fragment) {
+        layersActionBarLayout.getView().setVisibility(View.VISIBLE);
+        int account = findActivatedAccount();
+        if (fragment instanceof LoginActivity && account == -1) {
+            backgroundTablet.setVisibility(View.VISIBLE);
+            shadowTablet.setBackgroundColor(0x00000000);
+        } else {
+            shadowTablet.setBackgroundColor(0x7f000000);
+        }
+    }
+
     @Override
     public boolean needPresentFragment(INavigationLayout layout, INavigationLayout.NavigationParams params) {
         BaseFragment fragment = params.fragment;
@@ -8831,13 +8630,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 if (layout != actionBarLayout) {
                     actionBarLayout.removeAllFragments();
                     getActionBarLayout().presentFragment(params.setRemoveLast(removeLast).setNoAnimation(forceWithoutAnimation).setCheckPresentFromDelegate(false));
-                    layersActionBarLayout.removeAllFragments();
-                    layersActionBarLayout.getView().setVisibility(View.GONE);
-                    if (!tabletFullSize) {
-                        if (rightActionBarLayout.getFragmentStack().isEmpty()) {
-                            backgroundTablet.setVisibility(View.VISIBLE);
-                        }
-                    }
+                    finishRootFragmentReplacement();
                     return false;
                 }
             } else if (fragment instanceof DialogsActivity) {
@@ -8845,13 +8638,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 if (dialogsActivity.isMainDialogList() && layout != actionBarLayout) {
                     actionBarLayout.removeAllFragments();
                     getActionBarLayout().presentFragment(params.setRemoveLast(removeLast).setNoAnimation(forceWithoutAnimation).setCheckPresentFromDelegate(false));
-                    layersActionBarLayout.removeAllFragments();
-                    layersActionBarLayout.getView().setVisibility(View.GONE);
-                    if (!tabletFullSize) {
-                        if (rightActionBarLayout.getFragmentStack().isEmpty()) {
-                            backgroundTablet.setVisibility(View.VISIBLE);
-                        }
-                    }
+                    finishRootFragmentReplacement();
                     return false;
                 }
                 if (layout == actionBarLayout && dialogsActivity.getArguments() != null && (dialogsActivity.getArguments().getInt("folderId", 0) == 1 || dialogsActivity.getArguments().getLong("community_id", 0) != 0)) {
@@ -8870,13 +8657,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         backgroundTablet.setVisibility(View.GONE);
                     }
                     boolean result = !(tabletFullSize && layout == actionBarLayout && actionBarLayout.getFragmentStack().size() == 1);
-                    if (!layersActionBarLayout.getFragmentStack().isEmpty()) {
-                        for (int a = 0; a < layersActionBarLayout.getFragmentStack().size() - 1; a++) {
-                            layersActionBarLayout.removeFragmentFromStack(layersActionBarLayout.getFragmentStack().get(0));
-                            a--;
-                        }
-                        layersActionBarLayout.closeLastFragment(!forceWithoutAnimation);
-                    }
+                    closeLayerFragments(!forceWithoutAnimation);
                     if (!result) {
                         getActionBarLayout().presentFragment(params.setNoAnimation(forceWithoutAnimation).setCheckPresentFromDelegate(false));
                     }
@@ -8888,52 +8669,19 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     backgroundTablet.setVisibility(View.GONE);
                     rightActionBarLayout.removeAllFragments();
                     rightActionBarLayout.presentFragment(params.setNoAnimation(true).setRemoveLast(removeLast).setCheckPresentFromDelegate(false));
-                    if (!layersActionBarLayout.getFragmentStack().isEmpty()) {
-                        for (int a = 0; a < layersActionBarLayout.getFragmentStack().size() - 1; a++) {
-                            layersActionBarLayout.removeFragmentFromStack(layersActionBarLayout.getFragmentStack().get(0));
-                            a--;
-                        }
-                        layersActionBarLayout.closeLastFragment(!forceWithoutAnimation);
-                    }
+                    closeLayerFragments(!forceWithoutAnimation);
                     return false;
                 } else if (tabletFullSize && layout != actionBarLayout) {
                     getActionBarLayout().presentFragment(params.setRemoveLast(actionBarLayout.getFragmentStack().size() > 1).setNoAnimation(forceWithoutAnimation).setCheckPresentFromDelegate(false));
-                    if (!layersActionBarLayout.getFragmentStack().isEmpty()) {
-                        for (int a = 0; a < layersActionBarLayout.getFragmentStack().size() - 1; a++) {
-                            layersActionBarLayout.removeFragmentFromStack(layersActionBarLayout.getFragmentStack().get(0));
-                            a--;
-                        }
-                        layersActionBarLayout.closeLastFragment(!forceWithoutAnimation);
-                    }
+                    closeLayerFragments(!forceWithoutAnimation);
                     return false;
                 } else {
-                    if (layersActionBarLayout != null && layersActionBarLayout.getFragmentStack() != null && !layersActionBarLayout.getFragmentStack().isEmpty()) {
-                        for (int a = 0; a < layersActionBarLayout.getFragmentStack().size() - 1; a++) {
-                            layersActionBarLayout.removeFragmentFromStack(layersActionBarLayout.getFragmentStack().get(0));
-                            a--;
-                        }
-                        layersActionBarLayout.closeLastFragment(!forceWithoutAnimation);
-                    }
+                    closeLayerFragments(!forceWithoutAnimation);
                     getActionBarLayout().presentFragment(params.setRemoveLast(actionBarLayout.getFragmentStack().size() > 1).setNoAnimation(forceWithoutAnimation).setCheckPresentFromDelegate(false));
                     return false;
                 }
             } else if (layersActionBarLayout != null && layout != layersActionBarLayout) {
-                layersActionBarLayout.getView().setVisibility(View.VISIBLE);
-
-                int account = -1;
-                for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-                    if (UserConfig.getInstance(a).isClientActivated()) {
-                        account = a;
-                        break;
-                    }
-                }
-
-                if (fragment instanceof LoginActivity && account == -1) {
-                    backgroundTablet.setVisibility(View.VISIBLE);
-                    shadowTablet.setBackgroundColor(0x00000000);
-                } else {
-                    shadowTablet.setBackgroundColor(0x7f000000);
-                }
+                prepareLayersOverlayForFragment(fragment);
                 layersActionBarLayout.presentFragment(params.setRemoveLast(removeLast).setNoAnimation(forceWithoutAnimation).setCheckPresentFromDelegate(false));
                 return false;
             }
@@ -8956,13 +8704,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 if (needReplace) {
                     actionBarLayout.removeAllFragments();
                     actionBarLayout.addFragmentToStack(fragment);
-                    layersActionBarLayout.removeAllFragments();
-                    layersActionBarLayout.getView().setVisibility(View.GONE);
-                    if (!tabletFullSize) {
-                        if (rightActionBarLayout.getFragmentStack().isEmpty()) {
-                            backgroundTablet.setVisibility(View.VISIBLE);
-                        }
-                    }
+                    finishRootFragmentReplacement();
                     return false;
                 }
             } else if (fragment instanceof ChatActivity && !((ChatActivity) fragment).isInScheduleMode()) {
@@ -8971,42 +8713,15 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     backgroundTablet.setVisibility(View.GONE);
                     rightActionBarLayout.removeAllFragments();
                     rightActionBarLayout.addFragmentToStack(fragment);
-                    if (!layersActionBarLayout.getFragmentStack().isEmpty()) {
-                        for (int a = 0; a < layersActionBarLayout.getFragmentStack().size() - 1; a++) {
-                            layersActionBarLayout.removeFragmentFromStack(layersActionBarLayout.getFragmentStack().get(0));
-                            a--;
-                        }
-                        layersActionBarLayout.closeLastFragment(true);
-                    }
+                    closeLayerFragments(true);
                     return false;
                 } else if (tabletFullSize && layout != actionBarLayout) {
                     actionBarLayout.addFragmentToStack(fragment);
-                    if (!layersActionBarLayout.getFragmentStack().isEmpty()) {
-                        for (int a = 0; a < layersActionBarLayout.getFragmentStack().size() - 1; a++) {
-                            layersActionBarLayout.removeFragmentFromStack(layersActionBarLayout.getFragmentStack().get(0));
-                            a--;
-                        }
-                        layersActionBarLayout.closeLastFragment(true);
-                    }
+                    closeLayerFragments(true);
                     return false;
                 }
             } else if (layout != layersActionBarLayout) {
-                layersActionBarLayout.getView().setVisibility(View.VISIBLE);
-
-                int account = -1;
-                for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-                    if (UserConfig.getInstance(a).isClientActivated()) {
-                        account = a;
-                        break;
-                    }
-                }
-
-                if (fragment instanceof LoginActivity && account == -1) {
-                    backgroundTablet.setVisibility(View.VISIBLE);
-                    shadowTablet.setBackgroundColor(0x00000000);
-                } else {
-                    shadowTablet.setBackgroundColor(0x7f000000);
-                }
+                prepareLayersOverlayForFragment(fragment);
                 layersActionBarLayout.addFragmentToStack(fragment);
                 return false;
             }
@@ -9185,6 +8900,27 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         return AndroidUtilities.getLightNavigationBar(getWindow());
     }
 
+    private void openStoryItem(long dialogId, TL_stories.StoryItem storyItem, StoriesController.StoriesList list, TL_stories.PeerStories peerStories, boolean openViews) {
+        storyItem.dialogId = dialogId;
+        BaseFragment lastFragment = getLastFragment(); //IncludeMainTabs();
+        if (lastFragment == null) {
+            return;
+        }
+        StoryViewer.PlaceProvider placeProvider = null;
+        if (lastFragment instanceof DialogsActivity) {
+            try {
+                placeProvider = StoriesListPlaceProvider.of(((DialogsActivity) lastFragment).dialogStoriesCell.recyclerListView);
+            } catch (Exception ignore) {}
+        }
+        lastFragment.getOrCreateStoryViewer().instantClose();
+        ArrayList<Long> dialogIds = new ArrayList<>();
+        dialogIds.add(dialogId);
+        if (openViews) {
+            lastFragment.getOrCreateStoryViewer().showViewsAfterOpening();
+        }
+        lastFragment.getOrCreateStoryViewer().open(this, storyItem, dialogIds, 0, list, peerStories, placeProvider, false);
+    }
+
     private void openStory(long dialogId, final int storyId, boolean openViews) {
         StoriesController storiesController = MessagesController.getInstance(currentAccount).getStoriesController();
         TL_stories.PeerStories peerStories = storiesController.getStories(dialogId);
@@ -9197,24 +8933,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 }
             }
             if (storyItem != null) {
-                storyItem.dialogId = dialogId;
-                BaseFragment lastFragment = getLastFragment(); //IncludeMainTabs();
-                if (lastFragment == null) {
-                    return;
-                }
-                StoryViewer.PlaceProvider placeProvider = null;
-                if (lastFragment instanceof DialogsActivity) {
-                    try {
-                        placeProvider = StoriesListPlaceProvider.of(((DialogsActivity) lastFragment).dialogStoriesCell.recyclerListView);
-                    } catch (Exception ignore) {}
-                }
-                lastFragment.getOrCreateStoryViewer().instantClose();
-                ArrayList<Long> dialogIds = new ArrayList<>();
-                dialogIds.add(storyItem.dialogId);
-                if (openViews) {
-                    lastFragment.getOrCreateStoryViewer().showViewsAfterOpening();
-                }
-                lastFragment.getOrCreateStoryViewer().open(this, storyItem, dialogIds, 0, null, peerStories, placeProvider, false);
+                openStoryItem(dialogId, storyItem, null, peerStories, openViews);
                 return;
             }
         }
@@ -9239,24 +8958,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 }
             }
             if (storyItem != null && list != null) {
-                storyItem.dialogId = dialogId;
-                BaseFragment lastFragment = getLastFragment(); //IncludeMainTabs();
-                if (lastFragment == null) {
-                    return;
-                }
-                StoryViewer.PlaceProvider placeProvider = null;
-                if (lastFragment instanceof DialogsActivity) {
-                    try {
-                        placeProvider = StoriesListPlaceProvider.of(((DialogsActivity) lastFragment).dialogStoriesCell.recyclerListView);
-                    } catch (Exception ignore) {}
-                }
-                lastFragment.getOrCreateStoryViewer().instantClose();
-                ArrayList<Long> dialogIds = new ArrayList<>();
-                dialogIds.add(storyItem.dialogId);
-                if (openViews) {
-                    lastFragment.getOrCreateStoryViewer().showViewsAfterOpening();
-                }
-                lastFragment.getOrCreateStoryViewer().open(this, storyItem, dialogIds, 0, list, null, placeProvider, false);
+                openStoryItem(dialogId, storyItem, list, null, openViews);
                 return;
             }
         }
@@ -9274,24 +8976,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     }
                 }
                 if (storyItem1 != null) {
-                    storyItem1.dialogId = dialogId;
-                    BaseFragment lastFragment = getLastFragment(); //IncludeMainTabs();
-                    if (lastFragment == null) {
-                        return;
-                    }
-                    StoryViewer.PlaceProvider placeProvider = null;
-                    if (lastFragment instanceof DialogsActivity) {
-                        try {
-                            placeProvider = StoriesListPlaceProvider.of(((DialogsActivity) lastFragment).dialogStoriesCell.recyclerListView);
-                        } catch (Exception ignore) {}
-                    }
-                    lastFragment.getOrCreateStoryViewer().instantClose();
-                    ArrayList<Long> dialogIds = new ArrayList<>();
-                    dialogIds.add(dialogId);
-                    if (openViews) {
-                        lastFragment.getOrCreateStoryViewer().showViewsAfterOpening();
-                    }
-                    lastFragment.getOrCreateStoryViewer().open(this, storyItem1, dialogIds, 0, null, null, placeProvider, false);
+                    openStoryItem(dialogId, storyItem1, null, null, openViews);
                     return;
                 }
             }

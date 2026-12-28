@@ -59,7 +59,6 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
-import androidx.core.view.ViewCompat;
 import androidx.vectordrawable.graphics.drawable.VectorDrawableCompat;
 import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -75,7 +74,6 @@ import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.DocumentObject;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLoader;
-import org.telegram.messenger.FileLog;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.LocaleController;
@@ -175,8 +173,6 @@ import me.vkryl.android.animator.BoolAnimator;
 
 public class StarsIntroActivity extends GradientHeaderActivity implements NotificationCenter.NotificationCenterDelegate {
 
-    private StarsBalanceView balanceView;
-
     private FrameLayout aboveTitleView;
     private GLIconTextureView iconTextureView;
 
@@ -202,7 +198,6 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
     private FireworksOverlay fireworksOverlay;
 
     private LinearLayout balanceLayout;
-    private LinearLayout starBalanceLayout;
     private SpannableStringBuilder starBalanceIcon;
     private AnimatedTextView starBalanceTextView;
     private TextView starBalanceTitleView;
@@ -367,23 +362,14 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
 
         aboveTitleView = new FrameLayout(context);
         aboveTitleView.setClickable(true);
-        iconTextureView = new GLIconTextureView(context, GLIconRenderer.DIALOG_STYLE, Icon3D.TYPE_GOLDEN_STAR);
-        iconTextureView.mRenderer.colorKey1 = Theme.key_starsGradient1;
-        iconTextureView.mRenderer.colorKey2 = Theme.key_starsGradient2;
-        iconTextureView.mRenderer.updateColors();
-        iconTextureView.setStarParticlesView(particlesView);
+        iconTextureView = createGoldenStarIconView(context, particlesView);
         aboveTitleView.addView(iconTextureView, LayoutHelper.createFrame(190, 190, Gravity.CENTER, 0, 12, 0, 24));
         configureHeader(getString(R.string.TelegramStars), AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(R.string.TelegramStarsInfo2), () -> {
             new ExplainStarsSheet(context).show();
         }), true), aboveTitleView, null);
 
         listView.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
-        itemAnimator.setSupportsChangeAnimations(false);
-        itemAnimator.setDelayAnimations(false);
-        itemAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-        itemAnimator.setDurations(350);
-        listView.setItemAnimator(itemAnimator);
+        listView.setItemAnimator(createDefaultItemAnimator());
         listView.setOnItemClickListener((view, position) -> {
             if (adapter == null) return;
             UItem item = adapter.getItem(position);
@@ -824,9 +810,6 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         return adapter;
     }
 
-    private boolean expanded = false;
-    private final int BUTTON_EXPAND = -1;
-    private final int BUTTON_GIFT = -2;
     private final int BUTTON_SUBSCRIPTIONS_EXPAND = -3;
     private final int BUTTON_AFFILIATE = -4;
 
@@ -881,13 +864,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
     }
 
     public void onItemClick(UItem item, int position) {
-        if (item.id == BUTTON_EXPAND) {
-            expanded = !expanded;
-            adapter.update(true);
-        } else if (item.id == BUTTON_GIFT) {
-            StarsController.getInstance(currentAccount).getGiftOptions();
-            GiftRecipientSheet.openStars(BirthdayController.getInstance(currentAccount).getState());
-        } else if (item.id == BUTTON_SUBSCRIPTIONS_EXPAND) {
+        if (item.id == BUTTON_SUBSCRIPTIONS_EXPAND) {
             StarsController.getInstance(currentAccount).loadSubscriptions();
             adapter.update(true);
         } else if (item.id == BUTTON_AFFILIATE) {
@@ -1260,34 +1237,27 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
 
         private int lastId;
         private boolean needDivider;
-        public void set(UItem item, boolean divider) {
-            final boolean animated = lastId == item.id;
-            lastId = item.id;
-            textView.setText(item.text, animated);
-            final int color = Theme.getColor(item.accent ? Theme.key_windowBackgroundWhiteBlueText2 : Theme.key_windowBackgroundWhiteBlackText);
-            ThemeBind.textColor(textView, item.accent ? Theme.key_windowBackgroundWhiteBlueText2 : Theme.key_windowBackgroundWhiteBlackText);
-            ThemeBind.colorFilter(arrowView, item.accent ? Theme.key_windowBackgroundWhiteBlueText2 : Theme.key_windowBackgroundWhiteBlackText, PorterDuff.Mode.SRC_IN);
-            if (animated) {
-                arrowView.animate().rotation(item.collapsed ? 0 : 180).setDuration(340).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-            } else {
-                arrowView.setRotation(item.collapsed ? 0 : 180);
-            }
-            setWillNotDraw(!(needDivider = divider));
-        }
-
-        public void set(String text, boolean collapsed, boolean accent, boolean divider) {
-            final boolean animated = lastId == -1;
-            lastId = -1;
+        private void applyExpandState(int id, CharSequence text, boolean collapsed, int colorKey, boolean divider) {
+            final boolean animated = lastId == id;
+            lastId = id;
             textView.setText(text, animated);
-            final int color = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText2);
-            ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlueText2);
-            ThemeBind.colorFilter(arrowView, Theme.key_windowBackgroundWhiteBlueText2, PorterDuff.Mode.SRC_IN);
+            ThemeBind.textColor(textView, colorKey);
+            ThemeBind.colorFilter(arrowView, colorKey, PorterDuff.Mode.SRC_IN);
             if (animated) {
                 arrowView.animate().rotation(collapsed ? 0 : 180).setDuration(340).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
             } else {
                 arrowView.setRotation(collapsed ? 0 : 180);
             }
             setWillNotDraw(!(needDivider = divider));
+        }
+
+        public void set(UItem item, boolean divider) {
+            final int colorKey = item.accent ? Theme.key_windowBackgroundWhiteBlueText2 : Theme.key_windowBackgroundWhiteBlackText;
+            applyExpandState(item.id, item.text, item.collapsed, colorKey, divider);
+        }
+
+        public void set(String text, boolean collapsed, boolean accent, boolean divider) {
+            applyExpandState(-1, text, collapsed, Theme.key_windowBackgroundWhiteBlueText2, divider);
         }
 
         @Override
@@ -1751,7 +1721,6 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         private final LinearLayout.LayoutParams titleTextViewParams;
         private final TextView subtitleTextView;
         private final TextView dateTextView;
-        private final LinearLayout.LayoutParams dateTextViewParams;
         private final TextView amountTextView;
 
         private final SpannableString star;
@@ -1814,7 +1783,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             dateTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             dateTextView.setEllipsize(TextUtils.TruncateAt.END);
             dateTextView.setSingleLine(true);
-            textLayout.addView(dateTextView, dateTextViewParams = LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            textLayout.addView(dateTextView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             amountTextView = new TextView(context);
             amountTextView.setTypeface(AndroidUtilities.bold());
@@ -1852,7 +1821,6 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             return drawable;
         }
 
-        private Runnable cancelCurrentGift;
         private boolean needDivider;
         public void set(TL_stars.StarsTransaction transaction, boolean bot, boolean divider) {
             long did = DialogObject.getPeerDialogId(transaction.peer.peer);
@@ -1872,11 +1840,6 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 dateTextView.setText(TextUtils.concat(dateTextView.getText(), " — ", getString(R.string.StarsFailed)));
             } else if (transaction.pending) {
                 dateTextView.setText(TextUtils.concat(dateTextView.getText(), " — ", getString(R.string.StarsPending)));
-            }
-
-            if (cancelCurrentGift != null) {
-                cancelCurrentGift.run();
-                cancelCurrentGift = null;
             }
 
             imageView.setTranslationX(0);
@@ -1922,32 +1885,31 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     spanString.setSpan(span, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     setGiftImage(span.imageReceiver, transaction.stargift, 16);
                     titleTextView.setText(username);
-                    if (transaction.offer) {
+                    if (transaction.offer || transaction.stargift_resale) {
                         final SpannableStringBuilder sb = new SpannableStringBuilder("x ");
                         sb.setSpan(new AnimatedEmojiSpan(transaction.stargift.getDocument(), subtitleTextView.getPaint().getFontMetricsInt()), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                        if (!transaction.amount.negative()) {
-                            sb.append(getString(transaction.refund ? R.string.StarGiftTransactionGiftOfferRefund : R.string.StarGiftTransactionGiftSale));
+                        final int resId;
+                        if (transaction.offer) {
+                            if (!transaction.amount.negative()) {
+                                resId = transaction.refund ? R.string.StarGiftTransactionGiftOfferRefund : R.string.StarGiftTransactionGiftSale;
+                            } else {
+                                resId = transaction.refund ? R.string.StarGiftTransactionGiftSaleRefund : R.string.StarGiftTransactionGiftOffer;
+                            }
                         } else {
-                            sb.append(getString(transaction.refund ? R.string.StarGiftTransactionGiftSaleRefund : R.string.StarGiftTransactionGiftOffer));
+                            if (!transaction.amount.negative()) {
+                                resId = transaction.refund ? R.string.StarGiftTransactionGiftPurchaseRefund : R.string.StarGiftTransactionGiftSale;
+                            } else {
+                                resId = transaction.refund ? R.string.StarGiftTransactionGiftSaleRefund : R.string.StarGiftTransactionGiftPurchase;
+                            }
                         }
-                        subtitleTextView.setText(sb);
-                    } else if (transaction.stargift_resale) {
-                        final SpannableStringBuilder sb = new SpannableStringBuilder("x ");
-                        sb.setSpan(new AnimatedEmojiSpan(transaction.stargift.getDocument(), subtitleTextView.getPaint().getFontMetricsInt()), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                        if (!transaction.amount.negative()) {
-                            sb.append(getString(transaction.refund ? R.string.StarGiftTransactionGiftPurchaseRefund : R.string.StarGiftTransactionGiftSale));
-                        } else {
-                            sb.append(getString(transaction.refund ? R.string.StarGiftTransactionGiftSaleRefund : R.string.StarGiftTransactionGiftPurchase));
-                        }
+                        sb.append(getString(resId));
                         subtitleTextView.setText(sb);
                     } else if (transaction.stargift_prepaid_upgrade) {
                         subtitleTextView.setText(TextUtils.concat(spanString, " ", LocaleController.getString(R.string.Gift2TransactionPrepaidUpgrade)));
                     } else if (transaction.stargift instanceof TL_stars.TL_starGiftUnique) {
                         subtitleTextView.setText(getString(transaction.refund ? R.string.StarGiftTransactionGiftTransferRefund : R.string.StarGiftTransactionGiftTransfer));
-                    } else if (transaction.refund) {
-                        subtitleTextView.setText(TextUtils.concat(spanString, " ", LocaleController.getString(transaction.stargift_auction_bid ? R.string.Gift2TransactionRefundedAuctionBid : transaction.amount.amount > 0 ? (transaction.stargift_upgrade ? R.string.Gift2TransactionRefundedUpgrade : R.string.Gift2TransactionRefundedSent) : R.string.Gift2TransactionRefundedConverted)));
                     } else {
-                        subtitleTextView.setText(TextUtils.concat(spanString, " ", LocaleController.getString(transaction.stargift_auction_bid ? R.string.Gift2TransactionAuctionBid : transaction.amount.amount > 0 ? R.string.Gift2TransactionConverted : (transaction.stargift_upgrade ? R.string.Gift2TransactionUpgraded : R.string.Gift2TransactionSent))));
+                        subtitleTextView.setText(TextUtils.concat(spanString, " ", LocaleController.getString(getStarGiftTransactionTitleRes(transaction))));
                     }
                 } else if (transaction.subscription) {
                     titleTextView.setText(username);
@@ -2003,12 +1965,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                         BackupImageView imageView = i == 0 ? this.imageView : this.imageView2;
 
                         imageView.setRoundRadius(dp(12));
-                        ImageLocation location = null;
-                        if (media instanceof TLRPC.TL_messageMediaPhoto) {
-                            location = ImageLocation.getForPhoto(FileLoader.getClosestPhotoSizeWithSize(media.photo.sizes, dp(46), true), media.photo);
-                        } else if (media instanceof TLRPC.TL_messageMediaDocument) {
-                            location = ImageLocation.getForDocument(FileLoader.getClosestPhotoSizeWithSize(media.document.thumbs, dp(46), true), media.document);
-                        }
+                        ImageLocation location = getMediaImageLocation(media, 46);
                         imageView.setVisibility(View.VISIBLE);
                         imageView.setImage(location, "46_46", null, null, null, 0);
                         imageViewCount++;
@@ -2019,12 +1976,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                         imageView.setTranslationY((i - imageViewCount / 2f) * dp(4.33f));
                     }
                 } else if (transaction.photo != null) {
-                    ImageReceiverSpan span = new ImageReceiverSpan(subtitleTextView, currentAccount, 14);
-                    span.setRoundRadius(4);
-                    span.enableShadow(false);
-                    SpannableString spanString = new SpannableString("x");
-                    spanString.setSpan(span, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    span.imageReceiver.setImage(ImageLocation.getForWebFile(WebFile.createWithWebDocument(transaction.photo)), "14_14", null, null, 0, 0);
+                    SpannableString spanString = createWebPhotoSpan(subtitleTextView, currentAccount, transaction.photo);
                     titleTextView.setText(username);
                     subtitleTextView.setVisibility(deleted ? GONE : VISIBLE);
                     subtitleTextView.setText(Emoji.replaceEmoji(TextUtils.concat(spanString, " ", transaction.title != null ? transaction.title : ""), subtitleTextView.getPaint().getFontMetricsInt(), false));
@@ -2232,13 +2184,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 productView.setVisibility(View.VISIBLE);
                 SpannableStringBuilder productName = new SpannableStringBuilder();
                 if (subscription.photo != null) {
-                    ImageReceiverSpan span = new ImageReceiverSpan(productView, currentAccount, 14);
-                    span.setRoundRadius(4);
-                    span.enableShadow(false);
-                    SpannableString spanString = new SpannableString("x");
-                    spanString.setSpan(span, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    span.imageReceiver.setImage(ImageLocation.getForWebFile(WebFile.createWithWebDocument(subscription.photo)), "14_14", null, null, 0, 0);
-                    productName.append(spanString).append(" ");
+                    productName.append(createWebPhotoSpan(productView, currentAccount, subscription.photo)).append(" ");
                 }
                 productName.append(Emoji.replaceEmoji(subscription.title, titleView.getPaint().getFontMetricsInt(), false));
                 productView.setText(productName);
@@ -2326,6 +2272,111 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         }
     }
 
+    private static SpannableString createWebPhotoSpan(View parent, int currentAccount, TLRPC.WebDocument photo) {
+        ImageReceiverSpan span = new ImageReceiverSpan(parent, currentAccount, 14);
+        span.setRoundRadius(4);
+        span.enableShadow(false);
+        SpannableString spanString = new SpannableString("x");
+        spanString.setSpan(span, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        span.imageReceiver.setImage(ImageLocation.getForWebFile(WebFile.createWithWebDocument(photo)), "14_14", null, null, 0, 0);
+        return spanString;
+    }
+
+    private static DefaultItemAnimator createDefaultItemAnimator() {
+        DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
+        itemAnimator.setSupportsChangeAnimations(false);
+        itemAnimator.setDelayAnimations(false);
+        itemAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        itemAnimator.setDurations(350);
+        return itemAnimator;
+    }
+
+    private static void closeLastChatKeyboard() {
+        BaseFragment lastFragment = LaunchActivity.getLastFragment();
+        if (lastFragment instanceof ChatActivity) {
+            ChatActivity chatActivity = (ChatActivity) lastFragment;
+            if (chatActivity.isKeyboardVisible() && chatActivity.getChatActivityEnterView() != null) {
+                chatActivity.getChatActivityEnterView().closeKeyboard();
+            }
+        }
+    }
+
+    private static Activity resolveActivity(Context context) {
+        Activity activity = AndroidUtilities.findActivity(context);
+        if (activity == null) {
+            activity = LaunchActivity.instance;
+        }
+        return activity;
+    }
+
+    private static FrameLayout createStarsFooterView(Context context, Theme.ResourcesProvider resourcesProvider, boolean canBuy) {
+        FrameLayout footerView = new FrameLayout(context);
+        LinkSpanDrawable.LinksTextView footerTextView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
+        footerView.setPadding(0, dp(11), 0, dp(11));
+        footerTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+        ThemeBind.textColor(footerTextView, Theme.key_windowBackgroundWhiteGrayText4, resourcesProvider);
+        ThemeBind.linkTextColor(footerTextView, Theme.key_chat_messageLinkIn, resourcesProvider);
+        if (canBuy) {
+            footerTextView.setText(AndroidUtilities.replaceSingleTag(getString(R.string.StarsTOS), () -> {
+                Browser.openUrl(context, getString(R.string.StarsTOSLink));
+            }));
+        } else {
+            footerTextView.setText(AndroidUtilities.replaceTags(getString(R.string.StarsPurchaseUnavailable)));
+        }
+        footerTextView.setGravity(Gravity.CENTER);
+        footerTextView.setMaxWidth(HintView2.cutInFancyHalf(footerTextView.getText(), footerTextView.getPaint()));
+        footerView.addView(footerTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER));
+        ThemeBind.backgroundColor(footerView, Theme.key_dialogBackground, resourcesProvider);
+        return footerView;
+    }
+
+    private static StarsBalanceView createClickableBalanceView(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider) {
+        StarsBalanceView balanceView = new StarsBalanceView(context, currentAccount, resourcesProvider);
+        ScaleStateListAnimator.apply(balanceView);
+        balanceView.setOnClickListener(v -> {
+            if (balanceView.lastBalance <= 0) return;
+            BaseFragment lastFragment = LaunchActivity.getLastFragment();
+            if (lastFragment != null) {
+                BaseFragment.BottomSheetParams bottomSheetParams = new BaseFragment.BottomSheetParams();
+                bottomSheetParams.transitionFromLeft = true;
+                bottomSheetParams.allowNestedScroll = false;
+                lastFragment.showAsSheet(new StarsIntroActivity(), bottomSheetParams);
+            }
+        });
+        return balanceView;
+    }
+
+    private static void bindConfirmSheetCallbacks(
+        BottomSheet sheet,
+        ButtonWithCounterView button,
+        Utilities.Callback<Utilities.Callback<Boolean>> whenConfirmed,
+        Runnable whenDismissed
+    ) {
+        button.setOnClickListener(v -> {
+            if (whenConfirmed != null) {
+                sheet.setCanDismissWithSwipe(false);
+                button.setLoading(true);
+                whenConfirmed.run(close -> {
+                    if (close) {
+                        sheet.dismiss();
+                    } else {
+                        AndroidUtilities.runOnUIThread(() -> {
+                            sheet.setCanDismissWithSwipe(false);
+                            button.setLoading(false);
+                        }, 400);
+                    }
+                });
+            } else {
+                sheet.dismiss();
+            }
+        });
+        sheet.setOnDismissListener(d -> {
+            if (whenDismissed != null) {
+                whenDismissed.run();
+            }
+        });
+    }
+
     public static BottomSheet openConfirmPurchaseSheet(
         Context context,
         Theme.ResourcesProvider resourcesProvider,
@@ -2399,11 +2450,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     location = ImageLocation.getForObject(m.thumb, messageObject.messageOwner);
                 } else if (extMedia instanceof TLRPC.TL_messageExtendedMedia) {
                     TLRPC.MessageMedia media = ((TLRPC.TL_messageExtendedMedia) extMedia).media;
-                    if (media instanceof TLRPC.TL_messageMediaPhoto) {
-                        location = ImageLocation.getForPhoto(FileLoader.getClosestPhotoSizeWithSize(media.photo.sizes, dp(80), true), media.photo);
-                    } else if (media instanceof TLRPC.TL_messageMediaDocument) {
-                        location = ImageLocation.getForDocument(FileLoader.getClosestPhotoSizeWithSize(media.document.thumbs, dp(80), true), media.document);
-                    }
+                    location = getMediaImageLocation(media, 80);
                 }
                 imageView.setImage(location, "80_80_b2", null, null, null, messageObject);
             }
@@ -2437,18 +2484,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             imageViewLayout.addView(backgroundLayout, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 16+2.66f, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         }
 
-        StarsBalanceView balanceView = new StarsBalanceView(context, currentAccount, resourcesProvider);
-        ScaleStateListAnimator.apply(balanceView);
-        balanceView.setOnClickListener(v -> {
-            if (balanceView.lastBalance <= 0) return;
-            BaseFragment lastFragment = LaunchActivity.getLastFragment();
-            if (lastFragment != null) {
-                BaseFragment.BottomSheetParams bottomSheetParams = new BaseFragment.BottomSheetParams();
-                bottomSheetParams.transitionFromLeft = true;
-                bottomSheetParams.allowNestedScroll = false;
-                lastFragment.showAsSheet(new StarsIntroActivity(), bottomSheetParams);
-            }
-        });
+        StarsBalanceView balanceView = createClickableBalanceView(context, currentAccount, resourcesProvider);
         topView.addView(balanceView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT, 0, 0, -8, 0));
 
         linearLayout.addView(topView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 117, Gravity.FILL_HORIZONTAL));
@@ -2554,42 +2590,13 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         }
         linearLayout.addView(button, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48));
 
-        LinkSpanDrawable.LinksTextView footerTextView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
-        ThemeBind.textColor(footerTextView, Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
-        ThemeBind.linkTextColor(footerTextView, Theme.key_chat_messageLinkIn, resourcesProvider);
-        footerTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        footerTextView.setText(AndroidUtilities.replaceSingleTag(getString(subscription_period > 0 ? R.string.StarsConfirmSubscriptionTOS : R.string.StarsConfirmPurchaseTOS), () -> {
-            Browser.openUrl(context, getString(R.string.StarsTOSLink));
-        }));
-        footerTextView.setGravity(Gravity.CENTER);
+        LinkSpanDrawable.LinksTextView footerTextView = createStarsTosTextView(context, resourcesProvider, subscription_period > 0 ? R.string.StarsConfirmSubscriptionTOS : R.string.StarsConfirmPurchaseTOS);
         linearLayout.addView(footerTextView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 2));
 
         b.setCustomView(linearLayout);
         BottomSheet sheet = b.create();
 
-        button.setOnClickListener(v -> {
-            if (whenConfirmed != null) {
-                sheet.setCanDismissWithSwipe(false);
-                button.setLoading(true);
-                whenConfirmed.run(close -> {
-                    if (close) {
-                        sheet.dismiss();
-                    } else {
-                        AndroidUtilities.runOnUIThread(() -> {
-                            sheet.setCanDismissWithSwipe(false);
-                            button.setLoading(false);
-                        }, 400);
-                    }
-                });
-            } else {
-                sheet.dismiss();
-            }
-        });
-        sheet.setOnDismissListener(d -> {
-            if (whenDismissed != null) {
-                whenDismissed.run();
-            }
-        });
+        bindConfirmSheetCallbacks(sheet, button, whenConfirmed, whenDismissed);
 
         sheet.fixNavigationBar();
         sheet.show();
@@ -2645,18 +2652,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         starFgView.setTranslationX(dp(26));
         starFgView.setTranslationY(dp(26));
 
-        StarsBalanceView balanceView = new StarsBalanceView(context, currentAccount, resourcesProvider);
-        ScaleStateListAnimator.apply(balanceView);
-        balanceView.setOnClickListener(v -> {
-            if (balanceView.lastBalance <= 0) return;
-            BaseFragment lastFragment = LaunchActivity.getLastFragment();
-            if (lastFragment != null) {
-                BaseFragment.BottomSheetParams bottomSheetParams = new BaseFragment.BottomSheetParams();
-                bottomSheetParams.transitionFromLeft = true;
-                bottomSheetParams.allowNestedScroll = false;
-                lastFragment.showAsSheet(new StarsIntroActivity(), bottomSheetParams);
-            }
-        });
+        StarsBalanceView balanceView = createClickableBalanceView(context, currentAccount, resourcesProvider);
         topView.addView(balanceView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT, 0, 0, -8, 0));
 
         linearLayout.addView(topView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 117, Gravity.FILL_HORIZONTAL));
@@ -2708,37 +2704,10 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         b.setCustomView(linearLayout);
         BottomSheet sheet = b.create();
 
-        button.setOnClickListener(v -> {
-            if (whenConfirmed != null) {
-                sheet.setCanDismissWithSwipe(false);
-                button.setLoading(true);
-                whenConfirmed.run(close -> {
-                    if (close) {
-                        sheet.dismiss();
-                    } else {
-                        AndroidUtilities.runOnUIThread(() -> {
-                            sheet.setCanDismissWithSwipe(false);
-                            button.setLoading(false);
-                        }, 400);
-                    }
-                });
-            } else {
-                sheet.dismiss();
-            }
-        });
-        sheet.setOnDismissListener(d -> {
-            if (whenDismissed != null) {
-                whenDismissed.run();
-            }
-        });
+        bindConfirmSheetCallbacks(sheet, button, whenConfirmed, whenDismissed);
 
         sheet.fixNavigationBarKey(Theme.key_dialogBackground);
-        BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-        if (!AndroidUtilities.isTablet() && lastFragment != null && !AndroidUtilities.hasDialogOnTop(lastFragment)) {
-            sheet.makeAttached(lastFragment);
-        }
-
-        sheet.show();
+        attachAndShowSheet(sheet);
         return sheet;
     }
 
@@ -2758,14 +2727,8 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
 
         @Override
         public void show() {
-            long balance = StarsController.getInstance(currentAccount).getBalance().amount;
-            BaseFragment lastFragment = LaunchActivity.getLastFragment();
-            if (lastFragment instanceof ChatActivity) {
-                ChatActivity chatActivity = (ChatActivity) lastFragment;
-                if (chatActivity.isKeyboardVisible() && chatActivity.getChatActivityEnterView() != null) {
-                    chatActivity.getChatActivityEnterView().closeKeyboard();
-                }
-            }
+            StarsController.getInstance(currentAccount).getBalance();
+            closeLastChatKeyboard();
             super.show();
             NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.starOptionsLoaded);
             NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.starBalanceUpdated);
@@ -2791,30 +2754,13 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 if (item == null) return;
                 onItemClick(item, adapter);
             });
-            DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
-            itemAnimator.setSupportsChangeAnimations(false);
-            itemAnimator.setDelayAnimations(false);
-            itemAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-            itemAnimator.setDurations(350);
-            recyclerListView.setItemAnimator(itemAnimator);
+            recyclerListView.setItemAnimator(createDefaultItemAnimator());
             setBackgroundColorKey(Theme.key_windowBackgroundWhite);
             fixNavigationBarKey(Theme.key_windowBackgroundWhite);
 
             actionBar.setTitle(getTitle());
 
-            footerView = new FrameLayout(context);
-            LinkSpanDrawable.LinksTextView footerTextView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
-            footerView.setPadding(0, dp(11), 0, dp(11));
-            footerTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            ThemeBind.textColor(footerTextView, Theme.key_windowBackgroundWhiteGrayText4, resourcesProvider);
-            ThemeBind.linkTextColor(footerTextView, Theme.key_chat_messageLinkIn, resourcesProvider);
-            footerTextView.setText(AndroidUtilities.replaceSingleTag(getString(R.string.StarsTOS), () -> {
-                Browser.openUrl(getContext(), getString(R.string.StarsTOSLink));
-            }));
-            footerTextView.setGravity(Gravity.CENTER);
-            footerTextView.setMaxWidth(HintView2.cutInFancyHalf(footerTextView.getText(), footerTextView.getPaint()));
-            footerView.addView(footerTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER));
-            ThemeBind.backgroundColor(footerView, Theme.key_dialogBackground, resourcesProvider);
+            footerView = createStarsFooterView(context, resourcesProvider, true);
 
             fireworksOverlay = new FireworksOverlay(getContext());
             containerView.addView(fireworksOverlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -2874,10 +2820,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 recyclerListView.smoothScrollBy(0, dp(300));
             } else if (item.instanceOf(StarTierView.Factory.class)) {
                 if (item.object instanceof TL_stars.TL_starsTopupOption) {
-                    Activity activity = AndroidUtilities.findActivity(getContext());
-                    if (activity == null) {
-                        activity = LaunchActivity.instance;
-                    }
+                    Activity activity = resolveActivity(getContext());
                     if (activity == null) {
                         return;
                     }
@@ -2951,13 +2894,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 }
                 return;
             }
-            BaseFragment lastFragment = LaunchActivity.getLastFragment();
-            if (lastFragment instanceof ChatActivity) {
-                ChatActivity chatActivity = (ChatActivity) lastFragment;
-                if (chatActivity.isKeyboardVisible() && chatActivity.getChatActivityEnterView() != null) {
-                    chatActivity.getChatActivityEnterView().closeKeyboard();
-                }
-            }
+            closeLastChatKeyboard();
             super.show();
             NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.starOptionsLoaded);
             NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.starBalanceUpdated);
@@ -3014,12 +2951,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 onItemClick(item, adapter);
             });
             recyclerListView.setSections();
-            DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
-            itemAnimator.setSupportsChangeAnimations(false);
-            itemAnimator.setDelayAnimations(false);
-            itemAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-            itemAnimator.setDurations(350);
-            recyclerListView.setItemAnimator(itemAnimator);
+            recyclerListView.setItemAnimator(createDefaultItemAnimator());
             setBackgroundColorKey(Theme.key_dialogBackgroundGray);
 
             this.starsNeeded = starsNeeded;
@@ -3080,23 +3012,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             }
             actionBar.setTitle(getTitle());
 
-            footerView = new FrameLayout(context);
-            LinkSpanDrawable.LinksTextView footerTextView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
-            footerView.setPadding(0, dp(11), 0, dp(11));
-            footerTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            ThemeBind.textColor(footerTextView, Theme.key_windowBackgroundWhiteGrayText4, resourcesProvider);
-            ThemeBind.linkTextColor(footerTextView, Theme.key_chat_messageLinkIn, resourcesProvider);
-            if (canBuy) {
-                footerTextView.setText(AndroidUtilities.replaceSingleTag(getString(R.string.StarsTOS), () -> {
-                    Browser.openUrl(getContext(), getString(R.string.StarsTOSLink));
-                }));
-            } else {
-                footerTextView.setText(AndroidUtilities.replaceTags(getString(R.string.StarsPurchaseUnavailable)));
-            }
-            footerTextView.setGravity(Gravity.CENTER);
-            footerTextView.setMaxWidth(HintView2.cutInFancyHalf(footerTextView.getText(), footerTextView.getPaint()));
-            footerView.addView(footerTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER));
-            ThemeBind.backgroundColor(footerView, Theme.key_dialogBackground, resourcesProvider);
+            footerView = createStarsFooterView(context, resourcesProvider, canBuy);
 
             fireworksOverlay = new FireworksOverlay(getContext());
             containerView.addView(fireworksOverlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -3172,14 +3088,9 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     } else {
                         expanded = true;
                     }
-                } else if (count > 0) {
+                } else {
                     if (!expanded && hidden > 0)
                         items.add(ExpandView.Factory.asExpand(BUTTON_EXPAND, getString(expanded ? R.string.NotifyLessOptions : R.string.NotifyMoreOptions), !expanded).accent());
-                } else {
-                    for (int id = 0; id < options.size(); ++id) {
-                        items.add(StarTierView.Factory.asStarTier(id, stars++, options.get(id)));
-                        count++;
-                    }
                 }
             } else {
                 items.add(UItem.asFlicker(FlickerLoadingView.STAR_TIER));
@@ -3195,10 +3106,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 adapter.update(true);
             } else if (item.instanceOf(StarTierView.Factory.class)) {
                 if (item.object instanceof TL_stars.TL_starsTopupOption) {
-                    Activity activity = AndroidUtilities.findActivity(getContext());
-                    if (activity == null) {
-                        activity = LaunchActivity.instance;
-                    }
+                    Activity activity = resolveActivity(getContext());
                     if (activity == null) {
                         return;
                     }
@@ -3243,26 +3151,11 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 particlesView = makeParticlesView(context, 70, 0);
                 topView.addView(particlesView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
-                iconView = new GLIconTextureView(context, GLIconRenderer.DIALOG_STYLE, Icon3D.TYPE_GOLDEN_STAR);
-                iconView.mRenderer.colorKey1 = Theme.key_starsGradient1;
-                iconView.mRenderer.colorKey2 = Theme.key_starsGradient2;
-                iconView.mRenderer.updateColors();
-                iconView.setStarParticlesView(particlesView);
+                iconView = createGoldenStarIconView(context, particlesView);
                 topView.addView(iconView, LayoutHelper.createFrame(170, 170, Gravity.CENTER, 0, 32, 0, 24));
                 iconView.setPaused(false);
 
-                balanceView = new StarsBalanceView(context, currentAccount, resourcesProvider);
-                ScaleStateListAnimator.apply(balanceView);
-                balanceView.setOnClickListener(v -> {
-                    if (balanceView.lastBalance <= 0) return;
-                    BaseFragment lastFragment = LaunchActivity.getLastFragment();
-                    if (lastFragment != null) {
-                        BaseFragment.BottomSheetParams bottomSheetParams = new BaseFragment.BottomSheetParams();
-                        bottomSheetParams.transitionFromLeft = true;
-                        bottomSheetParams.allowNestedScroll = false;
-                        lastFragment.showAsSheet(new StarsIntroActivity(), bottomSheetParams);
-                    }
-                });
+                balanceView = createClickableBalanceView(context, currentAccount, resourcesProvider);
                 topView.addView(balanceView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT, 0, 0, 0, 0));
 
                 addView(topView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 150));
@@ -3302,13 +3195,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
 
         @Override
         public void show() {
-            BaseFragment lastFragment = LaunchActivity.getLastFragment();
-            if (lastFragment instanceof ChatActivity) {
-                ChatActivity chatActivity = (ChatActivity) lastFragment;
-                if (chatActivity.isKeyboardVisible() && chatActivity.getChatActivityEnterView() != null) {
-                    chatActivity.getChatActivityEnterView().closeKeyboard();
-                }
-            }
+            closeLastChatKeyboard();
             super.show();
         }
 
@@ -3342,12 +3229,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 if (item == null) return;
                 onItemClick(item, adapter);
             });
-            DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
-            itemAnimator.setSupportsChangeAnimations(false);
-            itemAnimator.setDelayAnimations(false);
-            itemAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-            itemAnimator.setDurations(350);
-            recyclerListView.setItemAnimator(itemAnimator);
+            recyclerListView.setItemAnimator(createDefaultItemAnimator());
             setBackgroundColorKey(Theme.key_dialogBackgroundGray);
 
             headerView = new HeaderView(context, currentAccount, resourcesProvider);
@@ -3374,19 +3256,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             avatarDrawable.setInfo(user);
             headerView.avatarImageView.setForUserOrChat(user, avatarDrawable);
 
-            footerView = new FrameLayout(context);
-            LinkSpanDrawable.LinksTextView footerTextView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
-            footerView.setPadding(0, dp(11), 0, dp(11));
-            footerTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            ThemeBind.textColor(footerTextView, Theme.key_windowBackgroundWhiteGrayText4, resourcesProvider);
-            ThemeBind.linkTextColor(footerTextView, Theme.key_chat_messageLinkIn, resourcesProvider);
-            footerTextView.setText(AndroidUtilities.replaceSingleTag(getString(R.string.StarsTOS), () -> {
-                Browser.openUrl(getContext(), getString(R.string.StarsTOSLink));
-            }));
-            footerTextView.setGravity(Gravity.CENTER);
-            footerTextView.setMaxWidth(HintView2.cutInFancyHalf(footerTextView.getText(), footerTextView.getPaint()));
-            footerView.addView(footerTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER));
-            ThemeBind.backgroundColor(footerView, Theme.key_dialogBackground, resourcesProvider);
+            footerView = createStarsFooterView(context, resourcesProvider, true);
 
             fireworksOverlay = new FireworksOverlay(getContext());
             containerView.addView(fireworksOverlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -3444,10 +3314,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 recyclerListView.smoothScrollBy(0, dp(200), CubicBezierInterpolator.EASE_OUT);
             } else if (item.instanceOf(StarTierView.Factory.class)) {
                 if (item.object instanceof TL_stars.TL_starsGiftOption) {
-                    Activity activity = AndroidUtilities.findActivity(getContext());
-                    if (activity == null) {
-                        activity = LaunchActivity.instance;
-                    }
+                    Activity activity = resolveActivity(getContext());
                     if (activity == null) {
                         return;
                     }
@@ -3582,14 +3449,22 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         return replaceStars(amount instanceof TL_stars.TL_starsTonAmount, cs, scale, cache, tx, ty, sx);
     }
 
-    public static SpannableStringBuilder replaceStars(boolean ton, CharSequence cs, final float scale, ColoredImageSpan[] cache, final float tx, final float ty, final float sx) {
+    private static SpannableStringBuilder toSpannableBuilder(CharSequence cs) {
         if (cs == null) return null;
-        SpannableStringBuilder ssb;
-        if (!(cs instanceof SpannableStringBuilder)) {
-            ssb = new SpannableStringBuilder(cs);
-        } else {
-            ssb = (SpannableStringBuilder) cs;
-        }
+        return cs instanceof SpannableStringBuilder ? (SpannableStringBuilder) cs : new SpannableStringBuilder(cs);
+    }
+
+    private static void replaceCurrencyTokens(SpannableStringBuilder ssb, String emojiWithVariation, String emoji, SpannableString spacedSpan) {
+        AndroidUtilities.replaceMultipleCharSequence(emojiWithVariation, ssb, emoji);
+        AndroidUtilities.replaceMultipleCharSequence(emoji + " ", ssb, emoji);
+        AndroidUtilities.replaceMultipleCharSequence(emoji, ssb, spacedSpan);
+        AndroidUtilities.replaceMultipleCharSequence(StarsController.currency + " ", ssb, StarsController.currency);
+        AndroidUtilities.replaceMultipleCharSequence(StarsController.currency, ssb, spacedSpan);
+    }
+
+    public static SpannableStringBuilder replaceStars(boolean ton, CharSequence cs, final float scale, ColoredImageSpan[] cache, final float tx, final float ty, final float sx) {
+        SpannableStringBuilder ssb = toSpannableBuilder(cs);
+        if (ssb == null) return null;
         final String symbol = ton ? "TON" : "⭐";
         SpannableString spacedStar = new SpannableString(symbol + " ");
         ColoredImageSpan span;
@@ -3610,11 +3485,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             span.setScale(scale, scale);
         }
         spacedStar.setSpan(span, 0, spacedStar.length() - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        AndroidUtilities.replaceMultipleCharSequence("⭐️", ssb, "⭐");
-        AndroidUtilities.replaceMultipleCharSequence("⭐ ", ssb, "⭐");
-        AndroidUtilities.replaceMultipleCharSequence("⭐", ssb, spacedStar);
-        AndroidUtilities.replaceMultipleCharSequence(StarsController.currency + " ", ssb, StarsController.currency);
-        AndroidUtilities.replaceMultipleCharSequence(StarsController.currency, ssb, spacedStar);
+        replaceCurrencyTokens(ssb, "⭐️", "⭐", spacedStar);
         return ssb;
     }
 
@@ -3627,13 +3498,8 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
     }
 
     public static SpannableStringBuilder replaceDiamond(CharSequence cs, final float scale, ColoredImageSpan[] cache, final float tx, final float ty, float sx) {
-        if (cs == null) return null;
-        SpannableStringBuilder ssb;
-        if (!(cs instanceof SpannableStringBuilder)) {
-            ssb = new SpannableStringBuilder(cs);
-        } else {
-            ssb = (SpannableStringBuilder) cs;
-        }
+        SpannableStringBuilder ssb = toSpannableBuilder(cs);
+        if (ssb == null) return null;
         SpannableString spacedStar = new SpannableString("💎 ");
         ColoredImageSpan span;
         if (cache != null && cache[0] != null) {
@@ -3649,11 +3515,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         span.spaceScaleX = sx;
         span.setScale(scale, scale);
         spacedStar.setSpan(span, 0, spacedStar.length() - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        AndroidUtilities.replaceMultipleCharSequence("💎️", ssb, "💎");
-        AndroidUtilities.replaceMultipleCharSequence("💎 ", ssb, "💎");
-        AndroidUtilities.replaceMultipleCharSequence("💎", ssb, spacedStar);
-        AndroidUtilities.replaceMultipleCharSequence(StarsController.currency + " ", ssb, StarsController.currency);
-        AndroidUtilities.replaceMultipleCharSequence(StarsController.currency, ssb, spacedStar);
+        replaceCurrencyTokens(ssb, "💎️", "💎", spacedStar);
         return ssb;
     }
 
@@ -3662,13 +3524,8 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
     }
 
     public static SpannableStringBuilder replaceStars(boolean ton, CharSequence cs, ColoredImageSpan[] spanRef) {
-        if (cs == null) return null;
-        SpannableStringBuilder ssb;
-        if (!(cs instanceof SpannableStringBuilder)) {
-            ssb = new SpannableStringBuilder(cs);
-        } else {
-            ssb = (SpannableStringBuilder) cs;
-        }
+        SpannableStringBuilder ssb = toSpannableBuilder(cs);
+        if (ssb == null) return null;
         ColoredImageSpan span;
         if (spanRef != null && spanRef[0] != null) {
             span = spanRef[0];
@@ -3684,11 +3541,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         }
         SpannableString spacedStar = new SpannableString("⭐ ");
         spacedStar.setSpan(span, 0, spacedStar.length() - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        AndroidUtilities.replaceMultipleCharSequence("⭐️", ssb, "⭐");
-        AndroidUtilities.replaceMultipleCharSequence("⭐ ", ssb, "⭐");
-        AndroidUtilities.replaceMultipleCharSequence("⭐", ssb, spacedStar);
-        AndroidUtilities.replaceMultipleCharSequence(StarsController.currency + " ", ssb, StarsController.currency);
-        AndroidUtilities.replaceMultipleCharSequence(StarsController.currency, ssb, spacedStar);
+        replaceCurrencyTokens(ssb, "⭐️", "⭐", spacedStar);
         return ssb;
     }
 
@@ -3722,13 +3575,8 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         return replaceStarsWithPlain(amount instanceof TL_stars.TL_starsTonAmount, cs, scale, spanArr);
     }
     public static SpannableStringBuilder replaceStarsWithPlain(boolean ton, CharSequence cs, float scale, ColoredImageSpan[] spanArr) {
-        if (cs == null) return null;
-        SpannableStringBuilder ssb;
-        if (!(cs instanceof SpannableStringBuilder)) {
-            ssb = new SpannableStringBuilder(cs);
-        } else {
-            ssb = (SpannableStringBuilder) cs;
-        }
+        SpannableStringBuilder ssb = toSpannableBuilder(cs);
+        if (ssb == null) return null;
         final String symbol = ton ? "TON" : "⭐";
         final int resId = ton ? R.drawable.mini_gram_72 : R.drawable.star_small_inner;
         SpannableString spacedStar = new SpannableString(symbol + " ");
@@ -3746,12 +3594,15 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         }
         span.setScale(scale, scale);
         spacedStar.setSpan(span, 0, spacedStar.length() - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        AndroidUtilities.replaceMultipleCharSequence("⭐️", ssb, "⭐");
-        AndroidUtilities.replaceMultipleCharSequence("⭐ ", ssb, "⭐");
-        AndroidUtilities.replaceMultipleCharSequence("⭐", ssb, spacedStar);
-        AndroidUtilities.replaceMultipleCharSequence(StarsController.currency + " ", ssb, StarsController.currency);
-        AndroidUtilities.replaceMultipleCharSequence(StarsController.currency, ssb, spacedStar);
+        replaceCurrencyTokens(ssb, "⭐️", "⭐", spacedStar);
         return ssb;
+    }
+
+    private static int getStarGiftTransactionTitleRes(TL_stars.StarsTransaction t) {
+        if (t.refund) {
+            return t.stargift_auction_bid ? R.string.Gift2TransactionRefundedAuctionBid : t.amount.amount > 0 ? (t.stargift_upgrade ? R.string.Gift2TransactionRefundedUpgrade : R.string.Gift2TransactionRefundedSent) : R.string.Gift2TransactionRefundedConverted;
+        }
+        return t.stargift_auction_bid ? R.string.Gift2TransactionAuctionBid : t.amount.amount > 0 ? R.string.Gift2TransactionConverted : (t.stargift_upgrade ? R.string.Gift2TransactionUpgraded : R.string.Gift2TransactionSent);
     }
 
     public static CharSequence getTransactionTitle(int currentAccount, boolean bot, TL_stars.StarsTransaction t) {
@@ -3776,7 +3627,6 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         if (!t.extended_media.isEmpty()) {
             return getString(R.string.StarMediaPurchase);
         }
-        final boolean ton = t.amount instanceof TL_stars.TL_starsTonAmount;
         final boolean affiliate_to_bot = (t.flags & 131072) != 0;
         final boolean affiliate_to_channel = !affiliate_to_bot && (t.flags & 65536) != 0;
         if (affiliate_to_channel) {
@@ -3785,11 +3635,8 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         if (t.stargift != null) {
             if (t.stargift_prepaid_upgrade) {
                 return getString(R.string.Gift2TransactionPrepaidUpgrade);
-            } else if (t.refund) {
-                return LocaleController.getString(t.stargift_auction_bid ? R.string.Gift2TransactionRefundedAuctionBid : t.amount.amount > 0 ? (t.stargift_upgrade ? R.string.Gift2TransactionRefundedUpgrade : R.string.Gift2TransactionRefundedSent) : R.string.Gift2TransactionRefundedConverted);
-            } else {
-                return LocaleController.getString(t.stargift_auction_bid ? R.string.Gift2TransactionAuctionBid : t.amount.amount > 0 ? R.string.Gift2TransactionConverted : (t.stargift_upgrade ? R.string.Gift2TransactionUpgraded : R.string.Gift2TransactionSent));
             }
+            return LocaleController.getString(getStarGiftTransactionTitleRes(t));
         }
         if (t.subscription) {
             if (t.subscription_period == StarsController.PERIOD_MONTHLY) {
@@ -4179,12 +4026,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             } else if (!transaction.extended_media.isEmpty()) {
                 imageView.setRoundRadius(dp(30));
                 TLRPC.MessageMedia media = transaction.extended_media.get(0);
-                ImageLocation location = null;
-                if (media instanceof TLRPC.TL_messageMediaPhoto) {
-                    location = ImageLocation.getForPhoto(FileLoader.getClosestPhotoSizeWithSize(media.photo.sizes, dp(100), true), media.photo);
-                } else if (media instanceof TLRPC.TL_messageMediaDocument) {
-                    location = ImageLocation.getForDocument(FileLoader.getClosestPhotoSizeWithSize(media.document.thumbs, dp(100), true), media.document);
-                }
+                ImageLocation location = getMediaImageLocation(media, 100);
                 imageView.setImage(location, "100_100", null, null, null, 0);
                 linearLayout.addView(imageView, LayoutHelper.createLinear(100, 100, Gravity.CENTER, 0, 0, 0, 10));
 
@@ -4458,32 +4300,12 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 }
                 if (from_id != selfId) {
                     tableView.addRowUser(getString(R.string.Gift2From), currentAccount, from_id, () -> {
-                        sheet[0].dismiss();
-                        final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-                        if (lastFragment != null) {
-                            final Bundle args = new Bundle();
-                            args.putLong("user_id", from_id);
-                            if (from_id == selfId) {
-                                args.putBoolean("my_profile", true);
-                            }
-                            args.putBoolean("open_gifts", true);
-                            lastFragment.presentFragment(new ProfileActivity(args));
-                        }
+                        openGiftsProfile(sheet[0], from_id, from_id == selfId, true);
                     });
                 }
                 if (to_id != selfId) {
                     tableView.addRowUser(getString(R.string.Gift2To), currentAccount, to_id, () -> {
-                        sheet[0].dismiss();
-                        final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-                        if (lastFragment != null) {
-                            final Bundle args = new Bundle();
-                            args.putLong("user_id", to_id);
-                            if (to_id == selfId) {
-                                args.putBoolean("my_profile", true);
-                            }
-                            args.putBoolean("open_gifts", true);
-                            lastFragment.presentFragment(new ProfileActivity(args));
-                        }
+                        openGiftsProfile(sheet[0], to_id, to_id == selfId, true);
                     });
                 }
                 if ((from_id == selfId || transaction.stargift_resale) && transaction.starref_amount != null && transaction.starref_commission_permille > 0) {
@@ -4507,54 +4329,22 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 if (positive) { // converted
                     if (did != selfId) {
                         tableView.addRowUser(getString(R.string.StarGiveawayPrizeFrom), currentAccount, did, () -> {
-                            sheet[0].dismiss();
-                            final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-                            if (lastFragment != null) {
-                                if ((transaction.flags & 8192) != 0) {
-                                    lastFragment.presentFragment(ChatActivity.of(did, transaction.giveaway_post_id));
-                                } else {
-                                    lastFragment.presentFragment(ChatActivity.of(did));
-                                }
-                            }
+                            openChatOrGiveaway(sheet[0], did, transaction);
                         }, didUser != null && !UserObject.isDeleted(didUser) && !UserObject.areGiftsDisabled(did) ? getString(R.string.Gift2ButtonSendGift) : null, () -> {
                             new GiftSheet(context, currentAccount, did, sheet[0]::dismiss).show();
                         });
                     }
                     tableView.addRowUser(getString(R.string.StarGiveawayPrizeTo), currentAccount, selfId, () -> {
-                        sheet[0].dismiss();
-                        final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-                        if (lastFragment != null) {
-                            final Bundle args = new Bundle();
-                            args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
-                            args.putBoolean("my_profile", true);
-                            args.putBoolean("open_gifts", true);
-                            lastFragment.presentFragment(new ProfileActivity(args));
-                        }
+                        openGiftsProfile(sheet[0], UserConfig.getInstance(currentAccount).getClientUserId(), true, true);
                     });
                 } else { // sent
                     if (did != selfId) {
                         tableView.addRowUser(getString(R.string.StarGiveawayPrizeFrom), currentAccount, selfId, () -> {
-                            sheet[0].dismiss();
-                            final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-                            if (lastFragment != null) {
-                                final Bundle args = new Bundle();
-                                args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
-                                args.putBoolean("my_profile", true);
-                                args.putBoolean("open_gifts", true);
-                                lastFragment.presentFragment(new ProfileActivity(args));
-                            }
+                            openGiftsProfile(sheet[0], UserConfig.getInstance(currentAccount).getClientUserId(), true, true);
                         });
                     }
                     tableView.addRowUser(getString(R.string.StarGiveawayPrizeTo), currentAccount, did, () -> {
-                        sheet[0].dismiss();
-                        final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-                        if (lastFragment != null) {
-                            if ((transaction.flags & 8192) != 0) {
-                                lastFragment.presentFragment(ChatActivity.of(did, transaction.giveaway_post_id));
-                            } else {
-                                lastFragment.presentFragment(ChatActivity.of(did));
-                            }
-                        }
+                        openChatOrGiveaway(sheet[0], did, transaction);
                     }, didUser != null && !UserObject.isDeleted(didUser) && !UserObject.areGiftsDisabled(did) ? getString(R.string.Gift2ButtonSendGift) : null, () -> {
                         new GiftSheet(context, currentAccount, did, sheet[0]::dismiss).show();
                     });
@@ -4618,74 +4408,27 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 });
             } else if (giveaway) {
                 tableView.addRowUser(getString(R.string.StarGiveawayPrizeFrom), currentAccount, did, () -> {
-                    sheet[0].dismiss();
-                    final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-                    if (lastFragment != null) {
-                        if ((transaction.flags & 8192) != 0) {
-                            lastFragment.presentFragment(ChatActivity.of(did, transaction.giveaway_post_id));
-                        } else {
-                            lastFragment.presentFragment(ChatActivity.of(did));
-                        }
-                    }
+                    openChatOrGiveaway(sheet[0], did, transaction);
                 });
                 tableView.addRowUser(getString(R.string.StarGiveawayPrizeTo), currentAccount, UserConfig.getInstance(currentAccount).getClientUserId(), () -> {
-                    sheet[0].dismiss();
-                    final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-                    if (lastFragment != null) {
-                        final Bundle args = new Bundle();
-                        args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
-                        args.putBoolean("my_profile", true);
-                        lastFragment.presentFragment(new ProfileActivity(args));
-                    }
+                    openGiftsProfile(sheet[0], UserConfig.getInstance(currentAccount).getClientUserId(), true, false);
                 });
                 tableView.addRowLink(getString(R.string.StarGiveawayReason), getString(R.string.StarGiveawayReasonLink), () -> {
-                    sheet[0].dismiss();
-                    final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-                    if (lastFragment != null) {
-                        if ((transaction.flags & 8192) != 0) {
-                            lastFragment.presentFragment(ChatActivity.of(did, transaction.giveaway_post_id));
-                        } else {
-                            lastFragment.presentFragment(ChatActivity.of(did));
-                        }
-                    }
+                    openChatOrGiveaway(sheet[0], did, transaction);
                 });
                 tableView.addRow(getString(R.string.StarGiveawayGift), formatStarsAmountString(transaction.amount));
             } else if (transaction.subscription && !bot) {
                 tableView.addRowUser(getString(R.string.StarSubscriptionTo), currentAccount, did, () -> {
-                    sheet[0].dismiss();
-                    if (UserObject.isService(did)) {
-                        Browser.openUrl(context, getString(R.string.StarsTransactionUnknownLink));
-                    } else {
-                        BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-                        if (lastFragment != null) {
-                            lastFragment.presentFragment(ChatActivity.of(did));
-                        }
-                    }
+                    openPeerChatOrUnknown(context, sheet[0], did);
                 });
             } else if (transaction.premium_gift) {
                 tableView.addRowUser(getString(R.string.Gift2To), currentAccount, did, () -> {
-                    sheet[0].dismiss();
-                    if (UserObject.isService(did)) {
-                        Browser.openUrl(context, getString(R.string.StarsTransactionUnknownLink));
-                    } else {
-                        BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-                        if (lastFragment != null) {
-                            lastFragment.presentFragment(ChatActivity.of(did));
-                        }
-                    }
+                    openPeerChatOrUnknown(context, sheet[0], did);
                 });
                 tableView.addRow(getString(R.string.StarsTransactionPremiumGiftDuration), formatPluralStringComma("Months", transaction.premium_gift_months));
             } else if (!transaction.posts_search) {
                 tableView.addRowUser(getString(R.string.StarsTransactionRecipient), currentAccount, did, () -> {
-                    sheet[0].dismiss();
-                    if (UserObject.isService(did)) {
-                        Browser.openUrl(context, getString(R.string.StarsTransactionUnknownLink));
-                    } else {
-                        BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-                        if (lastFragment != null) {
-                            lastFragment.presentFragment(ChatActivity.of(did));
-                        }
-                    }
+                    openPeerChatOrUnknown(context, sheet[0], did);
                 });
             }
         } else if (transaction.peer instanceof TL_stars.TL_starsTransactionPeerFragment) {
@@ -4749,12 +4492,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     int count = 0;
                     for (TLRPC.MessageMedia media : transaction.extended_media) {
                         ImageReceiverSpan span = new ImageReceiverSpan(textView, currentAccount, 24);
-                        ImageLocation location = null;
-                        if (media instanceof TLRPC.TL_messageMediaPhoto) {
-                            location = ImageLocation.getForPhoto(FileLoader.getClosestPhotoSizeWithSize(media.photo.sizes, dp(24), true), media.photo);
-                        } else if (media instanceof TLRPC.TL_messageMediaDocument) {
-                            location = ImageLocation.getForDocument(FileLoader.getClosestPhotoSizeWithSize(media.document.thumbs, dp(24), true), media.document);
-                        }
+                        ImageLocation location = getMediaImageLocation(media, 24);
                         if (location != null) {
                             span.setRoundRadius(6);
                             span.imageReceiver.setImage(location, "24_24", null, null, null, 0);
@@ -4815,7 +4553,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             tableView.addRow(getString(R.string.StarsTransactionFloodskipNumberName), LocaleController.formatPluralStringComma("StarsTransactionFloodskipNumber", transaction.floodskip_number));
         }
 
-        tableView.addRow(getString(R.string.StarsTransactionDate), LocaleController.formatString(R.string.formatDateAtTime, LocaleController.getInstance().getFormatterGiveawayCard().format(new Date(transaction.date * 1000L)), LocaleController.getInstance().getFormatterDay().format(new Date(transaction.date * 1000L))));
+        tableView.addRow(getString(R.string.StarsTransactionDate), formatDateAtTime(transaction.date));
         if (transaction.stargift != null) {
             if (transaction.stargift.limited) {
                 addAvailabilityRow(tableView, currentAccount, transaction.stargift, resourcesProvider);
@@ -4828,18 +4566,11 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         linearLayout.addView(tableView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 17, 16, 0));
 
         if ((transaction.flags & 32) != 0) {
-            tableView.addRow(getString(R.string.StarsTransactionTONDate), LocaleController.formatString(R.string.formatDateAtTime, LocaleController.getInstance().getFormatterGiveawayCard().format(new Date(transaction.transaction_date * 1000L)), LocaleController.getInstance().getFormatterDay().format(new Date(transaction.transaction_date * 1000L))));
+            tableView.addRow(getString(R.string.StarsTransactionTONDate), formatDateAtTime(transaction.transaction_date));
         }
 
         if (!ton) {
-            LinkSpanDrawable.LinksTextView textView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
-            ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
-            ThemeBind.linkTextColor(textView, Theme.key_chat_messageLinkIn, resourcesProvider);
-            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            textView.setText(AndroidUtilities.replaceSingleTag(getString(R.string.StarsTransactionTOS), () -> {
-                Browser.openUrl(context, getString(R.string.StarsTOSLink));
-            }));
-            textView.setGravity(Gravity.CENTER);
+            LinkSpanDrawable.LinksTextView textView = createStarsTosTextView(context, resourcesProvider, R.string.StarsTransactionTOS);
             linearLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 15, 16, 0));
         }
 
@@ -4865,12 +4596,95 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         }
 
         sheet[0].fixNavigationBar();
-        BaseFragment fragment = LaunchActivity.getSafeLastFragment();
-        if (!AndroidUtilities.isTablet() && !AndroidUtilities.hasDialogOnTop(fragment)) {
-            sheet[0].makeAttached(fragment);
-        }
-        sheet[0].show();
+        attachAndShowSheet(sheet[0]);
         return sheet[0];
+    }
+
+    private static void openGiftsProfile(BottomSheet sheet, long userId, boolean myProfile, boolean openGifts) {
+        sheet.dismiss();
+        final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
+        if (lastFragment != null) {
+            final Bundle args = new Bundle();
+            args.putLong("user_id", userId);
+            if (myProfile) {
+                args.putBoolean("my_profile", true);
+            }
+            if (openGifts) {
+                args.putBoolean("open_gifts", true);
+            }
+            lastFragment.presentFragment(new ProfileActivity(args));
+        }
+    }
+
+    private static void openChatOrGiveaway(BottomSheet sheet, long dialogId, TL_stars.StarsTransaction transaction) {
+        sheet.dismiss();
+        final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
+        if (lastFragment != null) {
+            if ((transaction.flags & 8192) != 0) {
+                lastFragment.presentFragment(ChatActivity.of(dialogId, transaction.giveaway_post_id));
+            } else {
+                lastFragment.presentFragment(ChatActivity.of(dialogId));
+            }
+        }
+    }
+
+    private static void openPeerChatOrUnknown(Context context, BottomSheet sheet, long dialogId) {
+        sheet.dismiss();
+        if (UserObject.isService(dialogId)) {
+            Browser.openUrl(context, getString(R.string.StarsTransactionUnknownLink));
+        } else {
+            BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
+            if (lastFragment != null) {
+                lastFragment.presentFragment(ChatActivity.of(dialogId));
+            }
+        }
+    }
+
+    private static String formatDateAtTime(long unixSeconds) {
+        Date date = new Date(unixSeconds * 1000L);
+        return LocaleController.formatString(
+                R.string.formatDateAtTime,
+                LocaleController.getInstance().getFormatterGiveawayCard().format(date),
+                LocaleController.getInstance().getFormatterDay().format(date)
+        );
+    }
+
+    private static LinkSpanDrawable.LinksTextView createStarsTosTextView(Context context, Theme.ResourcesProvider resourcesProvider, int textRes) {
+        LinkSpanDrawable.LinksTextView textView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
+        ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
+        ThemeBind.linkTextColor(textView, Theme.key_chat_messageLinkIn, resourcesProvider);
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        textView.setText(AndroidUtilities.replaceSingleTag(getString(textRes), () -> {
+            Browser.openUrl(context, getString(R.string.StarsTOSLink));
+        }));
+        textView.setGravity(Gravity.CENTER);
+        return textView;
+    }
+
+    private static void attachAndShowSheet(BottomSheet sheet) {
+        BaseFragment fragment = LaunchActivity.getSafeLastFragment();
+        if (!AndroidUtilities.isTablet() && fragment != null && !AndroidUtilities.hasDialogOnTop(fragment)) {
+            sheet.makeAttached(fragment);
+        }
+        sheet.show();
+    }
+
+    private static ImageLocation getMediaImageLocation(TLRPC.MessageMedia media, int dpSize) {
+        if (media instanceof TLRPC.TL_messageMediaPhoto) {
+            return ImageLocation.getForPhoto(FileLoader.getClosestPhotoSizeWithSize(media.photo.sizes, dp(dpSize), true), media.photo);
+        } else if (media instanceof TLRPC.TL_messageMediaDocument) {
+            return ImageLocation.getForDocument(FileLoader.getClosestPhotoSizeWithSize(media.document.thumbs, dp(dpSize), true), media.document);
+        }
+        return null;
+    }
+
+    private static GLIconTextureView createGoldenStarIconView(Context context, StarParticlesView particlesView) {
+        GLIconTextureView iconView = new GLIconTextureView(context, GLIconRenderer.DIALOG_STYLE, Icon3D.TYPE_GOLDEN_STAR);
+        iconView.mRenderer.colorKey1 = Theme.key_starsGradient1;
+        iconView.mRenderer.colorKey2 = Theme.key_starsGradient2;
+        iconView.mRenderer.updateColors();
+        iconView.setStarParticlesView(particlesView);
+        return iconView;
     }
 
     public static BottomSheet showSubscriptionSheet(Context context, int currentAccount, TL_stars.StarsSubscription subscription, Theme.ResourcesProvider resourcesProvider) {
@@ -5032,36 +4846,21 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
 
         tableView.addRow(
                 getString(R.string.StarsSubscriptionSince),
-                LocaleController.formatString(R.string.formatDateAtTime, LocaleController.getInstance().getFormatterGiveawayCard().format(new Date((subscription.until_date - subscription.pricing.period) * 1000L)), LocaleController.getInstance().getFormatterDay().format(new Date((subscription.until_date - subscription.pricing.period) * 1000L)))
+                formatDateAtTime(subscription.until_date - subscription.pricing.period)
         );
         final long now = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
         tableView.addRow(
                 getString(subscription.canceled || subscription.bot_canceled ? R.string.StarsSubscriptionUntilExpires : now > subscription.until_date ? R.string.StarsSubscriptionUntilExpired : R.string.StarsSubscriptionUntilRenews),
-                LocaleController.formatString(R.string.formatDateAtTime, LocaleController.getInstance().getFormatterGiveawayCard().format(new Date(subscription.until_date * 1000L)), LocaleController.getInstance().getFormatterDay().format(new Date(subscription.until_date * 1000L)))
+                formatDateAtTime(subscription.until_date)
         );
         linearLayout.addView(tableView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 17, 0, 0));
 
-        textView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
-        ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
-        ThemeBind.linkTextColor(textView, Theme.key_chat_messageLinkIn, resourcesProvider);
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        textView.setText(AndroidUtilities.replaceSingleTag(getString(R.string.StarsTransactionTOS), () -> {
-            Browser.openUrl(context, getString(R.string.StarsTOSLink));
-        }));
-        textView.setGravity(Gravity.CENTER);
+        textView = createStarsTosTextView(context, resourcesProvider, R.string.StarsTransactionTOS);
         linearLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 14, 15, 14, 7));
 
         if (now < subscription.until_date) {
             if (subscription.can_refulfill) {
-                textView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
-                ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
-                ThemeBind.linkTextColor(textView, Theme.key_chat_messageLinkIn, resourcesProvider);
-                textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-                textView.setText(formatString(bot ? R.string.StarsSubscriptionBotRefulfillInfo : R.string.StarsSubscriptionRefulfillInfo, LocaleController.formatDateChat(subscription.until_date)));
-                textView.setSingleLine(false);
-                textView.setMaxLines(4);
-                textView.setGravity(Gravity.CENTER);
-                linearLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 26, 7, 26, 15));
+                addSubscriptionInfoTextView(linearLayout, context, resourcesProvider, Theme.key_windowBackgroundWhiteGrayText2, formatString(bot ? R.string.StarsSubscriptionBotRefulfillInfo : R.string.StarsSubscriptionRefulfillInfo, LocaleController.formatDateChat(subscription.until_date)));
 
                 ButtonWithCounterView button = new ButtonWithCounterView(context, true, resourcesProvider);
                 button.setText(getString(bot ? R.string.StarsSubscriptionBotRefulfill : R.string.StarsSubscriptionRefulfill), false);
@@ -5093,25 +4892,9 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     }
                 });
             } else if (subscription.bot_canceled) {
-                textView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
-                ThemeBind.textColor(textView, Theme.key_color_red, resourcesProvider);
-                ThemeBind.linkTextColor(textView, Theme.key_chat_messageLinkIn, resourcesProvider);
-                textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-                textView.setText(getString(business ? R.string.StarsSubscriptionBusinessCancelledText : R.string.StarsSubscriptionBotCancelledText));
-                textView.setSingleLine(false);
-                textView.setMaxLines(4);
-                textView.setGravity(Gravity.CENTER);
-                linearLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 26, 7, 26, 15));
+                addSubscriptionInfoTextView(linearLayout, context, resourcesProvider, Theme.key_color_red, getString(business ? R.string.StarsSubscriptionBusinessCancelledText : R.string.StarsSubscriptionBotCancelledText));
             } else if (subscription.canceled) {
-                textView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
-                ThemeBind.textColor(textView, Theme.key_color_red, resourcesProvider);
-                ThemeBind.linkTextColor(textView, Theme.key_chat_messageLinkIn, resourcesProvider);
-                textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-                textView.setText(getString(R.string.StarsSubscriptionCancelledText));
-                textView.setSingleLine(false);
-                textView.setMaxLines(4);
-                textView.setGravity(Gravity.CENTER);
-                linearLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 26, 7, 26, 15));
+                addSubscriptionInfoTextView(linearLayout, context, resourcesProvider, Theme.key_color_red, getString(R.string.StarsSubscriptionCancelledText));
 
                 if (subscription.chat_invite_hash != null || subscription.invoice_slug != null) {
                     ButtonWithCounterView button = new ButtonWithCounterView(context, true, resourcesProvider);
@@ -5139,15 +4922,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     });
                 }
             } else {
-                textView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
-                ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
-                ThemeBind.linkTextColor(textView, Theme.key_chat_messageLinkIn, resourcesProvider);
-                textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-                textView.setText(formatString(R.string.StarsSubscriptionCancelInfo, LocaleController.formatDateChat(subscription.until_date)));
-                textView.setSingleLine(false);
-                textView.setMaxLines(4);
-                textView.setGravity(Gravity.CENTER);
-                linearLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 26, 7, 26, 15));
+                addSubscriptionInfoTextView(linearLayout, context, resourcesProvider, Theme.key_windowBackgroundWhiteGrayText2, formatString(R.string.StarsSubscriptionCancelInfo, LocaleController.formatDateChat(subscription.until_date)));
 
                 ButtonWithCounterView button = new ButtonWithCounterView(context, false, resourcesProvider);
                 button.setText(getString(R.string.StarsSubscriptionCancel), false);
@@ -5183,15 +4958,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 });
             }
         } else {
-            textView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
-            ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
-            ThemeBind.linkTextColor(textView, Theme.key_chat_messageLinkIn, resourcesProvider);
-            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            textView.setText(formatString(R.string.StarsSubscriptionExpiredInfo, LocaleController.formatDateChat(subscription.until_date)));
-            textView.setSingleLine(false);
-            textView.setMaxLines(4);
-            textView.setGravity(Gravity.CENTER);
-            linearLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 26, 7, 26, 15));
+            addSubscriptionInfoTextView(linearLayout, context, resourcesProvider, Theme.key_windowBackgroundWhiteGrayText2, formatString(R.string.StarsSubscriptionExpiredInfo, LocaleController.formatDateChat(subscription.until_date)));
 
             if (subscription.chat_invite_hash != null || subscription.invoice_slug != null) {
                 ButtonWithCounterView button = new ButtonWithCounterView(context, true, resourcesProvider).setRound();
@@ -5254,12 +5021,20 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         });
 
         sheet[0].fixNavigationBar();
-        BaseFragment fragment = LaunchActivity.getSafeLastFragment();
-        if (!AndroidUtilities.isTablet() && !AndroidUtilities.hasDialogOnTop(fragment)) {
-            sheet[0].makeAttached(fragment);
-        }
-        sheet[0].show();
+        attachAndShowSheet(sheet[0]);
         return sheet[0];
+    }
+
+    private static void addSubscriptionInfoTextView(LinearLayout parent, Context context, Theme.ResourcesProvider resourcesProvider, int colorKey, CharSequence text) {
+        LinkSpanDrawable.LinksTextView textView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
+        ThemeBind.textColor(textView, colorKey, resourcesProvider);
+        ThemeBind.linkTextColor(textView, Theme.key_chat_messageLinkIn, resourcesProvider);
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        textView.setText(text);
+        textView.setSingleLine(false);
+        textView.setMaxLines(4);
+        textView.setGravity(Gravity.CENTER);
+        parent.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 26, 7, 26, 15));
     }
 
     public static BottomSheet showBoostsSheet(Context context, int currentAccount, long dialogId, TL_stories.Boost boost, Theme.ResourcesProvider resourcesProvider) {
@@ -5283,11 +5058,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         final StarParticlesView particlesView = makeParticlesView(context, 70, 0);
         topView.addView(particlesView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
-        final GLIconTextureView iconView = new GLIconTextureView(context, GLIconRenderer.DIALOG_STYLE, Icon3D.TYPE_GOLDEN_STAR);
-        iconView.mRenderer.colorKey1 = Theme.key_starsGradient1;
-        iconView.mRenderer.colorKey2 = Theme.key_starsGradient2;
-        iconView.mRenderer.updateColors();
-        iconView.setStarParticlesView(particlesView);
+        final GLIconTextureView iconView = createGoldenStarIconView(context, particlesView);
         topView.addView(iconView, LayoutHelper.createFrame(170, 170, Gravity.CENTER, 0, 32, 0, 24));
         iconView.setPaused(false);
 
@@ -5330,19 +5101,12 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 baseFragment.presentFragment(ChatActivity.of(dialogId, boost.giveaway_msg_id));
             });
         }
-        tableView.addRow(getString(R.string.BoostDate), LocaleController.formatString(R.string.formatDateAtTime, LocaleController.getInstance().getFormatterGiveawayCard().format(new Date(boost.date * 1000L)), LocaleController.getInstance().getFormatterDay().format(new Date(boost.date * 1000L))));
-        tableView.addRow(getString(R.string.BoostUntil), LocaleController.formatString(R.string.formatDateAtTime, LocaleController.getInstance().getFormatterGiveawayCard().format(new Date(boost.expires * 1000L)), LocaleController.getInstance().getFormatterDay().format(new Date(boost.expires * 1000L))));
+        tableView.addRow(getString(R.string.BoostDate), formatDateAtTime(boost.date));
+        tableView.addRow(getString(R.string.BoostUntil), formatDateAtTime(boost.expires));
 
         linearLayout.addView(tableView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 17, 16, 0));
 
-        textView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
-        ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
-        ThemeBind.linkTextColor(textView, Theme.key_chat_messageLinkIn, resourcesProvider);
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        textView.setText(AndroidUtilities.replaceSingleTag(getString(R.string.StarsTransactionTOS), () -> {
-            Browser.openUrl(context, getString(R.string.StarsTOSLink));
-        }));
-        textView.setGravity(Gravity.CENTER);
+        textView = createStarsTosTextView(context, resourcesProvider, R.string.StarsTransactionTOS);
         linearLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 14, 15, 14, 7));
 
         ButtonWithCounterView button = new ButtonWithCounterView(context, resourcesProvider);
@@ -5357,12 +5121,8 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         sheet[0].useBackgroundTopPadding = false;
 
         sheet[0].fixNavigationBar();
-        BaseFragment fragment = LaunchActivity.getSafeLastFragment();
-        if (!AndroidUtilities.isTablet() && !AndroidUtilities.hasDialogOnTop(fragment)) {
-            sheet[0].makeAttached(fragment);
-        }
         iconView.setPaused(false);
-        sheet[0].show();
+        attachAndShowSheet(sheet[0]);
         sheet[0].setOnDismissListener(() -> {
             iconView.setPaused(true);
         });
@@ -5611,212 +5371,6 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         sheets[0] = new SellGiftEnterPriceSheet(context, resourcesProvider, currentAccount, price, (a) -> whenDone.run(a, () -> sheets[0].dismiss()));
         sheets[0].show();
         return sheets[0];
-
-
-        /*final long min = MessagesController.getInstance(currentAccount).config.starsStarGiftResaleAmountMin.get();
-        final long max = MessagesController.getInstance(currentAccount).config.starsStarGiftResaleAmountMax.get();
-        final int commission = MessagesController.getInstance(currentAccount).config.starsStarGiftResaleCommissionPermille.get();
-
-        final BottomSheet.Builder b = new BottomSheet.Builder(context, false, resourcesProvider);
-        final BottomSheet[] sheet = new BottomSheet[1];
-
-        final LinearLayout linearLayout = new LinearLayout(context);
-        linearLayout.setOrientation(LinearLayout.VERTICAL);
-        linearLayout.setClipChildren(false);
-        linearLayout.setClipToPadding(false);
-        linearLayout.setPadding(dp(16), dp(16), dp(16), dp(8));
-
-        final TextView titleView = new TextView(context);
-        titleView.setTypeface(AndroidUtilities.bold());
-        titleView.setText(getString(R.string.ResellGiftTitle));
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-        titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
-        linearLayout.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 4, 0, 4, 14));
-
-        final EditTextBoldCursor editText = new EditTextBoldCursor(context);
-        final OutlineTextContainerView editTextContainer = new OutlineTextContainerView(context, resourcesProvider);
-        editTextContainer.setForceForceUseCenter(true);
-        editTextContainer.setText(getString(R.string.ResellGiftPriceTitle));
-        editTextContainer.setLeftPadding(dp(14 + 22));
-        editText.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
-        editText.setCursorSize(AndroidUtilities.dp(20));
-        editText.setCursorWidth(1.5f);
-        editText.setBackground(null);
-        editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
-        editText.setMaxLines(1);
-        int padding = AndroidUtilities.dp(16);
-        editText.setPadding(dp(6), padding, padding, padding);
-        editText.setInputType(InputType.TYPE_CLASS_NUMBER);
-        editText.setTypeface(Typeface.DEFAULT);
-        editText.setSelectAllOnFocus(true);
-        editText.setHighlightColor(Theme.getColor(Theme.key_chat_inTextSelectionHighlight, resourcesProvider));
-        editText.setHandlesColor(Theme.getColor(Theme.key_chat_TextSelectionCursor, resourcesProvider));
-        editText.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
-        editText.setOnFocusChangeListener((v, hasFocus) -> editTextContainer.animateSelection(hasFocus, !TextUtils.isEmpty(editText.getText())));
-        LinearLayout editTextLayout = new LinearLayout(context);
-        editTextLayout.setOrientation(LinearLayout.HORIZONTAL);
-        ImageView starImage = new ImageView(context);
-        starImage.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        starImage.setImageResource(R.drawable.star_small_inner);
-        editTextLayout.addView(starImage, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, Gravity.LEFT | Gravity.CENTER_VERTICAL, 14, 0, 0, 0));
-        editTextLayout.addView(editText, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1, Gravity.FILL));
-        editTextContainer.attachEditText(editText);
-        editTextContainer.addView(editTextLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
-        linearLayout.addView(editTextContainer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-//
-//        TextView subPriceView = new TextView(context);
-//        subPriceView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-//        subPriceView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText3));
-//        editTextContainer.addView(subPriceView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.RIGHT, 0, 0, 14, 0));
-
-        final FrameLayout frameLayout = new FrameLayout(context);
-        linearLayout.addView(frameLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 14, 3, 14, 21));
-
-        final LinkSpanDrawable.LinksTextView infoView = new LinkSpanDrawable.LinksTextView(context);
-        infoView.setText(AndroidUtilities.replaceTags(LocaleController.formatPluralStringComma("ResellGiftInfo", (int) (min * (commission / 1000.0f)))));
-        infoView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-        infoView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
-        infoView.setLinkTextColor(Theme.getColor(Theme.key_chat_messageLinkIn, resourcesProvider));
-        infoView.setGravity(Gravity.LEFT);
-        frameLayout.addView(infoView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.CENTER_VERTICAL));
-
-        final LinkSpanDrawable.LinksTextView dollarsView = new LinkSpanDrawable.LinksTextView(context);
-//        dollarsView.setText(AndroidUtilities.replaceTags(LocaleController.formatPluralStringComma("ResellGiftInfo", (int) (min * (commission / 1000.0f)))));
-        dollarsView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-        dollarsView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
-        dollarsView.setLinkTextColor(Theme.getColor(Theme.key_chat_messageLinkIn, resourcesProvider));
-        dollarsView.setGravity(Gravity.RIGHT);
-        frameLayout.addView(dollarsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
-
-        ButtonWithCounterView button = new ButtonWithCounterView(context, resourcesProvider);
-        button.setText(getString(R.string.ResellGiftButton), false);
-        linearLayout.addView(button, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
-
-        b.setCustomView(linearLayout);
-        sheet[0] = b.create();
-
-        editText.setText(Long.toString(amount));
-        dollarsView.setAlpha(1.0f);
-        dollarsView.setText("≈" + BillingController.getInstance().formatCurrency((long) (amount * (commission / 1000.0f) / 1000.0 * MessagesController.getInstance(UserConfig.selectedAccount).config.starsUsdWithdrawRate1000.get()), "USD"));
-
-        editText.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            private boolean ignore;
-            private int shakeDp = 2;
-            @Override
-            public void afterTextChanged(Editable s) {
-                if (ignore) return;
-
-                long input_stars;
-                try {
-                    input_stars = TextUtils.isEmpty(s) ? 0 : Long.parseLong(s.toString());
-                    if (input_stars > max) {
-                        ignore = true;
-                        editText.setText(Long.toString(input_stars = max));
-                        editText.setSelection(editText.getText().length());
-                        AndroidUtilities.shakeViewSpring(editTextContainer, shakeDp = -shakeDp);
-                    }
-                } catch (Exception e) {
-                    ignore = true;
-                    editText.setText(Long.toString(input_stars = min));
-                    editText.setSelection(editText.getText().length());
-                }
-                ignore = false;
-
-                button.setEnabled(input_stars >= min && input_stars <= max);
-                if (input_stars < min) {
-                    infoView.setTextColor(Theme.getColor(Theme.key_text_RedRegular, resourcesProvider));
-                    infoView.setText(AndroidUtilities.replaceTags(LocaleController.formatPluralStringComma("ResellGiftInfoMin", (int) min)));
-                } else {
-                    infoView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
-                    infoView.setText(AndroidUtilities.replaceTags(LocaleController.formatPluralStringComma("ResellGiftInfo", (int) (input_stars * (commission / 1000.0f)))));
-                }
-
-                editTextContainer.animateSelection(editText.isFocused(), !TextUtils.isEmpty(editText.getText()));
-
-                if (input_stars < min) {
-                    dollarsView.animate().alpha(0).start();
-                    dollarsView.setText("");
-                } else {
-                    dollarsView.animate().alpha(1f).start();
-                    dollarsView.setText("≈" + BillingController.getInstance().formatCurrency((long) (input_stars * (commission / 1000.0f) / 1000.0 * MessagesController.getInstance(UserConfig.selectedAccount).config.starsUsdWithdrawRate1000.get()), "USD"));
-                }
-            }
-        });
-
-        final boolean[] loading = new boolean[] { false };
-        editText.setOnEditorActionListener((textView, i, keyEvent) -> {
-            if (i == EditorInfo.IME_ACTION_NEXT) {
-                if (loading[0]) return true;
-                if (whenDone != null) {
-                    button.setLoading(loading[0] = true);
-                    long price;
-                    try {
-                        price = Long.parseLong(editText.getText().toString());
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                        AndroidUtilities.shakeViewSpring(editTextContainer);
-                        return true;
-                    }
-                    if (price < min) {
-                        AndroidUtilities.shakeViewSpring(editTextContainer);
-                        return true;
-                    }
-                    whenDone.run(AmountUtils.Amount.fromDecimal(price, AmountUtils.Currency.STARS), () -> {
-                        sheet[0].dismiss();
-                    });
-                } else {
-                    sheet[0].dismiss();
-                }
-                return true;
-            }
-            return false;
-        });
-        button.setOnClickListener(v -> {
-            if (loading[0]) return;
-            if (whenDone != null) {
-                button.setLoading(loading[0] = true);
-                long price;
-                try {
-                    price = Long.parseLong(editText.getText().toString());
-                } catch (Exception e) {
-                    FileLog.e(e);
-                    AndroidUtilities.shakeViewSpring(editTextContainer);
-                    return;
-                }
-                if (price < min) {
-                    AndroidUtilities.shakeViewSpring(editTextContainer);
-                    return;
-                }
-                whenDone.run(AmountUtils.Amount.fromDecimal(price, AmountUtils.Currency.STARS), () -> {
-                    sheet[0].dismiss();
-                });
-            } else {
-                sheet[0].dismiss();
-            }
-        });
-
-        sheet[0].fixNavigationBar();
-        sheet[0].show();
-
-        BaseFragment lastFragment = LaunchActivity.getLastFragment();
-        boolean keyboardVisible = false;
-        if (lastFragment instanceof ChatActivity) {
-            keyboardVisible = ((ChatActivity) lastFragment).needEnterText();
-        }
-        AndroidUtilities.runOnUIThread(() -> {
-            sheet[0].setFocusable(true);
-            editText.requestFocus();
-            AndroidUtilities.runOnUIThread(() -> AndroidUtilities.showKeyboard(editText));
-        }, keyboardVisible ? 200 : 80);
-
-        return sheet[0];*/
     }
 
     public static void setGiftImage(ImageReceiver imageReceiver, TLRPC.Document document, int size) {
@@ -5903,12 +5457,16 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         });
 
         sheet[0].fixNavigationBar();
-        BaseFragment fragment = LaunchActivity.getSafeLastFragment();
-        if (!AndroidUtilities.isTablet() && !AndroidUtilities.hasDialogOnTop(fragment)) {
-            sheet[0].makeAttached(fragment);
-        }
-        sheet[0].show();
+        attachAndShowSheet(sheet[0]);
         return sheet[0];
+    }
+
+    private static void setGiftAvailabilityText(TextView rowTextView, TL_stars.StarGift gift) {
+        if (gift instanceof TL_stars.TL_starGiftUnique) {
+            rowTextView.setText(gift.availability_remains <= 0 ? formatPluralStringComma("Gift2QuantityIssuedNone", gift.availability_total) : formatPluralStringComma("Gift2QuantityIssued1", gift.availability_issued) + formatPluralStringComma("Gift2QuantityIssued2", gift.availability_total));
+        } else {
+            rowTextView.setText(gift.availability_remains <= 0 ? formatPluralStringComma("Gift2Availability2ValueNone", gift.availability_total) : formatPluralStringComma("Gift2Availability4Value", gift.availability_remains, LocaleController.formatNumber(gift.availability_total, ',')));
+        }
     }
 
     public static void addAvailabilityRow(TableView tableView, int currentAccount, TL_stars.StarGift gift, Theme.ResourcesProvider resourcesProvider) {
@@ -5925,18 +5483,10 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         if (!gift.sold_out) {
             StarsController.getInstance(currentAccount).getStarGift(gift.id, remoteGift -> {
                 if (remoteGift == null) return;
-                if (remoteGift instanceof TL_stars.TL_starGiftUnique) {
-                    rowTextView.setText(remoteGift.availability_remains <= 0 ? formatPluralStringComma("Gift2QuantityIssuedNone", remoteGift.availability_total) : formatPluralStringComma("Gift2QuantityIssued1", remoteGift.availability_issued) + formatPluralStringComma("Gift2QuantityIssued2", remoteGift.availability_total));
-                } else {
-                    rowTextView.setText(remoteGift.availability_remains <= 0 ? formatPluralStringComma("Gift2Availability2ValueNone", remoteGift.availability_total) : formatPluralStringComma("Gift2Availability4Value", remoteGift.availability_remains, LocaleController.formatNumber(remoteGift.availability_total, ',')));
-                }
+                setGiftAvailabilityText(rowTextView, remoteGift);
             });
         } else {
-            if (gift instanceof TL_stars.TL_starGiftUnique) {
-                rowTextView.setText(gift.availability_remains <= 0 ? formatPluralStringComma("Gift2QuantityIssuedNone", gift.availability_total) : formatPluralStringComma("Gift2QuantityIssued1", gift.availability_issued) + formatPluralStringComma("Gift2QuantityIssued2", gift.availability_total));
-            } else {
-                rowTextView.setText(gift.availability_remains <= 0 ? formatPluralStringComma("Gift2Availability2ValueNone", gift.availability_total) : formatPluralStringComma("Gift2Availability4Value", gift.availability_remains, LocaleController.formatNumber(gift.availability_total, ',')));
-            }
+            setGiftAvailabilityText(rowTextView, gift);
         }
     }
 
@@ -5994,6 +5544,36 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         return formatStarsAmount(starsAmount, 0.777f, ',');
     }
     private static DecimalFormat floatFormat;
+
+    private static long adjustStarsAmountWithNanos(TL_stars.StarsAmount starsAmount) {
+        return starsAmount.amount + (starsAmount.nanos < 0 && starsAmount.amount > 0 ? -1 : (starsAmount.nanos > 0 && starsAmount.amount < 0 ? +1 : 0));
+    }
+
+    private static boolean isStarsAmountNegative(TL_stars.StarsAmount starsAmount) {
+        return starsAmount.amount == 0 ? starsAmount.nanos < 0 : starsAmount.amount < 0;
+    }
+
+    private static void appendFormattedTon(SpannableStringBuilder ssb, long amount, float relativeSize) {
+        if (floatFormat == null)
+            floatFormat = new DecimalFormat("0.################", new DecimalFormatSymbols(Locale.US));
+        String str = floatFormat.format(amount / 1_000_000_000.0);
+        ssb.append(str);
+        int index;
+        if ((index = str.indexOf(".")) >= 0) {
+            ssb.setSpan(new RelativeSizeSpan(relativeSize), index, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+    }
+
+    private static void appendFormattedNanos(SpannableStringBuilder ssb, int nanos, float relativeSize) {
+        String str = floatFormat.format((nanos < 0 ? 1e9 + nanos : nanos) / 1e9d);
+        int index;
+        if ((index = str.indexOf(".")) >= 0) {
+            int fromIndex = ssb.length();
+            ssb.append(str.substring(index));
+            ssb.setSpan(new RelativeSizeSpan(relativeSize), fromIndex + 1, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+    }
+
     public static CharSequence formatStarsAmount(TL_stars.StarsAmount starsAmount, float relativeSize, char symbol) {
         if (floatFormat == null)
             floatFormat = new DecimalFormat("0.###", new DecimalFormatSymbols(Locale.US));
@@ -6010,19 +5590,11 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 ssb.append((starsAmount.negative() ? "-" : "") + LocaleController.formatNumber(Math.abs(starsAmount.amount / 1_000_000_000L), symbol));
             }
         } else {
-            final long amount = starsAmount.amount + (starsAmount.nanos < 0 && starsAmount.amount > 0 ? -1 : (starsAmount.nanos > 0 && starsAmount.amount < 0 ? +1 : 0));
-            final boolean negative = starsAmount.amount == 0 ? starsAmount.nanos < 0 : starsAmount.amount < 0;
+            final long amount = adjustStarsAmountWithNanos(starsAmount);
+            final boolean negative = isStarsAmountNegative(starsAmount);
+            ssb.append((negative ? "-" : "") + LocaleController.formatNumber(Math.abs(amount), symbol));
             if (starsAmount.nanos != 0) {
-                ssb.append((negative ? "-" : "") + LocaleController.formatNumber(Math.abs(amount), symbol));
-                String str = floatFormat.format((starsAmount.nanos < 0 ? 1e9 + starsAmount.nanos : starsAmount.nanos) / 1e9d);
-                int index;
-                if ((index = str.indexOf(".")) >= 0) {
-                    int fromIndex = ssb.length();
-                    ssb.append(str.substring(index));
-                    ssb.setSpan(new RelativeSizeSpan(relativeSize), fromIndex + 1, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                }
-            } else {
-                ssb.append((negative ? "-" : "") + LocaleController.formatNumber(Math.abs(amount), symbol));
+                appendFormattedNanos(ssb, starsAmount.nanos, relativeSize);
             }
         }
         return ssb;
@@ -6033,19 +5605,14 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
     }
 
     public static CharSequence formatStarsAmountShort(TL_stars.StarsAmount starsAmount, float relativeSize, char symbol) {
-        if (floatFormat == null)
-            floatFormat = new DecimalFormat("0.################", new DecimalFormatSymbols(Locale.US));
         SpannableStringBuilder ssb = new SpannableStringBuilder();
         if (starsAmount instanceof TL_stars.TL_starsTonAmount) {
-            String str = floatFormat.format(starsAmount.amount / 1_000_000_000.0);
-            ssb.append(str);
-            int index;
-            if ((index = str.indexOf(".")) >= 0) {
-                ssb.setSpan(new RelativeSizeSpan(relativeSize), index, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
+            appendFormattedTon(ssb, starsAmount.amount, relativeSize);
         } else {
-            final long amount = starsAmount.amount + (starsAmount.nanos < 0 && starsAmount.amount > 0 ? -1 : (starsAmount.nanos > 0 && starsAmount.amount < 0 ? +1 : 0));
-            final boolean negative = starsAmount.amount == 0 ? starsAmount.nanos < 0 : starsAmount.amount < 0;
+            if (floatFormat == null)
+                floatFormat = new DecimalFormat("0.################", new DecimalFormatSymbols(Locale.US));
+            final long amount = adjustStarsAmountWithNanos(starsAmount);
+            final boolean negative = isStarsAmountNegative(starsAmount);
             if (Math.abs(amount) <= 1000 && starsAmount.nanos != 0) {
                 ssb.append((negative ? "-" : "") + LocaleController.formatNumber(Math.abs(amount), symbol));
                 String str = floatFormat.format((starsAmount.nanos < 0 ? 1e9 + starsAmount.nanos : starsAmount.nanos) / 1e9d);
@@ -6074,28 +5641,15 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
     public static CharSequence formatStarsAmountString(TL_stars.StarsAmount starsAmount, float relativeSize, char symbol) {
         SpannableStringBuilder ssb = new SpannableStringBuilder();
         if (starsAmount instanceof TL_stars.TL_starsTonAmount) {
-            if (floatFormat == null)
-                floatFormat = new DecimalFormat("0.################", new DecimalFormatSymbols(Locale.US));
-            String str = floatFormat.format(starsAmount.amount / 1_000_000_000.0);
-            ssb.append(str);
-            int index;
-            if ((index = str.indexOf(".")) >= 0) {
-                ssb.setSpan(new RelativeSizeSpan(relativeSize), index, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
+            appendFormattedTon(ssb, starsAmount.amount, relativeSize);
         } else {
-            final long amount = starsAmount.amount + (starsAmount.nanos < 0 && starsAmount.amount > 0 ? -1 : (starsAmount.nanos > 0 && starsAmount.amount < 0 ? +1 : 0));
-            final boolean negative = starsAmount.amount == 0 ? starsAmount.nanos < 0 : starsAmount.amount < 0;
+            final long amount = adjustStarsAmountWithNanos(starsAmount);
+            final boolean negative = isStarsAmountNegative(starsAmount);
             if (starsAmount.nanos != 0) {
                 ssb.append((negative ? "-" : "") + LocaleController.formatNumber(Math.abs(amount), symbol));
                 if (floatFormat == null)
                     floatFormat = new DecimalFormat("0.################", new DecimalFormatSymbols(Locale.US));
-                String str = floatFormat.format((starsAmount.nanos < 0 ? 1e9 + starsAmount.nanos : starsAmount.nanos) / 1e9d);
-                int index;
-                if ((index = str.indexOf(".")) >= 0) {
-                    int fromIndex = ssb.length();
-                    ssb.append(str.substring(index));
-                    ssb.setSpan(new RelativeSizeSpan(relativeSize), fromIndex + 1, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                }
+                appendFormattedNanos(ssb, starsAmount.nanos, relativeSize);
                 ssb.append(" ").append(getString(R.string.StarsNano));
             } else {
                 ssb.append(formatPluralStringComma("Stars", (int) starsAmount.amount));
