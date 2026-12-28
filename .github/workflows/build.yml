@@ -71,7 +71,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: TMessagesProj/.cxx
-          key: cxx-arm64-${{ hashFiles('TMessagesProj/jni/**', 'TMessagesProj/build.gradle') }}
+          key: cxx-arm64-${{ hashFiles('TMessagesProj/jni/CMakeLists.txt', 'TMessagesProj/build.gradle') }}
           restore-keys: |
             cxx-arm64-
 
