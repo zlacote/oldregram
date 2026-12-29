@@ -1063,6 +1063,19 @@ public class EmojiView extends FrameLayout implements
             }
         }
 
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            if (delayedToggle != null) {
+                AndroidUtilities.cancelRunOnUIThread(delayedToggle);
+                delayedToggle = null;
+            }
+            if (inputBoxGradientAnimator != null) {
+                inputBoxGradientAnimator.cancel();
+                inputBoxGradientAnimator = null;
+            }
+        }
+
         private boolean isprogress;
         public void showProgress(boolean progress) {
             isprogress = progress;
@@ -1511,6 +1524,16 @@ public class EmojiView extends FrameLayout implements
                     backAnimator.setDuration(350);
                     backAnimator.start();
                 }
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            if (backAnimator != null) {
+                backAnimator.removeAllListeners();
+                backAnimator.cancel();
+                backAnimator = null;
             }
         }
 
@@ -3972,6 +3995,10 @@ public class EmojiView extends FrameLayout implements
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
             NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.groupStickersDidLoad);
+            if (stateAnimator != null) {
+                stateAnimator.cancel();
+                stateAnimator = null;
+            }
         }
 
         private Paint dividerPaint;
@@ -5681,20 +5708,21 @@ public class EmojiView extends FrameLayout implements
         final int iconFilterColor = glassDesign ? getGlassIconColor(0.6f) : getThemedColor(Theme.key_chat_emojiPanelBackspace);
         final boolean iconFilterChanged = iconFilterColor != lastIconFilterColor;
         lastIconFilterColor = iconFilterColor;
+        final PorterDuffColorFilter iconFilter = iconFilterChanged ? new PorterDuffColorFilter(iconFilterColor, PorterDuff.Mode.MULTIPLY) : null;
         if (backspaceButton != null) {
-            if (iconFilterChanged) {
-                backspaceButton.setColorFilter(new PorterDuffColorFilter(iconFilterColor, PorterDuff.Mode.MULTIPLY));
+            if (iconFilter != null) {
+                backspaceButton.setColorFilter(iconFilter);
             }
             if (emojiSearchField == null) {
                 Theme.setSelectorDrawableColor(backspaceButton.getBackground(), getThemedColor(Theme.key_chat_emojiPanelBackground), false);
                 Theme.setSelectorDrawableColor(backspaceButton.getBackground(), getThemedColor(Theme.key_chat_emojiPanelBackground), true);
             }
         }
-        if (stickerSettingsButton != null && iconFilterChanged) {
-            stickerSettingsButton.setColorFilter(new PorterDuffColorFilter(iconFilterColor, PorterDuff.Mode.MULTIPLY));
+        if (stickerSettingsButton != null && iconFilter != null) {
+            stickerSettingsButton.setColorFilter(iconFilter);
         }
-        if (searchButton != null && iconFilterChanged) {
-            searchButton.setColorFilter(new PorterDuffColorFilter(iconFilterColor, PorterDuff.Mode.MULTIPLY));
+        if (searchButton != null && iconFilter != null) {
+            searchButton.setColorFilter(iconFilter);
         }
         if (mediaBanTooltip != null) {
             if (mediaBanTooltip.getBackground() instanceof ShapeDrawable) {
@@ -5971,7 +5999,37 @@ public class EmojiView extends FrameLayout implements
         return currentPage;
     }
 
+    private void cancelPendingCallbacksAndAnimators() {
+        AndroidUtilities.cancelRunOnUIThread(checkExpandStickerTabsRunnable);
+        AndroidUtilities.cancelRunOnUIThread(updateStickersLoadedDelayed);
+        if (hideStickersBan != null) {
+            AndroidUtilities.cancelRunOnUIThread(hideStickersBan);
+            hideStickersBan = null;
+        }
+        if (backspaceButtonAnimation != null) {
+            backspaceButtonAnimation.cancel();
+            backspaceButtonAnimation = null;
+        }
+        if (stickersButtonAnimation != null) {
+            stickersButtonAnimation.cancel();
+            stickersButtonAnimation = null;
+        }
+        if (emojiTabShadowAnimator != null) {
+            emojiTabShadowAnimator.cancel();
+            emojiTabShadowAnimator = null;
+        }
+        if (searchAnimation != null) {
+            searchAnimation.cancel();
+            searchAnimation = null;
+        }
+        if (showStickersBanAnimator != null) {
+            showStickersBanAnimator.cancel();
+            showStickersBanAnimator = null;
+        }
+    }
+
     public void onDestroy() {
+        cancelPendingCallbacksAndAnimators();
         if (observersGroup != null) {
             observersGroup.removeAllObservers();
             observersGroup = null;
@@ -5986,6 +6044,7 @@ public class EmojiView extends FrameLayout implements
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        cancelPendingCallbacksAndAnimators();
         if (colorPickerView != null && colorPickerView.isShowing()) {
             colorPickerView.dismiss();
         }
@@ -6337,12 +6396,15 @@ public class EmojiView extends FrameLayout implements
                 @Override
                 protected void onDraw(Canvas canvas) {
                     super.onDraw(canvas);
-                    if (!emoji) {
-                        TLRPC.StickerSetCovered set = (TLRPC.StickerSetCovered) getTag();
-                        if (MediaDataController.getInstance(currentAccount).isStickerPackUnread(emoji, set.set.id) && dotPaint != null) {
-                            int x = canvas.getWidth() - AndroidUtilities.dp(8);
-                            int y = AndroidUtilities.dp(14);
-                            canvas.drawCircle(x, y, AndroidUtilities.dp(3), dotPaint);
+                    if (!emoji && dotPaint != null) {
+                        Object tag = getTag();
+                        if (tag instanceof TLRPC.StickerSetCovered) {
+                            TLRPC.StickerSetCovered set = (TLRPC.StickerSetCovered) tag;
+                            if (set.set != null && MediaDataController.getInstance(currentAccount).isStickerPackUnread(emoji, set.set.id)) {
+                                int x = canvas.getWidth() - AndroidUtilities.dp(8);
+                                int y = AndroidUtilities.dp(14);
+                                canvas.drawCircle(x, y, AndroidUtilities.dp(3), dotPaint);
+                            }
                         }
                     }
                 }

@@ -48,6 +48,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
@@ -56,6 +57,31 @@ import java.util.regex.Pattern;
 public class ContactsController extends BaseController {
 
     private static final Pattern PHONE_PATTERN = Pattern.compile(".*(\\+[0-9 \\-]+).*");
+    private static final HashMap<String, String> sectionsToReplace = new HashMap<>(24);
+
+    static {
+        sectionsToReplace.put("À", "A");
+        sectionsToReplace.put("Á", "A");
+        sectionsToReplace.put("Ä", "A");
+        sectionsToReplace.put("Ù", "U");
+        sectionsToReplace.put("Ú", "U");
+        sectionsToReplace.put("Ü", "U");
+        sectionsToReplace.put("Ì", "I");
+        sectionsToReplace.put("Í", "I");
+        sectionsToReplace.put("Ï", "I");
+        sectionsToReplace.put("È", "E");
+        sectionsToReplace.put("É", "E");
+        sectionsToReplace.put("Ê", "E");
+        sectionsToReplace.put("Ë", "E");
+        sectionsToReplace.put("Ò", "O");
+        sectionsToReplace.put("Ó", "O");
+        sectionsToReplace.put("Ö", "O");
+        sectionsToReplace.put("Ç", "C");
+        sectionsToReplace.put("Ñ", "N");
+        sectionsToReplace.put("Ÿ", "Y");
+        sectionsToReplace.put("Ý", "Y");
+        sectionsToReplace.put("Ţ", "Y");
+    }
 
     private Account systemAccount;
     private boolean loadingContacts;
@@ -71,7 +97,6 @@ public class ContactsController extends BaseController {
     private ArrayList<Long> delayedContactsUpdate = new ArrayList<>();
     private String inviteLink;
     private boolean updatingInviteLink;
-    private HashMap<String, String> sectionsToReplace = new HashMap<>();
 
     private int loadingGlobalSettings;
     private int loadingDeleteInfo;
@@ -146,10 +171,11 @@ public class ContactsController extends BaseController {
 
     private static Locale cachedCollatorLocale;
     private static Collator cachedCollator;
-    public static Collator getLocaleCollator() {
-        if (cachedCollator == null || cachedCollatorLocale != Locale.getDefault()) {
+    public static synchronized Collator getLocaleCollator() {
+        Locale currentLocale = Locale.getDefault();
+        if (cachedCollator == null || !currentLocale.equals(cachedCollatorLocale)) {
             try {
-                cachedCollator = Collator.getInstance(cachedCollatorLocale = Locale.getDefault());
+                cachedCollator = Collator.getInstance(cachedCollatorLocale = currentLocale);
                 cachedCollator.setStrength(Collator.SECONDARY);
             } catch (Exception e) {
                 FileLog.e(e, true);
@@ -272,28 +298,6 @@ public class ContactsController extends BaseController {
             reloadContactsStatuses();
         }
 
-        sectionsToReplace.put("À", "A");
-        sectionsToReplace.put("Á", "A");
-        sectionsToReplace.put("Ä", "A");
-        sectionsToReplace.put("Ù", "U");
-        sectionsToReplace.put("Ú", "U");
-        sectionsToReplace.put("Ü", "U");
-        sectionsToReplace.put("Ì", "I");
-        sectionsToReplace.put("Í", "I");
-        sectionsToReplace.put("Ï", "I");
-        sectionsToReplace.put("È", "E");
-        sectionsToReplace.put("É", "E");
-        sectionsToReplace.put("Ê", "E");
-        sectionsToReplace.put("Ë", "E");
-        sectionsToReplace.put("Ò", "O");
-        sectionsToReplace.put("Ó", "O");
-        sectionsToReplace.put("Ö", "O");
-        sectionsToReplace.put("Ç", "C");
-        sectionsToReplace.put("Ñ", "N");
-        sectionsToReplace.put("Ÿ", "Y");
-        sectionsToReplace.put("Ý", "Y");
-        sectionsToReplace.put("Ţ", "Y");
-
         if (instance == 0) {
             Utilities.globalQueue.postRunnable(() -> {
                 try {
@@ -360,19 +364,17 @@ public class ContactsController extends BaseController {
             updatingInviteLink = true;
             TLRPC.TL_help_getInviteText req = new TLRPC.TL_help_getInviteText();
             getConnectionsManager().sendRequest(req, (response, error) -> {
-                if (response != null) {
-                    final TLRPC.TL_help_inviteText res = (TLRPC.TL_help_inviteText) response;
-                    if (res.message.length() != 0) {
-                        AndroidUtilities.runOnUIThread(() -> {
-                            updatingInviteLink = false;
-                            SharedPreferences preferences1 = MessagesController.getMainSettings(currentAccount);
-                            SharedPreferences.Editor editor = preferences1.edit();
-                            editor.putString("invitelink", inviteLink = res.message);
-                            editor.putInt("invitelinktime", (int) (System.currentTimeMillis() / 1000));
-                            editor.commit();
-                        });
+                final String message = response instanceof TLRPC.TL_help_inviteText ? ((TLRPC.TL_help_inviteText) response).message : null;
+                AndroidUtilities.runOnUIThread(() -> {
+                    updatingInviteLink = false;
+                    if (!TextUtils.isEmpty(message)) {
+                        SharedPreferences preferences1 = MessagesController.getMainSettings(currentAccount);
+                        SharedPreferences.Editor editor = preferences1.edit();
+                        editor.putString("invitelink", inviteLink = message);
+                        editor.putInt("invitelinktime", (int) (System.currentTimeMillis() / 1000));
+                        editor.apply();
                     }
-                }
+                });
             }, ConnectionsManager.RequestFlagFailOnServerErrors);
         }
     }
@@ -390,36 +392,37 @@ public class ContactsController extends BaseController {
         }
     }
 
+    private void removeUnknownAppAccounts(AccountManager am, boolean updateSystemAccount) {
+        Account[] accounts = am.getAccountsByType(AyuConstants.BUILD_ORIGINAL_PACKAGE);
+        for (int a = 0; a < accounts.length; a++) {
+            Account acc = accounts[a];
+            boolean found = false;
+            for (int b = 0; b < UserConfig.MAX_ACCOUNT_COUNT; b++) {
+                TLRPC.User user = UserConfig.getInstance(b).getCurrentUser();
+                if (user != null && acc.name.equals(String.valueOf(user.id))) {
+                    if (updateSystemAccount && b == currentAccount) {
+                        systemAccount = acc;
+                    }
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                try {
+                    am.removeAccount(acc, null, null);
+                } catch (Exception ignore) {
+
+                }
+            }
+        }
+    }
+
     public void checkAppAccount() {
         systemAccount = null;
         Utilities.globalQueue.postRunnable(() -> {
             AccountManager am = AccountManager.get(ApplicationLoader.applicationContext);
             try {
-                Account[] accounts = am.getAccountsByType(AyuConstants.BUILD_ORIGINAL_PACKAGE);
-                for (int a = 0; a < accounts.length; a++) {
-                    Account acc = accounts[a];
-                    boolean found = false;
-                    for (int b = 0; b < UserConfig.MAX_ACCOUNT_COUNT; b++) {
-                        TLRPC.User user = UserConfig.getInstance(b).getCurrentUser();
-                        if (user != null) {
-                            if (acc.name.equals("" + user.id)) {
-                                if (b == currentAccount) {
-                                    systemAccount = acc;
-                                }
-                                found = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (!found) {
-                        try {
-                            am.removeAccount(accounts[a], null, null);
-                        } catch (Exception ignore) {
-
-                        }
-                    }
-
-                }
+                removeUnknownAppAccounts(am, true);
             } catch (Throwable ignore) {
 
             }
@@ -427,7 +430,7 @@ public class ContactsController extends BaseController {
                 readContacts();
                 if (systemAccount == null) {
                     try {
-                        systemAccount = new Account("" + getUserConfig().getClientUserId(), AyuConstants.BUILD_ORIGINAL_PACKAGE);
+                        systemAccount = new Account(String.valueOf(getUserConfig().getClientUserId()), AyuConstants.BUILD_ORIGINAL_PACKAGE);
                         am.addAccountExplicitly(systemAccount, "", null);
                     } catch (Exception ignore) {
 
@@ -441,27 +444,7 @@ public class ContactsController extends BaseController {
         try {
             systemAccount = null;
             AccountManager am = AccountManager.get(ApplicationLoader.applicationContext);
-            Account[] accounts = am.getAccountsByType(AyuConstants.BUILD_ORIGINAL_PACKAGE);
-            for (int a = 0; a < accounts.length; a++) {
-                Account acc = accounts[a];
-                boolean found = false;
-                for (int b = 0; b < UserConfig.MAX_ACCOUNT_COUNT; b++) {
-                    TLRPC.User user = UserConfig.getInstance(b).getCurrentUser();
-                    if (user != null) {
-                        if (acc.name.equals("" + user.id)) {
-                            found = true;
-                            break;
-                        }
-                    }
-                }
-                if (!found) {
-                    try {
-                        am.removeAccount(accounts[a], null, null);
-                    } catch (Exception ignore) {
-
-                    }
-                }
-            }
+            removeUnknownAppAccounts(am, false);
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -581,9 +564,12 @@ public class ContactsController extends BaseController {
             ContentResolver cr = ApplicationLoader.applicationContext.getContentResolver();
             try (Cursor pCur = cr.query(ContactsContract.RawContacts.CONTENT_URI, new String[]{ContactsContract.RawContacts.VERSION}, null, null, null)) {
                 if (pCur != null) {
+                    int versionCol = pCur.getColumnIndex(ContactsContract.RawContacts.VERSION);
                     StringBuilder currentVersion = new StringBuilder();
-                    while (pCur.moveToNext()) {
-                        currentVersion.append(pCur.getString(pCur.getColumnIndex(ContactsContract.RawContacts.VERSION)));
+                    if (versionCol >= 0) {
+                        while (pCur.moveToNext()) {
+                            currentVersion.append(pCur.getString(versionCol));
+                        }
                     }
                     String newContactsVersion = currentVersion.toString();
                     if (lastContactsVersions.length() != 0 && !lastContactsVersions.equals(newContactsVersion)) {
@@ -654,7 +640,7 @@ public class ContactsController extends BaseController {
             ContentResolver cr = ApplicationLoader.applicationContext.getContentResolver();
 
             HashMap<String, Contact> shortContacts = new HashMap<>();
-            ArrayList<String> idsArr = new ArrayList<>();
+            HashSet<String> idsSet = new HashSet<>();
             pCur = cr.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, projectionPhones, null, null, null);
 
             long time = System.currentTimeMillis();
@@ -685,6 +671,9 @@ public class ContactsController extends BaseController {
                         }
 
                         String lookup_key = pCur.getString(0);
+                        if (lookup_key == null) {
+                            continue;
+                        }
                         escaper.setLength(0);
                         DatabaseUtils.appendEscapedSQLString(escaper, lookup_key);
                         String key = escaper.toString();
@@ -694,8 +683,8 @@ public class ContactsController extends BaseController {
                             if (!existingContact.isGoodProvider && !accountType.equals(existingContact.provider)) {
                                 escaper.setLength(0);
                                 DatabaseUtils.appendEscapedSQLString(escaper, existingContact.key);
-                                idsArr.remove(escaper.toString());
-                                idsArr.add(key);
+                                idsSet.remove(escaper.toString());
+                                idsSet.add(key);
                                 existingContact.key = lookup_key;
                                 existingContact.isGoodProvider = isGoodAccountType;
                                 existingContact.provider = accountType;
@@ -703,9 +692,7 @@ public class ContactsController extends BaseController {
                             continue;
                         }
 
-                        if (!idsArr.contains(key)) {
-                            idsArr.add(key);
-                        }
+                        idsSet.add(key);
 
                         int type = pCur.getInt(2);
                         Contact contact = contactsMap.get(lookup_key);
@@ -765,42 +752,28 @@ public class ContactsController extends BaseController {
                 }
                 pCur = null;
             }
-            String ids = TextUtils.join(",", idsArr);
+            if (!idsSet.isEmpty()) {
+                String ids = TextUtils.join(",", idsSet);
 
-            pCur = cr.query(ContactsContract.Data.CONTENT_URI, projectionNames, ContactsContract.CommonDataKinds.StructuredName.LOOKUP_KEY + " IN (" + ids + ") AND " + ContactsContract.Data.MIMETYPE + " = '" + ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE + "'", null, null);
-            if (pCur != null) {
-                while (pCur.moveToNext()) {
-                    String lookup_key = pCur.getString(0);
-                    String fname = pCur.getString(1);
-                    String sname = pCur.getString(2);
-                    String mname = pCur.getString(3);
-                    Contact contact = contactsMap != null ? contactsMap.get(lookup_key) : null;
-                    if (contact != null && !contact.namesFilled) {
-                        if (contact.isGoodProvider) {
-                            if (fname != null) {
-                                contact.first_name = fname;
-                            } else {
-                                contact.first_name = "";
-                            }
-                            if (sname != null) {
-                                contact.last_name = sname;
-                            } else {
-                                contact.last_name = "";
-                            }
-                            if (!TextUtils.isEmpty(mname)) {
-                                if (!TextUtils.isEmpty(contact.first_name)) {
-                                    contact.first_name += " " + mname;
-                                } else {
-                                    contact.first_name = mname;
-                                }
-                            }
-                        } else {
-                            if (!isNotValidNameString(fname) && (contact.first_name.contains(fname) || fname.contains(contact.first_name)) ||
-                                    !isNotValidNameString(sname) && (contact.last_name.contains(sname) || fname.contains(contact.last_name))) {
+                pCur = cr.query(ContactsContract.Data.CONTENT_URI, projectionNames, ContactsContract.CommonDataKinds.StructuredName.LOOKUP_KEY + " IN (" + ids + ") AND " + ContactsContract.Data.MIMETYPE + " = '" + ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE + "'", null, null);
+                if (pCur != null) {
+                    while (pCur.moveToNext()) {
+                        String lookup_key = pCur.getString(0);
+                        String fname = pCur.getString(1);
+                        String sname = pCur.getString(2);
+                        String mname = pCur.getString(3);
+                        Contact contact = contactsMap != null ? contactsMap.get(lookup_key) : null;
+                        if (contact != null && !contact.namesFilled) {
+                            if (contact.isGoodProvider) {
                                 if (fname != null) {
                                     contact.first_name = fname;
                                 } else {
                                     contact.first_name = "";
+                                }
+                                if (sname != null) {
+                                    contact.last_name = sname;
+                                } else {
+                                    contact.last_name = "";
                                 }
                                 if (!TextUtils.isEmpty(mname)) {
                                     if (!TextUtils.isEmpty(contact.first_name)) {
@@ -809,22 +782,38 @@ public class ContactsController extends BaseController {
                                         contact.first_name = mname;
                                     }
                                 }
-                                if (sname != null) {
-                                    contact.last_name = sname;
-                                } else {
-                                    contact.last_name = "";
+                            } else {
+                                if (!isNotValidNameString(fname) && (contact.first_name.contains(fname) || fname.contains(contact.first_name)) ||
+                                        !isNotValidNameString(sname) && (contact.last_name.contains(sname) || (fname != null && fname.contains(contact.last_name)))) {
+                                    if (fname != null) {
+                                        contact.first_name = fname;
+                                    } else {
+                                        contact.first_name = "";
+                                    }
+                                    if (!TextUtils.isEmpty(mname)) {
+                                        if (!TextUtils.isEmpty(contact.first_name)) {
+                                            contact.first_name += " " + mname;
+                                        } else {
+                                            contact.first_name = mname;
+                                        }
+                                    }
+                                    if (sname != null) {
+                                        contact.last_name = sname;
+                                    } else {
+                                        contact.last_name = "";
+                                    }
                                 }
                             }
+                            contact.namesFilled = true;
                         }
-                        contact.namesFilled = true;
                     }
-                }
-                try {
-                    pCur.close();
-                } catch (Exception ignore) {
+                    try {
+                        pCur.close();
+                    } catch (Exception ignore) {
 
+                    }
+                    pCur = null;
                 }
-                pCur = null;
             }
             FileLog.d("loading contacts 1 query time = " + (System.currentTimeMillis() - time) + " contactsSize = " + (contactsMap == null ? 0 : contactsMap.size()));
             time = System.currentTimeMillis();
@@ -832,25 +821,24 @@ public class ContactsController extends BaseController {
             HashMap<String, PhoneBookContact> phoneBookContactHashMap = new HashMap<>();
             ArrayList<String> phonebookContactsId = new ArrayList<>();
 
-            Cursor cur = cr.query(ContactsContract.Contacts.CONTENT_URI, new String[]{
+            try (Cursor cur = cr.query(ContactsContract.Contacts.CONTENT_URI, new String[]{
                     ContactsContract.Contacts._ID,
                     ContactsContract.Contacts.LOOKUP_KEY,
                     ContactsContract.Contacts.DISPLAY_NAME
-            }, ContactsContract.Contacts.HAS_PHONE_NUMBER + " = ?", new String[]{"0"}, null);
-
-            if (cur != null) {
-                while (cur.moveToNext()) {
-                    PhoneBookContact phoneBookContact = new PhoneBookContact();
-                    phoneBookContact.id = cur.getString(0);
-                    phoneBookContact.lookup_key = cur.getString(1);
-                    phoneBookContact.name = cur.getString(2);
-                    if ((contactsMap != null && contactsMap.get(phoneBookContact.lookup_key) != null) || TextUtils.isEmpty(phoneBookContact.name)) {
-                        continue;
+            }, ContactsContract.Contacts.HAS_PHONE_NUMBER + " = ?", new String[]{"0"}, null)) {
+                if (cur != null) {
+                    while (cur.moveToNext()) {
+                        PhoneBookContact phoneBookContact = new PhoneBookContact();
+                        phoneBookContact.id = cur.getString(0);
+                        phoneBookContact.lookup_key = cur.getString(1);
+                        phoneBookContact.name = cur.getString(2);
+                        if ((contactsMap != null && contactsMap.get(phoneBookContact.lookup_key) != null) || TextUtils.isEmpty(phoneBookContact.name)) {
+                            continue;
+                        }
+                        phoneBookContactHashMap.put(phoneBookContact.id, phoneBookContact);
+                        phonebookContactsId.add(phoneBookContact.id);
                     }
-                    phoneBookContactHashMap.put(phoneBookContact.id, phoneBookContact);
-                    phonebookContactsId.add(phoneBookContact.id);
                 }
-                cur.close();
             }
             FileLog.d("loading contacts 2 query time = " + (System.currentTimeMillis() - time) + " phoneBookConacts size = " + phonebookContactsId.size());
             time = System.currentTimeMillis();
@@ -952,7 +940,7 @@ public class ContactsController extends BaseController {
     }
 
     public HashMap<String, Contact> getContactsCopy(HashMap<String, Contact> original) {
-        HashMap<String, Contact> ret = new HashMap<>();
+        HashMap<String, Contact> ret = new HashMap<>(original.size());
         for (HashMap.Entry<String, Contact> entry : original.entrySet()) {
             Contact copyContact = new Contact();
             Contact originalContact = entry.getValue();
@@ -1093,11 +1081,10 @@ public class ContactsController extends BaseController {
                         value.imported = existing.imported;
                     }
 
-                    boolean nameChanged = existing != null && (!TextUtils.isEmpty(value.first_name) && !existing.first_name.equals(value.first_name) || !TextUtils.isEmpty(value.last_name) && !existing.last_name.equals(value.last_name));
+                    boolean nameChanged = existing != null && (!TextUtils.isEmpty(value.first_name) && !TextUtils.equals(existing.first_name, value.first_name) || !TextUtils.isEmpty(value.last_name) && !TextUtils.equals(existing.last_name, value.last_name));
                     if (existing == null || nameChanged) {
                         for (int a = 0; a < value.phones.size(); a++) {
                             String sphone = value.shortPhones.get(a);
-                            String sphone9 = sphone.substring(Math.max(0, sphone.length() - 7));
                             contactsBookShort.put(sphone, value);
                             if (existing != null) {
                                 int index = existing.shortPhones.indexOf(sphone);
@@ -1489,14 +1476,7 @@ public class ContactsController extends BaseController {
     private long getContactsHash(ArrayList<TLRPC.TL_contact> contacts) {
         long acc = 0;
         contacts = new ArrayList<>(contacts);
-        Collections.sort(contacts, (tl_contact, tl_contact2) -> {
-            if (tl_contact.user_id > tl_contact2.user_id) {
-                return 1;
-            } else if (tl_contact.user_id < tl_contact2.user_id) {
-                return -1;
-            }
-            return 0;
-        });
+        Collections.sort(contacts, (tl_contact, tl_contact2) -> Long.compare(tl_contact.user_id, tl_contact2.user_id));
         int count = contacts.size();
         for (int a = -1; a < count; a++) {
             if (a == -1) {
@@ -1551,6 +1531,10 @@ public class ContactsController extends BaseController {
                         getUserConfig().saveConfig(false);
                     }
                     processLoadedContacts(res.contacts, res.users, 0);
+                } else {
+                    synchronized (loadContactsSync) {
+                        loadingContacts = false;
+                    }
                 }
             });
         }
@@ -1637,7 +1621,7 @@ public class ContactsController extends BaseController {
                     return collator.compare(name1, name2);
                 });
 
-                final ConcurrentHashMap<Long, TLRPC.TL_contact> contactsDictionary = new ConcurrentHashMap<>(20, 1.0f, 2);
+                final ConcurrentHashMap<Long, TLRPC.TL_contact> contactsDictionary = new ConcurrentHashMap<>(Math.max(20, contactsArr.size()), 1.0f, 2);
                 final HashMap<String, ArrayList<TLRPC.TL_contact>> sectionsDict = new HashMap<>();
                 final HashMap<String, ArrayList<TLRPC.TL_contact>> sectionsDictMutual = new HashMap<>();
                 final ArrayList<String> sortedSectionsArray = new ArrayList<>();
@@ -1665,19 +1649,7 @@ public class ContactsController extends BaseController {
                         contactsByPhonesShortDict.put(user.phone.substring(Math.max(0, user.phone.length() - 7)), value);
                     }
 
-                    String key = UserObject.getFirstName(user);
-                    if (key.length() > 1) {
-                        key = key.substring(0, 1);
-                    }
-                    if (key.length() == 0) {
-                        key = "#";
-                    } else {
-                        key = key.toUpperCase();
-                    }
-                    String replace = sectionsToReplace.get(key);
-                    if (replace != null) {
-                        key = replace;
-                    }
+                    String key = getSectionKey(user);
                     ArrayList<TLRPC.TL_contact> arr = sectionsDict.get(key);
                     if (arr == null) {
                         arr = new ArrayList<>();
@@ -1696,27 +1668,8 @@ public class ContactsController extends BaseController {
                     }
                 }
 
-                Collections.sort(sortedSectionsArray, (s, s2) -> {
-                    char cv1 = s.charAt(0);
-                    char cv2 = s2.charAt(0);
-                    if (cv1 == '#') {
-                        return 1;
-                    } else if (cv2 == '#') {
-                        return -1;
-                    }
-                    return collator.compare(s, s2);
-                });
-
-                Collections.sort(sortedSectionsArrayMutual, (s, s2) -> {
-                    char cv1 = s.charAt(0);
-                    char cv2 = s2.charAt(0);
-                    if (cv1 == '#') {
-                        return 1;
-                    } else if (cv2 == '#') {
-                        return -1;
-                    }
-                    return collator.compare(s, s2);
-                });
+                sortSectionsArray(sortedSectionsArray, collator);
+                sortSectionsArray(sortedSectionsArrayMutual, collator);
 
                 boolean finalReloadContacts = reloadContacts;
                 AndroidUtilities.runOnUIThread(() -> {
@@ -1787,10 +1740,55 @@ public class ContactsController extends BaseController {
         }
     }
 
+    private static String getSectionKey(TLRPC.User user) {
+        String key = UserObject.getFirstName(user);
+        if (key.length() > 1) {
+            key = key.substring(0, 1);
+        }
+        if (key.length() == 0) {
+            key = "#";
+        } else {
+            key = key.toUpperCase();
+        }
+        String replace = sectionsToReplace.get(key);
+        if (replace != null) {
+            key = replace;
+        }
+        return key;
+    }
+
+    private static void sortSectionsArray(ArrayList<String> sections, Collator collator) {
+        Collections.sort(sections, (s, s2) -> {
+            char cv1 = s.charAt(0);
+            char cv2 = s2.charAt(0);
+            if (cv1 == '#') {
+                return 1;
+            } else if (cv2 == '#') {
+                return -1;
+            }
+            return collator.compare(s, s2);
+        });
+    }
+
+    private static String getPhonebookItemName(Object item) {
+        if (item instanceof TLRPC.User) {
+            TLRPC.User user = (TLRPC.User) item;
+            return ContactsController.formatName(user.first_name, user.last_name);
+        } else if (item instanceof Contact) {
+            Contact contact = (Contact) item;
+            if (contact.user != null) {
+                return ContactsController.formatName(contact.user.first_name, contact.user.last_name);
+            } else {
+                return ContactsController.formatName(contact.first_name, contact.last_name);
+            }
+        }
+        return "";
+    }
+
     private void saveContactsLoadTime() {
         try {
             SharedPreferences preferences = MessagesController.getMainSettings(currentAccount);
-            preferences.edit().putLong("lastReloadStatusTime", System.currentTimeMillis()).commit();
+            preferences.edit().putLong("lastReloadStatusTime", System.currentTimeMillis()).apply();
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -1830,50 +1828,9 @@ public class ContactsController extends BaseController {
             }
             final Collator collator = getLocaleCollator();
             for (ArrayList<Object> arrayList : phoneBookSectionsDictFinal.values()) {
-                Collections.sort(arrayList, (o1, o2) -> {
-                    String name1;
-                    String name2;
-                    if (o1 instanceof TLRPC.User) {
-                        TLRPC.User user = (TLRPC.User) o1;
-                        name1 = ContactsController.formatName(user.first_name, user.last_name);
-                    } else if (o1 instanceof Contact) {
-                        Contact contact = (Contact) o1;
-                        if (contact.user != null) {
-                            name1 = ContactsController.formatName(contact.user.first_name, contact.user.last_name);
-                        } else {
-                            name1 = ContactsController.formatName(contact.first_name, contact.last_name);
-                        }
-                    } else {
-                        name1 = "";
-                    }
-
-                    if (o2 instanceof TLRPC.User) {
-                        TLRPC.User user = (TLRPC.User) o2;
-                        name2 = ContactsController.formatName(user.first_name, user.last_name);
-                    } else if (o2 instanceof Contact) {
-                        Contact contact = (Contact) o2;
-                        if (contact.user != null) {
-                            name2 = ContactsController.formatName(contact.user.first_name, contact.user.last_name);
-                        } else {
-                            name2 = ContactsController.formatName(contact.first_name, contact.last_name);
-                        }
-                    } else {
-                        name2 = "";
-                    }
-
-                    return collator.compare(name1, name2);
-                });
+                Collections.sort(arrayList, (o1, o2) -> collator.compare(getPhonebookItemName(o1), getPhonebookItemName(o2)));
             }
-            Collections.sort(phoneBookSectionsArrayFinal, (s, s2) -> {
-                char cv1 = s.charAt(0);
-                char cv2 = s2.charAt(0);
-                if (cv1 == '#') {
-                    return 1;
-                } else if (cv2 == '#') {
-                    return -1;
-                }
-                return collator.compare(s, s2);
-            });
+            sortSectionsArray(phoneBookSectionsArrayFinal, collator);
             AndroidUtilities.runOnUIThread(() -> {
                 phoneBookSectionsArray = phoneBookSectionsArrayFinal;
                 phoneBookByShortPhones = phoneBookByShortPhonesFinal;
@@ -1914,14 +1871,8 @@ public class ContactsController extends BaseController {
         }
         final Collator collator = getLocaleCollator();
         Collections.sort(sortedPhoneBookContacts, (contact, contact2) -> {
-            String toCompare1 = contact.first_name;
-            if (toCompare1.length() == 0) {
-                toCompare1 = contact.last_name;
-            }
-            String toCompare2 = contact2.first_name;
-            if (toCompare2.length() == 0) {
-                toCompare2 = contact2.last_name;
-            }
+            String toCompare1 = !TextUtils.isEmpty(contact.first_name) ? contact.first_name : (contact.last_name != null ? contact.last_name : "");
+            String toCompare2 = !TextUtils.isEmpty(contact2.first_name) ? contact2.first_name : (contact2.last_name != null ? contact2.last_name : "");
             return collator.compare(toCompare1, toCompare2);
         });
 
@@ -1950,19 +1901,7 @@ public class ContactsController extends BaseController {
                 continue;
             }
 
-            String key = UserObject.getFirstName(user);
-            if (key.length() > 1) {
-                key = key.substring(0, 1);
-            }
-            if (key.length() == 0) {
-                key = "#";
-            } else {
-                key = key.toUpperCase();
-            }
-            String replace = sectionsToReplace.get(key);
-            if (replace != null) {
-                key = replace;
-            }
+            String key = getSectionKey(user);
             ArrayList<TLRPC.TL_contact> arr = sectionsDict.get(key);
             if (arr == null) {
                 arr = new ArrayList<>();
@@ -1972,16 +1911,7 @@ public class ContactsController extends BaseController {
             arr.add(value);
         }
 
-        Collections.sort(sortedSectionsArray, (s, s2) -> {
-            char cv1 = s.charAt(0);
-            char cv2 = s2.charAt(0);
-            if (cv1 == '#') {
-                return 1;
-            } else if (cv2 == '#') {
-                return -1;
-            }
-            return collator.compare(s, s2);
-        });
+        sortSectionsArray(sortedSectionsArray, collator);
 
         usersSectionsDict = sectionsDict;
         sortedUsersSectionsArray = sortedSectionsArray;
@@ -2124,9 +2054,10 @@ public class ContactsController extends BaseController {
             }
         } catch (Exception e) {
             FileLog.e(e);
-        }
-        synchronized (observerLock) {
-            ignoreChanges = false;
+        } finally {
+            synchronized (observerLock) {
+                ignoreChanges = false;
+            }
         }
     }
 
@@ -2327,15 +2258,16 @@ public class ContactsController extends BaseController {
             }
         } catch (Exception e) {
             FileLog.e(e);
-        }
-        synchronized (observerLock) {
-            ignoreChanges = false;
+        } finally {
+            synchronized (observerLock) {
+                ignoreChanges = false;
+            }
         }
         return res;
     }
 
     private void applyContactToPhoneBook(ArrayList<ContentProviderOperation> query, TLRPC.User user) {
-        if (user == null) {
+        if (user == null || systemAccount == null) {
             return;
         }
         int rawContactId = query.size();
@@ -2384,7 +2316,7 @@ public class ContactsController extends BaseController {
     }
 
     private void deleteContactFromPhoneBook(long uid) {
-        if (!hasContactsPermission()) {
+        if (!hasContactsPermission() || systemAccount == null) {
             return;
         }
         synchronized (observerLock) {
@@ -2396,9 +2328,10 @@ public class ContactsController extends BaseController {
             int value = contentResolver.delete(rawContactUri, ContactsContract.RawContacts.SYNC2 + " = " + uid, null);
         } catch (Exception e) {
             FileLog.e(e, false);
-        }
-        synchronized (observerLock) {
-            ignoreChanges = false;
+        } finally {
+            synchronized (observerLock) {
+                ignoreChanges = false;
+            }
         }
     }
 
@@ -2466,7 +2399,6 @@ public class ContactsController extends BaseController {
                 getMessagesStorage().putContacts(arrayList, false);
 
                 if (!TextUtils.isEmpty(u.phone)) {
-                    final CharSequence name = formatName(u.first_name, u.last_name);
                     getMessagesStorage().applyPhoneBookUpdates(u.phone, "");
                     final Contact contact = contactsBookSPhones.get(u.phone);
                     if (contact != null) {
@@ -2548,10 +2480,11 @@ public class ContactsController extends BaseController {
             TLRPC.TL_contact contact = contactsDict.get(user.id);
 
             user.contact = false;
-            contacts.remove(contact);
-            contactsDict.remove(user.id);
-
-            deletedContacts.put(user, contact);
+            if (contact != null) {
+                contacts.remove(contact);
+                contactsDict.remove(user.id);
+                deletedContacts.put(user, contact);
+            }
         }
         buildContactsSectionsArrays(false);
         getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
@@ -2654,12 +2587,12 @@ public class ContactsController extends BaseController {
         getMessagesController().clearFullUsers();
         SharedPreferences preferences = MessagesController.getMainSettings(currentAccount);
         final SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("needGetStatuses", true).commit();
+        editor.putBoolean("needGetStatuses", true).apply();
         TLRPC.TL_contacts_getStatuses req = new TLRPC.TL_contacts_getStatuses();
         getConnectionsManager().sendRequest(req, (response, error) -> {
             if (response instanceof Vector) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    editor.remove("needGetStatuses").commit();
+                    editor.remove("needGetStatuses").apply();
                     Vector vector = (Vector) response;
                     if (!vector.objects.isEmpty()) {
                         ArrayList<TLRPC.User> dbUsersStatus = new ArrayList<>();
@@ -2953,7 +2886,7 @@ public class ContactsController extends BaseController {
     }
 
     public void createOrUpdateConnectionServiceContact(long id, String firstName, String lastName) {
-        if (!hasContactsPermission()) {
+        if (!hasContactsPermission() || systemAccount == null) {
             return;
         }
         try {
@@ -2964,78 +2897,80 @@ public class ContactsController extends BaseController {
             final Uri rawContactsURI = ContactsContract.RawContacts.CONTENT_URI.buildUpon().appendQueryParameter(ContactsContract.CALLER_IS_SYNCADAPTER, "true").build();
 
             // 1. Check if we already have the invisible group/label and create it if we don't
-            Cursor cursor = resolver.query(groupsURI, new String[]{ContactsContract.Groups._ID},
-                    ContactsContract.Groups.TITLE + "=? AND " + ContactsContract.Groups.ACCOUNT_TYPE + "=? AND " + ContactsContract.Groups.ACCOUNT_NAME + "=?",
-                    new String[]{"TelegramConnectionService", systemAccount.type, systemAccount.name}, null);
             int groupID;
-            if (cursor != null && cursor.moveToFirst()) {
-                groupID = cursor.getInt(0);
-                /*ops.add(ContentProviderOperation.newUpdate(groupsURI)
-                        .withSelection(ContactsContract.Groups._ID+"=?", new String[]{groupID+""})
-                        .withValue(ContactsContract.Groups.DELETED, 0)
-                        .build());*/
-            } else {
-                ContentValues values = new ContentValues();
-                values.put(ContactsContract.Groups.ACCOUNT_TYPE, systemAccount.type);
-                values.put(ContactsContract.Groups.ACCOUNT_NAME, systemAccount.name);
-                values.put(ContactsContract.Groups.GROUP_VISIBLE, 0);
-                values.put(ContactsContract.Groups.GROUP_IS_READ_ONLY, 1);
-                values.put(ContactsContract.Groups.TITLE, "TelegramConnectionService");
-                Uri res = resolver.insert(groupsURI, values);
-                groupID = Integer.parseInt(res.getLastPathSegment());
+            try (Cursor cursor = resolver.query(groupsURI, new String[]{ContactsContract.Groups._ID},
+                    ContactsContract.Groups.TITLE + "=? AND " + ContactsContract.Groups.ACCOUNT_TYPE + "=? AND " + ContactsContract.Groups.ACCOUNT_NAME + "=?",
+                    new String[]{"TelegramConnectionService", systemAccount.type, systemAccount.name}, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    groupID = cursor.getInt(0);
+                    /*ops.add(ContentProviderOperation.newUpdate(groupsURI)
+                            .withSelection(ContactsContract.Groups._ID+"=?", new String[]{groupID+""})
+                            .withValue(ContactsContract.Groups.DELETED, 0)
+                            .build());*/
+                } else {
+                    ContentValues values = new ContentValues();
+                    values.put(ContactsContract.Groups.ACCOUNT_TYPE, systemAccount.type);
+                    values.put(ContactsContract.Groups.ACCOUNT_NAME, systemAccount.name);
+                    values.put(ContactsContract.Groups.GROUP_VISIBLE, 0);
+                    values.put(ContactsContract.Groups.GROUP_IS_READ_ONLY, 1);
+                    values.put(ContactsContract.Groups.TITLE, "TelegramConnectionService");
+                    Uri res = resolver.insert(groupsURI, values);
+                    if (res == null || res.getLastPathSegment() == null) {
+                        return;
+                    }
+                    groupID = Integer.parseInt(res.getLastPathSegment());
+                }
             }
-            if (cursor != null)
-                cursor.close();
 
             // 2. Find the existing ConnectionService contact and update it or create it
-            cursor = resolver.query(ContactsContract.Data.CONTENT_URI, new String[]{ContactsContract.Data.RAW_CONTACT_ID},
+            try (Cursor cursor = resolver.query(ContactsContract.Data.CONTENT_URI, new String[]{ContactsContract.Data.RAW_CONTACT_ID},
                     ContactsContract.Data.MIMETYPE + "=? AND " + ContactsContract.CommonDataKinds.GroupMembership.GROUP_ROW_ID + "=?",
-                    new String[]{ContactsContract.CommonDataKinds.GroupMembership.CONTENT_ITEM_TYPE, groupID + ""}, null);
-            int backRef = ops.size();
-            if (cursor != null && cursor.moveToFirst()) {
-                int contactID = cursor.getInt(0);
-                ops.add(ContentProviderOperation.newUpdate(rawContactsURI)
-                        .withSelection(ContactsContract.RawContacts._ID + "=?", new String[]{contactID + ""})
-                        .withValue(ContactsContract.RawContacts.DELETED, 0)
-                        .build());
-                ops.add(ContentProviderOperation.newUpdate(ContactsContract.Data.CONTENT_URI)
-                        .withSelection(ContactsContract.Data.RAW_CONTACT_ID + "=? AND " + ContactsContract.Data.MIMETYPE + "=?",
-                                new String[]{contactID + "", ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE})
-                        .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, "+99084" + id)
-                        .build());
-                ops.add(ContentProviderOperation.newUpdate(ContactsContract.Data.CONTENT_URI)
-                        .withSelection(ContactsContract.Data.RAW_CONTACT_ID + "=? AND " + ContactsContract.Data.MIMETYPE + "=?",
-                                new String[]{contactID + "", ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE})
-                        .withValue(ContactsContract.CommonDataKinds.StructuredName.GIVEN_NAME, firstName)
-                        .withValue(ContactsContract.CommonDataKinds.StructuredName.FAMILY_NAME, lastName)
-                        .build());
-            } else {
-                ops.add(ContentProviderOperation.newInsert(rawContactsURI)
-                        .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, systemAccount.type)
-                        .withValue(ContactsContract.RawContacts.ACCOUNT_NAME, systemAccount.name)
-                        .withValue(ContactsContract.RawContacts.RAW_CONTACT_IS_READ_ONLY, 1)
-                        .withValue(ContactsContract.RawContacts.AGGREGATION_MODE, ContactsContract.RawContacts.AGGREGATION_MODE_DISABLED)
-                        .build());
-                ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
-                        .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, backRef)
-                        .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
-                        .withValue(ContactsContract.CommonDataKinds.StructuredName.GIVEN_NAME, firstName)
-                        .withValue(ContactsContract.CommonDataKinds.StructuredName.FAMILY_NAME, lastName)
-                        .build());
-                // The prefix +990 isn't assigned to anything, so our "phone number" is going to be +990-TG-UserID
-                ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
-                        .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, backRef)
-                        .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)
-                        .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, "+99084" + id)
-                        .build());
-                ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
-                        .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, backRef)
-                        .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.GroupMembership.CONTENT_ITEM_TYPE)
-                        .withValue(ContactsContract.CommonDataKinds.GroupMembership.GROUP_ROW_ID, groupID)
-                        .build());
+                    new String[]{ContactsContract.CommonDataKinds.GroupMembership.CONTENT_ITEM_TYPE, String.valueOf(groupID)}, null)) {
+                int backRef = ops.size();
+                if (cursor != null && cursor.moveToFirst()) {
+                    int contactID = cursor.getInt(0);
+                    String contactIdStr = String.valueOf(contactID);
+                    ops.add(ContentProviderOperation.newUpdate(rawContactsURI)
+                            .withSelection(ContactsContract.RawContacts._ID + "=?", new String[]{contactIdStr})
+                            .withValue(ContactsContract.RawContacts.DELETED, 0)
+                            .build());
+                    ops.add(ContentProviderOperation.newUpdate(ContactsContract.Data.CONTENT_URI)
+                            .withSelection(ContactsContract.Data.RAW_CONTACT_ID + "=? AND " + ContactsContract.Data.MIMETYPE + "=?",
+                                    new String[]{contactIdStr, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE})
+                            .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, "+99084" + id)
+                            .build());
+                    ops.add(ContentProviderOperation.newUpdate(ContactsContract.Data.CONTENT_URI)
+                            .withSelection(ContactsContract.Data.RAW_CONTACT_ID + "=? AND " + ContactsContract.Data.MIMETYPE + "=?",
+                                    new String[]{contactIdStr, ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE})
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.GIVEN_NAME, firstName)
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.FAMILY_NAME, lastName)
+                            .build());
+                } else {
+                    ops.add(ContentProviderOperation.newInsert(rawContactsURI)
+                            .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, systemAccount.type)
+                            .withValue(ContactsContract.RawContacts.ACCOUNT_NAME, systemAccount.name)
+                            .withValue(ContactsContract.RawContacts.RAW_CONTACT_IS_READ_ONLY, 1)
+                            .withValue(ContactsContract.RawContacts.AGGREGATION_MODE, ContactsContract.RawContacts.AGGREGATION_MODE_DISABLED)
+                            .build());
+                    ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                            .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, backRef)
+                            .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.GIVEN_NAME, firstName)
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.FAMILY_NAME, lastName)
+                            .build());
+                    // The prefix +990 isn't assigned to anything, so our "phone number" is going to be +990-TG-UserID
+                    ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                            .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, backRef)
+                            .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)
+                            .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, "+99084" + id)
+                            .build());
+                    ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                            .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, backRef)
+                            .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.GroupMembership.CONTENT_ITEM_TYPE)
+                            .withValue(ContactsContract.CommonDataKinds.GroupMembership.GROUP_ROW_ID, groupID)
+                            .build());
+                }
             }
-            if (cursor != null)
-                cursor.close();
 
             resolver.applyBatch(ContactsContract.AUTHORITY, ops);
 
@@ -3045,36 +2980,33 @@ public class ContactsController extends BaseController {
     }
 
     public void deleteConnectionServiceContact() {
-        if (!hasContactsPermission())
+        if (!hasContactsPermission() || systemAccount == null) {
             return;
+        }
         try {
             ContentResolver resolver = ApplicationLoader.applicationContext.getContentResolver();
 
-            Cursor cursor = resolver.query(ContactsContract.Groups.CONTENT_URI, new String[]{ContactsContract.Groups._ID},
-                    ContactsContract.Groups.TITLE + "=? AND " + ContactsContract.Groups.ACCOUNT_TYPE + "=? AND " + ContactsContract.Groups.ACCOUNT_NAME + "=?",
-                    new String[]{"TelegramConnectionService", systemAccount.type, systemAccount.name}, null);
             int groupID;
-            if (cursor != null && cursor.moveToFirst()) {
-                groupID = cursor.getInt(0);
-                cursor.close();
-            } else {
-                if (cursor != null)
-                    cursor.close();
-                return;
+            try (Cursor cursor = resolver.query(ContactsContract.Groups.CONTENT_URI, new String[]{ContactsContract.Groups._ID},
+                    ContactsContract.Groups.TITLE + "=? AND " + ContactsContract.Groups.ACCOUNT_TYPE + "=? AND " + ContactsContract.Groups.ACCOUNT_NAME + "=?",
+                    new String[]{"TelegramConnectionService", systemAccount.type, systemAccount.name}, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    groupID = cursor.getInt(0);
+                } else {
+                    return;
+                }
             }
-            cursor = resolver.query(ContactsContract.Data.CONTENT_URI, new String[]{ContactsContract.Data.RAW_CONTACT_ID},
-                    ContactsContract.Data.MIMETYPE + "=? AND " + ContactsContract.CommonDataKinds.GroupMembership.GROUP_ROW_ID + "=?",
-                    new String[]{ContactsContract.CommonDataKinds.GroupMembership.CONTENT_ITEM_TYPE, groupID + ""}, null);
             int contactID;
-            if (cursor != null && cursor.moveToFirst()) {
-                contactID = cursor.getInt(0);
-                cursor.close();
-            } else {
-                if (cursor != null)
-                    cursor.close();
-                return;
+            try (Cursor cursor = resolver.query(ContactsContract.Data.CONTENT_URI, new String[]{ContactsContract.Data.RAW_CONTACT_ID},
+                    ContactsContract.Data.MIMETYPE + "=? AND " + ContactsContract.CommonDataKinds.GroupMembership.GROUP_ROW_ID + "=?",
+                    new String[]{ContactsContract.CommonDataKinds.GroupMembership.CONTENT_ITEM_TYPE, String.valueOf(groupID)}, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    contactID = cursor.getInt(0);
+                } else {
+                    return;
+                }
             }
-            resolver.delete(ContactsContract.RawContacts.CONTENT_URI, ContactsContract.RawContacts._ID + "=?", new String[]{contactID + ""});
+            resolver.delete(ContactsContract.RawContacts.CONTENT_URI, ContactsContract.RawContacts._ID + "=?", new String[]{String.valueOf(contactID)});
             //resolver.delete(ContactsContract.Groups.CONTENT_URI, ContactsContract.Groups._ID+"=?", new String[]{groupID+""});
         } catch (Exception x) {
             FileLog.e(x);
@@ -3113,7 +3045,7 @@ public class ContactsController extends BaseController {
         if (firstName != null) {
             firstName = firstName.trim();
         }
-        if (firstName != null && lastName == null && maxLength > 0 && firstName.contains(" ") ) {
+        if (firstName != null && lastName == null && maxLength > 0 && firstName.contains(" ")) {
             int i = firstName.indexOf(" ");
             lastName = firstName.substring(i + 1);
             firstName = firstName.substring(0, i);
@@ -3121,52 +3053,36 @@ public class ContactsController extends BaseController {
         if (lastName != null) {
             lastName = lastName.trim();
         }
-        StringBuilder result = new StringBuilder((firstName != null ? firstName.length() : 0) + (lastName != null ? lastName.length() : 0) + 1);
-        if (LocaleController.nameDisplayOrder == 1) {
-            if (firstName != null && firstName.length() > 0) {
-                if (maxLength > 0 && firstName.length() > maxLength + 2) {
-                    return firstName.substring(0, maxLength) + "…";
-                }
-                result.append(firstName);
-                if (lastName != null && lastName.length() > 0) {
-                    result.append(" ");
-                    if (maxLength > 0 && result.length() + lastName.length() > maxLength) {
-                        result.append(lastName.charAt(0));
-                    } else {
-                        result.append(lastName);
-                    }
-                }
-            } else if (lastName != null && lastName.length() > 0) {
-                if (maxLength > 0 && lastName.length() > maxLength + 2) {
-                    return lastName.substring(0, maxLength) + "…";
-                }
-                result.append(lastName);
+        String primary = LocaleController.nameDisplayOrder == 1 ? firstName : lastName;
+        String secondary = LocaleController.nameDisplayOrder == 1 ? lastName : firstName;
+        boolean hasPrimary = primary != null && !primary.isEmpty();
+        boolean hasSecondary = secondary != null && !secondary.isEmpty();
+        if (!hasPrimary && !hasSecondary) {
+            return "";
+        }
+        if (!hasPrimary) {
+            if (maxLength > 0 && secondary.length() > maxLength + 2) {
+                return secondary.substring(0, maxLength) + "…";
             }
+            return secondary;
+        }
+        if (maxLength > 0 && primary.length() > maxLength + 2) {
+            return primary.substring(0, maxLength) + "…";
+        }
+        if (!hasSecondary) {
+            return primary;
+        }
+        StringBuilder result = new StringBuilder(primary.length() + secondary.length() + 1);
+        result.append(primary).append(' ');
+        if (maxLength > 0 && result.length() + secondary.length() > maxLength) {
+            result.append(secondary.charAt(0));
         } else {
-            if (lastName != null && lastName.length() > 0) {
-                if (maxLength > 0 && lastName.length() > maxLength + 2) {
-                    return lastName.substring(0, maxLength) + "…";
-                }
-                result.append(lastName);
-                if (firstName != null && firstName.length() > 0) {
-                    result.append(" ");
-                    if (maxLength > 0 && result.length() + firstName.length() > maxLength) {
-                        result.append(firstName.charAt(0));
-                    } else {
-                        result.append(firstName);
-                    }
-                }
-            } else if (firstName != null && firstName.length() > 0) {
-                if (maxLength > 0 && firstName.length() > maxLength + 2) {
-                    return firstName.substring(0, maxLength) + "…";
-                }
-                result.append(firstName);
-            }
+            result.append(secondary);
         }
         return result.toString();
     }
 
-    private class PhoneBookContact {
+    private static class PhoneBookContact {
         String id;
         String lookup_key;
         String name;

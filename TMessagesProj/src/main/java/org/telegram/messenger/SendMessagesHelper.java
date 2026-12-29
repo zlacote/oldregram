@@ -2136,9 +2136,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         } else {
                             newThumb = new TLRPC.TL_photoCachedSize();
                             int len = (int) file.length();
-                            arr = new byte[(int) file.length()];
-                            RandomAccessFile reader = new RandomAccessFile(file, "r");
-                            reader.readFully(arr);
+                            arr = new byte[len];
+                            try (RandomAccessFile reader = new RandomAccessFile(file, "r")) {
+                                reader.readFully(arr);
+                            }
                         }
 
                         TLRPC.TL_fileLocation_layer82 fileLocation = new TLRPC.TL_fileLocation_layer82();
@@ -9296,7 +9297,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 }
 
                 String path = MediaController.copyFileToCache(mediaUri, ext);
-                if ("zip".equals(ext)) {
+                if (path != null && "zip".equals(ext)) {
                     File zipfile = new File(path);
                     try {
                         try (ZipInputStream zis = new ZipInputStream(new FileInputStream(zipfile))) {
@@ -9314,13 +9315,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                 if (name.endsWith(".txt")) {
                                     File newFile = MediaController.createFileInCache(name, "txt");
                                     path = newFile.getAbsolutePath();
-                                    FileOutputStream fos = new FileOutputStream(newFile);
-                                    byte[] buffer = new byte[1024];
-                                    int len;
-                                    while ((len = zis.read(buffer)) > 0) {
-                                        fos.write(buffer, 0, len);
+                                    try (FileOutputStream fos = new FileOutputStream(newFile)) {
+                                        byte[] buffer = new byte[65536];
+                                        int len;
+                                        while ((len = zis.read(buffer)) > 0) {
+                                            fos.write(buffer, 0, len);
+                                        }
                                     }
-                                    fos.close();
                                     break;
                                 }
                                 zipEntry = zis.getNextEntry();
@@ -9803,22 +9804,25 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     private static boolean checkFileSize(AccountInstance accountInstance, Uri uri) {
         long len = 0;
         try {
-            AssetFileDescriptor assetFileDescriptor = ApplicationLoader.applicationContext.getContentResolver().openAssetFileDescriptor(uri, "r", null);
-            if (assetFileDescriptor != null) {
-                len = assetFileDescriptor.getLength();
+            try (AssetFileDescriptor assetFileDescriptor = ApplicationLoader.applicationContext.getContentResolver().openAssetFileDescriptor(uri, "r", null)) {
+                if (assetFileDescriptor != null) {
+                    len = assetFileDescriptor.getLength();
+                }
             }
-            Cursor cursor = ApplicationLoader.applicationContext.getContentResolver().query(uri, new String[]{OpenableColumns.SIZE}, null, null, null);
-            int sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE);
-            cursor.moveToFirst();
-            len = cursor.getLong(sizeIndex);
-            cursor.close();
+            if (len <= 0) {
+                try (Cursor cursor = ApplicationLoader.applicationContext.getContentResolver().query(uri, new String[]{OpenableColumns.SIZE}, null, null, null)) {
+                    if (cursor != null && cursor.moveToFirst()) {
+                        int sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE);
+                        if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
+                            len = cursor.getLong(sizeIndex);
+                        }
+                    }
+                }
+            }
         } catch (Exception e) {
             FileLog.e(e);
         }
-        if (!FileLoader.checkUploadFileSize(accountInstance.getCurrentAccount(), len)) {
-            return true;
-        }
-        return false;
+        return !FileLoader.checkUploadFileSize(accountInstance.getCurrentAccount(), len);
     }
 
     @UiThread
@@ -10851,9 +10855,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 opts.inJustDecodeBounds = true;
                 File file = FileLoader.getInstance(accountInstance.getCurrentAccount()).getPathToAttach(photoSize, forceCache);
 
-                FileInputStream is = new FileInputStream(file);
-                BitmapFactory.decodeStream(is, null, opts);
-                is.close();
+                try (FileInputStream is = new FileInputStream(file)) {
+                    BitmapFactory.decodeStream(is, null, opts);
+                }
 
                 float photoW = opts.outWidth;
                 float photoH = opts.outHeight;
@@ -10864,9 +10868,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 opts.inJustDecodeBounds = false;
                 opts.inSampleSize = (int) scaleFactor;
                 opts.inPreferredConfig = Bitmap.Config.RGB_565;
-                is = new FileInputStream(file);
-                bitmap[0] = BitmapFactory.decodeStream(is, null, opts);
-                is.close();
+                try (FileInputStream is = new FileInputStream(file)) {
+                    bitmap[0] = BitmapFactory.decodeStream(is, null, opts);
+                }
             } catch (Throwable ignore) {
 
             }
@@ -11491,36 +11495,30 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         boolean isDocument = false;
                         if (inputContent != null && info.uri != null) {
                             ClipDescription description = inputContent.getDescription();
-                            if (description.hasMimeType("image/png")) {
-                                InputStream inputStream = null;
-                                FileOutputStream stream = null;
+                            if (description != null && description.hasMimeType("image/png")) {
+                                Bitmap b = null;
                                 try {
                                     BitmapFactory.Options bmOptions = new BitmapFactory.Options();
-                                    inputStream = ApplicationLoader.applicationContext.getContentResolver().openInputStream(info.uri);
-                                    Bitmap b = BitmapFactory.decodeStream(inputStream, null, bmOptions);
-                                    String fileName = Integer.MIN_VALUE + "_" + SharedConfig.getLastLocalId() + ".webp";
-                                    File fileDir = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE);
-                                    final File cacheFile = new File(fileDir, fileName);
-                                    stream = new FileOutputStream(cacheFile);
-                                    b.compress(Bitmap.CompressFormat.WEBP, 100, stream);
-                                    SharedConfig.saveConfig();
-                                    info.uri = Uri.fromFile(cacheFile);
+                                    try (InputStream inputStream = ApplicationLoader.applicationContext.getContentResolver().openInputStream(info.uri)) {
+                                        if (inputStream != null) {
+                                            b = BitmapFactory.decodeStream(inputStream, null, bmOptions);
+                                        }
+                                    }
+                                    if (b != null) {
+                                        String fileName = Integer.MIN_VALUE + "_" + SharedConfig.getLastLocalId() + ".webp";
+                                        File fileDir = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE);
+                                        final File cacheFile = new File(fileDir, fileName);
+                                        try (FileOutputStream stream = new FileOutputStream(cacheFile)) {
+                                            b.compress(Bitmap.CompressFormat.WEBP, 100, stream);
+                                        }
+                                        SharedConfig.saveConfig();
+                                        info.uri = Uri.fromFile(cacheFile);
+                                    }
                                 } catch (Throwable e) {
                                     FileLog.e(e);
                                 } finally {
-                                    try {
-                                        if (inputStream != null) {
-                                            inputStream.close();
-                                        }
-                                    } catch (Exception ignore) {
-
-                                    }
-                                    try {
-                                        if (stream != null) {
-                                            stream.close();
-                                        }
-                                    } catch (Exception ignore) {
-
+                                    if (b != null && !b.isRecycled()) {
+                                        b.recycle();
                                     }
                                 }
                             }
@@ -11813,17 +11811,27 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (orientation != null && orientation.first != 0) {
             final Bitmap bitmap = BitmapFactory.decodeFile(path);
             if (bitmap != null) {
-                final int invert = orientation.second;
-                final Matrix matrix = new Matrix();
-                matrix.postScale(invert == 1 ? -1.0f : 1.0f, invert == 2 ? -1.0f : 1.0f, bitmap.getWidth() / 2f, bitmap.getHeight() / 2f);
-                matrix.postRotate(orientation.first);
-                final Bitmap rotatedBitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
-                final File rotatedImageFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), Integer.MIN_VALUE + "_" + SharedConfig.getLastLocalId() + ".jpeg");
-                try (FileOutputStream fos = new FileOutputStream(rotatedImageFile)) {
-                    rotatedBitmap.compress(Bitmap.CompressFormat.JPEG, 97, fos);
+                Bitmap rotatedBitmap = null;
+                try {
+                    final int invert = orientation.second;
+                    final Matrix matrix = new Matrix();
+                    matrix.postScale(invert == 1 ? -1.0f : 1.0f, invert == 2 ? -1.0f : 1.0f, bitmap.getWidth() / 2f, bitmap.getHeight() / 2f);
+                    matrix.postRotate(orientation.first);
+                    rotatedBitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
+                    final File rotatedImageFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), Integer.MIN_VALUE + "_" + SharedConfig.getLastLocalId() + ".jpeg");
+                    try (FileOutputStream fos = new FileOutputStream(rotatedImageFile)) {
+                        rotatedBitmap.compress(Bitmap.CompressFormat.JPEG, 97, fos);
+                    }
+                    path = rotatedImageFile.getAbsolutePath();
+                    imageFile.delete();
+                } finally {
+                    if (rotatedBitmap != null && rotatedBitmap != bitmap && !rotatedBitmap.isRecycled()) {
+                        rotatedBitmap.recycle();
+                    }
+                    if (!bitmap.isRecycled()) {
+                        bitmap.recycle();
+                    }
                 }
-                path = rotatedImageFile.getAbsolutePath();
-                imageFile.delete();
             }
         }
         return path;
@@ -11910,16 +11918,23 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             }
         }
         if (!infoObtained) {
+            MediaPlayer mp = null;
             try {
-                MediaPlayer mp = MediaPlayer.create(ApplicationLoader.applicationContext, Uri.fromFile(new File(videoPath)));
+                mp = MediaPlayer.create(ApplicationLoader.applicationContext, Uri.fromFile(new File(videoPath)));
                 if (mp != null) {
                     attributeVideo.duration = mp.getDuration() / 1000.0;
                     attributeVideo.w = mp.getVideoWidth();
                     attributeVideo.h = mp.getVideoHeight();
-                    mp.release();
                 }
             } catch (Exception e) {
                 FileLog.e(e);
+            } finally {
+                if (mp != null) {
+                    try {
+                        mp.release();
+                    } catch (Exception ignore) {
+                    }
+                }
             }
         }
     }
@@ -11939,9 +11954,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             int h = bitmap.getHeight();
             if (w > size || h > size) {
                 float scale = Math.max(w, h) / size;
-                w /= scale;
-                h /= scale;
-                bitmap = Bitmap.createScaledBitmap(bitmap, w, h, true);
+                w = Math.max(1, (int) (w / scale));
+                h = Math.max(1, (int) (h / scale));
+                Bitmap scaled = Bitmap.createScaledBitmap(bitmap, w, h, true);
+                if (scaled != bitmap) {
+                    bitmap.recycle();
+                    bitmap = scaled;
+                }
             }
         }
         return bitmap;
@@ -12266,16 +12285,21 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             if (isRound) {
                 int roundSize = (int) (AndroidUtilities.roundMessageSize / AndroidUtilities.density);
                 if (isEncrypted) {
-                    thumb = Bitmap.createScaledBitmap(thumb, 90, 90, true);
+                    Bitmap scaled = Bitmap.createScaledBitmap(thumb, 90, 90, true);
+                    if (scaled != thumb) {
+                        thumb.recycle();
+                        thumb = scaled;
+                    }
                     Utilities.blurBitmap(thumb, 7);
                     Utilities.blurBitmap(thumb, 7);
                     Utilities.blurBitmap(thumb, 7);
-                    thumbKey = String.format(size.location.volume_id + "_" + size.location.local_id + "@%d_%d_b2", roundSize, roundSize);
+                    thumbKey = size.location.volume_id + "_" + size.location.local_id + "@" + roundSize + "_" + roundSize + "_b2";
                 } else {
                     Utilities.blurBitmap(thumb, 3);
-                    thumbKey = String.format(size.location.volume_id + "_" + size.location.local_id + "@%d_%d_b", roundSize, roundSize);
+                    thumbKey = size.location.volume_id + "_" + size.location.local_id + "@" + roundSize + "_" + roundSize + "_b";
                 }
             } else {
+                thumb.recycle();
                 thumb = null;
             }
         }
@@ -12534,7 +12558,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 if (read <= 0) break;
 
                 buf.flip();
-                out.write(buf);
+                while (buf.hasRemaining()) {
+                    out.write(buf);
+                }
                 remaining -= read;
             }
             out.force(true);

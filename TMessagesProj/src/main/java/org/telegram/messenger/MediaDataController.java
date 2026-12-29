@@ -606,28 +606,34 @@ public class MediaDataController extends BaseController {
     }
     private void putMenuBotsToCache(TLRPC.TL_attachMenuBots bots, long hash, int date) {
         getMessagesStorage().getStorageQueue().postRunnable(() -> {
+            SQLitePreparedStatement state = null;
+            NativeByteBuffer data = null;
             try {
                 if (bots != null) {
                     getMessagesStorage().getDatabase().executeFast("DELETE FROM attach_menu_bots").stepThis().dispose();
-                    SQLitePreparedStatement state = getMessagesStorage().getDatabase().executeFast("REPLACE INTO attach_menu_bots VALUES(?, ?, ?)");
+                    state = getMessagesStorage().getDatabase().executeFast("REPLACE INTO attach_menu_bots VALUES(?, ?, ?)");
                     state.requery();
-                    NativeByteBuffer data = new NativeByteBuffer(bots.getObjectSize());
+                    data = new NativeByteBuffer(bots.getObjectSize());
                     bots.serializeToStream(data);
                     state.bindByteBuffer(1, data);
                     state.bindLong(2, hash);
                     state.bindInteger(3, date);
                     state.step();
-                    data.reuse();
-                    state.dispose();
                 } else {
-                    SQLitePreparedStatement state = getMessagesStorage().getDatabase().executeFast("UPDATE attach_menu_bots SET date = ?");
+                    state = getMessagesStorage().getDatabase().executeFast("UPDATE attach_menu_bots SET date = ?");
                     state.requery();
                     state.bindLong(1, date);
                     state.step();
-                    state.dispose();
                 }
             } catch (Exception e) {
                 FileLog.e(e);
+            } finally {
+                if (data != null) {
+                    data.reuse();
+                }
+                if (state != null) {
+                    state.dispose();
+                }
             }
         });
     }
@@ -637,21 +643,24 @@ public class MediaDataController extends BaseController {
         if (cache) {
             getMessagesStorage().getStorageQueue().postRunnable(() -> {
                 SQLiteCursor c = null;
+                NativeByteBuffer data = null;
                 int date = 0;
                 TLRPC.TL_help_premiumPromo premiumPromo = null;
                 try {
                     c = getMessagesStorage().getDatabase().queryFinalized("SELECT data, date FROM premium_promo");
                     if (c.next()) {
-                        NativeByteBuffer data = c.byteBufferValue(0);
+                        data = c.byteBufferValue(0);
                         if (data != null) {
                             premiumPromo = TLRPC.TL_help_premiumPromo.TLdeserialize(data, data.readInt32(false), true);
-                            data.reuse();
                         }
                         date = c.intValue(1);
                     }
                 } catch (Exception e) {
                     FileLog.e(e, false);
                 } finally {
+                    if (data != null) {
+                        data.reuse();
+                    }
                     if (c != null) {
                         c.dispose();
                     }
@@ -665,6 +674,8 @@ public class MediaDataController extends BaseController {
                 if (response instanceof TLRPC.TL_help_premiumPromo) {
                     TLRPC.TL_help_premiumPromo r = (TLRPC.TL_help_premiumPromo) response;
                     processLoadedPremiumPromo(r, date, false);
+                } else {
+                    isLoadingPremiumPromo = false;
                 }
             });
         }
@@ -694,27 +705,33 @@ public class MediaDataController extends BaseController {
 
     private void putPremiumPromoToCache(TLRPC.TL_help_premiumPromo premiumPromo, int date) {
         getMessagesStorage().getStorageQueue().postRunnable(() -> {
+            SQLitePreparedStatement state = null;
+            NativeByteBuffer data = null;
             try {
                 if (premiumPromo != null) {
                     getMessagesStorage().getDatabase().executeFast("DELETE FROM premium_promo").stepThis().dispose();
-                    SQLitePreparedStatement state = getMessagesStorage().getDatabase().executeFast("REPLACE INTO premium_promo VALUES(?, ?)");
+                    state = getMessagesStorage().getDatabase().executeFast("REPLACE INTO premium_promo VALUES(?, ?)");
                     state.requery();
-                    NativeByteBuffer data = new NativeByteBuffer(premiumPromo.getObjectSize());
+                    data = new NativeByteBuffer(premiumPromo.getObjectSize());
                     premiumPromo.serializeToStream(data);
                     state.bindByteBuffer(1, data);
                     state.bindInteger(2, date);
                     state.step();
-                    data.reuse();
-                    state.dispose();
                 } else {
-                    SQLitePreparedStatement state = getMessagesStorage().getDatabase().executeFast("UPDATE premium_promo SET date = ?");
+                    state = getMessagesStorage().getDatabase().executeFast("UPDATE premium_promo SET date = ?");
                     state.requery();
                     state.bindInteger(1, date);
                     state.step();
-                    state.dispose();
                 }
             } catch (Exception e) {
                 FileLog.e(e);
+            } finally {
+                if (data != null) {
+                    data.reuse();
+                }
+                if (state != null) {
+                    state.dispose();
+                }
             }
         });
     }
@@ -728,13 +745,14 @@ public class MediaDataController extends BaseController {
         if (cache) {
             getMessagesStorage().getStorageQueue().postRunnable(() -> {
                 SQLiteCursor c = null;
+                NativeByteBuffer data = null;
                 int hash = 0;
                 int date = 0;
                 List<TLRPC.TL_availableReaction> reactions = null;
                 try {
                     c = getMessagesStorage().getDatabase().queryFinalized("SELECT data, hash, date FROM reactions");
                     if (c.next()) {
-                        NativeByteBuffer data = c.byteBufferValue(0);
+                        data = c.byteBufferValue(0);
                         if (data != null) {
                             int count = data.readInt32(false);
                             reactions = new ArrayList<>(count);
@@ -742,7 +760,6 @@ public class MediaDataController extends BaseController {
                                 TLRPC.TL_availableReaction react = TLRPC.TL_availableReaction.TLdeserialize(data, data.readInt32(false), true);
                                 reactions.add(react);
                             }
-                            data.reuse();
                         }
                         hash = c.intValue(1);
                         date = c.intValue(2);
@@ -750,6 +767,9 @@ public class MediaDataController extends BaseController {
                 } catch (Exception e) {
                     FileLog.e(e, false);
                 } finally {
+                    if (data != null) {
+                        data.reuse();
+                    }
                     if (c != null) {
                         c.dispose();
                     }
@@ -1582,23 +1602,26 @@ public class MediaDataController extends BaseController {
     }
 
     private void loadGroupStickerSet(TLRPC.StickerSet stickerSet, boolean cache) {
+        if (stickerSet == null) {
+            return;
+        }
         if (cache) {
             getMessagesStorage().getStorageQueue().postRunnable(() -> {
+                SQLiteCursor cursor = null;
+                NativeByteBuffer data = null;
                 try {
                     TLRPC.TL_messages_stickerSet set;
-                    SQLiteCursor cursor = getMessagesStorage().getDatabase().queryFinalized("SELECT document FROM web_recent_v3 WHERE id = 's_" + stickerSet.id + "'");
+                    cursor = getMessagesStorage().getDatabase().queryFinalized("SELECT document FROM web_recent_v3 WHERE id = 's_" + stickerSet.id + "'");
                     if (cursor.next() && !cursor.isNull(0)) {
-                        NativeByteBuffer data = cursor.byteBufferValue(0);
+                        data = cursor.byteBufferValue(0);
                         if (data != null) {
                             set = TLRPC.TL_messages_stickerSet.TLdeserialize(data, data.readInt32(false), false);
-                            data.reuse();
                         } else {
                             set = null;
                         }
                     } else {
                         set = null;
                     }
-                    cursor.dispose();
                     if (set == null || set.set == null || set.set.hash != stickerSet.hash) {
                         loadGroupStickerSet(stickerSet, false);
                     }
@@ -1610,6 +1633,13 @@ public class MediaDataController extends BaseController {
                     }
                 } catch (Throwable e) {
                     FileLog.e(e);
+                } finally {
+                    if (data != null) {
+                        data.reuse();
+                    }
+                    if (cursor != null) {
+                        cursor.dispose();
+                    }
                 }
             });
         } else {
@@ -1618,22 +1648,29 @@ public class MediaDataController extends BaseController {
             req.stickerset.id = stickerSet.id;
             req.stickerset.access_hash = stickerSet.access_hash;
             getConnectionsManager().sendRequest(req, (response, error) -> {
-                if (response != null) {
+                if (response instanceof TLRPC.TL_messages_stickerSet) {
                     TLRPC.TL_messages_stickerSet set = (TLRPC.TL_messages_stickerSet) response;
-                    AndroidUtilities.runOnUIThread(() -> {
-                        groupStickerSets.put(set.set.id, set);
-                        getNotificationCenter().postNotificationName(NotificationCenter.groupStickersDidLoad, set.set.id, set);
-                    });
+                    if (set.set != null) {
+                        AndroidUtilities.runOnUIThread(() -> {
+                            groupStickerSets.put(set.set.id, set);
+                            getNotificationCenter().postNotificationName(NotificationCenter.groupStickersDidLoad, set.set.id, set);
+                        });
+                    }
                 }
             });
         }
     }
 
     private void putSetToCache(TLRPC.TL_messages_stickerSet set) {
+        if (set == null || set.set == null) {
+            return;
+        }
         getMessagesStorage().getStorageQueue().postRunnable(() -> {
+            SQLitePreparedStatement state = null;
+            NativeByteBuffer data = null;
             try {
                 SQLiteDatabase database = getMessagesStorage().getDatabase();
-                SQLitePreparedStatement state = database.executeFast("REPLACE INTO web_recent_v3 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                state = database.executeFast("REPLACE INTO web_recent_v3 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                 state.requery();
                 state.bindString(1, "s_" + set.set.id);
                 state.bindInteger(2, 6);
@@ -1644,14 +1681,19 @@ public class MediaDataController extends BaseController {
                 state.bindInteger(7, 0);
                 state.bindInteger(8, 0);
                 state.bindInteger(9, 0);
-                NativeByteBuffer data = new NativeByteBuffer(set.getObjectSize());
+                data = new NativeByteBuffer(set.getObjectSize());
                 set.serializeToStream(data);
                 state.bindByteBuffer(10, data);
                 state.step();
-                data.reuse();
-                state.dispose();
             } catch (Exception e) {
                 FileLog.e(e);
+            } finally {
+                if (data != null) {
+                    data.reuse();
+                }
+                if (state != null) {
+                    state.dispose();
+                }
             }
         });
     }
@@ -1866,23 +1908,26 @@ public class MediaDataController extends BaseController {
         }
         if (cache) {
             getMessagesStorage().getStorageQueue().postRunnable(() -> {
+                SQLiteCursor cursor = null;
                 try {
                     int cacheType = getRecentCacheType(gif, type);
-                    SQLiteCursor cursor = getMessagesStorage().getDatabase().queryFinalized("SELECT document FROM web_recent_v3 WHERE type = " + cacheType + " ORDER BY date DESC");
+                    cursor = getMessagesStorage().getDatabase().queryFinalized("SELECT document FROM web_recent_v3 WHERE type = " + cacheType + " ORDER BY date DESC");
                     ArrayList<TLRPC.Document> arrayList = new ArrayList<>();
                     while (cursor.next()) {
                         if (!cursor.isNull(0)) {
                             NativeByteBuffer data = cursor.byteBufferValue(0);
                             if (data != null) {
-                                TLRPC.Document document = TLRPC.Document.TLdeserialize(data, data.readInt32(false), false);
-                                if (document != null) {
-                                    arrayList.add(document);
+                                try {
+                                    TLRPC.Document document = TLRPC.Document.TLdeserialize(data, data.readInt32(false), false);
+                                    if (document != null) {
+                                        arrayList.add(document);
+                                    }
+                                } finally {
+                                    data.reuse();
                                 }
-                                data.reuse();
                             }
                         }
                     }
-                    cursor.dispose();
                     AndroidUtilities.runOnUIThread(() -> {
                         if (gif) {
                             recentGifs = arrayList;
@@ -1901,6 +1946,10 @@ public class MediaDataController extends BaseController {
                     });
                 } catch (Throwable e) {
                     getMessagesStorage().checkSQLException(e);
+                } finally {
+                    if (cursor != null) {
+                        cursor.dispose();
+                    }
                 }
             });
         } else {
@@ -2021,41 +2070,54 @@ public class MediaDataController extends BaseController {
                     }
                     database.beginTransaction();
 
-                    SQLitePreparedStatement state = database.executeFast("REPLACE INTO web_recent_v3 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                    int count = documents.size();
-                    int cacheType = getRecentCacheType(gif, type);
-                    if (replace) {
-                        database.executeFast("DELETE FROM web_recent_v3 WHERE type = " + cacheType).stepThis().dispose();
-                    }
-                    for (int a = 0; a < count; a++) {
-                        if (a == maxCount) {
-                            break;
+                    SQLitePreparedStatement state = null;
+                    try {
+                        state = database.executeFast("REPLACE INTO web_recent_v3 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                        int count = documents.size();
+                        int cacheType = getRecentCacheType(gif, type);
+                        if (replace) {
+                            database.executeFast("DELETE FROM web_recent_v3 WHERE type = " + cacheType).stepThis().dispose();
                         }
-                        TLRPC.Document document = documents.get(a);
-                        state.requery();
-                        state.bindString(1, "" + document.id);
-                        state.bindInteger(2, cacheType);
-                        state.bindString(3, "");
-                        state.bindString(4, "");
-                        state.bindString(5, "");
-                        state.bindInteger(6, 0);
-                        state.bindInteger(7, 0);
-                        state.bindInteger(8, 0);
-                        state.bindInteger(9, date != 0 ? date : count - a);
-                        NativeByteBuffer data = new NativeByteBuffer(document.getObjectSize());
-                        document.serializeToStream(data);
-                        state.bindByteBuffer(10, data);
-                        state.step();
-                        data.reuse();
-                    }
-                    state.dispose();
-                    database.commitTransaction();
-                    if (!replace && documents.size() >= maxCount) {
-                        database.beginTransaction();
-                        for (int a = maxCount; a < documents.size(); a++) {
-                            database.executeFast("DELETE FROM web_recent_v3 WHERE id = '" + documents.get(a).id + "' AND type = " + cacheType).stepThis().dispose();
+                        for (int a = 0; a < count; a++) {
+                            if (a == maxCount) {
+                                break;
+                            }
+                            TLRPC.Document document = documents.get(a);
+                            state.requery();
+                            state.bindString(1, Long.toString(document.id));
+                            state.bindInteger(2, cacheType);
+                            state.bindString(3, "");
+                            state.bindString(4, "");
+                            state.bindString(5, "");
+                            state.bindInteger(6, 0);
+                            state.bindInteger(7, 0);
+                            state.bindInteger(8, 0);
+                            state.bindInteger(9, date != 0 ? date : count - a);
+                            NativeByteBuffer data = new NativeByteBuffer(document.getObjectSize());
+                            try {
+                                document.serializeToStream(data);
+                                state.bindByteBuffer(10, data);
+                                state.step();
+                            } finally {
+                                data.reuse();
+                            }
+                        }
+                    } finally {
+                        if (state != null) {
+                            state.dispose();
                         }
                         database.commitTransaction();
+                    }
+                    if (!replace && documents.size() >= maxCount) {
+                        int cacheType = getRecentCacheType(gif, type);
+                        database.beginTransaction();
+                        try {
+                            for (int a = maxCount; a < documents.size(); a++) {
+                                database.executeFast("DELETE FROM web_recent_v3 WHERE id = '" + documents.get(a).id + "' AND type = " + cacheType).stepThis().dispose();
+                            }
+                        } finally {
+                            database.commitTransaction();
+                        }
                     }
                 } catch (Exception e) {
                     FileLog.e(e);
@@ -2105,15 +2167,20 @@ public class MediaDataController extends BaseController {
     }
 
     public void reorderStickers(int type, ArrayList<Long> order, boolean forceUpdateUi) {
-        Collections.sort(stickerSets[type], (lhs, rhs) -> {
-            int index1 = order.indexOf(lhs.set.id);
-            int index2 = order.indexOf(rhs.set.id);
-            if (index1 > index2) {
-                return 1;
-            } else if (index1 < index2) {
-                return -1;
+        if (order == null || stickerSets[type] == null) {
+            return;
+        }
+        LongSparseArray<Integer> orderIndex = new LongSparseArray<>(order.size());
+        for (int i = 0, size = order.size(); i < size; i++) {
+            Long id = order.get(i);
+            if (id != null && orderIndex.indexOfKey(id) < 0) {
+                orderIndex.put(id, i);
             }
-            return 0;
+        }
+        Collections.sort(stickerSets[type], (lhs, rhs) -> {
+            int index1 = orderIndex.get(lhs.set.id, -1);
+            int index2 = orderIndex.get(rhs.set.id, -1);
+            return Integer.compare(index1, index2);
         });
         loadHash[type] = calcStickersHash(stickerSets[type]);
         getNotificationCenter().postNotificationName(NotificationCenter.stickersDidLoad, type, forceUpdateUi);
@@ -5319,20 +5386,15 @@ public class MediaDataController extends BaseController {
             topPeers.add(peer);
         }
         peer.rating += Math.exp(dt / getMessagesController().ratingDecay);
-        Collections.sort(topPeers, (lhs, rhs) -> {
-            if (lhs.rating > rhs.rating) {
-                return -1;
-            } else if (lhs.rating < rhs.rating) {
-                return 1;
-            }
-            return 0;
-        });
+        Collections.sort(topPeers, TOP_PEER_RATING_COMPARATOR);
         if (topPeers.size() > 20) {
             topPeers.remove(topPeers.size() - 1);
         }
         savePeer(uid, guest ? TOP_PEER_TYPE_BOT_GUEST : TOP_PEER_TYPE_BOT_INLINE, peer.rating);
         getNotificationCenter().postNotificationName(guest ? NotificationCenter.reloadGuestBotHints : NotificationCenter.reloadInlineHints);
     }
+
+    private static final Comparator<TLRPC.TL_topPeer> TOP_PEER_RATING_COMPARATOR = (lhs, rhs) -> Double.compare(rhs.rating, lhs.rating);
 
     public void increaseWebappRating(long uid) {
         final TLRPC.User user = getMessagesController().getUser(uid);
@@ -5360,14 +5422,7 @@ public class MediaDataController extends BaseController {
             webapps.add(peer);
         }
         peer.rating += Math.exp(dt / getMessagesController().ratingDecay);
-        Collections.sort(webapps, (lhs, rhs) -> {
-            if (lhs.rating > rhs.rating) {
-                return -1;
-            } else if (lhs.rating < rhs.rating) {
-                return 1;
-            }
-            return 0;
-        });
+        Collections.sort(webapps, TOP_PEER_RATING_COMPARATOR);
         if (webapps.size() > 20) {
             webapps.remove(webapps.size() - 1);
         }
@@ -5485,14 +5540,7 @@ public class MediaDataController extends BaseController {
                     hints.add(peer);
                 }
                 peer.rating += Math.exp(dtFinal / getMessagesController().ratingDecay);
-                Collections.sort(hints, (lhs, rhs) -> {
-                    if (lhs.rating > rhs.rating) {
-                        return -1;
-                    } else if (lhs.rating < rhs.rating) {
-                        return 1;
-                    }
-                    return 0;
-                });
+                Collections.sort(hints, TOP_PEER_RATING_COMPARATOR);
 
                 savePeer(dialogId, 0, peer.rating);
 
@@ -9138,46 +9186,47 @@ public class MediaDataController extends BaseController {
                         key += "%";
                         cursor = getMessagesStorage().getDatabase().queryFinalized("SELECT emoji, keyword FROM emoji_keywords_v2 WHERE keyword LIKE ?", key);
                     }
-                    while (cursor.next()) {
-                        String value = cursor.stringValue(0).replace("\ufe0f", "");
-                        if (resultMap.get(value) != null) {
-                            continue;
+                    try {
+                        while (cursor.next()) {
+                            String raw = cursor.stringValue(0);
+                            if (raw == null) {
+                                continue;
+                            }
+                            String value = raw.replace("\ufe0f", "");
+                            if (resultMap.get(value) != null) {
+                                continue;
+                            }
+                            resultMap.put(value, true);
+                            KeywordResult keywordResult = new KeywordResult();
+                            keywordResult.emoji = value;
+                            keywordResult.keyword = cursor.stringValue(1);
+                            result.add(keywordResult);
                         }
-                        resultMap.put(value, true);
-                        KeywordResult keywordResult = new KeywordResult();
-                        keywordResult.emoji = value;
-                        keywordResult.keyword = cursor.stringValue(1);
-                        result.add(keywordResult);
+                    } finally {
+                        cursor.dispose();
                     }
-                    cursor.dispose();
                 }
             } catch (Exception e) {
                 FileLog.e(e);
             }
+            HashMap<String, Integer> recentEmojiIndex = new HashMap<>(recentEmoji.size());
+            for (int i = 0, size = recentEmoji.size(); i < size; i++) {
+                String e = recentEmoji.get(i);
+                if (e != null && !recentEmojiIndex.containsKey(e)) {
+                    recentEmojiIndex.put(e, i);
+                }
+            }
             Collections.sort(result, (o1, o2) -> {
-                int idx1 = recentEmoji.indexOf(o1.emoji);
-                if (idx1 < 0) {
-                    idx1 = Integer.MAX_VALUE;
+                Integer i1 = recentEmojiIndex.get(o1.emoji);
+                int idx1 = i1 != null ? i1 : Integer.MAX_VALUE;
+                Integer i2 = recentEmojiIndex.get(o2.emoji);
+                int idx2 = i2 != null ? i2 : Integer.MAX_VALUE;
+                if (idx1 != idx2) {
+                    return Integer.compare(idx1, idx2);
                 }
-                int idx2 = recentEmoji.indexOf(o2.emoji);
-                if (idx2 < 0) {
-                    idx2 = Integer.MAX_VALUE;
-                }
-                if (idx1 < idx2) {
-                    return -1;
-                } else if (idx1 > idx2) {
-                    return 1;
-                } else {
-                    int len1 = o1.keyword.length();
-                    int len2 = o2.keyword.length();
-
-                    if (len1 < len2) {
-                        return -1;
-                    } else if (len1 > len2) {
-                        return 1;
-                    }
-                    return 0;
-                }
+                int len1 = o1.keyword != null ? o1.keyword.length() : 0;
+                int len2 = o2.keyword != null ? o2.keyword.length() : 0;
+                return Integer.compare(len1, len2);
             });
             String aliasFinal = alias;
             if (allowAnimated) {
@@ -9210,11 +9259,11 @@ public class MediaDataController extends BaseController {
     private boolean triedLoadingEmojipacks = false;
 
     private static void addMatchingAnimatedEmojiDocuments(ArrayList<TLRPC.Document> documents, TLRPC.StickerSet setObj, String emoji, boolean isPremium, String topicIconsName, HashSet<Long> foundEmojis, ArrayList<TLRPC.Document> animatedEmoji, int maxAnimatedPerEmoji) {
-        for (int d = 0; d < documents.size(); ++d) {
+        for (int d = 0, size = documents.size(); d < size; ++d) {
             TLRPC.Document document = documents.get(d);
-            if (document != null && document.attributes != null && !animatedEmoji.contains(document)) {
+            if (document != null && document.attributes != null && !foundEmojis.contains(document.id)) {
                 TLRPC.TL_documentAttributeCustomEmoji attribute = null;
-                for (int k = 0; k < document.attributes.size(); ++k) {
+                for (int k = 0, attrSize = document.attributes.size(); k < attrSize; ++k) {
                     TLRPC.DocumentAttribute attr = document.attributes.get(k);
                     if (attr instanceof TLRPC.TL_documentAttributeCustomEmoji) {
                         attribute = (TLRPC.TL_documentAttributeCustomEmoji) attr;
@@ -9223,12 +9272,10 @@ public class MediaDataController extends BaseController {
                 }
 
                 if (attribute != null && !TextUtils.isEmpty(attribute.alt) && attribute.alt.replace("\uFE0F", "").contains(emoji) && (isPremium || attribute.free || setObj != null && setObj.short_name != null && setObj.short_name.equals(topicIconsName))) {
-                    if (!foundEmojis.contains(document.id)) {
-                        foundEmojis.add(document.id);
-                        animatedEmoji.add(document);
-                        if (animatedEmoji.size() >= maxAnimatedPerEmoji) {
-                            break;
-                        }
+                    foundEmojis.add(document.id);
+                    animatedEmoji.add(document);
+                    if (animatedEmoji.size() >= maxAnimatedPerEmoji) {
+                        break;
                     }
                 }
             }
@@ -9253,9 +9300,10 @@ public class MediaDataController extends BaseController {
             int len = maxAnimatedPerEmojiInput == null ? Math.min(15, result.size()) : result.size();
             boolean isPremium = UserConfig.getInstance(currentAccount).isPremium() || forcePremium;
             String topicIconsName = null;
+            ArrayList<TLRPC.TL_messages_stickerSet> packsList = emojiPacks[0];
             if (allowTopicIcons) {
                 topicIconsName = UserConfig.getInstance(currentAccount).defaultTopicIcons;
-                if (emojiPacks[0] != null) {
+                if (packsList != null) {
                     TLRPC.TL_messages_stickerSet set = null;
                     if (topicIconsName != null) {
                         set = MediaDataController.getInstance(currentAccount).getStickerSetByName(topicIconsName);
@@ -9264,7 +9312,8 @@ public class MediaDataController extends BaseController {
                         }
                     }
                     if (set != null) {
-                        emojiPacks[0].add(set);
+                        packsList = new ArrayList<>(packsList);
+                        packsList.add(set);
                     }
                 }
             }
@@ -9277,18 +9326,20 @@ public class MediaDataController extends BaseController {
                 animatedEmoji.clear();
                 if (Emoji.recentEmoji != null) {
                     for (int j = 0; j < Emoji.recentEmoji.size(); ++j) {
-                        if (Emoji.recentEmoji.get(j).startsWith("animated_")) {
+                        String recent = Emoji.recentEmoji.get(j);
+                        if (recent != null && recent.startsWith("animated_")) {
                             try {
-                                long documentId = Long.parseLong(Emoji.recentEmoji.get(j).substring(9));
-                                TLRPC.Document document = AnimatedEmojiDrawable.findDocument(currentAccount, documentId);
-                                String emoticon = MessageObject.findAnimatedEmojiEmoticon(document, null);
-                                if (document != null &&
-                                    emoticon != null && emoticon.replace("\uFE0F", "").contains(emoji) &&
-                                    (isPremium || MessageObject.isFreeEmoji(document)) &&
-                                    !foundEmojis.contains(document.id)
-                                ) {
-                                    foundEmojis.add(document.id);
-                                    animatedEmoji.add(document);
+                                long documentId = Long.parseLong(recent.substring(9));
+                                if (!foundEmojis.contains(documentId)) {
+                                    TLRPC.Document document = AnimatedEmojiDrawable.findDocument(currentAccount, documentId);
+                                    String emoticon = MessageObject.findAnimatedEmojiEmoticon(document, null);
+                                    if (document != null &&
+                                        emoticon != null && emoticon.replace("\uFE0F", "").contains(emoji) &&
+                                        (isPremium || MessageObject.isFreeEmoji(document))
+                                    ) {
+                                        foundEmojis.add(document.id);
+                                        animatedEmoji.add(document);
+                                    }
                                 }
                             } catch (Exception ignore) {
                             }
@@ -9298,33 +9349,39 @@ public class MediaDataController extends BaseController {
                         }
                     }
                 }
-                if (animatedEmoji.size() < maxAnimatedPerEmoji && emojiPacks[0] != null) {
-                    for (int j = 0; j < emojiPacks[0].size(); ++j) {
-                        TLRPC.TL_messages_stickerSet set = emojiPacks[0].get(j);
+                if (animatedEmoji.size() < maxAnimatedPerEmoji && packsList != null) {
+                    for (int j = 0; j < packsList.size(); ++j) {
+                        TLRPC.TL_messages_stickerSet set = packsList.get(j);
                         if (set != null && set.packs != null) {
                             for (int k = 0; k < set.packs.size(); ++k) {
                                 TLRPC.TL_stickerPack pack = set.packs.get(k);
                                 if (pack != null && pack.emoticon != null && pack.emoticon.replace("\uFE0F", "").contains(emoji)) {
                                     for (int d = 0; d < pack.documents.size(); ++d) {
                                         long documentId = pack.documents.get(d);
-                                        TLRPC.Document document = null;
-                                        for (int d2 = 0; d2 < set.documents.size(); ++d2) {
-                                            TLRPC.Document doc = set.documents.get(d2);
-                                            if (doc != null && doc.id == documentId) {
-                                                document = doc;
-                                                break;
-                                            }
+                                        if (foundEmojis.contains(documentId)) {
+                                            continue;
                                         }
-                                        if (document != null && document.attributes != null && !animatedEmoji.contains(document)) {
-                                            if (!foundEmojis.contains(document.id)) {
-                                                foundEmojis.add(document.id);
-                                                animatedEmoji.add(document);
-                                                if (animatedEmoji.size() >= maxAnimatedPerEmoji) {
+                                        TLRPC.Document document = null;
+                                        if (set.documents != null) {
+                                            for (int d2 = 0, docSize = set.documents.size(); d2 < docSize; ++d2) {
+                                                TLRPC.Document doc = set.documents.get(d2);
+                                                if (doc != null && doc.id == documentId) {
+                                                    document = doc;
                                                     break;
                                                 }
                                             }
                                         }
+                                        if (document != null && document.attributes != null) {
+                                            foundEmojis.add(document.id);
+                                            animatedEmoji.add(document);
+                                            if (animatedEmoji.size() >= maxAnimatedPerEmoji) {
+                                                break;
+                                            }
+                                        }
                                     }
+                                }
+                                if (animatedEmoji.size() >= maxAnimatedPerEmoji) {
+                                    break;
                                 }
                             }
                         } else if (set != null && set.documents != null) {
@@ -9540,10 +9597,12 @@ public class MediaDataController extends BaseController {
         if (cache) {
             getMessagesStorage().getStorageQueue().postRunnable(() -> {
                 boolean done = false;
+                SQLiteCursor cursor = null;
+                NativeByteBuffer data = null;
                 try {
-                    SQLiteCursor cursor = getMessagesStorage().getDatabase().queryFinalized("SELECT data FROM emoji_statuses WHERE type = " + type + " LIMIT 1");
+                    cursor = getMessagesStorage().getDatabase().queryFinalized("SELECT data FROM emoji_statuses WHERE type = " + type + " LIMIT 1");
                     if (cursor.next() && cursor.getColumnCount() > 0 && !cursor.isNull(0)) {
-                        NativeByteBuffer data = cursor.byteBufferValue(0);
+                        data = cursor.byteBufferValue(0);
                         if (data != null) {
                             TL_account.EmojiStatuses response = TL_account.EmojiStatuses.TLdeserialize(data, data.readInt32(false), false);
                             if (response instanceof TL_account.TL_emojiStatuses) {
@@ -9551,12 +9610,17 @@ public class MediaDataController extends BaseController {
                                 emojiStatuses[type] = response.statuses;
                                 done = true;
                             }
-                            data.reuse();
                         }
                     }
-                    cursor.dispose();
                 } catch (Exception e) {
                     FileLog.e(e);
+                } finally {
+                    if (data != null) {
+                        data.reuse();
+                    }
+                    if (cursor != null) {
+                        cursor.dispose();
+                    }
                 }
                 emojiStatusesFromCacheFetched[type] = true;
                 emojiStatusesFetching[type] = false;
@@ -9595,6 +9659,8 @@ public class MediaDataController extends BaseController {
                     AndroidUtilities.runOnUIThread(() -> {
                         getNotificationCenter().postNotificationName(NotificationCenter.recentEmojiStatusesUpdate);
                     });
+                } else {
+                    emojiStatusesFetching[type] = false;
                 }
             });
         }
@@ -9602,19 +9668,26 @@ public class MediaDataController extends BaseController {
 
     private void updateEmojiStatuses(int type, TL_account.TL_emojiStatuses response) {
         getMessagesStorage().getStorageQueue().postRunnable(() -> {
+            SQLitePreparedStatement state = null;
+            NativeByteBuffer data = null;
             try {
                 getMessagesStorage().getDatabase().executeFast("DELETE FROM emoji_statuses WHERE type = " + type).stepThis().dispose();
-                SQLitePreparedStatement state = getMessagesStorage().getDatabase().executeFast("INSERT INTO emoji_statuses VALUES(?, ?)");
+                state = getMessagesStorage().getDatabase().executeFast("INSERT INTO emoji_statuses VALUES(?, ?)");
                 state.requery();
-                NativeByteBuffer data = new NativeByteBuffer(response.getObjectSize());
+                data = new NativeByteBuffer(response.getObjectSize());
                 response.serializeToStream(data);
                 state.bindByteBuffer(1, data);
                 state.bindInteger(2, type);
                 state.step();
-                data.reuse();
-                state.dispose();
             } catch (Exception e) {
                 FileLog.e(e);
+            } finally {
+                if (data != null) {
+                    data.reuse();
+                }
+                if (state != null) {
+                    state.dispose();
+                }
             }
             emojiStatusesFetching[type] = false;
         });
