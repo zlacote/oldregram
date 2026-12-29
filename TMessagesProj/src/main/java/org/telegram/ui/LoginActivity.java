@@ -1842,7 +1842,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                             try {
                                 GoogleIdTokenCredential googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.getData());
                                 onSuccess.run(googleIdTokenCredential);
-                            } catch (GoogleIdTokenParsingException e) {
+                            } catch (Exception e) {
                                 FileLog.e(e);
                             }
                         }
