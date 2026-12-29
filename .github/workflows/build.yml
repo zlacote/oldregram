@@ -81,17 +81,27 @@ jobs:
           REGRAM_KEYSTORE_PASSWORD: ${{ secrets.REGRAM_KEYSTORE_PASSWORD }}
           REGRAM_KEY_ALIAS: ${{ secrets.REGRAM_KEY_ALIAS }}
           REGRAM_KEY_PASSWORD: ${{ secrets.REGRAM_KEY_PASSWORD }}
+          REGRAM_APP_ID: ${{ secrets.REGRAM_APP_ID }}
+          REGRAM_APP_HASH: ${{ secrets.REGRAM_APP_HASH }}
         run: |
           set -euo pipefail
           if [ -z "$REGRAM_KEYSTORE_BASE64" ]; then
             echo "Missing REGRAM_KEYSTORE_BASE64 repository secret" >&2
             exit 1
           fi
-          rm -f TMessagesProj/config/extera.jks API_KEYS
+          if [ -z "$REGRAM_APP_ID" ] || [ -z "$REGRAM_APP_HASH" ]; then
+            echo "Missing REGRAM_APP_ID or REGRAM_APP_HASH repository secret" >&2
+            exit 1
+          fi
+          rm -f TMessagesProj/config/extera.jks API_KEYS local.properties
           echo "$REGRAM_KEYSTORE_BASE64" | base64 -d > TMessagesProj/config/extera.jks
+          cat > local.properties <<EOF
+          APP_ID=${REGRAM_APP_ID}
+          APP_HASH=${REGRAM_APP_HASH}
+          EOF
           cat > API_KEYS <<EOF
-          APP_ID = 6
-          APP_HASH = "eb06d4abfb49dc3eeb1aeb98ae0f581e"
+          APP_ID = ${REGRAM_APP_ID}
+          APP_HASH = "${REGRAM_APP_HASH}"
           MAPS_V2_API = regram-maps-placeholder
           SIGNING_KEY_PASSWORD = ${REGRAM_KEY_PASSWORD}
           SIGNING_KEY_ALIAS = ${REGRAM_KEY_ALIAS}

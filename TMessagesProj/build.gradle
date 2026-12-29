@@ -180,6 +180,11 @@ android {
     defaultConfig {
         minSdk 24
 
+        def appIdProp = getProps("APP_ID")
+        def appHashProp = getProps("APP_HASH")
+        buildConfigField "int", "APP_ID", (appIdProp && appIdProp.toString().trim().isInteger()) ? appIdProp.toString().trim() : "4"
+        buildConfigField "String", "APP_HASH", (appHashProp && !appHashProp.toString().trim().isEmpty()) ? "\"" + appHashProp.toString().trim().replace("\"", "") + "\"" : "\"014b35b6184100b085b0d0572f9b5103\""
+
         vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']
 
         multiDexEnabled true
