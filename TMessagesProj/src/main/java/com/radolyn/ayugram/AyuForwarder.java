@@ -14,6 +14,7 @@ import android.util.LongSparseArray;
 import com.exteragram.messenger.utils.ChatUtils;
 import androidx.media3.common.util.Log;
 import com.radolyn.ayugram.easy.AyuEasyUtils;
+import com.radolyn.ayugram.messages.AyuMessagesController;
 import org.telegram.messenger.*;
 import org.telegram.tgnet.TLRPC;
 
@@ -25,9 +26,7 @@ import java.util.ArrayList;
 public class AyuForwarder {
     public static boolean isFullAyuForwardsNeeded(int currentAccount, ArrayList<MessageObject> messages) {
         var dialogId = messages.get(0).getDialogId();
-        var chat = MessagesController.getInstance(currentAccount).getChat(Math.abs(dialogId));
-
-        return chat != null && chat.ayuNoforwards;
+        return MessagesController.getInstance(currentAccount).isPeerNoForwards(dialogId);
     }
 
     public static boolean isAyuForwardNeeded(ArrayList<MessageObject> messages) {
@@ -40,8 +39,19 @@ public class AyuForwarder {
         return false;
     }
 
+    private static boolean isAyuDeleted(MessageObject message) {
+        if (message == null || message.messageOwner == null) {
+            return false;
+        }
+        return AyuMessagesController.getInstance().getMessage(
+                UserConfig.getInstance(message.currentAccount).getClientUserId(),
+                message.getDialogId(),
+                message.getId()
+        ) != null;
+    }
+
     private static boolean isAyuForwardNeeded(MessageObject message) {
-        return message.messageOwner != null && (message.messageOwner.ayuDeleted || message.messageOwner.ayuNoforwards);
+        return message.messageOwner != null && (isAyuDeleted(message) || message.messageOwner.noforwards);
     }
 
     public static void intelligentForward(int currentAccount, ArrayList<MessageObject> messages, long peer, boolean forwardFromMyName, boolean hideCaption, boolean notify, int scheduleDate, MessageObject replyToTopMsg) {
@@ -84,7 +94,7 @@ public class AyuForwarder {
         var fullNoforwards = isFullAyuForwardsNeeded(currentAccount, messages);
 
         for (var message : messages) {
-            if (fullNoforwards || message.messageOwner.ayuNoforwards || message.messageOwner.ayuDeleted) {
+            if (fullNoforwards || message.messageOwner.noforwards || isAyuDeleted(message)) {
                 if (AyuUtils.isMediaDownloadable(message, false)) {
                     toBeDownloaded.add(message);
                 }

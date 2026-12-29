@@ -54,7 +54,7 @@ public class ButtonEffect extends RelativeLayout {
         int w = AndroidUtilities.dp(50);
         Bitmap bmp = Bitmap.createBitmap(w, w, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bmp);
-        Drawable d = getResources().getDrawable(getIconRes(cameraType));
+        Drawable d = getResources().getDrawable(getIconRes(cameraType)).mutate();
         d.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_ATOP);
         int s = (w * 60) / 100;
         int x = (w >> 1) - (s >> 1);
@@ -76,16 +76,16 @@ public class ButtonEffect extends RelativeLayout {
     private int getIconRes(int icon) {
         switch (icon) {
             case CameraXController.CAMERA_HDR:
-                return R.drawable.round_hdr_on_black;
+                return R.drawable.menu_quality_hd;
             case CameraXController.CAMERA_NIGHT:
-                return R.drawable.round_bedtime_black;
+                return R.drawable.menu_night_mode_24;
             case CameraXController.CAMERA_AUTO:
-                return R.drawable.round_auto_fix_high_black;
+                return R.drawable.media_magic_cut;
             case CameraXController.CAMERA_WIDE:
-                return R.drawable.round_landscape_black;
+                return R.drawable.msg_zoomout;
             case CameraXController.CAMERA_NONE:
             default:
-                return R.drawable.round_photo_camera_black;
+                return R.drawable.msg_camera;
         }
     }
 

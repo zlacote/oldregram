@@ -525,7 +525,6 @@ public class SenderSelectPopup extends ActionBarPopupWindow {
             setPadding(padding, padding / 2, padding, padding / 2);
 
             avatar = new SimpleAvatarView(context);
-            avatar.setAvatarCorners(ExteraConfig.getAvatarCorners(AVATAR_SIZE_DP));
             addView(avatar, LayoutHelper.createFrame(AVATAR_SIZE_DP, AVATAR_SIZE_DP));
 
             LinearLayout textRow = new LinearLayout(context);

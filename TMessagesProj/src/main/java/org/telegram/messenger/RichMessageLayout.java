@@ -9276,11 +9276,11 @@ public class RichMessageLayout {
         private final RectF documentOptionsHit = new RectF();
         private boolean documentOptionsPressed;
 
-        private boolean canShowDocumentOptions(TLRPC.Document document) {
+        protected boolean canShowDocumentOptions(TLRPC.Document document) {
             return document != null && root.cell != null && root.delegate != null && root.delegate.canSaveRichDocument(root.cell);
         }
 
-        private void drawDocumentOptionsMenu(Canvas canvas, boolean show, int layoutWidth) {
+        protected void drawDocumentOptionsMenu(Canvas canvas, boolean show, int layoutWidth) {
             if (show) {
                 final Drawable menuDrawable = root.isOut()
                     ? root.getThemedDrawable(Theme.key_drawable_msgOutMenu)
@@ -9295,7 +9295,7 @@ public class RichMessageLayout {
             }
         }
 
-        private boolean handleDocumentOptionsTouch(MotionEvent event, float x, float y, TLRPC.Document document, boolean canShow) {
+        protected boolean handleDocumentOptionsTouch(MotionEvent event, float x, float y, TLRPC.Document document, boolean canShow) {
             final int act = event.getActionMasked();
             final boolean insideOptions = documentOptionsHit.contains(x, y);
             if (act == MotionEvent.ACTION_DOWN && insideOptions) {
@@ -9320,7 +9320,7 @@ public class RichMessageLayout {
             return false;
         }
 
-        private void configureFileRadialProgressColors(RadialProgress2 progress) {
+        protected void configureFileRadialProgressColors(RadialProgress2 progress) {
             progress.setColorKeys(
                 root.isOut() ? Theme.key_chat_outLoader : Theme.key_chat_inLoader,
                 root.isOut() ? Theme.key_chat_outLoaderSelected : Theme.key_chat_inLoaderSelected,

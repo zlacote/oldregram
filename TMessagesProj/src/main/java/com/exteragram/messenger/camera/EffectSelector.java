@@ -11,6 +11,7 @@ import android.view.WindowInsets;
 import android.widget.LinearLayout;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 
 import java.util.ArrayList;
@@ -30,8 +31,8 @@ public class EffectSelector extends LinearLayout {
         GradientDrawable gd = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{
-                        AndroidUtilities.getTransparentColor(colorBackground, 0.4f),
-                        AndroidUtilities.getTransparentColor(colorBackground, 0)
+                        Theme.multAlpha(colorBackground, 0.4f),
+                        Theme.multAlpha(colorBackground, 0)
                 });
         setBackground(gd);
     }
@@ -117,8 +118,8 @@ public class EffectSelector extends LinearLayout {
             GradientDrawable gd = new GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
                     new int[]{
-                            AndroidUtilities.getTransparentColor(colorBackground, 0.4f),
-                            AndroidUtilities.getTransparentColor(colorBackground, 0)
+                            Theme.multAlpha(colorBackground, 0.4f),
+                            Theme.multAlpha(colorBackground, 0)
                     });
             setBackground(gd);
         } else {
@@ -126,8 +127,8 @@ public class EffectSelector extends LinearLayout {
             GradientDrawable gd = new GradientDrawable(
                     GradientDrawable.Orientation.LEFT_RIGHT,
                     new int[]{
-                            AndroidUtilities.getTransparentColor(colorBackground, 0.4f),
-                            AndroidUtilities.getTransparentColor(colorBackground, 0)
+                            Theme.multAlpha(colorBackground, 0.4f),
+                            Theme.multAlpha(colorBackground, 0)
                     });
             setBackground(gd);
         }

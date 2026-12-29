@@ -40,6 +40,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 
 public class SecretChatHelper extends BaseController {
 
@@ -125,7 +126,40 @@ public class SecretChatHelper extends BaseController {
 
             if (AyuConfig.saveDeletedMessages) {
                 // save before because they will be removed when `runOnUIThread` happens
-                var dialogsWithMessageIds = getMessagesStorage().getMessageIdsByRandomIds(pendingEncMessagesToDeleteCopy);
+                final var dialogsWithMessageIds = new LongSparseArray<ArrayList<Integer>>();
+                final var latch = new CountDownLatch(1);
+                getMessagesStorage().getStorageQueue().postRunnable(() -> {
+                    SQLiteCursor cursor = null;
+                    try {
+                        var db = getMessagesStorage().getDatabase();
+                        if (db != null) {
+                            String ids = TextUtils.join(",", pendingEncMessagesToDeleteCopy);
+                            cursor = db.queryFinalized(String.format(Locale.US, "SELECT mid, uid FROM randoms_v2 WHERE random_id IN(%s)", ids));
+                            while (cursor.next()) {
+                                long dialogId = cursor.longValue(1);
+                                ArrayList<Integer> mids = dialogsWithMessageIds.get(dialogId);
+                                if (mids == null) {
+                                    mids = new ArrayList<>();
+                                    dialogsWithMessageIds.put(dialogId, mids);
+                                }
+                                mids.add(cursor.intValue(0));
+                            }
+                        }
+                    } catch (Exception e) {
+                        FileLog.e(e);
+                    } finally {
+                        if (cursor != null) {
+                            cursor.dispose();
+                        }
+                        latch.countDown();
+                    }
+                });
+                try {
+                    latch.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    FileLog.e(e);
+                }
                 var dialogsWithMessages = new LongSparseArray<ArrayList<TLRPC.Message>>();
                 for (var i = 0; i < dialogsWithMessageIds.size(); i++) {
                     var dialogId = dialogsWithMessageIds.keyAt(i);

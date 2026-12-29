@@ -9600,6 +9600,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
         private boolean loading;
         private boolean endReached = false;
+        private int count = 0;
 
         private String lastQuery;
         private ReactionsLayoutInBubble.VisibleReaction lastReaction;
@@ -9619,6 +9620,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             cachedMessages.clear();
             loadedMessages.clear();
             messages.clear();
+            count = 0;
             endReached = false;
             loading = true;
 
@@ -9686,6 +9688,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                         messageObject.setQuery(lastQuery);
                         loadedMessages.add(messageObject);
                     }
+                    count = r.count;
                     if (r instanceof TLRPC.TL_messages_messagesSlice) {
                         endReached = loadedMessages.size() >= r.count;
                     } else if (r instanceof TLRPC.TL_messages_messages) {

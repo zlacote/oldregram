@@ -25701,8 +25701,7 @@ public class ChatActivity extends BaseFragment implements
                 int mid = messageIds.get(a);
                 MessageObject currentMessage = messagesDict[0].get(mid);
                 if (currentMessage != null) {
-                    currentMessage.messageOwner.ayuDeleted = true;
-                    chatAdapter.updateRowWithMessageObject(currentMessage, false);
+                    chatAdapter.updateRowWithMessageObject(currentMessage, false, false);
                 }
             }
             if (AyuState.getHideSelection()) {
@@ -32369,7 +32368,8 @@ public class ChatActivity extends BaseFragment implements
         boolean isAyuDeleted =
                 message != null &&
                 message.messageOwner != null &&
-                message.messageOwner.ayuDeleted;
+                AyuConfig.saveDeletedMessages &&
+                AyuMessagesController.getInstance().getMessage(getAccountInstance().getUserConfig().getClientUserId(), message.getDialogId(), message.getId()) != null;
         // --- AyuGram hack
 
         boolean allowChatActions = true;
@@ -32515,18 +32515,16 @@ public class ChatActivity extends BaseFragment implements
                     && message.messageOwner.from_id.user_id != getAccountInstance().getUserConfig().getClientUserId()
                     && AyuMessagesController.getInstance().hasAnyRevisions(getAccountInstance().getUserConfig().getClientUserId(), dialog_id, message.messageOwner.id)
             ) {
-                int idx = options.size() - 1;
-                if (options.contains(OPTION_DETAILS)) {
-                    idx = options.indexOf(OPTION_DETAILS);
-                }
-                addMenuItem(items, options, icons, idx, LocaleController.getString(R.string.EditsHistoryMenuText), AyuConstants.OPTION_HISTORY, R.drawable.msg_log);
+                int idx = Math.max(0, options.size() - 1);
+                items.add(idx, LocaleController.getString(R.string.EditsHistoryMenuText));
+                options.add(idx, AyuConstants.OPTION_HISTORY);
+                icons.add(idx, R.drawable.msg_log);
             }
             if (message != null && message.messageOwner != null && message.messageOwner.ttl > 0 && !isAyuDeleted) {
-                int idx = options.size() - 1;
-                if (options.contains(OPTION_DETAILS)) {
-                    idx = options.indexOf(OPTION_DETAILS);
-                }
-                addMenuItem(items, options, icons, idx, "TTL: " + LocaleController.formatTTLString(message.messageOwner.ttl), AyuConstants.OPTION_TTL, R.drawable.msg_autodelete);
+                int idx = Math.max(0, options.size() - 1);
+                items.add(idx, "TTL: " + LocaleController.formatTTLString(message.messageOwner.ttl));
+                options.add(idx, AyuConstants.OPTION_TTL);
+                icons.add(idx, R.drawable.msg_autodelete);
             }
             if (!AyuConfig.sendReadPackets && !isAyuDeleted
                     && message != null
@@ -32534,7 +32532,9 @@ public class ChatActivity extends BaseFragment implements
                     && message.messageOwner.from_id != null
                     && message.messageOwner.from_id.user_id != getAccountInstance().getUserConfig().getClientUserId()
             ) {
-                addMenuItem(items, options, icons, LocaleController.getString(R.string.ReadUntilMenuText), AyuConstants.OPTION_READ_UNTIL, R.drawable.msg_view_file);
+                items.add(LocaleController.getString(R.string.ReadUntilMenuText));
+                options.add(AyuConstants.OPTION_READ_UNTIL);
+                icons.add(R.drawable.msg_view_file);
             }
             // --- AyuGram menu
 
@@ -46391,7 +46391,7 @@ public class ChatActivity extends BaseFragment implements
         scrimPopupWindow.setClippingEnabled(true);
         scrimPopupWindow.setAnimationStyle(animationStyle);
         scrimPopupWindow.setFocusable(true);
-        scrimPopupContainerLayout.measure(View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST));
+        scrimPopupWindow.getContentView().measure(View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST));
         scrimPopupWindow.setInputMethodMode(ActionBarPopupWindow.INPUT_METHOD_NOT_NEEDED);
         scrimPopupWindow.setSoftInputMode(softInputMode);
         scrimPopupWindow.getContentView().setFocusableInTouchMode(true);

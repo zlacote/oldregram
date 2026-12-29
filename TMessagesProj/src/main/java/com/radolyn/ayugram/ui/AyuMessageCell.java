@@ -16,6 +16,7 @@ import com.radolyn.ayugram.database.entities.EditedMessage;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.BulletinFactory;
@@ -25,7 +26,7 @@ public class AyuMessageCell extends ChatMessageCell {
     private String lastHqThumbPath;
 
     public AyuMessageCell(Context context, Activity activity, BaseFragment fragment) {
-        super(context);
+        super(context, fragment != null ? fragment.getCurrentAccount() : UserConfig.selectedAccount);
 
         setFullyDraw(true);
         isChat = false;
@@ -40,7 +41,7 @@ public class AyuMessageCell extends ChatMessageCell {
 
             // ..open media otherwise
             if (!TextUtils.isEmpty(editedMessage.mediaPath)) {
-                AndroidUtilities.openForView(getMessageObject(), activity, null);
+                AndroidUtilities.openForView(getMessageObject(), activity, null, false);
             }
         });
 

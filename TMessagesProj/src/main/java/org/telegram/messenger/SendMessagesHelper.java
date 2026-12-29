@@ -55,6 +55,7 @@ import com.exteragram.messenger.ExteraConfig;
 import com.radolyn.ayugram.AyuConfig;
 import com.radolyn.ayugram.AyuForwarder;
 import com.radolyn.ayugram.AyuUtils;
+import com.radolyn.ayugram.messages.AyuMessagesController;
 import com.radolyn.ayugram.utils.AyuState;
 
 import org.json.JSONObject;
@@ -4604,7 +4605,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
 
         // user can't reply to deleted messages
-        if (replyToMsg != null && replyToMsg.messageOwner != null && replyToMsg.messageOwner.ayuDeleted) {
+        if (replyToMsg != null && replyToMsg.messageOwner != null && (replyToMsg.deleted || (AyuConfig.saveDeletedMessages && AyuMessagesController.getInstance().getMessage(getUserConfig().getClientUserId(), replyToMsg.getDialogId(), replyToMsg.getId()) != null))) {
             if ((!TextUtils.isEmpty(message) || !TextUtils.isEmpty(caption) || photo != null) && !TextUtils.isEmpty(replyToMsg.messageText)) {
                 var fromPeer = replyToMsg.getFromPeerObject();
                 var name = "";

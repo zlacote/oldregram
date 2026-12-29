@@ -45,6 +45,8 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.SlideChooseView;
 
+import java.util.List;
+
 public abstract class BasePreferencesActivity extends BaseFragment {
 
     protected static final Object payload = new Object();
@@ -169,8 +171,13 @@ public abstract class BasePreferencesActivity extends BaseFragment {
         }
 
         @Override
+        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position, @NonNull List<Object> payloads) {
+            onBindViewHolder(holder, position, payloads.contains(payload));
+        }
+
+        @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-            onBindViewHolder(holder, position, payload.equals(holder.getPayload()));
+            onBindViewHolder(holder, position, false);
         }
 
         @NonNull

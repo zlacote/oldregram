@@ -57,6 +57,7 @@ import org.telegram.utils.proxy.WebProxyTransport;
 import org.telegram.utils.proxy.ProxySettings;
 import org.telegram.ui.Components.VideoPlayer;
 import org.telegram.ui.LoginActivity;
+import org.telegram.tgnet.tl.TL_account;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -444,8 +445,8 @@ public class ConnectionsManager extends BaseController {
             }
 
             // don't send online status
-            if (!AyuConfig.sendOnlinePackets && object instanceof TLRPC.TL_account_updateStatus) {
-                var obj = ((TLRPC.TL_account_updateStatus) object);
+            if (!AyuConfig.sendOnlinePackets && object instanceof TL_account.updateStatus) {
+                var obj = ((TL_account.updateStatus) object);
                 obj.offline = true;
             }
 

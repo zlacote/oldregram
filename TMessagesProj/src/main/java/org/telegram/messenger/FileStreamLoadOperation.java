@@ -231,7 +231,9 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
                                     FileLoadOperation newLoadOperation = FileLoader.getInstance(currentAccount).loadStreamFile(this, document, null, parentObject, currentOffset, false, getCurrentPriority());
                                     if (this.loadOperation != newLoadOperation) {
 //                            FileLog.e("FileStreamLoadOperation " + document.id + " read: changed operation!");
-                                        this.loadOperation.removeStreamListener(this);
+                                        if (this.loadOperation != null) {
+                                            this.loadOperation.removeStreamListener(this);
+                                        }
                                         this.loadOperation = newLoadOperation;
                                     }
                                 }

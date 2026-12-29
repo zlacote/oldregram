@@ -93,13 +93,11 @@ public class MessageDetailsPopupWrapper {
 
         // --- AyuGram hook
 
-        if (messageObject.messageOwner.ayuDeleted) {
-            var userId = AccountInstance.getInstance(UserConfig.selectedAccount).getUserConfig().clientUserId;
-            var deleted = AyuMessagesController.getInstance().getMessage(userId, messageObject.messageOwner.dialog_id, messageObject.messageOwner.id);
+        var userId = AccountInstance.getInstance(UserConfig.selectedAccount).getUserConfig().clientUserId;
+        var deleted = AyuMessagesController.getInstance().getMessage(userId, messageObject.messageOwner.dialog_id, messageObject.messageOwner.id);
 
-            if (deleted != null && deleted.message != null) {
-                items.add(new Item(R.drawable.msg_calendar2, LocaleController.getString(R.string.DeleteDateMenuText), formatTime(deleted.message.entityCreateDate, true)));
-            }
+        if (deleted != null && deleted.message != null) {
+            items.add(new Item(R.drawable.msg_calendar2, LocaleController.getString(R.string.DeleteDateMenuText), formatTime(deleted.message.entityCreateDate, true)));
         }
 
         // --- AyuGram hook
@@ -157,7 +155,7 @@ public class MessageDetailsPopupWrapper {
             if (messageObject.isPhoto() || messageObject.isSticker() || messageObject.isVideoSticker() || messageObject.isVideo() || messageObject.isGif()) {
                 try {
                     Dimension resolution = messageObject.isVideo() || messageObject.isVideoSticker() || messageObject.isGif() ? getVideoResolution(filePath) : getPhotoResolution(filePath);
-                    items.add(new Item(R.drawable.msg_photo_crop, LocaleController.getString(R.string.Resolution), resolution.toString()));
+                    items.add(new Item(R.drawable.media_crop, LocaleController.getString(R.string.Resolution), resolution.toString()));
                 } catch (Exception ignored) {}
             }
             if (messageObject.isMusic() || messageObject.isVoice() || messageObject.isRoundVideo() || messageObject.isVideo() || messageObject.isGif()) {
@@ -277,8 +275,8 @@ public class MessageDetailsPopupWrapper {
             return LocaleController.getString(R.string.SendWhenOnline);
         } else {
             return full ? LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime,
-                    LocaleController.getInstance().formatterYear.format(new Date(timestamp * 1000L)),
-                    LocaleController.getInstance().formatterDayWithSeconds.format(new Date(timestamp * 1000L))
+                    LocaleController.getInstance().getFormatterYear().format(new Date(timestamp * 1000L)),
+                    LocaleController.getInstance().getFormatterDayWithSeconds().format(new Date(timestamp * 1000L))
             ) : LocaleController.formatDateAudio(timestamp, true);
         }
     }

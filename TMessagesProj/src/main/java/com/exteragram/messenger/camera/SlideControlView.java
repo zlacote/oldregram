@@ -7,6 +7,8 @@ import android.animation.ObjectAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.PorterDuff;
 import android.graphics.drawable.Drawable;
 import android.util.Property;
 import android.view.HapticFeedbackConstants;
@@ -82,8 +84,10 @@ public class SlideControlView extends View {
             minusDrawable = context.getResources().getDrawable(R.drawable.zoom_minus);
             plusDrawable = context.getResources().getDrawable(R.drawable.zoom_plus);
         } else if (mode == SLIDER_MODE_EV) {
-            minusDrawable = context.getResources().getDrawable(R.drawable.ev_minus);
-            plusDrawable = context.getResources().getDrawable(R.drawable.ev_plus);
+            minusDrawable = context.getResources().getDrawable(R.drawable.msg_brightness_low).mutate();
+            minusDrawable.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_ATOP);
+            plusDrawable = context.getResources().getDrawable(R.drawable.msg_brightness_high).mutate();
+            plusDrawable.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_ATOP);
         }
 
         progressDrawable = context.getResources().getDrawable(R.drawable.zoom_slide);

@@ -102,6 +102,7 @@ import androidx.core.graphics.ColorUtils;
 import androidx.core.math.MathUtils;
 
 import com.radolyn.ayugram.AyuConfig;
+import com.radolyn.ayugram.messages.AyuMessagesController;
 
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.AccountInstance;
@@ -6148,7 +6149,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (messageObject.updateSideMenuEnabled(isSideMenuEnabled)) {
             messageChanged = true;
         }
-        ayuDeleted = messageObject.messageOwner.ayuDeleted;
+        ayuDeleted = isAyuDeleted(messageObject);
         if (messageChanged || dataChanged || groupChanged || pollChanged || widthChanged && messageObject.isPoll() || isPhotoDataChanged(messageObject) || pinnedBottom != bottomNear || pinnedTop != topNear || ayuDeleted) {
             postRunnableHolder.clear();
 
@@ -15178,12 +15179,27 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
 
+    private static boolean isAyuDeleted(MessageObject message) {
+        if (message == null || message.messageOwner == null || !AyuConfig.saveDeletedMessages) {
+            return false;
+        }
+        return AyuMessagesController.getInstance().getMessage(
+                UserConfig.getInstance(message.currentAccount).getClientUserId(),
+                message.getDialogId(),
+                message.getId()
+        ) != null;
+    }
+
     /**
      * The text of a message's time (measureTime): `current` is the message the cell shows, `message` the one whose
      * time it is (an album's), `editDate` the latest edit. Also a widget's estimate of the corner its time takes
      * before a cell lays it out (RichWidgetBlock#estimateSafeArea).
      */
     public static String timeString(MessageObject current, MessageObject message, boolean edited, int editDate) {
+        return timeString(current, message, edited, editDate, isAyuDeleted(message));
+    }
+
+    private static String timeString(MessageObject current, MessageObject message, boolean edited, int editDate, boolean ayuDeleted) {
         if (current.notime || current.isSponsored() || current.isQuickReply() || current.isWelcomeMessage()) {
             return "";
         } else if (current.scheduled && current.messageOwner.date == 0x7FFFFFFE) {
@@ -15192,8 +15208,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             return LocaleController.formatSmallDateChat(current.realDate) + ", " + LocaleController.getInstance().getFormatterDay().format((long) (current.realDate) * 1000);
         } else if (current.isRepostPreview) {
             return LocaleController.formatSmallDateChat(message.messageOwner.date) + ", " + LocaleController.getInstance().getFormatterDay().format((long) (message.messageOwner.date) * 1000);
-        } else if (edited || message.messageOwner.ayuDeleted) {
-            boolean ayuDeleted = message.messageOwner.ayuDeleted;
+        } else if (edited || ayuDeleted) {
             if (edited && !ayuDeleted) {
                 if (AppGlobalConfig.getInstance(current.currentAccount).messagePrimaryEditedDate.get()) {
                     if (editDate == 0 && current.isEditing()) {
@@ -15269,7 +15284,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             author = MessagesController.getInstance(currentAccount).getUser(fromId);
         }
         boolean hasReplies = messageObject.hasReplies();
-        boolean ayuDeletedVal = messageObject.messageOwner.ayuDeleted;
+        boolean ayuDeletedVal = isAyuDeleted(messageObject);
         if (messageObject.scheduled || messageObject.messageOwner.edit_hide) {
             edited = false;
             ayuDeleted = ayuDeletedVal && !(currentChat instanceof TLRPC.TL_chat && author != null && author.bot); // ensure we're not in PM with bot, as it can screw experience
@@ -15290,7 +15305,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 }
             }
         }
-        timeString = timeString(currentMessageObject, messageObject, edited, currentMessagesGroup != null ? currentMessagesGroup.getMaxEditDate() : messageObject.messageOwner.edit_date);
+        timeString = timeString(currentMessageObject, messageObject, edited, currentMessagesGroup != null ? currentMessagesGroup.getMaxEditDate() : messageObject.messageOwner.edit_date, ayuDeletedVal);
         if (currentMessageObject.messageOwner.video_processing_pending) {
             timeString = formatString(R.string.ScheduledTimeApprox, timeString);
         }
@@ -16739,8 +16754,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     nameStatusSlug = ((TLRPC.TL_emojiStatusCollectible) currentUser.emoji_status).slug;
                 }
                 return emojiStatusId;
-            } else if (ExteraConfig.isExteraDev(currentUser)) {
-                return ContextCompat.getDrawable(ApplicationLoader.applicationContext, R.drawable.ic_status_arrow).mutate();
             } else if (currentUser.premium) {
                 return ContextCompat.getDrawable(ApplicationLoader.applicationContext, R.drawable.msg_premium_liststar).mutate();
             }

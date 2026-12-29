@@ -140,6 +140,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -18946,10 +18947,37 @@ public class MessagesController extends BaseController implements NotificationCe
 
                 var dialogIds = new ArrayList<Long>();
 
-                if (possibleDialogId == 0) {
+                if (possibleDialogId == 0 && !messageIds.isEmpty()) {
                     // Telegram sometimes won't give us dialog id directly...
-                    var possibleIds = messagesStorage.getDialogIdsToUpdate(possibleDialogId, messageIds);
-                    if (possibleIds != null && !possibleIds.isEmpty()) {
+                    final var possibleIds = new ArrayList<Long>();
+                    final var latch = new CountDownLatch(1);
+                    messagesStorage.getStorageQueue().postRunnable(() -> {
+                        SQLiteCursor cursor = null;
+                        try {
+                            SQLiteDatabase db = messagesStorage.getDatabase();
+                            if (db != null) {
+                                String ids = TextUtils.join(",", messageIds);
+                                cursor = db.queryFinalized(String.format(Locale.US, "SELECT DISTINCT uid FROM messages_v2 WHERE mid IN(%s) AND is_channel = 0", ids));
+                                while (cursor.next()) {
+                                    possibleIds.add(cursor.longValue(0));
+                                }
+                            }
+                        } catch (Exception e) {
+                            FileLog.e(e);
+                        } finally {
+                            if (cursor != null) {
+                                cursor.dispose();
+                            }
+                            latch.countDown();
+                        }
+                    });
+                    try {
+                        latch.await();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        FileLog.e(e);
+                    }
+                    if (!possibleIds.isEmpty()) {
                         dialogIds = possibleIds;
                     }
                 }
@@ -18961,7 +18989,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 for (var dialogId : dialogIds) {
                     for (var msgId : messageIds) {
                         var msg = messagesStorage.getMessage(dialogId, msgId);
-                        var topicId = msg != null ? MessageObject.getTopicId(msg, isForum(dialogId)) : 0;
+                        var topicId = msg != null ? (int) MessageObject.getTopicId(currentAccount, msg, isForum(dialogId)) : 0;
 
                         // TLRPC.Message msg, int accountId, long dialogId, int topicId, int messageId, int requestCatchTime
                         var prefs = new AyuSavePreferences(msg, currentAccount, dialogId, topicId, msgId, currentTimeS);
@@ -23356,7 +23384,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
     };
 
-    private static <B extends TLObject, T extends B> void loadCachedTlObject(int currentAccount, String table, Vector.TLDeserializer<B> deserializer, Class<T> expectedClass, Utilities.CallbackReturn<T, Long> hashExtractor, Utilities.Callback2<Long, T> onResult) {
+    private static <B extends TLObject, T extends B> void loadCachedTlObject(int currentAccount, String table, Vector.TLDeserializer<B> deserializer, Class<T> expectedClass, Utilities.CallbackReturn<T, Long> hashExtractor, Utilities.Callback2<Long, ? super T> onResult) {
         MessagesStorage.getInstance(currentAccount).getStorageQueue().postRunnable(() -> {
             SQLiteCursor cursor = null;
             try {
