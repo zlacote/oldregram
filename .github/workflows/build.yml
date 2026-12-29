@@ -44,11 +44,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+            ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
             ${{ env.ANDROID_HOME }}/cmake/3.22.1
             ${{ env.ANDROID_HOME }}/platforms/android-37.0
             ${{ env.ANDROID_HOME }}/build-tools/36.0.0
-          key: android-sdk-37-bt36-ndk28.2.13676358-cmake3.22.1
+          key: android-sdk-37-bt36-ndk27.2.12479018-cmake3.22.1
 
       - name: Install SDK components
         if: steps.cache-sdk.outputs.cache-hit != 'true'
@@ -57,7 +57,7 @@ jobs:
             "platforms;android-37.0" \
             "build-tools;36.0.0" \
             "platform-tools" \
-            "ndk;28.2.13676358" \
+            "ndk;27.2.12479018" \
             "cmake;3.22.1"
           df -h
 
@@ -67,13 +67,22 @@ jobs:
           gradle-version: '9.6.1'
           validate-wrappers: false
 
-      - name: Cache native C++ build outputs
+      - name: Install and configure ccache
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ccache
+          ccache --set-config=max_size=4G
+          ccache --set-config=compression=true
+          ccache --set-config=sloppiness=pch_defines,time_macros
+
+      - name: Cache ccache
         uses: actions/cache@v4
         with:
-          path: TMessagesProj/.cxx
-          key: cxx-arm64-${{ hashFiles('TMessagesProj/jni/CMakeLists.txt', 'TMessagesProj/build.gradle') }}
+          path: ~/.cache/ccache
+          key: ccache-arm64-${{ hashFiles('TMessagesProj/jni/CMakeLists.txt') }}-${{ github.run_id }}
           restore-keys: |
-            cxx-arm64-
+            ccache-arm64-${{ hashFiles('TMessagesProj/jni/CMakeLists.txt') }}-
+            ccache-arm64-
 
       - name: Prepare local build config
         env:
@@ -110,7 +119,10 @@ jobs:
           chmod +x gradlew
 
       - name: Build arm64 release APK
-        run: ./gradlew :TMessagesProj_App:assembleAfatRelease --no-daemon --build-cache --stacktrace --warning-mode summary
+        run: |
+          ccache -z || true
+          ./gradlew :TMessagesProj_App:assembleAfatRelease -PuseCcache=true --no-daemon --build-cache --stacktrace --warning-mode summary
+          ccache -s || true
 
       - name: Collect APK
         run: |
