@@ -1473,7 +1473,7 @@ public class LocaleController {
     }
 
     private String getStringInternal(String key, String fallback, int res) {
-        if (key.contains("AppName")) {
+        if ((key != null && key.contains("AppName")) || res == R.string.AppName || res == R.string.AppNameBeta) {
             return LocaleUtils.getAppName();
         }
         final String value = getStringV2(key, res, fallback);
