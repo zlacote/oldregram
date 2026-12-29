@@ -15,17 +15,25 @@ public class AyuStateVariable {
     public boolean val;
     public int resetAfter;
 
+    public void set(boolean val, int resetAfter) {
+        synchronized (sync) {
+            this.val = val;
+            this.resetAfter = resetAfter;
+        }
+    }
+
     public boolean process() {
         synchronized (sync) {
-            if (resetAfter == -1) {
+            if (resetAfter < 0) {
                 return val;
             }
 
-            resetAfter -= 1;
             var currentVal = val;
-
-            if (resetAfter == 0) {
+            if (resetAfter <= 1) {
+                resetAfter = 0;
                 val = false;
+            } else {
+                resetAfter -= 1;
             }
 
             return currentVal;

@@ -41,18 +41,25 @@ public class ChatsWidgetProvider extends AppWidgetProvider {
     @Override
     public void onDeleted(Context context, int[] appWidgetIds) {
         super.onDeleted(context, appWidgetIds);
+        deleteShortcutWidgets(context, appWidgetIds);
+    }
+
+    static void deleteShortcutWidgets(Context context, int[] appWidgetIds) {
+        if (appWidgetIds == null || appWidgetIds.length == 0) {
+            return;
+        }
         ApplicationLoader.postInitApplication();
         SharedPreferences preferences = context.getSharedPreferences("shortcut_widget", Activity.MODE_PRIVATE);
         SharedPreferences.Editor editor = preferences.edit();
-        for (int a = 0; a < appWidgetIds.length; a++) {
-            int accountId = preferences.getInt("account" + appWidgetIds[a], -1);
+        for (int appWidgetId : appWidgetIds) {
+            int accountId = preferences.getInt("account" + appWidgetId, -1);
             if (accountId >= 0) {
                 AccountInstance accountInstance = AccountInstance.getInstance(accountId);
-                accountInstance.getMessagesStorage().clearWidgetDialogs(appWidgetIds[a]);
+                accountInstance.getMessagesStorage().clearWidgetDialogs(appWidgetId);
             }
-            editor.remove("account" + appWidgetIds[a]);
-            editor.remove("type" + appWidgetIds[a]);
-            editor.remove("deleted" + appWidgetIds[a]);
+            editor.remove("account" + appWidgetId);
+            editor.remove("type" + appWidgetId);
+            editor.remove("deleted" + appWidgetId);
         }
         editor.commit();
     }

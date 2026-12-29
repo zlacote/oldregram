@@ -7311,8 +7311,7 @@ public class Theme {
 
             String fileName = Integer.MIN_VALUE + "_" + SharedConfig.getLastLocalId() + ".jpg";
             final File cacheFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), fileName);
-            try {
-                FileOutputStream stream = new FileOutputStream(cacheFile);
+            try (FileOutputStream stream = new FileOutputStream(cacheFile)) {
                 bitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream);
                 SharedConfig.saveConfig();
                 return cacheFile.getAbsolutePath();

@@ -1905,14 +1905,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
 
 
     private MessageObject.GroupedMessages getValidGroupedMessage(MessageObject message) {
-        MessageObject.GroupedMessages groupedMessages = null;
-        if (message.getGroupId() != 0) {
-            groupedMessages = groupedMessagesMap.get(message.getGroupId());
-            if (groupedMessages != null && (groupedMessages.messages.size() <= 1 || groupedMessages.getPosition(message) == null)) {
-                groupedMessages = null;
-            }
-        }
-        return groupedMessages;
+        return ChatActivity.getValidGroupedMessage(groupedMessagesMap, message);
     }
 
     private boolean scrolledToLast;

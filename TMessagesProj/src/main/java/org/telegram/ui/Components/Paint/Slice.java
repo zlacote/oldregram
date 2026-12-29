@@ -44,34 +44,32 @@ public class Slice {
     }
 
     private void storeData(ByteBuffer data) {
-        try {
+        final Deflater deflater = new Deflater(Deflater.BEST_SPEED, true);
+        try (FileOutputStream fos = new FileOutputStream(file)) {
             final byte[] input = data.array();
-            FileOutputStream fos = new FileOutputStream(file);
-
-            final Deflater deflater = new Deflater(Deflater.BEST_SPEED, true);
             deflater.setInput(input, data.arrayOffset(), data.remaining());
             deflater.finish();
 
-            byte[] buf = new byte[1024];
+            byte[] buf = new byte[4096];
             while (!deflater.finished()) {
                 int byteCount = deflater.deflate(buf);
-                fos.write(buf, 0, byteCount);
+                if (byteCount > 0) {
+                    fos.write(buf, 0, byteCount);
+                }
             }
-            deflater.end();
-
-            fos.close();
         } catch (Exception e) {
             FileLog.e(e);
+        } finally {
+            deflater.end();
         }
     }
 
     public ByteBuffer getData() {
-        try {
-            byte[] input = new byte[1024];
-            byte[] output = new byte[1024];
-            FileInputStream fin = new FileInputStream(file);
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            Inflater inflater = new Inflater(true);
+        Inflater inflater = new Inflater(true);
+        try (FileInputStream fin = new FileInputStream(file);
+             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+            byte[] input = new byte[4096];
+            byte[] output = new byte[4096];
 
             while (true) {
                 int numRead = fin.read(input);
@@ -87,19 +85,18 @@ public class Slice {
                 if (inflater.finished()) {
                     break;
                 } else if (inflater.needsInput()) {
+                    if (numRead == -1) {
+                        break;
+                    }
                     continue;
                 }
             }
 
-            inflater.end();
-            ByteBuffer result = ByteBuffer.wrap(bos.toByteArray(), 0, bos.size());
-
-            bos.close();
-            fin.close();
-
-            return result;
+            return ByteBuffer.wrap(bos.toByteArray(), 0, bos.size());
         } catch (Exception e) {
             FileLog.e(e);
+        } finally {
+            inflater.end();
         }
 
         return null;

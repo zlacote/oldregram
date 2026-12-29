@@ -8004,17 +8004,17 @@ public class ChatActivityEnterView extends FrameLayout implements
         private void editPhoto(Uri uri, String mime) {
             final File file = AndroidUtilities.generatePicturePath(parentFragment != null && parentFragment.isSecretChat(), MimeTypeMap.getSingleton().getExtensionFromMimeType(mime));
             Utilities.globalQueue.postRunnable(() -> {
-                try {
-                    InputStream in = getContext().getContentResolver().openInputStream(uri);
-                    FileOutputStream fos = new FileOutputStream(file);
-                    byte[] buffer = new byte[1024];
-                    int lengthRead;
-                    while ((lengthRead = in.read(buffer)) > 0) {
-                        fos.write(buffer, 0, lengthRead);
-                        fos.flush();
+                try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
+                    if (in == null) {
+                        return;
                     }
-                    in.close();
-                    fos.close();
+                    try (FileOutputStream fos = new FileOutputStream(file)) {
+                        byte[] buffer = new byte[8 * 1024];
+                        int lengthRead;
+                        while ((lengthRead = in.read(buffer)) > 0) {
+                            fos.write(buffer, 0, lengthRead);
+                        }
+                    }
                     MediaController.PhotoEntry photoEntry = new MediaController.PhotoEntry(0, -1, 0, file.getAbsolutePath(), 0, false, 0, 0, 0);
                     ArrayList<Object> entries = new ArrayList<>();
                     entries.add(photoEntry);
@@ -8022,7 +8022,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                         openPhotoViewerForEdit(entries, file);
                     });
                 } catch (Throwable e) {
-                    e.printStackTrace();
+                    FileLog.e(e);
                 }
             });
         }
@@ -19550,7 +19550,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
                 if (ephemeralFactor > 0) {
                     if (ephemeralOutlineDrawable == null) {
-                        ephemeralOutlineDrawable = getContext().getResources().getDrawable(R.drawable.send_outline);
+                        ephemeralOutlineDrawable = getContext().getResources().getDrawable(R.drawable.send_outline).mutate();
                     }
                     ephemeralOutlineDrawable.setColorFilter(backgroundPaint.getColor(), PorterDuff.Mode.MULTIPLY);
                     DrawableUtils.setBounds(ephemeralOutlineDrawable, bCX, bCY, Gravity.CENTER);

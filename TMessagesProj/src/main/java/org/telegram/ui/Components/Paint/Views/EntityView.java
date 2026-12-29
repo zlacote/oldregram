@@ -1,5 +1,9 @@
 package org.telegram.ui.Components.Paint.Views;
 
+import android.graphics.RectF;
+
+import android.graphics.Path;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.animation.Animator;
@@ -722,6 +726,19 @@ public class EntityView extends FrameLayout {
         updateSelectionView();
     }
 
+    protected RectOld getDefaultSelectionBounds(int extraDp) {
+        ViewGroup parentView = (ViewGroup) getParent();
+        if (parentView == null) {
+            return new RectOld();
+        }
+        float scale = parentView.getScaleX();
+        float width = getMeasuredWidth() * getScale() + AndroidUtilities.dp(extraDp) / scale;
+        float height = getMeasuredHeight() * getScale() + AndroidUtilities.dp(extraDp) / scale;
+        float left = (getPositionX() - width / 2.0f) * scale;
+        float right = left + width * scale;
+        return new RectOld(left, (getPositionY() - height / 2f) * scale, right - left, height * scale);
+    }
+
     public RectOld getSelectionBounds() {
         return new RectOld(0, 0, 0, 0);
     }
@@ -850,6 +867,134 @@ public class EntityView extends FrameLayout {
 
         protected int pointInsideHandle(float x, float y) {
             return 0;
+        }
+
+        protected int pointInsideRectHandle(float x, float y, boolean allowWholeHandle) {
+            float thickness = AndroidUtilities.dp(1.0f);
+            float radius = AndroidUtilities.dp(19.5f);
+
+            float inset = radius + thickness;
+            float width = getMeasuredWidth() - inset * 2;
+            float height = getMeasuredHeight() - inset * 2;
+
+            float middle = inset + height / 2.0f;
+
+            if (x > inset - radius && y > middle - radius && x < inset + radius && y < middle + radius) {
+                return SELECTION_LEFT_HANDLE;
+            } else if (x > inset + width - radius && y > middle - radius && x < inset + width + radius && y < middle + radius) {
+                return SELECTION_RIGHT_HANDLE;
+            }
+
+            if (allowWholeHandle && x > inset && x < width && y > inset && y < height) {
+                return SELECTION_WHOLE_HANDLE;
+            }
+
+            return 0;
+        }
+
+        protected void drawRectSelection(Canvas canvas, Path path, Paint clearPaint) {
+            int count = canvas.getSaveCount();
+
+            float alpha = getShowAlpha();
+            if (alpha <= 0) {
+                return;
+            } else if (alpha < 1) {
+                canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * alpha), Canvas.ALL_SAVE_FLAG);
+            }
+
+            float thickness = AndroidUtilities.dp(2.0f);
+            float radius = AndroidUtilities.dpf2(5.66f);
+
+            float inset = radius + thickness + AndroidUtilities.dp(15);
+
+            float width = getMeasuredWidth() - inset * 2;
+            float height = getMeasuredHeight() - inset * 2;
+
+            AndroidUtilities.rectTmp.set(inset, inset, inset + width, inset + height);
+
+            float R = AndroidUtilities.dp(12);
+            float rx = Math.min(R, width / 2f), ry = Math.min(R, height / 2f);
+
+            path.rewind();
+            AndroidUtilities.rectTmp.set(inset, inset, inset + rx * 2, inset + ry * 2);
+            path.arcTo(AndroidUtilities.rectTmp, 180, 90);
+            AndroidUtilities.rectTmp.set(inset + width - rx * 2, inset, inset + width, inset + ry * 2);
+            path.arcTo(AndroidUtilities.rectTmp, 270, 90);
+            canvas.drawPath(path, paint);
+
+            path.rewind();
+            AndroidUtilities.rectTmp.set(inset, inset + height - ry * 2, inset + rx * 2, inset + height);
+            path.arcTo(AndroidUtilities.rectTmp, 180, -90);
+            AndroidUtilities.rectTmp.set(inset + width - rx * 2, inset + height - ry * 2, inset + width, inset + height);
+            path.arcTo(AndroidUtilities.rectTmp, 90, -90);
+            canvas.drawPath(path, paint);
+
+            canvas.drawCircle(inset, inset + height / 2.0f, radius, dotStrokePaint);
+            canvas.drawCircle(inset, inset + height / 2.0f, radius - AndroidUtilities.dp(1) + 1, dotPaint);
+
+            canvas.drawCircle(inset + width, inset + height / 2.0f, radius, dotStrokePaint);
+            canvas.drawCircle(inset + width, inset + height / 2.0f, radius - AndroidUtilities.dp(1) + 1, dotPaint);
+
+            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), 0xFF, Canvas.ALL_SAVE_FLAG);
+
+            canvas.drawLine(inset, inset + ry, inset, inset + height - ry, paint);
+            canvas.drawLine(inset + width, inset + ry, inset + width, inset + height - ry, paint);
+            canvas.drawCircle(inset + width, inset + height / 2.0f, radius + AndroidUtilities.dp(1) - 1, clearPaint);
+            canvas.drawCircle(inset, inset + height / 2.0f, radius + AndroidUtilities.dp(1) - 1, clearPaint);
+
+            canvas.restoreToCount(count);
+        }
+
+        protected int pointInsideCircleHandle(float x, float y) {
+            float thickness = AndroidUtilities.dp(1.0f);
+            float radius = AndroidUtilities.dp(19.5f);
+
+            float inset = radius + thickness;
+            float middle = inset + (getMeasuredHeight() - inset * 2) / 2.0f;
+
+            if (x > inset - radius && y > middle - radius && x < inset + radius && y < middle + radius) {
+                return SELECTION_LEFT_HANDLE;
+            } else if (x > inset + (getMeasuredWidth() - inset * 2) - radius && y > middle - radius && x < inset + (getMeasuredWidth() - inset * 2) + radius && y < middle + radius) {
+                return SELECTION_RIGHT_HANDLE;
+            }
+
+            float selectionRadius = getMeasuredWidth() / 2.0f;
+            float dx = x - selectionRadius;
+            float dy = y - selectionRadius;
+            if (dx * dx + dy * dy < selectionRadius * selectionRadius) {
+                return SELECTION_WHOLE_HANDLE;
+            }
+
+            return 0;
+        }
+
+        protected void drawCircleSelection(Canvas canvas, RectF arcRect) {
+            int count = canvas.getSaveCount();
+
+            float alpha = getShowAlpha();
+            if (alpha <= 0) {
+                return;
+            } else if (alpha < 1) {
+                canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * alpha), Canvas.ALL_SAVE_FLAG);
+            }
+
+            float thickness = AndroidUtilities.dp(1.0f);
+            float radius = AndroidUtilities.dpf2(5.66f);
+
+            float inset = radius + thickness + AndroidUtilities.dp(15);
+            float mainRadius = getMeasuredWidth() / 2f - inset;
+
+            arcRect.set(inset, inset, inset + mainRadius * 2, inset + mainRadius * 2);
+            canvas.drawArc(arcRect, 0, 180, false, paint);
+            canvas.drawArc(arcRect, 180, 180, false, paint);
+
+            canvas.drawCircle(inset, inset + mainRadius, radius, dotStrokePaint);
+            canvas.drawCircle(inset, inset + mainRadius, radius - AndroidUtilities.dp(1), dotPaint);
+
+            canvas.drawCircle(inset + mainRadius * 2, inset + mainRadius, radius, dotStrokePaint);
+            canvas.drawCircle(inset + mainRadius * 2, inset + mainRadius, radius - AndroidUtilities.dp(1), dotPaint);
+
+            canvas.restoreToCount(count);
         }
 
         @Override

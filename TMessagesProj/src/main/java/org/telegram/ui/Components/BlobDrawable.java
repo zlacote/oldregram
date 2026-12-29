@@ -202,18 +202,23 @@ public class BlobDrawable {
         }
     }
 
-    public void updateAmplitude(long dt) {
-        if (animateToAmplitude != amplitude) {
-            amplitude += animateAmplitudeDiff * dt;
-            if (animateAmplitudeDiff > 0) {
-                if (amplitude > animateToAmplitude) {
-                    amplitude = animateToAmplitude;
+    static float stepAmplitude(float current, float target, float diff, long dt) {
+        if (target != current) {
+            current += diff * dt;
+            if (diff > 0) {
+                if (current > target) {
+                    current = target;
                 }
             } else {
-                if (amplitude < animateToAmplitude) {
-                    amplitude = animateToAmplitude;
+                if (current < target) {
+                    current = target;
                 }
             }
         }
+        return current;
+    }
+
+    public void updateAmplitude(long dt) {
+        amplitude = stepAmplitude(amplitude, animateToAmplitude, animateAmplitudeDiff, dt);
     }
 }

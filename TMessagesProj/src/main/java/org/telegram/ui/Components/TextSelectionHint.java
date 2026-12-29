@@ -27,6 +27,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class TextSelectionHint extends View {
+    private static final Pattern BOLD_WORD_PATTERN = Pattern.compile("\\*\\*.*\\*\\*");
 
     StaticLayout textLayout;
     TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -80,8 +81,7 @@ public class TextSelectionHint extends View {
             }
 
             String text = LocaleController.getString(R.string.TextSelectionHint);
-            Pattern pattern = Pattern.compile("\\*\\*.*\\*\\*");
-            Matcher matcher = pattern.matcher(text);
+            Matcher matcher = BOLD_WORD_PATTERN.matcher(text);
             String word = null;
             if (matcher.matches()) {
                 word = matcher.group();

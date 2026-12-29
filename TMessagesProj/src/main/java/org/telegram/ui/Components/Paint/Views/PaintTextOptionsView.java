@@ -312,7 +312,7 @@ public class PaintTextOptionsView extends FrameLayout implements NotificationCen
                 setBackground(Theme.AdaptiveRipple.rect(0xFF282829));
             }
             if (isCurrent && expandDrawable == null) {
-                expandDrawable = ContextCompat.getDrawable(getContext(), R.drawable.photo_expand);
+                expandDrawable = ContextCompat.getDrawable(getContext(), R.drawable.photo_expand).mutate();
                 expandDrawable.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
             }
             invalidate();

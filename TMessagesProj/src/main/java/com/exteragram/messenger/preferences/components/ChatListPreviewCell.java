@@ -11,6 +11,8 @@
 
 package com.exteragram.messenger.preferences.components;
 
+import com.exteragram.messenger.utils.CanvasUtils;
+
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -203,8 +205,7 @@ public class ChatListPreviewCell extends FrameLayout {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (!ExteraConfig.disableDividers)
-            canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(21), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(21) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
+        CanvasUtils.drawPreferenceDivider(canvas, this);
     }
 
     @Override

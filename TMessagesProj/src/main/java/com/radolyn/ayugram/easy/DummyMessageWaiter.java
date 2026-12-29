@@ -16,6 +16,7 @@ import org.telegram.messenger.SendMessagesHelper;
 import java.util.ArrayList;
 
 public class DummyMessageWaiter extends EasyWaiter {
+    private final Object lock = new Object();
     private final ArrayList<Integer> alreadySent;
     private int sendingId;
 
@@ -51,14 +52,15 @@ public class DummyMessageWaiter extends EasyWaiter {
                 Log.w("Regram", "Failed to get sending message id, possibly sent already");
 
                 unsubscribe();
-                break;
+                return;
             }
 
             try {
                 Thread.sleep(25);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                break;
+                unsubscribe();
+                return;
             }
         }
 
@@ -70,12 +72,14 @@ public class DummyMessageWaiter extends EasyWaiter {
     }
 
     private void setSendingId(int sendingId) {
-        this.sendingId = sendingId;
+        boolean shouldUnsubscribe;
+        synchronized (lock) {
+            this.sendingId = sendingId;
+            shouldUnsubscribe = alreadySent.contains(sendingId);
+        }
 
-        if (!alreadySent.isEmpty()) {
-            if (alreadySent.contains(sendingId)) {
-                unsubscribe();
-            }
+        if (shouldUnsubscribe) {
+            unsubscribe();
         }
     }
 
@@ -84,12 +88,16 @@ public class DummyMessageWaiter extends EasyWaiter {
         if (id == NotificationCenter.messageReceivedByAck || id == NotificationCenter.messageReceivedByServer || id == NotificationCenter.messageSendError) {
             var msgId = (Integer) args[0];
 
-            if (sendingId == 0) {
-                alreadySent.add(msgId);
-                return;
+            boolean shouldUnsubscribe = false;
+            synchronized (lock) {
+                if (sendingId == 0) {
+                    alreadySent.add(msgId);
+                } else if (msgId != null && msgId == sendingId) {
+                    shouldUnsubscribe = true;
+                }
             }
 
-            if (msgId == sendingId) {
+            if (shouldUnsubscribe) {
                 unsubscribe();
             }
         }

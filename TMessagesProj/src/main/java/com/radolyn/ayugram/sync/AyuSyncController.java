@@ -27,10 +27,12 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 
 import java.io.IOException;
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 public class AyuSyncController {
 
+    private static final Object stateLock = new Object();
     private static final DispatchQueue queue = new DispatchQueue("AyuSyncController");
     private static final Gson GSON = new Gson();
     private static final Gson GSON_WITH_DATE = new GsonBuilder()
@@ -40,60 +42,73 @@ public class AyuSyncController {
     private static final long MAX_RETRY_DELAY_MS = 60000L;
     private static long retryDelayMs = INITIAL_RETRY_DELAY_MS;
     private static final Runnable retryRunnable = AyuSyncController::create;
-    private static AyuSyncController instance;
-    private final HashMap<Long, Integer> accounts;
+    private static volatile AyuSyncController instance;
+    private final ConcurrentHashMap<Long, Integer> accounts;
     private final OkHttpClient client;
 
     public AyuSyncController() {
-        accounts = new HashMap<>();
+        accounts = new ConcurrentHashMap<>();
 
         var clientBuilder = new OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .writeTimeout(30, TimeUnit.SECONDS)
                 .addInterceptor(new AyuInterceptor());
         client = clientBuilder.build();
     }
 
     public static void create() {
-        if (instance != null && !(instance instanceof AyuSyncControllerEmpty)) {
-            return;
-        }
+        final AyuSyncController localInstance;
+        synchronized (stateLock) {
+            if (instance != null && !(instance instanceof AyuSyncControllerEmpty)) {
+                return;
+            }
 
-        if (!AyuConfig.syncEnabled) {
-            AyuSyncWebSocketClient.nullifyInstance();
-            instance = new AyuSyncControllerEmpty();
-            return;
-        }
+            if (!AyuConfig.syncEnabled) {
+                AyuSyncWebSocketClient.nullifyInstance();
+                instance = new AyuSyncControllerEmpty();
+                return;
+            }
 
-        instance = new AyuSyncController();
+            localInstance = new AyuSyncController();
+            instance = localInstance;
+        }
 
         queue.postRunnable(() -> {
-            instance.loadAccounts();
-            instance.connect();
+            localInstance.loadAccounts();
+            localInstance.connect();
         });
     }
 
     public static AyuSyncController getInstance() {
-        if (instance == null) {
+        var local = instance;
+        if (local == null) {
             create();
+            local = instance;
         }
 
-        return instance;
+        return local;
     }
 
     public static void nullifyInstance() {
-        if (instance == null || instance instanceof AyuSyncControllerEmpty) {
-            return;
+        synchronized (stateLock) {
+            if (instance == null || instance instanceof AyuSyncControllerEmpty) {
+                return;
+            }
+
+            AyuSyncWebSocketClient.nullifyInstance();
+
+            AyuSyncState.setConnectionState(AyuSyncConnectionState.NotRegistered);
+
+            instance = new AyuSyncControllerEmpty();
         }
-
-        AyuSyncWebSocketClient.nullifyInstance();
-
-        AyuSyncState.setConnectionState(AyuSyncConnectionState.NotRegistered);
-
-        instance = new AyuSyncControllerEmpty();
     }
 
     public static void resetRetryBackoff() {
-        retryDelayMs = INITIAL_RETRY_DELAY_MS;
-        queue.cancelRunnable(retryRunnable);
+        synchronized (stateLock) {
+            retryDelayMs = INITIAL_RETRY_DELAY_MS;
+            queue.cancelRunnable(retryRunnable);
+        }
     }
 
     public static void scheduleReconnect() {
@@ -101,19 +116,21 @@ public class AyuSyncController {
     }
 
     private static void enqueueRetry() {
-        long delay = retryDelayMs;
-        retryDelayMs = Math.min(retryDelayMs * 2, MAX_RETRY_DELAY_MS);
-        queue.cancelRunnable(retryRunnable);
-        queue.postRunnable(retryRunnable, delay);
+        synchronized (stateLock) {
+            long delay = retryDelayMs;
+            retryDelayMs = Math.min(retryDelayMs * 2, MAX_RETRY_DELAY_MS);
+            queue.cancelRunnable(retryRunnable);
+            queue.postRunnable(retryRunnable, delay);
+        }
     }
 
     private void loadAccounts() {
         accounts.clear();
 
         for (int id = 0; id < UserConfig.MAX_ACCOUNT_COUNT; id++) {
-            var instance = UserConfig.getInstance(id);
-            if (instance.isClientActivated()) {
-                accounts.put(instance.getClientUserId(), id);
+            var userConfig = UserConfig.getInstance(id);
+            if (userConfig.isClientActivated()) {
+                accounts.put(userConfig.getClientUserId(), id);
             }
         }
     }
@@ -195,9 +212,18 @@ public class AyuSyncController {
                 .build();
 
         try (var response = client.newCall(request).execute()) {
-            Log.d("AyuSync", "Get self status: " + response.code());
+            int code = response.code();
+            Log.d("AyuSync", "Get self status: " + code);
 
-            return GSON_WITH_DATE.fromJson(response.body().string(), AyuUser.class);
+            var responseBody = response.body();
+            if (!response.isSuccessful() || responseBody == null) {
+                if (code >= 500 || code == 429) {
+                    enqueueRetry();
+                }
+                return null;
+            }
+
+            return GSON_WITH_DATE.fromJson(responseBody.string(), AyuUser.class);
         } catch (Exception e) {
             Log.d("AyuSync", "Failed to get self: " + e.getMessage());
             enqueueRetry();
@@ -226,18 +252,27 @@ public class AyuSyncController {
                 .post(body)
                 .build();
 
-        boolean success;
         try (var response = client.newCall(request).execute()) {
-            success = response.isSuccessful();
             Log.d("AyuSync", "Force sync status: " + response.code());
         } catch (IOException e) {
-            success = false;
             Log.d("AyuSync", "Failed to force sync: " + e.getMessage());
         }
     }
 
     public void onForceSync(SyncForce req) {
+        if (req == null) {
+            return;
+        }
         var accountId = accounts.get(req.userId);
+        if (accountId == null) {
+            Log.w("AyuSync", "onForceSync for unknown userId: " + req.userId);
+            return;
+        }
+
+        var ws = AyuSyncWebSocketClient.getInstance();
+        if (ws == null) {
+            return;
+        }
 
         var controller = MessagesController.getInstance(accountId);
 
@@ -266,7 +301,7 @@ public class AyuSyncController {
         }
 
         var readEventsMessage = GSON.toJson(readsBatchEvent);
-        AyuSyncWebSocketClient.getInstance().send(readEventsMessage);
+        ws.send(readEventsMessage);
 
         // ~ sync edits history
 //        var editedMessageDao = AyuData.getEditedMessageDao();
@@ -277,22 +312,34 @@ public class AyuSyncController {
 //            var edits = editedMessageDao.getForSync(req.userId, req.args.fromDate, page * 50);
 //
 //            var editsMessage = new Gson().toJson(edits);
-//            AyuSyncWebSocketClient.getInstance().send(editsMessage);
+//            ws.send(editsMessage);
 //        }
 
         var finishEvent = GSON.toJson(new SyncForceFinish());
-        AyuSyncWebSocketClient.getInstance().send(finishEvent);
+        ws.send(finishEvent);
     }
 
     public void onBatchSync(JsonObject req) {
-        for (var event : req.getAsJsonObject("args").get("events").getAsJsonArray()) {
-            invokeHandler(event.getAsJsonObject());
+        if (req == null || !req.has("args") || !req.get("args").isJsonObject()) {
+            return;
+        }
+        var args = req.getAsJsonObject("args");
+        if (!args.has("events") || !args.get("events").isJsonArray()) {
+            return;
+        }
+        for (var event : args.getAsJsonArray("events")) {
+            if (event != null && event.isJsonObject()) {
+                invokeHandler(event.getAsJsonObject());
+            }
         }
     }
 
     public void syncRead(int accountId, long dialogId, int untilId) {
         var controller = MessagesController.getInstance(accountId);
         var dialog = controller.getDialog(dialogId);
+        if (dialog == null) {
+            return;
+        }
         var unread = controller.getDialogUnreadCount(dialog);
 
         var req = new SyncRead();
@@ -308,16 +355,26 @@ public class AyuSyncController {
         var message = GSON.toJson(req);
 
         Log.d("AyuSync", "Sending sync_read: " + message);
-        AyuSyncWebSocketClient.getInstance().send(message);
+        var ws = AyuSyncWebSocketClient.getInstance();
+        if (ws != null) {
+            ws.send(message);
+        }
     }
 
     public void onSyncRead(SyncRead req) {
+        if (req == null || req.args == null) {
+            return;
+        }
         var accountId = accounts.get(req.userId);
+        if (accountId == null) {
+            Log.w("AyuSync", "onSyncRead for unknown userId: " + req.userId);
+            return;
+        }
 
         var controller = MessagesController.getInstance(accountId);
 
         var dialog = controller.getDialog(req.args.dialogId);
-        if (dialog.unread_count <= req.args.unread) {
+        if (dialog == null || dialog.unread_count <= req.args.unread) {
             return;
         }
 
@@ -325,6 +382,9 @@ public class AyuSyncController {
     }
 
     public void invokeHandler(JsonObject req) {
+        if (req == null || !req.has("userId") || !req.has("type")) {
+            return;
+        }
         Log.d("AyuSync", req.toString());
 
         var userId = req.get("userId").getAsLong();

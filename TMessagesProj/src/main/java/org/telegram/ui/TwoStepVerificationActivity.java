@@ -985,12 +985,16 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
         });
     }
 
-    public TLRPC.TL_inputCheckPasswordSRP getNewSrpPassword() {
-        if (currentPassword.current_algo instanceof TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
-            TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) currentPassword.current_algo;
-            return SRPHelper.startCheck(currentPasswordHash, currentPassword.srp_id, currentPassword.srp_B, algo);
+    static TLRPC.TL_inputCheckPasswordSRP createSrpPassword(TL_account.Password password, byte[] passwordHash) {
+        if (password != null && password.current_algo instanceof TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
+            TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) password.current_algo;
+            return SRPHelper.startCheck(passwordHash, password.srp_id, password.srp_B, algo);
         }
         return null;
+    }
+
+    public TLRPC.TL_inputCheckPasswordSRP getNewSrpPassword() {
+        return createSrpPassword(currentPassword, currentPasswordHash);
     }
 
     private boolean checkSecretValues(byte[] passwordBytes, TL_account.passwordSettings passwordSettings) {

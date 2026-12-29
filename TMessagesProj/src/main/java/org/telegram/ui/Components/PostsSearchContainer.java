@@ -48,6 +48,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class PostsSearchContainer extends FrameLayout {
+    private static final Pattern FLOOD_WAIT_STARS_PATTERN = Pattern.compile("FLOOD_WAIT_(\\d+)_OR_STARS_(\\d+)");
 
     private final BaseFragment fragment;
     private final int currentAccount;
@@ -317,8 +318,7 @@ public class PostsSearchContainer extends FrameLayout {
                 }
 
             } else if (err != null && err.text.startsWith("FLOOD_WAIT_") && err.text.contains("_OR_STARS_")) {
-                final Pattern pattern = Pattern.compile("FLOOD_WAIT_(\\d+)_OR_STARS_(\\d+)");
-                final Matcher matcher = pattern.matcher(err.text);
+                final Matcher matcher = FLOOD_WAIT_STARS_PATTERN.matcher(err.text);
                 if (matcher != null && matcher.matches()) {
                     final int waitSeconds = Integer.parseInt(matcher.group(1));
                     final int starsPrice = Integer.parseInt(matcher.group(2));

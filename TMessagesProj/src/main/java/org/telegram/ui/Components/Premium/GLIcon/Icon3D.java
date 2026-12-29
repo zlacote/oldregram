@@ -30,6 +30,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class Icon3D {
+    private static final Pattern RGB_HEX_PATTERN = Pattern.compile("RGB#([0-9a-fA-F]{6})");
     private DiamondRenderer diamondRenderer;
     float diamondYaw, diamondPitch, diamondRoll;
     float diamondResolutionScale = 1f;
@@ -391,8 +392,7 @@ public class Icon3D {
     }
 
     private String preprocessShader(String code) {
-        final Pattern pattern = Pattern.compile("RGB#([0-9a-fA-F]{6})");
-        final Matcher matcher = pattern.matcher(code);
+        final Matcher matcher = RGB_HEX_PATTERN.matcher(code);
 
         StringBuffer result = new StringBuffer();
         while (matcher.find()) {

@@ -1412,12 +1412,19 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
             canvas.translate(0, -getTranslationY());
             emojiSelectView.drawable.setAlpha((int) (255 * emojiSelectAlpha));
             emojiSelectView.drawable.setBounds(emojiSelectRect);
-            emojiSelectView.drawable.setColorFilter(new PorterDuffColorFilter(ColorUtils.blendARGB(accentColor, scrimColor, 1f - scrimAlpha), PorterDuff.Mode.SRC_IN));
+            int blended = ColorUtils.blendARGB(accentColor, scrimColor, 1f - scrimAlpha);
+            if (emojiSelectColorFilter == null || emojiSelectFilterColor != blended) {
+                emojiSelectFilterColor = blended;
+                emojiSelectColorFilter = new PorterDuffColorFilter(blended, PorterDuff.Mode.SRC_IN);
+            }
+            emojiSelectView.drawable.setColorFilter(emojiSelectColorFilter);
             emojiSelectView.drawable.draw(canvas);
             canvas.restore();
         }
     }
 
+    private PorterDuffColorFilter emojiSelectColorFilter;
+    private int emojiSelectFilterColor;
     private ValueAnimator emojiSelectAnimator;
 
     public void animateEmojiSelect(ImageViewEmoji view, Runnable onDone) {
@@ -5914,6 +5921,9 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
                 );
             }
 
+            private PorterDuffColorFilter scrimMultiplyFilter;
+            private int scrimMultiplyFilterColor;
+
             @Override
             protected void dispatchDraw(Canvas canvas) {
                 if (blurBitmap != null && blurBitmapPaint != null) {
@@ -5928,7 +5938,12 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
                     Drawable drawable = imageViewEmoji.drawable;
                     if (drawable != null) {
                         if (changeToScrimColor) {
-                            drawable.setColorFilter(new PorterDuffColorFilter(ColorUtils.blendARGB(scrimColor, accentColor, showT), PorterDuff.Mode.MULTIPLY));
+                            int blended = ColorUtils.blendARGB(scrimColor, accentColor, showT);
+                            if (scrimMultiplyFilter == null || scrimMultiplyFilterColor != blended) {
+                                scrimMultiplyFilterColor = blended;
+                                scrimMultiplyFilter = new PorterDuffColorFilter(blended, PorterDuff.Mode.MULTIPLY);
+                            }
+                            drawable.setColorFilter(scrimMultiplyFilter);
                         } else {
                             drawable.setColorFilter(premiumStarColorFilter);
                         }

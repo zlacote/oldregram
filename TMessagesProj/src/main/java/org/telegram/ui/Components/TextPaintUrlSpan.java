@@ -33,25 +33,11 @@ public class TextPaintUrlSpan extends MetricAffectingSpan {
 
     @Override
     public void updateMeasureState(TextPaint p) {
-        if (textPaint != null) {
-            p.setColor(textPaint.getColor());
-            p.setTypeface(textPaint.getTypeface());
-            p.setFlags(textPaint.getFlags());
-            p.setTextSize(textPaint.getTextSize());
-            p.baselineShift = textPaint.baselineShift;
-            p.bgColor = textPaint.bgColor;
-        }
+        TextPaintMarkSpan.applyTextPaint(textPaint, p);
     }
 
     @Override
     public void updateDrawState(TextPaint p) {
-        if (textPaint != null) {
-            p.setColor(textPaint.getColor());
-            p.setTypeface(textPaint.getTypeface());
-            p.setFlags(textPaint.getFlags());
-            p.setTextSize(textPaint.getTextSize());
-            p.baselineShift = textPaint.baselineShift;
-            p.bgColor = textPaint.bgColor;
-        }
+        TextPaintMarkSpan.applyTextPaint(textPaint, p);
     }
 }

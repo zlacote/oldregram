@@ -29,18 +29,25 @@ import java.util.ArrayList;
 
 public class AyuUtils {
     public static Pair<Integer, Integer> extractImageSizeFromName(String name) {
+        if (TextUtils.isEmpty(name)) {
+            return null;
+        }
+
         var start = name.lastIndexOf("#") + 1;
         if (start == 0) {
             return null;
         }
 
         var end = name.lastIndexOf("@");
-        if (end == -1) {
+        if (end <= start) {
             return null;
         }
 
         try {
             var size = name.substring(start, end).split("x");
+            if (size.length < 2) {
+                return null;
+            }
             var w = Integer.parseInt(size[0]);
             var h = Integer.parseInt(size[1]);
 
@@ -87,9 +94,12 @@ public class AyuUtils {
     }
 
     public static int getMinRealId(ArrayList<MessageObject> messages) {
-        for (int i = messages.size() - 1; i > 0; i--) {
+        if (messages == null) {
+            return Integer.MAX_VALUE;
+        }
+        for (int i = messages.size() - 1; i >= 0; i--) {
             var message = messages.get(i);
-            if (message.getId() > 0 && message.isSent()) {
+            if (message != null && message.getId() > 0 && message.isSent()) {
                 return message.getId();
             }
         }
@@ -108,6 +118,9 @@ public class AyuUtils {
     }
 
     public static CharSequence shortify(CharSequence text, int maxLength) {
+        if (maxLength <= 0) {
+            return "";
+        }
         if (TextUtils.isEmpty(text) || text.length() <= maxLength) {
             return text;
         }
@@ -121,6 +134,9 @@ public class AyuUtils {
         }
 
         if (!TextUtils.isEmpty(messageObject.messageOwner.message)) {
+            if (messageObject.messageOwner.entities == null) {
+                messageObject.messageOwner.entities = new ArrayList<>();
+            }
             var entity = new TLRPC.TL_messageEntitySpoiler();
             entity.offset = 0;
             entity.length = messageObject.messageOwner.message.length();
@@ -133,6 +149,9 @@ public class AyuUtils {
     }
 
     public static CharSequence htmlToString(String text) {
+        if (text == null) {
+            return "";
+        }
         Spannable htmlParsed;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             htmlParsed = new SpannableString(Html.fromHtml(text, Html.FROM_HTML_MODE_LEGACY));

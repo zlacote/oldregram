@@ -16,6 +16,7 @@ import org.telegram.messenger.NotificationCenter;
 
 import java.util.ArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 // music for real coders
 // https://music.youtube.com/watch?v=Cw_tD7MXeEI
@@ -25,6 +26,7 @@ public abstract class EasyWaiter implements NotificationCenter.NotificationCente
     protected final ArrayList<Integer> notifications;
     protected final CountDownLatch latch;
     protected final int currentAccount;
+    private final AtomicBoolean unsubscribed = new AtomicBoolean(false);
 
     public EasyWaiter(int currentAccount) {
         this.currentAccount = currentAccount;
@@ -33,56 +35,53 @@ public abstract class EasyWaiter implements NotificationCenter.NotificationCente
         latch = new CountDownLatch(1);
     }
 
+    private void updateObservers(boolean add) {
+        Runnable action = () -> {
+            NotificationCenter center = NotificationCenter.getInstance(currentAccount);
+            for (var notification : notifications) {
+                if (add) {
+                    center.addObserver(this, notification);
+                } else {
+                    center.removeObserver(this, notification);
+                }
+            }
+        };
+
+        if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) {
+            var syncLatch = new CountDownLatch(1);
+
+            AndroidUtilities.runOnUIThread(() -> {
+                try {
+                    action.run();
+                } finally {
+                    syncLatch.countDown();
+                }
+            });
+
+            try {
+                syncLatch.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                Log.w("AyuGran", "wtf", e);
+            }
+        } else {
+            action.run();
+        }
+    }
+
     public void subscribe() {
         if (notifications.isEmpty()) {
             Log.e("Regram", "saving some hours of debugging just for you <3");
             throw new IllegalStateException("NO NOTIFICATIONS SPECIFIED");
         }
 
-        if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) {
-            var subscribeLatch = new CountDownLatch(1);
-
-            AndroidUtilities.runOnUIThread(() -> {
-                for (var notification : notifications) {
-                    NotificationCenter.getInstance(currentAccount).addObserver(this, notification);
-                }
-
-                subscribeLatch.countDown();
-            });
-
-            try {
-                subscribeLatch.await();
-            } catch (InterruptedException e) {
-                Log.w("AyuGran", "wtf", e);
-            }
-        } else {
-            for (var notification : notifications) {
-                NotificationCenter.getInstance(currentAccount).addObserver(this, notification);
-            }
-        }
+        unsubscribed.set(false);
+        updateObservers(true);
     }
 
     protected void unsubscribe() {
-        if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) {
-            var unsubscribeLatch = new CountDownLatch(1);
-
-            AndroidUtilities.runOnUIThread(() -> {
-                for (var notification : notifications) {
-                    NotificationCenter.getInstance(currentAccount).removeObserver(this, notification);
-                }
-
-                unsubscribeLatch.countDown();
-            });
-
-            try {
-                unsubscribeLatch.await();
-            } catch (InterruptedException e) {
-                Log.w("AyuGran", "wtf", e);
-            }
-        } else {
-            for (var notification : notifications) {
-                NotificationCenter.getInstance(currentAccount).removeObserver(this, notification);
-            }
+        if (unsubscribed.compareAndSet(false, true)) {
+            updateObservers(false);
         }
 
         latch.countDown();
@@ -92,6 +91,7 @@ public abstract class EasyWaiter implements NotificationCenter.NotificationCente
         try {
             latch.await();
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             Log.w("AyuGran", "wtf", e);
         }
     }

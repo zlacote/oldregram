@@ -5726,15 +5726,19 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         }
     }
 
-    private void showAlertWithText(String title, String text) {
-        if (getParentActivity() == null) {
+    static void showSimpleAlert(BaseFragment fragment, String title, String text) {
+        if (fragment == null || fragment.getParentActivity() == null) {
             return;
         }
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+        AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity());
         builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
         builder.setTitle(title);
         builder.setMessage(text);
-        showDialog(builder.create());
+        fragment.showDialog(builder.create());
+    }
+
+    private void showAlertWithText(String title, String text) {
+        showSimpleAlert(this, title, text);
     }
 
     private void vibrateAndShake(View view) {

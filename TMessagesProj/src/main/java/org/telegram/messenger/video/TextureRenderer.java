@@ -280,9 +280,47 @@ public class TextureRenderer {
     }
 
     private boolean firstFrame = true;
-    Path path;
-    Paint xRefPaint;
-    Paint textColorPaint;
+    private final RoundRadiusDrawer roundRadiusDrawer = new RoundRadiusDrawer();
+
+    static final class RoundRadiusDrawer {
+        private Path path;
+        private Paint xRefPaint;
+        private Paint textColorPaint;
+        private final RectF rect = new RectF();
+
+        void apply(VideoEditedInfo.MediaEntity entity, Bitmap stickerBitmap, int color) {
+            if (stickerBitmap == null || entity == null || entity.roundRadius == 0 && color == 0) {
+                return;
+            }
+            if (entity.roundRadiusCanvas == null) {
+                entity.roundRadiusCanvas = new Canvas(stickerBitmap);
+            }
+            if (entity.roundRadius != 0) {
+                if (path == null) {
+                    path = new Path();
+                }
+                if (xRefPaint == null) {
+                    xRefPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    xRefPaint.setColor(0xff000000);
+                    xRefPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
+                }
+                float rad = Math.min(stickerBitmap.getWidth(), stickerBitmap.getHeight()) * entity.roundRadius;
+                path.rewind();
+                rect.set(0, 0, stickerBitmap.getWidth(), stickerBitmap.getHeight());
+                path.addRoundRect(rect, rad, rad, Path.Direction.CCW);
+                path.toggleInverseFillType();
+                entity.roundRadiusCanvas.drawPath(path, xRefPaint);
+            }
+            if (color != 0) {
+                if (textColorPaint == null) {
+                    textColorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    textColorPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
+                }
+                textColorPaint.setColor(color);
+                entity.roundRadiusCanvas.drawRect(0, 0, stickerBitmap.getWidth(), stickerBitmap.getHeight(), textColorPaint);
+            }
+        }
+    }
 
     private final MediaController.CropState cropState;
     private int[] blurTexture;
@@ -915,36 +953,7 @@ public class TextureRenderer {
     }
 
     private void applyRoundRadius(VideoEditedInfo.MediaEntity entity, Bitmap stickerBitmap, int color) {
-        if (stickerBitmap == null || entity == null || entity.roundRadius == 0 && color == 0) {
-            return;
-        }
-        if (entity.roundRadiusCanvas == null) {
-            entity.roundRadiusCanvas = new Canvas(stickerBitmap);
-        }
-        if (entity.roundRadius != 0) {
-            if (path == null) {
-                path = new Path();
-            }
-            if (xRefPaint == null) {
-                xRefPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                xRefPaint.setColor(0xff000000);
-                xRefPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
-            }
-            float rad = Math.min(stickerBitmap.getWidth(), stickerBitmap.getHeight()) * entity.roundRadius;
-            path.rewind();
-            RectF rect = new RectF(0, 0, stickerBitmap.getWidth(), stickerBitmap.getHeight());
-            path.addRoundRect(rect, rad, rad, Path.Direction.CCW);
-            path.toggleInverseFillType();
-            entity.roundRadiusCanvas.drawPath(path, xRefPaint);
-        }
-        if (color != 0) {
-            if (textColorPaint == null) {
-                textColorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                textColorPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
-            }
-            textColorPaint.setColor(color);
-            entity.roundRadiusCanvas.drawRect(0, 0, stickerBitmap.getWidth(), stickerBitmap.getHeight(), textColorPaint);
-        }
+        roundRadiusDrawer.apply(entity, stickerBitmap, color);
     }
 
     private void drawTexture(boolean bind, int texture) {

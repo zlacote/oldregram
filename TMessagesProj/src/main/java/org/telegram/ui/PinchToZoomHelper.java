@@ -813,14 +813,7 @@ public class PinchToZoomHelper {
         return child;
     }
 
-    private ColorMatrixColorFilter fancyBlurFilter;
     private ColorMatrixColorFilter getFancyBlurFilter() {
-        if (fancyBlurFilter == null) {
-            ColorMatrix colorMatrix = new ColorMatrix();
-            AndroidUtilities.multiplyBrightnessColorMatrix(colorMatrix, .9f);
-            AndroidUtilities.adjustSaturationColorMatrix(colorMatrix, +.6f);
-            fancyBlurFilter = new ColorMatrixColorFilter(colorMatrix);
-        }
-        return fancyBlurFilter;
+        return ChatMessageCell.getSharedFancyBlurFilter();
     }
 }

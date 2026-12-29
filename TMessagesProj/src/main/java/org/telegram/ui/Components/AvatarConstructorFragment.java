@@ -1413,7 +1413,7 @@ public class AvatarConstructorFragment extends BaseFragment {
             } else if (isCustom) {
                 if (backgroundGradient == null) {
                     if (addIcon == null) {
-                        addIcon = ContextCompat.getDrawable(getContext(), R.drawable.msg_filled_plus);
+                        addIcon = ContextCompat.getDrawable(getContext(), R.drawable.msg_filled_plus).mutate();
                         addIcon.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_chat_emojiSearchIcon), PorterDuff.Mode.MULTIPLY));
                     }
                     addIcon.setBounds(

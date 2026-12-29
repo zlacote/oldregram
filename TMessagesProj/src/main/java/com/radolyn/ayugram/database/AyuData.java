@@ -16,22 +16,23 @@ import com.radolyn.ayugram.database.dao.EditedMessageDao;
 import org.telegram.messenger.ApplicationLoader;
 
 public class AyuData {
-    private static AyuDatabase database;
-    private static EditedMessageDao editedMessageDao;
-    private static DeletedMessageDao deletedMessageDao;
+    private static volatile AyuDatabase database;
+    private static volatile EditedMessageDao editedMessageDao;
+    private static volatile DeletedMessageDao deletedMessageDao;
 
     static {
         create();
     }
 
-    public static void create() {
-        database = Room.databaseBuilder(ApplicationLoader.applicationContext, AyuDatabase.class, AyuConstants.AYU_DATABASE)
+    public static synchronized void create() {
+        var db = Room.databaseBuilder(ApplicationLoader.applicationContext, AyuDatabase.class, AyuConstants.AYU_DATABASE)
                 .allowMainThreadQueries()
                 .fallbackToDestructiveMigration()
                 .build();
 
-        editedMessageDao = database.editedMessageDao();
-        deletedMessageDao = database.deletedMessageDao();
+        editedMessageDao = db.editedMessageDao();
+        deletedMessageDao = db.deletedMessageDao();
+        database = db;
     }
 
     public static AyuDatabase getDatabase() {
@@ -46,8 +47,11 @@ public class AyuData {
         return deletedMessageDao;
     }
 
-    public static void clean() {
-        database.close();
+    public static synchronized void clean() {
+        if (database != null) {
+            database.close();
+            database = null;
+        }
 
         ApplicationLoader.applicationContext.deleteDatabase(AyuConstants.AYU_DATABASE);
     }

@@ -8,6 +8,10 @@
 
 package org.telegram.ui.Cells;
 
+import java.nio.charset.StandardCharsets;
+
+import org.telegram.ui.ActionBar.ThemeColors;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -132,11 +136,9 @@ public class ThemeCell extends FrameLayout {
             paint.setColor(Theme.changeColorAccent(themeInfo, accent != null ? accent.accentColor : 0, themeInfo.getPreviewBackgroundColor()));
             finished = true;
         } else if (themeInfo.pathToFile != null) {
-            FileInputStream stream = null;
-            try {
+            File file = new File(themeInfo.pathToFile);
+            try (FileInputStream stream = new FileInputStream(file)) {
                 int currentPosition = 0;
-                File file = new File(themeInfo.pathToFile);
-                stream = new FileInputStream(file);
                 int idx;
                 int read;
                 int linesRead = 0;
@@ -147,13 +149,13 @@ public class ThemeCell extends FrameLayout {
                         if (bytes[a] == '\n') {
                             linesRead++;
                             int len = a - start + 1;
-                            String line = new String(bytes, start, len - 1, "UTF-8");
+                            String line = new String(bytes, start, len - 1, StandardCharsets.UTF_8);
                             if (line.startsWith("WPS")) {
                                 break;
                             } else {
                                 if ((idx = line.indexOf('=')) != -1) {
                                     String key = line.substring(0, idx);
-                                    if (key.equals(Theme.key_actionBarDefault)) {
+                                    if (ThemeColors.stringKeyToInt(key) == Theme.key_actionBarDefault) {
                                         String param = line.substring(idx + 1);
                                         int value;
                                         if (param.length() > 0 && param.charAt(0) == '#') {
@@ -185,14 +187,6 @@ public class ThemeCell extends FrameLayout {
                 }
             } catch (Throwable e) {
                 FileLog.e(e);
-            } finally {
-                try {
-                    if (stream != null) {
-                        stream.close();
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
             }
         }
         if (!finished) {

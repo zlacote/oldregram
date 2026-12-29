@@ -175,17 +175,21 @@ public class SelectorAdapter extends AdapterWithDiffUtils {
         return new RecyclerListView.Holder(view);
     }
 
-    public int getParticipantsCount(TLRPC.Chat chat) {
+    static int resolveParticipantsCount(TLRPC.Chat chat, HashMap<Long, Integer> chatsParticipantsCount) {
         TLRPC.ChatFull chatFull = MessagesController.getInstance(UserConfig.selectedAccount).getChatFull(chat.id);
         if (chatFull != null && chatFull.participants_count > 0) {
             return chatFull.participants_count;
-        } else if (!chatsParticipantsCount.isEmpty()) {
+        } else if (chatsParticipantsCount != null && !chatsParticipantsCount.isEmpty()) {
             Integer count = chatsParticipantsCount.get(chat.id);
             if (count != null) {
                 return count;
             }
         }
         return chat.participants_count;
+    }
+
+    public int getParticipantsCount(TLRPC.Chat chat) {
+        return resolveParticipantsCount(chat, chatsParticipantsCount);
     }
 
     @Override

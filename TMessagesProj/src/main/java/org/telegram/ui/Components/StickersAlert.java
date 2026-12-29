@@ -347,8 +347,8 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
                     size.width = (float) Math.floor(size.height * w / h);
                 }
                 Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-                try {
-                    b.compress(Bitmap.CompressFormat.WEBP, 100, new FileOutputStream(file));
+                try (FileOutputStream fos = new FileOutputStream(file)) {
+                    b.compress(Bitmap.CompressFormat.WEBP, 100, fos);
                 } catch (Throwable e) {
                     FileLog.e(e);
                 }

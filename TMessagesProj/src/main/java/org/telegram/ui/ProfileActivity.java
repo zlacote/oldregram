@@ -13877,11 +13877,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 boolean[] finished = new boolean[1];
                 long currentDate = System.currentTimeMillis();
 
-                BufferedInputStream origin = null;
-                ZipOutputStream out = null;
-                try {
-                    FileOutputStream dest = new FileOutputStream(zipFile);
-                    out = new ZipOutputStream(new BufferedOutputStream(dest));
+                try (ZipOutputStream out = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(zipFile)))) {
                     byte[] data = new byte[1024 * 64];
 
                     for (int i = 0; i < files.size(); i++) {
@@ -13892,28 +13888,19 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         if (!file.exists() || file.isDirectory()) {
                             continue;
                         }
-                        FileInputStream fi = new FileInputStream(file);
-                        origin = new BufferedInputStream(fi, data.length);
-
-                        ZipEntry entry = new ZipEntry(file.getName());
-                        out.putNextEntry(entry);
-                        int count;
-                        while ((count = origin.read(data, 0, data.length)) != -1) {
-                            out.write(data, 0, count);
+                        try (BufferedInputStream origin = new BufferedInputStream(new FileInputStream(file), data.length)) {
+                            ZipEntry entry = new ZipEntry(file.getName());
+                            out.putNextEntry(entry);
+                            int count;
+                            while ((count = origin.read(data, 0, data.length)) != -1) {
+                                out.write(data, 0, count);
+                            }
+                            out.closeEntry();
                         }
-                        origin.close();
-                        origin = null;
                     }
                     finished[0] = true;
                 } catch (Exception e) {
-                    e.printStackTrace();
-                } finally {
-                    if (origin != null) {
-                        origin.close();
-                    }
-                    if (out != null) {
-                        out.close();
-                    }
+                    FileLog.e(e);
                 }
 
                 AndroidUtilities.runOnUIThread(() -> {
@@ -13964,12 +13951,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         private DecimalFormat getFormatterTON() {
             if (formatterTON == null) {
-                DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
-                symbols.setDecimalSeparator('.');
-                formatterTON = new DecimalFormat("#.##", symbols);
-                formatterTON.setMinimumFractionDigits(2);
-                formatterTON.setMaximumFractionDigits(3);
-                formatterTON.setGroupingUsed(false);
+                formatterTON = ChatEditActivity.createTonFormatter();
             }
             return formatterTON;
         }

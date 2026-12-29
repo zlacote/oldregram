@@ -239,6 +239,7 @@ public class BackupImageView extends View {
     public void setImageResource(int resId, int color) {
         Drawable drawable = getResources().getDrawable(resId);
         if (drawable != null) {
+            drawable = drawable.mutate();
             drawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
         }
         imageReceiver.setImageBitmap(drawable);

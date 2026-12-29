@@ -234,14 +234,19 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
     private final List<AnimatedEmojiDrawable> preloadedReactions = new ArrayList<>();
     private DecimalFormat formatterTON;
 
+    static DecimalFormat createTonFormatter() {
+        DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
+        symbols.setDecimalSeparator('.');
+        DecimalFormat formatter = new DecimalFormat("#.##", symbols);
+        formatter.setMinimumFractionDigits(2);
+        formatter.setMaximumFractionDigits(3);
+        formatter.setGroupingUsed(false);
+        return formatter;
+    }
+
     private DecimalFormat getFormatterTON() {
         if (formatterTON == null) {
-            DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
-            symbols.setDecimalSeparator('.');
-            formatterTON = new DecimalFormat("#.##", symbols);
-            formatterTON.setMinimumFractionDigits(2);
-            formatterTON.setMaximumFractionDigits(3);
-            formatterTON.setGroupingUsed(false);
+            formatterTON = createTonFormatter();
         }
         return formatterTON;
     }

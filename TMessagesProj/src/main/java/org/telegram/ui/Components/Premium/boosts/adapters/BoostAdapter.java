@@ -93,16 +93,7 @@ public class BoostAdapter extends AdapterWithDiffUtils {
     }
 
     private int getParticipantsCount(TLRPC.Chat chat) {
-        TLRPC.ChatFull chatFull = MessagesController.getInstance(UserConfig.selectedAccount).getChatFull(chat.id);
-        if (chatFull != null && chatFull.participants_count > 0) {
-            return chatFull.participants_count;
-        } else if (!chatsParticipantsCount.isEmpty()) {
-            Integer count = chatsParticipantsCount.get(chat.id);
-            if (count != null) {
-                return count;
-            }
-        }
-        return chat.participants_count;
+        return SelectorAdapter.resolveParticipantsCount(chat, chatsParticipantsCount);
     }
 
     public void updateBoostCounter(int value) {

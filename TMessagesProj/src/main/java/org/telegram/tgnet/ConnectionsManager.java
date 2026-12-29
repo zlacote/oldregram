@@ -1,5 +1,7 @@
 package org.telegram.tgnet;
 
+import java.util.concurrent.atomic.AtomicReferenceArray;
+
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
@@ -209,14 +211,15 @@ public class ConnectionsManager extends BaseController {
 
     private static int lastClassGuid = 1;
     
-    private static final ConnectionsManager[] Instance = new ConnectionsManager[UserConfig.MAX_ACCOUNT_COUNT];
+    private static final AtomicReferenceArray<ConnectionsManager> Instance = new AtomicReferenceArray<>(UserConfig.MAX_ACCOUNT_COUNT);
     public static ConnectionsManager getInstance(int num) {
-        ConnectionsManager localInstance = Instance[num];
+        ConnectionsManager localInstance = Instance.get(num);
         if (localInstance == null) {
             synchronized (ConnectionsManager.class) {
-                localInstance = Instance[num];
+                localInstance = Instance.get(num);
                 if (localInstance == null) {
-                    Instance[num] = localInstance = new ConnectionsManager(num);
+                    localInstance = new ConnectionsManager(num);
+                    Instance.set(num, localInstance);
                 }
             }
         }

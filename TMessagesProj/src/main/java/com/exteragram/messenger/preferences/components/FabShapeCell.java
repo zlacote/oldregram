@@ -11,6 +11,8 @@
 
 package com.exteragram.messenger.preferences.components;
 
+import com.exteragram.messenger.utils.CanvasUtils;
+
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
@@ -44,6 +46,7 @@ public class FabShapeCell extends LinearLayout {
         private final Paint outlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final boolean squareFab;
         private float progress;
+        private ValueAnimator selectionAnimator;
 
         public FabShape(Context context, boolean square) {
             super(context);
@@ -113,11 +116,12 @@ public class FabShapeCell extends LinearLayout {
             }
 
             if (animate) {
-                ValueAnimator animator = ValueAnimator.ofFloat(progress, to).setDuration(250);
-                animator.setInterpolator(Easings.easeInOutQuad);
-                animator.addUpdateListener(animation -> setProgress((Float) animation.getAnimatedValue()));
-                animator.start();
+                selectionAnimator = CanvasUtils.animateSelection(selectionAnimator, progress, to, animation -> setProgress((Float) animation.getAnimatedValue()));
             } else {
+                if (selectionAnimator != null) {
+                    selectionAnimator.cancel();
+                    selectionAnimator = null;
+                }
                 setProgress(to);
             }
         }
@@ -160,8 +164,7 @@ public class FabShapeCell extends LinearLayout {
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
 
-        if (!ExteraConfig.disableDividers)
-            canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(21), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(21) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
+        CanvasUtils.drawPreferenceDivider(canvas, this);
     }
 
     @Override

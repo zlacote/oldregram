@@ -25,7 +25,10 @@ public class DummyFileUploadWaiter extends EasyWaiter {
     }
 
     private void process(String path) {
-        if (this.path.contains(path) || (!TextUtils.isEmpty(path) && path.endsWith(this.path))) {
+        if (TextUtils.isEmpty(this.path) || TextUtils.isEmpty(path)) {
+            return;
+        }
+        if (this.path.contains(path) || path.endsWith(this.path)) {
             unsubscribe();
         }
     }

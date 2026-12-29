@@ -7847,10 +7847,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void saveCoverFrameAndFinish(MediaController.PhotoEntry entry, String coverPath, Bitmap frame, long coverSavedPosition) {
-        try {
-            FileOutputStream stream = new FileOutputStream(new File(coverPath));
+        try (FileOutputStream stream = new FileOutputStream(new File(coverPath))) {
             frame.compress(Bitmap.CompressFormat.JPEG, 90, stream);
-            stream.close();
         } catch (Exception e) {
             FileLog.e(e);
             finishCoverUpdateFailed();
@@ -11022,17 +11020,16 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 canvas.drawBitmap(thumb, null, dstRect, bitmapPaint);
                 canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint);
             }
-            FileOutputStream stream = new FileOutputStream(new File(finalPath));
-            dst.compress(format, size == thumbSize ? 83 : 87, stream);
             try {
-                stream.close();
-            } catch (Exception e) {
-                FileLog.e(e);
+                try (FileOutputStream stream = new FileOutputStream(new File(finalPath))) {
+                    dst.compress(format, size == thumbSize ? 83 : 87, stream);
+                }
+            } finally {
+                if (recycle) {
+                    thumb.recycle();
+                }
+                dst.recycle();
             }
-            if (recycle) {
-                thumb.recycle();
-            }
-            dst.recycle();
         } catch (Throwable e) {
             FileLog.e(e);
         }

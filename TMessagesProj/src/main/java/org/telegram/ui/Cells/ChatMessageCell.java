@@ -1127,7 +1127,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     int[] pollPhotoImageRadius = new int[4];
     ImageReceiver photoImage;
     ImageReceiver blurredPhotoImage;
-    private ColorMatrixColorFilter fancyBlurFilter;
+    private static ColorMatrixColorFilter sharedFancyBlurFilter;
     private AvatarDrawable contactAvatarDrawable;
     private ChatMessageLinkPreview linkPreview;
     private Paint gradientLoadingPaint;
@@ -23428,14 +23428,18 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return resourcesProvider != null ? resourcesProvider.hasGradientService() : Theme.hasGradientService();
     }
 
-    private ColorMatrixColorFilter getFancyBlurFilter() {
-        if (fancyBlurFilter == null) {
+    public static ColorMatrixColorFilter getSharedFancyBlurFilter() {
+        if (sharedFancyBlurFilter == null) {
             ColorMatrix colorMatrix = new ColorMatrix();
             AndroidUtilities.multiplyBrightnessColorMatrix(colorMatrix, .9f);
             AndroidUtilities.adjustSaturationColorMatrix(colorMatrix, +.6f);
-            fancyBlurFilter = new ColorMatrixColorFilter(colorMatrix);
+            sharedFancyBlurFilter = new ColorMatrixColorFilter(colorMatrix);
         }
-        return fancyBlurFilter;
+        return sharedFancyBlurFilter;
+    }
+
+    private ColorMatrixColorFilter getFancyBlurFilter() {
+        return getSharedFancyBlurFilter();
     }
 
     public int getNameStatusX() {

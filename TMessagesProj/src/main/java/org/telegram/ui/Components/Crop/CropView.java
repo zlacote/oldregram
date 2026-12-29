@@ -1060,9 +1060,9 @@ public class CropView extends FrameLayout implements CropAreaView.AreaViewListen
             matrix.postScale(scale, scale);
             matrix.postTranslate(canvasBitmap.getWidth() / 2, canvasBitmap.getHeight() / 2);
             canvas.drawBitmap(b, matrix, new Paint(Paint.FILTER_BITMAP_FLAG));
-            FileOutputStream stream = new FileOutputStream(new File(path));
-            canvasBitmap.compress(format, 87, stream);
-            stream.close();
+            try (FileOutputStream stream = new FileOutputStream(new File(path))) {
+                canvasBitmap.compress(format, 87, stream);
+            }
 
             if (entities != null && !entities.isEmpty()) {
                 float[] point = new float[4];

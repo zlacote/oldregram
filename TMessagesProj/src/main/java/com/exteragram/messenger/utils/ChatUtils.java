@@ -11,7 +11,6 @@
 
 package com.exteragram.messenger.utils;
 
-import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -34,9 +33,11 @@ import org.telegram.ui.Components.TranscribeButton;
 
 import java.io.File;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 public class ChatUtils {
-    private static boolean useFallback;
+    private static final Pattern CONTROL_CHARS_PATTERN = Pattern.compile("\\p{C}");
+    private static final Pattern NON_DIGITS_PATTERN = Pattern.compile("\\D+");
 
     public static String getDC(TLRPC.User user) {
         return getDC(user, null);
@@ -104,26 +105,24 @@ public class ChatUtils {
     }
 
     public static void searchById(Long userId, SearchCallback callback) {
-        if (userId == 0) {
+        if (userId == null || userId == 0L || callback == null) {
             return;
         }
+        searchById(userId, true, callback);
+    }
+
+    private static void searchById(long userId, boolean allowFallback, SearchCallback callback) {
         TLRPC.User user = getMessagesController().getUser(userId);
         if (user != null) {
-            useFallback = false;
             callback.run(user);
         } else {
             searchUser(userId, true, true, user1 -> {
                 if (user1 != null && user1.access_hash != 0) {
-                    useFallback = false;
                     callback.run(user1);
+                } else if (allowFallback) {
+                    searchById(0x100000000L + userId, false, callback);
                 } else {
-                    if (!useFallback) {
-                        useFallback = true;
-                        searchById(0x100000000L + userId, callback);
-                    } else {
-                        useFallback = false;
-                        callback.run(null);
-                    }
+                    callback.run(null);
                 }
             });
         }
@@ -169,11 +168,14 @@ public class ChatUtils {
                 }
                 var user1 = new TLRPC.TL_user();
                 for (String line : lines) {
-                    line = line.replaceAll("\\p{C}", "").trim();
+                    line = CONTROL_CHARS_PATTERN.matcher(line).replaceAll("").trim();
                     if (line.startsWith("\uD83C\uDD94")) {
-                        user1.id = Utilities.parseLong(line.replaceAll("\\D+", "").trim());
+                        user1.id = Utilities.parseLong(NON_DIGITS_PATTERN.matcher(line).replaceAll("").trim());
                     } else if (line.startsWith("\uD83D\uDCE7")) {
-                        user1.username = line.substring(line.indexOf('@') + 1).trim();
+                        int atIndex = line.indexOf('@');
+                        if (atIndex >= 0) {
+                            user1.username = line.substring(atIndex + 1).trim();
+                        }
                     }
                 }
                 if (user1.id == 0) {
@@ -337,15 +339,13 @@ public class ChatUtils {
     }
 
     private static CharSequence getMessageContent(MessageObject messageObject) {
-        SpannableStringBuilder str = new SpannableStringBuilder();
         String restrictionReason = MessagesController.getInstance(UserConfig.selectedAccount).getRestrictionReason(messageObject.messageOwner.restriction_reason);
         if (!TextUtils.isEmpty(restrictionReason)) {
-            str.append(restrictionReason);
-        } else if (messageObject.caption != null) {
-            str.append(messageObject.caption);
-        } else {
-            str.append(messageObject.messageText);
+            return restrictionReason;
         }
-        return str.toString();
+        if (messageObject.caption != null) {
+            return messageObject.caption;
+        }
+        return messageObject.messageText != null ? messageObject.messageText : "";
     }
 }

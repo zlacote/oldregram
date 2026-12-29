@@ -13,14 +13,20 @@ import android.text.TextUtils;
 import android.util.LongSparseArray;
 import android.util.SparseBooleanArray;
 import com.exteragram.messenger.utils.ChatUtils;
+import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessageObject;
 
 import java.util.ArrayList;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 public class AyuFilter {
-    private static ArrayList<Pattern> patterns;
-    private static LongSparseArray<SparseBooleanArray> filteredCache;
+    private static final int MAX_CACHED_DIALOGS = 128;
+    private static final int MAX_CACHED_MESSAGES_PER_DIALOG = 512;
+
+    private static final Object cacheLock = new Object();
+    private static volatile ArrayList<Pattern> patterns;
+    private static LongSparseArray<SparseBooleanArray> filteredCache = new LongSparseArray<>();
 
     public static void rebuildCache() {
         var filters = AyuConfig.getRegexFilters();
@@ -32,11 +38,20 @@ public class AyuFilter {
 
         var nextPatterns = new ArrayList<Pattern>(filters.size());
         for (var filter : filters) {
-            nextPatterns.add(Pattern.compile(filter, flags));
+            if (TextUtils.isEmpty(filter)) {
+                continue;
+            }
+            try {
+                nextPatterns.add(Pattern.compile(filter, flags));
+            } catch (PatternSyntaxException e) {
+                FileLog.e("Invalid regex filter skipped: " + filter, e);
+            }
         }
 
-        patterns = nextPatterns;
-        filteredCache = new LongSparseArray<>();
+        synchronized (cacheLock) {
+            patterns = nextPatterns;
+            filteredCache = new LongSparseArray<>();
+        }
     }
 
     private static boolean isFiltered(CharSequence text, ArrayList<Pattern> activePatterns) {
@@ -58,37 +73,51 @@ public class AyuFilter {
             return false;
         }
 
-        if (patterns == null) {
+        var activePatterns = patterns;
+        if (activePatterns == null) {
             rebuildCache();
+            activePatterns = patterns;
         }
 
-        var activePatterns = patterns;
-        if (activePatterns.isEmpty()) {
+        if (activePatterns == null || activePatterns.isEmpty()) {
             return false;
         }
 
         var dialogId = msg.getDialogId();
         var msgId = msg.getId();
-        var cached = filteredCache.get(dialogId);
-        if (cached != null) {
-            var idx = cached.indexOfKey(msgId);
-            if (idx >= 0) {
-                return cached.valueAt(idx);
+        synchronized (cacheLock) {
+            var cached = filteredCache.get(dialogId);
+            if (cached != null) {
+                var idx = cached.indexOfKey(msgId);
+                if (idx >= 0) {
+                    return cached.valueAt(idx);
+                }
             }
         }
 
         var res = isFiltered(ChatUtils.getMessageText(msg, group), activePatterns);
 
-        if (cached == null) {
-            cached = new SparseBooleanArray();
-            filteredCache.put(dialogId, cached);
-        }
+        synchronized (cacheLock) {
+            if (patterns != activePatterns) {
+                return res;
+            }
+            var cached = filteredCache.get(dialogId);
+            if (cached == null) {
+                if (filteredCache.size() >= MAX_CACHED_DIALOGS) {
+                    filteredCache.clear();
+                }
+                cached = new SparseBooleanArray();
+                filteredCache.put(dialogId, cached);
+            } else if (cached.size() >= MAX_CACHED_MESSAGES_PER_DIALOG) {
+                cached.clear();
+            }
 
-        cached.put(msgId, res);
+            cached.put(msgId, res);
 
-        if (group != null && group.messages != null && !group.messages.isEmpty()) {
-            for (int i = 0, size = group.messages.size(); i < size; i++) {
-                cached.put(group.messages.get(i).getId(), res);
+            if (group != null && group.messages != null && !group.messages.isEmpty()) {
+                for (int i = 0, size = group.messages.size(); i < size; i++) {
+                    cached.put(group.messages.get(i).getId(), res);
+                }
             }
         }
 

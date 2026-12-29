@@ -333,11 +333,9 @@ public class VoIPTextureView extends FrameLayout {
         Bitmap bitmap = renderer.getBitmap(150, 150);
         if (bitmap != null && bitmap.getPixel(0, 0) != 0) {
             Utilities.blurBitmap(bitmap, 3);
-            try {
-                File file = new File(ApplicationLoader.getFilesDirFixed(), "voip_icthumb.jpg");
-                FileOutputStream stream = new FileOutputStream(file);
+            File file = new File(ApplicationLoader.getFilesDirFixed(), "voip_icthumb.jpg");
+            try (FileOutputStream stream = new FileOutputStream(file)) {
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 100, stream);
-                stream.close();
             } catch (Throwable ignore) {
 
             }

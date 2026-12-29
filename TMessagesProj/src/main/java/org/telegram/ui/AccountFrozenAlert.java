@@ -39,6 +39,8 @@ import java.util.regex.Pattern;
 
 public class AccountFrozenAlert {
 
+    private static final Pattern APPEAL_URL_PATTERN = Pattern.compile("t\\.me/([a-zA-Z0-9]+)/?");
+
     public static boolean shown;
 
     public static boolean isSpamBot(int currentAccount, TLRPC.User user) {
@@ -50,7 +52,11 @@ public class AccountFrozenAlert {
             return false;
         }
         try {
-            final Matcher m = Pattern.compile("t\\.me/([a-zA-Z0-9]+)/?").matcher(MessagesController.getInstance(currentAccount).config.freezeAppealUrl.get());
+            final String appealUrl = MessagesController.getInstance(currentAccount).config.freezeAppealUrl.get();
+            if (appealUrl == null) {
+                return false;
+            }
+            final Matcher m = APPEAL_URL_PATTERN.matcher(appealUrl);
             return m.find() && username.equalsIgnoreCase(m.group(1));
         } catch (Exception e) {
             FileLog.e(e);

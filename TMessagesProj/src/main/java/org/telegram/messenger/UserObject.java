@@ -246,30 +246,24 @@ public class UserObject {
         return 0;
     }
 
-    public static TL_account.RequirementToContact getRequirementToContact(TLRPC.User user) {
-        if (user == null) return null;
-        if (user.send_paid_messages_stars != 0) {
+    private static TL_account.RequirementToContact buildRequirementToContact(long sendPaidMessagesStars, boolean contactRequirePremium) {
+        if (sendPaidMessagesStars != 0) {
             final TL_account.requirementToContactPaidMessages r = new TL_account.requirementToContactPaidMessages();
-            r.stars_amount = user.send_paid_messages_stars;
+            r.stars_amount = sendPaidMessagesStars;
             return r;
-        } else if (user.contact_require_premium) {
+        } else if (contactRequirePremium) {
             return new TL_account.requirementToContactPremium();
         } else {
             return null;
         }
     }
 
+    public static TL_account.RequirementToContact getRequirementToContact(TLRPC.User user) {
+        return user == null ? null : buildRequirementToContact(user.send_paid_messages_stars, user.contact_require_premium);
+    }
+
     public static TL_account.RequirementToContact getRequirementToContact(TLRPC.UserFull user) {
-        if (user == null) return null;
-        if (user.send_paid_messages_stars != 0) {
-            final TL_account.requirementToContactPaidMessages r = new TL_account.requirementToContactPaidMessages();
-            r.stars_amount = user.send_paid_messages_stars;
-            return r;
-        } else if (user.contact_require_premium) {
-            return new TL_account.requirementToContactPremium();
-        } else {
-            return null;
-        }
+        return user == null ? null : buildRequirementToContact(user.send_paid_messages_stars, user.contact_require_premium);
     }
 
     public static boolean eq(TL_account.RequirementToContact a, TL_account.RequirementToContact b) {

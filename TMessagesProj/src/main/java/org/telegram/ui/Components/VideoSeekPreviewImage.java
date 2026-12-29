@@ -436,8 +436,7 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
             storyBoardMap = null;
             return;
         }
-        try {
-            RandomAccessFile ram = new RandomAccessFile(file, "r");
+        try (RandomAccessFile ram = new RandomAccessFile(file, "r")) {
 
             long picId = 0;
             int frameWidth = 0;

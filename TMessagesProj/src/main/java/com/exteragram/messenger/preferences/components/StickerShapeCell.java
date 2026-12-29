@@ -11,6 +11,8 @@
 
 package com.exteragram.messenger.preferences.components;
 
+import com.exteragram.messenger.utils.CanvasUtils;
+
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
@@ -47,6 +49,7 @@ public class StickerShapeCell extends LinearLayout {
         private final RectF rect = new RectF();
         private final Paint outlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private float progress;
+        private ValueAnimator selectionAnimator;
 
         public StickerShape(Context context, boolean rounded, boolean roundedAsMsg) {
             super(context);
@@ -117,11 +120,12 @@ public class StickerShapeCell extends LinearLayout {
             }
 
             if (animate) {
-                ValueAnimator animator = ValueAnimator.ofFloat(progress, to).setDuration(250);
-                animator.setInterpolator(Easings.easeInOutQuad);
-                animator.addUpdateListener(animation -> setProgress((Float) animation.getAnimatedValue()));
-                animator.start();
+                selectionAnimator = CanvasUtils.animateSelection(selectionAnimator, progress, to, animation -> setProgress((Float) animation.getAnimatedValue()));
             } else {
+                if (selectionAnimator != null) {
+                    selectionAnimator.cancel();
+                    selectionAnimator = null;
+                }
                 setProgress(to);
             }
         }

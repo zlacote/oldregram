@@ -142,13 +142,21 @@ public class SystemUtils {
     }
 
     public static void addFileToClipboard(File file, Runnable callback) {
+        if (file == null) {
+            return;
+        }
         try {
             Context context = ApplicationLoader.applicationContext;
             ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard == null) {
+                return;
+            }
             Uri uri = FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + ".provider", file);
             ClipData clip = ClipData.newUri(context.getContentResolver(), "label", uri);
             clipboard.setPrimaryClip(clip);
-            callback.run();
+            if (callback != null) {
+                callback.run();
+            }
         } catch (Exception e) {
             FileLog.e(e);
         }

@@ -617,18 +617,7 @@ public class CapsuleBlobDrawable extends Drawable {
     }
 
     private void updateAmplitude(long dt) {
-        if (animateToAmplitude != amplitude) {
-            amplitude += animateAmplitudeDiff * dt;
-            if (animateAmplitudeDiff > 0) {
-                if (amplitude > animateToAmplitude) {
-                    amplitude = animateToAmplitude;
-                }
-            } else {
-                if (amplitude < animateToAmplitude) {
-                    amplitude = animateToAmplitude;
-                }
-            }
-        }
+        amplitude = BlobDrawable.stepAmplitude(amplitude, animateToAmplitude, animateAmplitudeDiff, dt);
     }
 
     private int mAlpha = 255;

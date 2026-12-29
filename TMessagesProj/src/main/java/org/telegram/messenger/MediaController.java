@@ -3306,6 +3306,20 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         currentAspectRatioFrameLayout.addView(roundFrameView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
     }
 
+    private void updateAspectRatioFrameLayout(int width, int height, int unappliedRotationDegrees, float pixelWidthHeightRatio) {
+        currentAspectRatioFrameLayoutRotation = unappliedRotationDegrees;
+        if (unappliedRotationDegrees == 90 || unappliedRotationDegrees == 270) {
+            int temp = width;
+            width = height;
+            height = temp;
+        }
+        currentAspectRatioFrameLayoutRatio = height == 0 ? 1 : (width * pixelWidthHeightRatio) / height;
+
+        if (currentAspectRatioFrameLayout != null) {
+            currentAspectRatioFrameLayout.setAspectRatio(currentAspectRatioFrameLayoutRatio, currentAspectRatioFrameLayoutRotation);
+        }
+    }
+
     private void hideRoundFrame() {
         if (roundFrameView != null) {
             AndroidUtilities.removeFromParent(roundFrameView);
@@ -3513,17 +3527,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
             @Override
             public void onVideoSizeChanged(int width, int height, int unappliedRotationDegrees, float pixelWidthHeightRatio) {
-                currentAspectRatioFrameLayoutRotation = unappliedRotationDegrees;
-                if (unappliedRotationDegrees == 90 || unappliedRotationDegrees == 270) {
-                    int temp = width;
-                    width = height;
-                    height = temp;
-                }
-                currentAspectRatioFrameLayoutRatio = height == 0 ? 1 : (width * pixelWidthHeightRatio) / height;
-
-                if (currentAspectRatioFrameLayout != null) {
-                    currentAspectRatioFrameLayout.setAspectRatio(currentAspectRatioFrameLayoutRatio, currentAspectRatioFrameLayoutRotation);
-                }
+                updateAspectRatioFrameLayout(width, height, unappliedRotationDegrees, pixelWidthHeightRatio);
             }
 
             @Override
@@ -3820,17 +3824,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
                 @Override
                 public void onVideoSizeChanged(int width, int height, int unappliedRotationDegrees, float pixelWidthHeightRatio) {
-                    currentAspectRatioFrameLayoutRotation = unappliedRotationDegrees;
-                    if (unappliedRotationDegrees == 90 || unappliedRotationDegrees == 270) {
-                        int temp = width;
-                        width = height;
-                        height = temp;
-                    }
-                    currentAspectRatioFrameLayoutRatio = height == 0 ? 1 : (width * pixelWidthHeightRatio) / height;
-
-                    if (currentAspectRatioFrameLayout != null) {
-                        currentAspectRatioFrameLayout.setAspectRatio(currentAspectRatioFrameLayoutRatio, currentAspectRatioFrameLayoutRotation);
-                    }
+                    updateAspectRatioFrameLayout(width, height, unappliedRotationDegrees, pixelWidthHeightRatio);
                 }
 
                 @Override

@@ -499,9 +499,6 @@ public class CameraXController {
             public void onCaptureSuccess(@NonNull ImageProxy image) {
                 int orientation = image.getImageInfo().getRotationDegrees();
                 try {
-
-                    FileOutputStream output = new FileOutputStream(file);
-
                     int flipState = 0;
                     if (isFrontface && (orientation == 90 || orientation == 270)) {
                         flipState = JpegImageUtils.FLIP_Y;
@@ -510,8 +507,9 @@ public class CameraXController {
                     }
 
                     byte[] jpegByteArray = JpegImageUtils.imageToJpegByteArray(image, flipState);
-                    output.write(jpegByteArray);
-                    output.close();
+                    try (FileOutputStream output = new FileOutputStream(file)) {
+                        output.write(jpegByteArray);
+                    }
                     Exif exif = Exif.createFromFile(file);
                     exif.attachTimestamp();
 
@@ -528,10 +526,10 @@ public class CameraXController {
                     }
                     exif.save();
                 } catch (JpegImageUtils.CodecFailedException | IOException e) {
-                    e.printStackTrace();
                     FileLog.e(e);
+                } finally {
+                    image.close();
                 }
-                image.close();
                 AndroidUtilities.runOnUIThread(onTake);
             }
 

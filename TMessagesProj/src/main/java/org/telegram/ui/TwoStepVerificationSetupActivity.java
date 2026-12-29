@@ -1795,14 +1795,7 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
     }
 
     private void showAlertWithText(String title, String text) {
-        if (getParentActivity() == null) {
-            return;
-        }
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
-        builder.setTitle(title);
-        builder.setMessage(text);
-        showDialog(builder.create());
+        PassportActivity.showSimpleAlert(this, title, text);
     }
 
     private void setNewPassword(final boolean clear) {
@@ -2062,11 +2055,7 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
     }
 
     protected TLRPC.TL_inputCheckPasswordSRP getNewSrpPassword() {
-        if (currentPassword.current_algo instanceof TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
-            TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) currentPassword.current_algo;
-            return SRPHelper.startCheck(currentPasswordHash, currentPassword.srp_id, currentPassword.srp_B, algo);
-        }
-        return null;
+        return TwoStepVerificationActivity.createSrpPassword(currentPassword, currentPasswordHash);
     }
 
     protected void onReset() {

@@ -728,9 +728,9 @@ public abstract class PrivateVideoPreviewDialogNew extends FrameLayout implement
                     }
                     Utilities.blurBitmap(lastBitmap, 7);
                     File file = new File(ApplicationLoader.getFilesDirFixed(), "cthumb" + visibleCameraPage + ".jpg");
-                    FileOutputStream stream = new FileOutputStream(file);
-                    lastBitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
-                    stream.close();
+                    try (FileOutputStream stream = new FileOutputStream(file)) {
+                        lastBitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
+                    }
                     View view = viewPager.findViewWithTag("image_stab");
                     if (view instanceof ImageView) {
                         ((ImageView) view).setImageBitmap(lastBitmap);

@@ -8,6 +8,8 @@
 
 package org.telegram.messenger.camera;
 
+import org.telegram.messenger.voip.OrientationHelper;
+
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -86,7 +88,7 @@ public class CameraSession {
                 if (orientationEventListener == null || !initied || orientation == ORIENTATION_UNKNOWN) {
                     return;
                 }
-                jpegOrientation = roundOrientation(orientation, jpegOrientation);
+                jpegOrientation = OrientationHelper.roundOrientation(orientation, jpegOrientation);
                 WindowManager mgr = (WindowManager) ApplicationLoader.applicationContext.getSystemService(Context.WINDOW_SERVICE);
                 int rotation = mgr.getDefaultDisplay().getRotation();
                 if (lastOrientation != jpegOrientation || rotation != lastDisplayOrientation) {
@@ -111,21 +113,6 @@ public class CameraSession {
         if (infoCameraId != cameraInfo.getCameraId()) {
             Camera.getCameraInfo(infoCameraId = cameraInfo.getCameraId(), this.info);
         }
-    }
-
-    private int roundOrientation(int orientation, int orientationHistory) {
-        boolean changeOrientation;
-        if (orientationHistory == OrientationEventListener.ORIENTATION_UNKNOWN) {
-            changeOrientation = true;
-        } else {
-            int dist = Math.abs(orientation - orientationHistory);
-            dist = Math.min(dist, 360 - dist);
-            changeOrientation = (dist >= 45 + ORIENTATION_HYSTERESIS);
-        }
-        if (changeOrientation) {
-            return ((orientation + 45) / 90 * 90) % 360;
-        }
-        return orientationHistory;
     }
 
     public void setOptimizeForBarcode(boolean value) {

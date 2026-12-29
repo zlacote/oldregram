@@ -11,6 +11,8 @@
 
 package com.exteragram.messenger.preferences.components;
 
+import com.exteragram.messenger.utils.CanvasUtils;
+
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -122,8 +124,8 @@ public class AvatarCornersPreviewCell extends FrameLayout {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (!ExteraConfig.disableDividers && needDivider)
-            canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(21), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(21) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
+        if (needDivider)
+            CanvasUtils.drawPreferenceDivider(canvas, this);
     }
 
     @Override

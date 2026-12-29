@@ -121,7 +121,7 @@ public class GiftedUserCell extends UserCell {
 
             if (boost.gift) {
                 if (giftDrawable == null) {
-                    giftDrawable = getResources().getDrawable(R.drawable.mini_gift);
+                    giftDrawable = getResources().getDrawable(R.drawable.mini_gift).mutate();
                     giftDrawable.setColorFilter(new PorterDuffColorFilter(0xFFce8e1f, PorterDuff.Mode.MULTIPLY));
                 }
                 badgeTextView.setTextColor(0xFFce8e1f);
@@ -132,7 +132,7 @@ public class GiftedUserCell extends UserCell {
             }
             if (boost.giveaway) {
                 if (giveawayDrawable == null) {
-                    giveawayDrawable = getResources().getDrawable(R.drawable.mini_giveaway);
+                    giveawayDrawable = getResources().getDrawable(R.drawable.mini_giveaway).mutate();
                     giveawayDrawable.setColorFilter(new PorterDuffColorFilter(0XFF3391d4, PorterDuff.Mode.MULTIPLY));
                 }
                 badgeTextView.setTextColor(0XFF3391d4);

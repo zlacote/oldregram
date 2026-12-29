@@ -8,6 +8,10 @@
 
 package org.telegram.ui.Components;
 
+import java.nio.charset.StandardCharsets;
+
+import java.io.InputStreamReader;
+
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
@@ -575,19 +579,19 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
             }
 
             if (httpConnectionStream != null) {
-                try {
-                    byte[] data = new byte[1024 * 32];
+                try (InputStreamReader reader = new InputStreamReader(httpConnectionStream, StandardCharsets.UTF_8)) {
+                    char[] data = new char[8192];
                     while (true) {
                         if (parentTask.isCancelled()) {
                             break;
                         }
                         try {
-                            int read = httpConnectionStream.read(data);
+                            int read = reader.read(data);
                             if (read > 0) {
                                 if (result == null) {
                                     result = new StringBuilder();
                                 }
-                                result.append(new String(data, 0, read, "UTF-8"));
+                                result.append(data, 0, read);
                             } else if (read == -1) {
                                 done = true;
                                 break;
@@ -603,16 +607,11 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                     FileLog.e(e);
                 }
             }
-
-            try {
-                if (httpConnectionStream != null) {
-                    httpConnectionStream.close();
-                }
-            } catch (Throwable e) {
-                FileLog.e(e);
-            }
         }
-        return done ? result.toString() : null;
+        if (httpConnection != null) {
+            httpConnection.disconnect();
+        }
+        return done && result != null ? result.toString() : null;
     }
 
     private class YoutubeVideoTask extends AsyncTask<Void, Void, String[]> {

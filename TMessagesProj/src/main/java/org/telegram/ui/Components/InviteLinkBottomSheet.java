@@ -1362,7 +1362,7 @@ public class InviteLinkBottomSheet extends BottomSheet {
         }
         topView.addView(imageView, LayoutHelper.createFrame(100, 100, Gravity.CENTER));
 
-        Drawable starBg = context.getResources().getDrawable(R.drawable.star_small_outline);
+        Drawable starBg = context.getResources().getDrawable(R.drawable.star_small_outline).mutate();
         starBg.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_dialogBackground, resourcesProvider), PorterDuff.Mode.SRC_IN));
         Drawable starFg = context.getResources().getDrawable(R.drawable.star_small_inner);
 

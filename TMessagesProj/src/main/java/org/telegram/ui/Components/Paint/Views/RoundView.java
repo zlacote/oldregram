@@ -223,25 +223,7 @@ public class RoundView extends EntityView {
 
         @Override
         protected int pointInsideHandle(float x, float y) {
-            float thickness = AndroidUtilities.dp(1.0f);
-            float radius = AndroidUtilities.dp(19.5f);
-
-            float inset = radius + thickness;
-            float middle = inset + (getMeasuredHeight() - inset * 2) / 2.0f;
-
-            if (x > inset - radius && y > middle - radius && x < inset + radius && y < middle + radius) {
-                return SELECTION_LEFT_HANDLE;
-            } else if (x > inset + (getMeasuredWidth() - inset * 2) - radius && y > middle - radius && x < inset + (getMeasuredWidth() - inset * 2) + radius && y < middle + radius) {
-                return SELECTION_RIGHT_HANDLE;
-            }
-
-            float selectionRadius = getMeasuredWidth() / 2.0f;
-
-            if (Math.pow(x - selectionRadius, 2) + Math.pow(y - selectionRadius, 2) < Math.pow(selectionRadius, 2)) {
-                return SELECTION_WHOLE_HANDLE;
-            }
-
-            return 0;
+            return pointInsideCircleHandle(x, y);
         }
 
         private final RectF arcRect = new RectF();
@@ -249,33 +231,7 @@ public class RoundView extends EntityView {
         @Override
         protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-
-            int count = canvas.getSaveCount();
-
-            float alpha = getShowAlpha();
-            if (alpha <= 0) {
-                return;
-            } else if (alpha < 1) {
-                canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * alpha), Canvas.ALL_SAVE_FLAG);
-            }
-
-            float thickness = AndroidUtilities.dp(1.0f);
-            float radius = AndroidUtilities.dpf2(5.66f);
-
-            float inset = radius + thickness + AndroidUtilities.dp(15);
-            float mainRadius = getMeasuredWidth() / 2f - inset;
-
-            arcRect.set(inset, inset, inset + mainRadius * 2, inset + mainRadius * 2);
-            canvas.drawArc(arcRect, 0, 180, false, paint);
-            canvas.drawArc(arcRect, 180, 180, false, paint);
-
-            canvas.drawCircle(inset, inset + mainRadius, radius, dotStrokePaint);
-            canvas.drawCircle(inset, inset + mainRadius, radius - AndroidUtilities.dp(1), dotPaint);
-
-            canvas.drawCircle(inset + mainRadius * 2, inset + mainRadius, radius, dotStrokePaint);
-            canvas.drawCircle(inset + mainRadius * 2, inset + mainRadius, radius - AndroidUtilities.dp(1), dotPaint);
-
-            canvas.restoreToCount(count);
+            drawCircleSelection(canvas, arcRect);
         }
     }
 

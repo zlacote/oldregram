@@ -998,14 +998,12 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                                     File currentWallpaperPath = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), Utilities.random.nextInt() + ".jpg");
                                     Point screenSize = AndroidUtilities.getRealScreenSize();
                                     Bitmap bitmap = ImageLoader.loadBitmap(photoEntry.imagePath, null, screenSize.x, screenSize.y, true);
-                                    FileOutputStream stream = null;
-                                    try {
-                                        stream = new FileOutputStream(currentWallpaperPath);
-
-                                        bitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
-
-                                    } catch (FileNotFoundException e) {
-                                        e.printStackTrace();
+                                    if (bitmap != null) {
+                                        try (FileOutputStream stream = new FileOutputStream(currentWallpaperPath)) {
+                                            bitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
+                                        } catch (Exception e) {
+                                            FileLog.e(e);
+                                        }
                                     }
                                     File file = new File(photoEntry.imagePath);
                                     currentWallpaper = new WallpapersListActivity.FileWallpaper("", file, file);

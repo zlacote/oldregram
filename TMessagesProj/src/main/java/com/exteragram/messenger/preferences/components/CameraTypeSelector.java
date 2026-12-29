@@ -11,6 +11,8 @@
 
 package com.exteragram.messenger.preferences.components;
 
+import com.exteragram.messenger.utils.CanvasUtils;
+
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -208,7 +210,7 @@ public class CameraTypeSelector extends LinearLayout {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (!ExteraConfig.disableDividers && numberPicker.getValue() == 1)
-            canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(21), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(21) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
+        if (numberPicker.getValue() == 1)
+            CanvasUtils.drawPreferenceDivider(canvas, this);
     }
 }

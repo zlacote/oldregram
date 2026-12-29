@@ -14,7 +14,7 @@ public class OrientationHelper {
     public static volatile int cameraRotation;
     public static volatile int cameraOrientation;
 
-    private int roundOrientation(int orientation, int orientationHistory) {
+    public static int roundOrientation(int orientation, int orientationHistory) {
         boolean changeOrientation;
         if (orientationHistory == OrientationEventListener.ORIENTATION_UNKNOWN) {
             changeOrientation = true;

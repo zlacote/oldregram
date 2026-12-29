@@ -529,16 +529,11 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
             serverTones.add(tone);
         }
 
-        RingtoneManager manager = new RingtoneManager(ApplicationLoader.applicationContext);
-        manager.setType(RingtoneManager.TYPE_NOTIFICATION);
-        Cursor cursor = manager.getCursor();
-
         Tone noSoundTone = new Tone();
         noSoundTone.stableId = stableIds++;
         noSoundTone.title = LocaleController.getString(R.string.NoSound);
         noSoundTone.isSystemNoSound = true;
         systemTones.add(noSoundTone);
-
 
         Tone defaultTone = new Tone();
         defaultTone.stableId = stableIds++;
@@ -546,31 +541,39 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
         defaultTone.isSystemDefault = true;
         systemTones.add(defaultTone);
 
-        if (startSelectedTone != null && startSelectedTone.document == null && startSelectedTone.uri.equals("NoSound")) {
+        if (startSelectedTone != null && startSelectedTone.document == null && "NoSound".equals(startSelectedTone.uri)) {
             startSelectedTone = null;
             selectedTone = noSoundTone;
         }
 
-        if (startSelectedTone != null && startSelectedTone.document == null && startSelectedTone.uri.equals("Default")) {
+        if (startSelectedTone != null && startSelectedTone.document == null && "Default".equals(startSelectedTone.uri)) {
             startSelectedTone = null;
             selectedTone = defaultTone;
         }
 
-        while (cursor.moveToNext()) {
-            String notificationTitle = cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX);
-            String notificationUri = cursor.getString(RingtoneManager.URI_COLUMN_INDEX) + "/" + cursor.getString(RingtoneManager.ID_COLUMN_INDEX);
+        try {
+            RingtoneManager manager = new RingtoneManager(ApplicationLoader.applicationContext);
+            manager.setType(RingtoneManager.TYPE_NOTIFICATION);
+            try (Cursor cursor = manager.getCursor()) {
+                while (cursor != null && cursor.moveToNext()) {
+                    String notificationTitle = cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX);
+                    String notificationUri = cursor.getString(RingtoneManager.URI_COLUMN_INDEX) + "/" + cursor.getString(RingtoneManager.ID_COLUMN_INDEX);
 
-            Tone tone = new Tone();
-            tone.stableId = stableIds++;
-            tone.title = notificationTitle;
-            tone.uri = notificationUri;
+                    Tone tone = new Tone();
+                    tone.stableId = stableIds++;
+                    tone.title = notificationTitle;
+                    tone.uri = notificationUri;
 
-            if (startSelectedTone != null && startSelectedTone.document == null && startSelectedTone.uri.equals(notificationUri)) {
-                startSelectedTone = null;
-                selectedTone = tone;
+                    if (startSelectedTone != null && startSelectedTone.document == null && notificationUri.equals(startSelectedTone.uri)) {
+                        startSelectedTone = null;
+                        selectedTone = tone;
+                    }
+
+                    systemTones.add(tone);
+                }
             }
-
-            systemTones.add(tone);
+        } catch (Throwable e) {
+            FileLog.e(e);
         }
         if (getMediaDataController().ringtoneDataStore.isLoaded() && selectedTone == null) {
             selectedTone = defaultTone;
@@ -587,14 +590,14 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
         try {
             RingtoneManager manager = new RingtoneManager(ApplicationLoader.applicationContext);
             manager.setType(RingtoneManager.TYPE_NOTIFICATION);
-            Cursor cursor = manager.getCursor();
+            try (Cursor cursor = manager.getCursor()) {
+                while (cursor != null && cursor.moveToNext()) {
+                    String notificationTitle = cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX);
+                    String notificationUri = cursor.getString(RingtoneManager.URI_COLUMN_INDEX) + "/" + cursor.getString(RingtoneManager.ID_COLUMN_INDEX);
 
-            while (cursor.moveToNext()) {
-                String notificationTitle = cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX);
-                String notificationUri = cursor.getString(RingtoneManager.URI_COLUMN_INDEX) + "/" + cursor.getString(RingtoneManager.ID_COLUMN_INDEX);
-
-                if (title.equalsIgnoreCase(notificationTitle)) {
-                    return notificationUri;
+                    if (title.equalsIgnoreCase(notificationTitle)) {
+                        return notificationUri;
+                    }
                 }
             }
         } catch (Throwable e) {

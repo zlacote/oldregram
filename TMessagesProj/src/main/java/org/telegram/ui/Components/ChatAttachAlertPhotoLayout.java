@@ -1644,16 +1644,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             try {
                 file.createNewFile();
 
-                ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                bitmap.compress(Bitmap.CompressFormat.PNG, 0, bos);
-                byte[] bitmapdata = bos.toByteArray();
-
-                FileOutputStream fos = new FileOutputStream(file);
-                fos.write(bitmapdata);
-                fos.flush();
-                fos.close();
+                try (FileOutputStream fos = new FileOutputStream(file)) {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 0, fos);
+                }
             } catch (IOException e) {
-                e.printStackTrace();
+                FileLog.e(e);
             }
 
             float scale = AvatarConstructorFragment.STICKER_DEFAULT_SCALE;
@@ -1684,16 +1679,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             try {
                 thumb.createNewFile();
 
-                ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                bitmap.compress(Bitmap.CompressFormat.PNG, 0, bos);
-                byte[] bitmapdata = bos.toByteArray();
-
-                FileOutputStream fos = new FileOutputStream(thumb);
-                fos.write(bitmapdata);
-                fos.flush();
-                fos.close();
+                try (FileOutputStream fos = new FileOutputStream(thumb)) {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 0, fos);
+                }
             } catch (IOException e) {
-                e.printStackTrace();
+                FileLog.e(e);
             }
 
             MediaController.PhotoEntry photoEntry;
@@ -2985,10 +2975,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     }
                     Utilities.blurBitmap(lastBitmap, 7);
                     File file = new File(ApplicationLoader.getFilesDirFixed(), "cthumb.jpg");
-                    FileOutputStream stream = new FileOutputStream(file);
-                    lastBitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
-                    lastBitmap.recycle();
-                    stream.close();
+                    try (FileOutputStream stream = new FileOutputStream(file)) {
+                        lastBitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
+                    } finally {
+                        lastBitmap.recycle();
+                    }
                 }
             }
         } catch (Throwable ignore) {
@@ -3077,11 +3068,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             final Bitmap bitmap = SendMessagesHelper.createVideoThumbnail(videoPath, MediaStore.Video.Thumbnails.MINI_KIND);
             String fileName = Integer.MIN_VALUE + "_" + SharedConfig.getLastLocalId() + ".jpg";
             final File cacheFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), fileName);
-            try {
-                FileOutputStream stream = new FileOutputStream(cacheFile);
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 55, stream);
-            } catch (Throwable e) {
-                FileLog.e(e);
+            if (bitmap != null) {
+                try (FileOutputStream stream = new FileOutputStream(cacheFile)) {
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 55, stream);
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
             }
             SharedConfig.saveConfig();
 

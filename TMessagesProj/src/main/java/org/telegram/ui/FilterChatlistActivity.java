@@ -1319,13 +1319,7 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
         public void editname() {}
 
         public void qrcode() {
-            if (lastUrl == null) {
-                return;
-            }
-
-            QRCodeBottomSheet qrCodeBottomSheet = new QRCodeBottomSheet(getContext(), LocaleController.getString(R.string.InviteByQRCode), lastUrl, LocaleController.getString(R.string.QRCodeLinkHelpFolder), false);
-            qrCodeBottomSheet.setCenterAnimation(R.raw.qr_code_logo);
-            qrCodeBottomSheet.show();
+            FilterCreateActivity.showInviteQrCode(getContext(), lastUrl);
         }
 
         private void getPointOnScreen(FrameLayout frameLayout, FrameLayout finalContainer, float[] point) {

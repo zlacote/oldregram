@@ -1333,6 +1333,8 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         private String counter;
         private boolean muted, pinned, selected;
         private Drawable muteDrawable, pinDrawable;
+        private PorterDuffColorFilter iconColorFilter;
+        private int iconFilterColor;
 
         TopicRow(Context context) {
             super(context);
@@ -1506,15 +1508,21 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
                 x -= dp(6);
             }
             final int iconColor = getThemedColor(Theme.key_windowBackgroundWhiteGrayText);
+            if ((pinned && pinDrawable != null) || (muted && muteDrawable != null)) {
+                if (iconColorFilter == null || iconFilterColor != iconColor) {
+                    iconFilterColor = iconColor;
+                    iconColorFilter = new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN);
+                }
+            }
             if (pinned && pinDrawable != null) {
-                pinDrawable.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
+                pinDrawable.setColorFilter(iconColorFilter);
                 final int s = dp(13);
                 pinDrawable.setBounds((int) x - s, dp(14), (int) x, dp(14) + s);
                 pinDrawable.draw(canvas);
                 x -= s + dp(6);
             }
             if (muted && muteDrawable != null) {
-                muteDrawable.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
+                muteDrawable.setColorFilter(iconColorFilter);
                 final int s = dp(12);
                 muteDrawable.setBounds((int) x - s, dp(14), (int) x, dp(14) + s);
                 muteDrawable.draw(canvas);

@@ -434,8 +434,14 @@ final class RoundVideoTranscoder {
         }
 
         private static int createProgram() {
-            int vertex = compileShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER);
-            int fragment = compileShader(GLES20.GL_FRAGMENT_SHADER, FRAGMENT_SHADER);
+            int vertex = RoundVideoOverlayRenderer.createShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER);
+            int fragment;
+            try {
+                fragment = RoundVideoOverlayRenderer.createShader(GLES20.GL_FRAGMENT_SHADER, FRAGMENT_SHADER);
+            } catch (RuntimeException e) {
+                GLES20.glDeleteShader(vertex);
+                throw e;
+            }
             int program = GLES20.glCreateProgram();
             GLES20.glAttachShader(program, vertex);
             GLES20.glAttachShader(program, fragment);
@@ -450,20 +456,6 @@ final class RoundVideoTranscoder {
                 throw new IllegalStateException("Unable to link program: " + log);
             }
             return program;
-        }
-
-        private static int compileShader(int type, @NonNull String source) {
-            int shader = GLES20.glCreateShader(type);
-            GLES20.glShaderSource(shader, source);
-            GLES20.glCompileShader(shader);
-            int[] status = new int[1];
-            GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, status, 0);
-            if (status[0] == 0) {
-                String log = GLES20.glGetShaderInfoLog(shader);
-                GLES20.glDeleteShader(shader);
-                throw new IllegalStateException("Unable to compile shader: " + log);
-            }
-            return shader;
         }
     }
 }

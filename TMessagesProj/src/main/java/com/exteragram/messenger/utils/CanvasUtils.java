@@ -11,12 +11,15 @@
 
 package com.exteragram.messenger.utils;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.ShapeDrawable;
 import android.graphics.drawable.shapes.OvalShape;
 import android.graphics.drawable.shapes.RoundRectShape;
+import android.view.View;
 
 import androidx.core.content.ContextCompat;
 
@@ -24,12 +27,37 @@ import com.exteragram.messenger.ExteraConfig;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.LocaleController;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.CombinedDrawable;
+import org.telegram.ui.Components.Easings;
 
 import java.util.Objects;
 
 public class CanvasUtils {
+
+    public static void drawPreferenceDivider(Canvas canvas, View view) {
+        if (!ExteraConfig.disableDividers) {
+            canvas.drawLine(
+                    LocaleController.isRTL ? 0 : AndroidUtilities.dp(21),
+                    view.getMeasuredHeight() - 1,
+                    view.getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(21) : 0),
+                    view.getMeasuredHeight() - 1,
+                    Theme.dividerPaint
+            );
+        }
+    }
+
+    public static ValueAnimator animateSelection(ValueAnimator currentAnimator, float from, float to, ValueAnimator.AnimatorUpdateListener listener) {
+        if (currentAnimator != null) {
+            currentAnimator.cancel();
+        }
+        ValueAnimator animator = ValueAnimator.ofFloat(from, to).setDuration(250);
+        animator.setInterpolator(Easings.easeInOutQuad);
+        animator.addUpdateListener(listener);
+        animator.start();
+        return animator;
+    }
 
     public static Drawable createFabBackground() {
         return createFabBackground(false);

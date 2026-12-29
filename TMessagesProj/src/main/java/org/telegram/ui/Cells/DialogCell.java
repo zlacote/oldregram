@@ -3810,7 +3810,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
 
         // --- AyuGram hook
-        if (AyuFilter.isFiltered(message, null)) {
+        if (AyuFilter.isFiltered(message, null) && !hasFullSpoiler(message)) {
             AyuUtils.blurify(message);
         }
         // --- AyuGram hook
@@ -3836,6 +3836,25 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
         updatePremiumBlocked(animated);
         return requestLayout;
+    }
+
+    private static boolean hasFullSpoiler(MessageObject message) {
+        if (message == null || message.messageOwner == null) {
+            return true;
+        }
+        boolean textOk = TextUtils.isEmpty(message.messageOwner.message);
+        if (!textOk && message.messageOwner.entities != null) {
+            int msgLen = message.messageOwner.message.length();
+            for (int i = 0, size = message.messageOwner.entities.size(); i < size; i++) {
+                TLRPC.MessageEntity entity = message.messageOwner.entities.get(i);
+                if (entity instanceof TLRPC.TL_messageEntitySpoiler && entity.offset == 0 && entity.length == msgLen) {
+                    textOk = true;
+                    break;
+                }
+            }
+        }
+        boolean mediaOk = message.messageOwner.media == null || message.messageOwner.media.spoiler;
+        return textOk && mediaOk;
     }
 
     private int getTopicId() {

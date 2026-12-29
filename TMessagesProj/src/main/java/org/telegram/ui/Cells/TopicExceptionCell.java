@@ -47,23 +47,27 @@ public class TopicExceptionCell extends FrameLayout implements Theme.Colorable {
 
     public void setTopic(long dialogId, TLRPC.TL_forumTopic topic) {
         ForumUtilities.setTopicIcon(backupImageView, topic);
-        if (backupImageView != null && backupImageView.getImageReceiver() != null && backupImageView.getImageReceiver().getDrawable() instanceof ForumUtilities.GeneralTopicDrawable) {
-            ((ForumUtilities.GeneralTopicDrawable) backupImageView.getImageReceiver().getDrawable()).setColor(Theme.getColor(Theme.key_chats_archiveBackground));
-        }
+        updateGeneralTopicIconColor(backupImageView, false);
         title.setText(topic.title);
         subtitle.setText(MessagesController.getInstance(UserConfig.selectedAccount).getMutedString(dialogId, topic.id));
     }
 
-    @Override
-    public void updateColors() {
+    static void updateGeneralTopicIconColor(BackupImageView imageView, boolean invalidate) {
         try {
-            if (backupImageView != null && backupImageView.getImageReceiver() != null && backupImageView.getImageReceiver().getDrawable() instanceof ForumUtilities.GeneralTopicDrawable) {
-                ((ForumUtilities.GeneralTopicDrawable) backupImageView.getImageReceiver().getDrawable()).setColor(Theme.getColor(Theme.key_chats_archiveBackground));
-                backupImageView.invalidate();
+            if (imageView != null && imageView.getImageReceiver() != null && imageView.getImageReceiver().getDrawable() instanceof ForumUtilities.GeneralTopicDrawable) {
+                ((ForumUtilities.GeneralTopicDrawable) imageView.getImageReceiver().getDrawable()).setColor(Theme.getColor(Theme.key_chats_archiveBackground));
+                if (invalidate) {
+                    imageView.invalidate();
+                }
             }
         } catch (Exception e) {
             FileLog.e(e);
         }
+    }
+
+    @Override
+    public void updateColors() {
+        updateGeneralTopicIconColor(backupImageView, true);
     }
 
     @Override

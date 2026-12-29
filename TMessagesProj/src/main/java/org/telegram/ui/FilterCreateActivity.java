@@ -1885,6 +1885,16 @@ public class FilterCreateActivity extends BaseFragment {
         }
     }
 
+    static void showInviteQrCode(Context context, String url) {
+        if (url == null) {
+            return;
+        }
+
+        QRCodeBottomSheet qrCodeBottomSheet = new QRCodeBottomSheet(context, LocaleController.getString(R.string.InviteByQRCode), url, LocaleController.getString(R.string.QRCodeLinkHelpFolder), false);
+        qrCodeBottomSheet.setCenterAnimation(R.raw.qr_code_logo);
+        qrCodeBottomSheet.show();
+    }
+
     private static class LinkCell extends FrameLayout implements Theme.Colorable {
 
         private BaseFragment fragment;
@@ -2107,13 +2117,7 @@ public class FilterCreateActivity extends BaseFragment {
         }
 
         public void qrcode() {
-            if (lastUrl == null) {
-                return;
-            }
-
-            QRCodeBottomSheet qrCodeBottomSheet = new QRCodeBottomSheet(getContext(), LocaleController.getString(R.string.InviteByQRCode), lastUrl, LocaleController.getString(R.string.QRCodeLinkHelpFolder), false);
-            qrCodeBottomSheet.setCenterAnimation(R.raw.qr_code_logo);
-            qrCodeBottomSheet.show();
+            showInviteQrCode(getContext(), lastUrl);
         }
 
         @Override

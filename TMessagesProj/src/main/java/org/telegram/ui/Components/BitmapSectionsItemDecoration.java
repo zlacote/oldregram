@@ -320,19 +320,23 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
         opaqueIntervals[opaqueIntervalsCount++] = to;
     }
 
-    private void sortOpaqueIntervals() {
-        for (int i = 2; i < opaqueIntervalsCount; i += 2) {
-            final float from = opaqueIntervals[i];
-            final float to = opaqueIntervals[i + 1];
+    static void sortOpaqueIntervals(float[] intervals, int count) {
+        for (int i = 2; i < count; i += 2) {
+            final float from = intervals[i];
+            final float to = intervals[i + 1];
             int j = i - 2;
-            while (j >= 0 && opaqueIntervals[j] > from) {
-                opaqueIntervals[j + 2] = opaqueIntervals[j];
-                opaqueIntervals[j + 3] = opaqueIntervals[j + 1];
+            while (j >= 0 && intervals[j] > from) {
+                intervals[j + 2] = intervals[j];
+                intervals[j + 3] = intervals[j + 1];
                 j -= 2;
             }
-            opaqueIntervals[j + 2] = from;
-            opaqueIntervals[j + 3] = to;
+            intervals[j + 2] = from;
+            intervals[j + 3] = to;
         }
+    }
+
+    private void sortOpaqueIntervals() {
+        sortOpaqueIntervals(opaqueIntervals, opaqueIntervalsCount);
     }
 
     private void drawSectionsBackgrounds(Canvas canvas) {

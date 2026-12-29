@@ -24,11 +24,17 @@ import java.util.ArrayList;
 // https://open.spotify.com/track/2qpOzuQGFqTKNn56w7qShx
 public class AyuForwarder {
     public static boolean isFullAyuForwardsNeeded(int currentAccount, ArrayList<MessageObject> messages) {
+        if (messages == null || messages.isEmpty() || messages.get(0) == null) {
+            return false;
+        }
         var dialogId = messages.get(0).getDialogId();
         return MessagesController.getInstance(currentAccount).isPeerNoForwards(dialogId);
     }
 
     public static boolean isAyuForwardNeeded(ArrayList<MessageObject> messages) {
+        if (messages == null) {
+            return false;
+        }
         for (var message : messages) {
             if (isAyuForwardNeeded(message)) {
                 return true;
@@ -43,10 +49,13 @@ public class AyuForwarder {
     }
 
     private static boolean isAyuForwardNeeded(MessageObject message) {
-        return message.messageOwner != null && (isAyuDeleted(message) || message.messageOwner.noforwards || message.messageOwner.ayuNoforwards);
+        return message != null && message.messageOwner != null && (isAyuDeleted(message) || message.messageOwner.noforwards || message.messageOwner.ayuNoforwards);
     }
 
     public static void intelligentForward(int currentAccount, ArrayList<MessageObject> messages, long peer, boolean forwardFromMyName, boolean hideCaption, boolean notify, int scheduleDate, MessageObject replyToTopMsg) {
+        if (messages == null || messages.isEmpty()) {
+            return;
+        }
         var batches = new ArrayList<ForwardBatch>();
 
         var currentArray = new ArrayList<MessageObject>();
@@ -76,6 +85,9 @@ public class AyuForwarder {
     }
 
     public static void forwardMessages(int currentAccount, ArrayList<MessageObject> messages, long peer, boolean forwardFromMyName, boolean hideCaption, boolean notify, int scheduleDate, MessageObject replyToTopMsg) {
+        if (messages == null || messages.isEmpty()) {
+            return;
+        }
         var toBeDownloaded = new ArrayList<MessageObject>();
 
         var groups = new LongSparseArray<Long>();
@@ -86,6 +98,9 @@ public class AyuForwarder {
         var fullNoforwards = isFullAyuForwardsNeeded(currentAccount, messages);
 
         for (var message : messages) {
+            if (message == null || message.messageOwner == null) {
+                continue;
+            }
             if (fullNoforwards || message.messageOwner.noforwards || message.messageOwner.ayuNoforwards || isAyuDeleted(message)) {
                 if (AyuUtils.isMediaDownloadable(message, false)) {
                     toBeDownloaded.add(message);
@@ -108,6 +123,9 @@ public class AyuForwarder {
         }
 
         for (var message : messages) {
+            if (message == null || message.messageOwner == null) {
+                continue;
+            }
             var textExtracted = ChatUtils.getMessageText(message, null);
             var text = textExtracted == null ? "" : textExtracted.toString();
             var mediaDownloadable = AyuUtils.isMediaDownloadable(message, false);
@@ -158,7 +176,15 @@ public class AyuForwarder {
                 );
             } else if (message.isPhoto()) {
                 var photo = MessageObject.getPhoto(message.messageOwner);
+                if (photo == null) {
+                    Log.w("Regram", "Skipping photo message with null photo");
+                    continue;
+                }
                 var newPhoto = mapPhoto(currentAccount, photo, messagePath);
+                if (newPhoto == null) {
+                    Log.w("Regram", "Failed to generate photo sizes for: " + messagePath);
+                    continue;
+                }
 
                 var caption = TextUtils.isEmpty(photo.caption) ? text : photo.caption;
 
@@ -194,7 +220,7 @@ public class AyuForwarder {
         newDoc.file_name = doc.file_name;
         newDoc.file_name_fixed = doc.file_name_fixed;
         newDoc.date = AccountInstance.getInstance(currentAccount).getConnectionsManager().getCurrentTime();
-        newDoc.size = (int) messagePath.length();
+        newDoc.size = messagePath.length();
 
         newDoc.attributes = doc.attributes;
         newDoc.localPath = messagePath.getAbsolutePath();
@@ -206,6 +232,9 @@ public class AyuForwarder {
         var helper = SendMessagesHelper.getInstance(currentAccount);
 
         var newPhoto = helper.generatePhotoSizes(messagePath.getAbsolutePath(), null); // todo: mapPhoto
+        if (newPhoto == null) {
+            return null;
+        }
         newPhoto.flags = photo.flags;
         newPhoto.has_stickers = photo.has_stickers;
         newPhoto.date = AccountInstance.getInstance(currentAccount).getConnectionsManager().getCurrentTime();

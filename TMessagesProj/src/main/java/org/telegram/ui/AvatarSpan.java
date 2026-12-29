@@ -55,22 +55,30 @@ public class AvatarSpan extends ReplacementSpan {
         this.sz = sz;
     }
 
-    public void setParent(View parent) {
-        if (this.parent == parent) return;
-        if (this.parent != null) {
-           this.parent.removeOnAttachStateChangeListener(parentAttachListener);
-           if (this.parent.isAttachedToWindow() && !parent.isAttachedToWindow()) {
-               imageReceiver.onDetachedFromWindow();
-           }
+    static View updateParent(View currentParent, View newParent, ImageReceiver imageReceiver, View.OnAttachStateChangeListener attachListener) {
+        if (currentParent == newParent) {
+            return currentParent;
         }
-        if ((this.parent == null || !this.parent.isAttachedToWindow()) && parent != null && parent.isAttachedToWindow()) {
+        boolean wasAttached = currentParent != null && currentParent.isAttachedToWindow();
+        boolean willBeAttached = newParent != null && newParent.isAttachedToWindow();
+        if (currentParent != null) {
+            currentParent.removeOnAttachStateChangeListener(attachListener);
+            if (wasAttached && !willBeAttached) {
+                imageReceiver.onDetachedFromWindow();
+            }
+        }
+        if (!wasAttached && willBeAttached) {
             imageReceiver.onAttachedToWindow();
         }
-        this.parent = parent;
-        imageReceiver.setParentView(parent);
-        if (parent != null) {
-            parent.addOnAttachStateChangeListener(parentAttachListener);
+        imageReceiver.setParentView(newParent);
+        if (newParent != null) {
+            newParent.addOnAttachStateChangeListener(attachListener);
         }
+        return newParent;
+    }
+
+    public void setParent(View parent) {
+        this.parent = updateParent(this.parent, parent, imageReceiver, parentAttachListener);
     }
 
     public static void checkSpansParent(CharSequence cs, View parent) {

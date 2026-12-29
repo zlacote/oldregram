@@ -205,40 +205,28 @@ public class ReportBottomSheet extends BottomSheet {
         }
     }
 
-    private ReportBottomSheet setReportChooseOption(TLRPC.TL_channels_sponsoredMessageReportResultChooseOption chooseOption) {
+    private ReportBottomSheet bindReportOption(Utilities.Callback<Page> applyOption) {
         View[] viewPages = viewPager.getViewPages();
         if (viewPages[0] instanceof Page) {
             ((Page) viewPages[0]).bind(PAGE_TYPE_OPTIONS);
-            containerView.post(() -> ((Page) viewPages[0]).setOption(chooseOption));
+            containerView.post(() -> applyOption.run((Page) viewPages[0]));
         }
         if (viewPages[1] instanceof Page) {
             ((Page) viewPages[1]).bind(PAGE_TYPE_SUB_OPTIONS);
         }
         return this;
+    }
+
+    private ReportBottomSheet setReportChooseOption(TLRPC.TL_channels_sponsoredMessageReportResultChooseOption chooseOption) {
+        return bindReportOption(page -> page.setOption(chooseOption));
     }
 
     private ReportBottomSheet setReportChooseOption(TLRPC.TL_reportResultChooseOption chooseOption) {
-        View[] viewPages = viewPager.getViewPages();
-        if (viewPages[0] instanceof Page) {
-            ((Page) viewPages[0]).bind(PAGE_TYPE_OPTIONS);
-            containerView.post(() -> ((Page) viewPages[0]).setOption(chooseOption));
-        }
-        if (viewPages[1] instanceof Page) {
-            ((Page) viewPages[1]).bind(PAGE_TYPE_SUB_OPTIONS);
-        }
-        return this;
+        return bindReportOption(page -> page.setOption(chooseOption));
     }
 
     private ReportBottomSheet setReportChooseOption(TLRPC.TL_reportResultAddComment chooseOption) {
-        View[] viewPages = viewPager.getViewPages();
-        if (viewPages[0] instanceof Page) {
-            ((Page) viewPages[0]).bind(PAGE_TYPE_OPTIONS);
-            containerView.post(() -> ((Page) viewPages[0]).setOption(chooseOption));
-        }
-        if (viewPages[1] instanceof Page) {
-            ((Page) viewPages[1]).bind(PAGE_TYPE_SUB_OPTIONS);
-        }
-        return this;
+        return bindReportOption(page -> page.setOption(chooseOption));
     }
 
     private ReportBottomSheet setListener(Listener listener) {

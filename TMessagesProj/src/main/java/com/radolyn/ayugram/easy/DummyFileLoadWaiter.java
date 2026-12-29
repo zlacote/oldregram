@@ -11,6 +11,7 @@ package com.radolyn.ayugram.easy;
 
 import android.text.TextUtils;
 import android.util.Log;
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.NotificationCenter;
@@ -24,33 +25,53 @@ public class DummyFileLoadWaiter extends EasyWaiter {
 
     public DummyFileLoadWaiter(int currentAccount, ArrayList<MessageObject> messages) {
         super(currentAccount);
-        this.messages = messages;
+        this.messages = messages != null ? new ArrayList<>(messages) : new ArrayList<>();
 
         notifications.add(NotificationCenter.fileLoaded);
         notifications.add(NotificationCenter.fileLoadFailed);
     }
 
+    private static boolean matchesFilename(String target, String name) {
+        return !TextUtils.isEmpty(target) && (target.equals(name) || target.contains(name) || name.contains(target));
+    }
+
     private void process(String name) {
-        for (var message : messages) {
-            var docName = message.getDocumentName();
-            var docFilename = FileLoader.getAttachFileName(message.getDocument());
-
-            var res = false;
-            if (!TextUtils.isEmpty(docName) && docName.equals(name)) {
-                res = true;
-            } else if (!TextUtils.isEmpty(docFilename) && docFilename.contains(name)) {
-                res = true;
-            } else if (!TextUtils.isEmpty(name) && name.contains(docFilename)) {
-                res = true;
-            }
-
-            if (res) {
-                messages.remove(message);
-                break;
-            }
+        if (TextUtils.isEmpty(name)) {
+            return;
         }
 
-        if (messages.isEmpty()) {
+        boolean done = false;
+        synchronized (messages) {
+            for (int i = 0; i < messages.size(); i++) {
+                var message = messages.get(i);
+                var res = false;
+
+                var doc = message.getDocument();
+                if (doc != null) {
+                    var docName = message.getDocumentName();
+                    var docFilename = FileLoader.getAttachFileName(doc);
+                    res = (!TextUtils.isEmpty(docName) && docName.equals(name)) || matchesFilename(docFilename, name);
+                } else {
+                    var photo = MessageObject.getPhoto(message.messageOwner);
+                    if (photo != null && photo.sizes != null) {
+                        var photoSize = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, AndroidUtilities.getPhotoSize());
+                        if (photoSize != null) {
+                            var photoFilename = FileLoader.getAttachFileName(photoSize);
+                            res = matchesFilename(photoFilename, name);
+                        }
+                    }
+                }
+
+                if (res) {
+                    messages.remove(i);
+                    break;
+                }
+            }
+
+            done = messages.isEmpty();
+        }
+
+        if (done) {
             unsubscribe();
         }
     }

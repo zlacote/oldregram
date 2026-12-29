@@ -829,7 +829,7 @@ public class Emoji {
             }
         }
 
-        private static void expandFontMetrics(Paint.FontMetricsInt fm, int minimumHeight) {
+        static void expandFontMetrics(Paint.FontMetricsInt fm, int minimumHeight) {
             final int currentHeight = fm.descent - fm.ascent;
             if (minimumHeight <= currentHeight) {
                 return;

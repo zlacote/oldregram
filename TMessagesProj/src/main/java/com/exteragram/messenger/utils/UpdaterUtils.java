@@ -41,16 +41,12 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.TypefaceSpan;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.InputStreamReader;
-import java.io.Reader;
-import java.net.HttpURLConnection;
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.TimeZone;
 
 public class UpdaterUtils {
 
@@ -61,11 +57,11 @@ public class UpdaterUtils {
     public static String version, changelog, size, uploadDate;
     public static File otaPath, versionPath, apkFile;
 
-    private static long id = 1L;
+    private static volatile long id = 1L;
     private static final long updateCheckInterval = 3600000L; // 1 hour
 
-    private static boolean updateDownloaded;
-    private static boolean checkingForUpdates;
+    private static volatile boolean updateDownloaded;
+    private static volatile boolean checkingForUpdates;
 
     public static void checkDirs() {
         otaPath = new File(ApplicationLoader.applicationContext.getExternalFilesDir(null), "ota");
@@ -95,33 +91,27 @@ public class UpdaterUtils {
     }
 
     public static void checkUpdates(BaseFragment fragment, boolean manual, OnUpdateNotFound onUpdateNotFound, OnUpdateFound onUpdateFound) {
-
-        if (checkingForUpdates || id != 1L || (System.currentTimeMillis() - ExteraConfig.updateScheduleTimestamp < updateCheckInterval && !manual))
-            return;
-
-        checkingForUpdates = true;
+        synchronized (UpdaterUtils.class) {
+            if (checkingForUpdates || id != 1L || (System.currentTimeMillis() - ExteraConfig.updateScheduleTimestamp < updateCheckInterval && !manual))
+                return;
+            checkingForUpdates = true;
+        }
         otaQueue.postRunnable(() -> {
             ExteraConfig.editor.putLong("lastUpdateCheckTime", ExteraConfig.lastUpdateCheckTime = System.currentTimeMillis()).apply();
             try {
-                if (BuildVars.isBetaApp())
-                    uri = uri.replace("/" + AyuConstants.APP_NAME + "/", "/" + AyuConstants.APP_NAME + "-Beta/");
-                var connection = (HttpURLConnection) new URI(uri).toURL().openConnection();
-                connection.setRequestMethod("GET");
-                connection.setRequestProperty("User-Agent", TranslatorUtils.formatUserAgent());
-                connection.setRequestProperty("Content-Type", "application/json");
+                String requestUri = BuildVars.isBetaApp()
+                        ? uri.replace("/" + AyuConstants.APP_NAME + "/", "/" + AyuConstants.APP_NAME + "-Beta/")
+                        : uri;
+                String responseBody = TranslatorUtils.httpGetUtf8(requestUri);
 
-                var textBuilder = new StringBuilder();
-                try (Reader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
-                    int c;
-                    while ((c = reader.read()) != -1)
-                        textBuilder.append((char) c);
-                }
-
-                var obj = new JSONObject(textBuilder.toString());
+                var obj = new JSONObject(responseBody);
                 var arr = obj.getJSONArray("assets");
 
-                if (arr.length() == 0)
+                if (arr.length() == 0) {
+                    if (onUpdateNotFound != null)
+                        AndroidUtilities.runOnUIThread(onUpdateNotFound::run);
                     return;
+                }
 
                 String link, installedApkType = getInstalledApkType();
                 String[] supportedTypes = {"arm64-v8a", "armeabi-v7a", "x86", "x86_64", "universal"};
@@ -140,8 +130,8 @@ public class UpdaterUtils {
                 }
                 version = obj.getString("tag_name");
                 changelog = obj.getString("body");
-                uploadDate = obj.getString("published_at").replaceAll("[TZ]", " ");
-                uploadDate = LocaleController.formatDateTime(getMillisFromDate(uploadDate, "yyyy-M-dd hh:mm:ss") / 1000, false);
+                uploadDate = obj.getString("published_at").replace('T', ' ').replace('Z', ' ').trim();
+                uploadDate = LocaleController.formatDateTime(getMillisFromDate(uploadDate, "yyyy-MM-dd HH:mm:ss") / 1000, false);
                 Update update = new Update(version, changelog, size, downloadURL, uploadDate);
                 if (update.isNew() && fragment != null) {
                     checkDirs();
@@ -156,8 +146,9 @@ public class UpdaterUtils {
                 }
             } catch (Exception e) {
                 FileLog.e(e);
+            } finally {
+                checkingForUpdates = false;
             }
-            checkingForUpdates = false;
         }, 200);
     }
 
@@ -257,11 +248,11 @@ public class UpdaterUtils {
 
     public static long getMillisFromDate(String d, String format) {
         @SuppressLint("SimpleDateFormat")
-        var sdf = new SimpleDateFormat(format);
+        var sdf = new SimpleDateFormat(format, Locale.US);
+        sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
         try {
             Date date = sdf.parse(d);
-            assert date != null;
-            return date.getTime();
+            return date != null ? date.getTime() : 1L;
         } catch (Exception ignore) {
             return 1L;
         }
@@ -310,25 +301,44 @@ public class UpdaterUtils {
     public static class DownloadReceiver extends BroadcastReceiver {
         @Override
         public void onReceive(Context context, Intent intent){
+            if (intent == null) {
+                return;
+            }
             String action = intent.getAction();
             if (DownloadManager.ACTION_DOWNLOAD_COMPLETE.equals(action)) {
-                long downloadId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, 1L);
+                long downloadId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L);
+                if (downloadId == -1L || downloadId != id) {
+                    return;
+                }
                 DownloadManager downloadManager = (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
-                DownloadManager.Query query = new DownloadManager.Query();
-                query.setFilterById(downloadId);
-                Cursor cursor = downloadManager.query(query);
-                if (cursor.moveToFirst()) {
-                    int columnIndex = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
-                    int status = cursor.getInt(columnIndex);
-                    if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                        installApk(context, apkFile.getAbsolutePath());
-                        id = 1L;
-                        updateDownloaded = false;
-                    } else {
-                        // ignore for now
+                if (downloadManager != null) {
+                    DownloadManager.Query query = new DownloadManager.Query();
+                    query.setFilterById(downloadId);
+                    Cursor cursor = null;
+                    try {
+                        cursor = downloadManager.query(query);
+                        if (cursor != null && cursor.moveToFirst()) {
+                            int columnIndex = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
+                            if (columnIndex >= 0) {
+                                int status = cursor.getInt(columnIndex);
+                                if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                                    if (apkFile != null) {
+                                        installApk(context, apkFile.getAbsolutePath());
+                                    }
+                                    id = 1L;
+                                    updateDownloaded = false;
+                                } else if (status == DownloadManager.STATUS_FAILED) {
+                                    id = 1L;
+                                    updateDownloaded = false;
+                                }
+                            }
+                        }
+                    } finally {
+                        if (cursor != null) {
+                            cursor.close();
+                        }
                     }
                 }
-                cursor.close();
                 try {
                     context.unregisterReceiver(this);
                 } catch (IllegalArgumentException ignore) {

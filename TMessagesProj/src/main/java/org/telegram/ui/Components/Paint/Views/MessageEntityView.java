@@ -1166,84 +1166,15 @@ public class MessageEntityView extends EntityView {
 
         @Override
         protected int pointInsideHandle(float x, float y) {
-            float thickness = dp(1.0f);
-            float radius = dp(19.5f);
-
-            float inset = radius + thickness;
-            float width = getMeasuredWidth() - inset * 2;
-            float height = getMeasuredHeight() - inset * 2;
-
-            float middle = inset + height / 2.0f;
-
-            if (x > inset - radius && y > middle - radius && x < inset + radius && y < middle + radius) {
-                return SELECTION_LEFT_HANDLE;
-            } else if (x > inset + width - radius && y > middle - radius && x < inset + width + radius && y < middle + radius) {
-                return SELECTION_RIGHT_HANDLE;
-            }
-
-            if (x > inset && x < width && y > inset && y < height) {
-                return SELECTION_WHOLE_HANDLE;
-            }
-
-            return 0;
+            return pointInsideRectHandle(x, y, true);
         }
 
-        private Path path = new Path();
+        private final Path path = new Path();
 
         @Override
         protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-
-            int count = canvas.getSaveCount();
-
-            float alpha = getShowAlpha();
-            if (alpha <= 0) {
-                return;
-            } else if (alpha < 1) {
-                canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * alpha), Canvas.ALL_SAVE_FLAG);
-            }
-
-            float thickness = dp(2.0f);
-            float radius = AndroidUtilities.dpf2(5.66f);
-
-            float inset = radius + thickness + dp(15);
-
-            float width = getMeasuredWidth() - inset * 2;
-            float height = getMeasuredHeight() - inset * 2;
-
-            AndroidUtilities.rectTmp.set(inset, inset, inset + width, inset + height);
-
-            float R = dp(12);
-            float rx = Math.min(R, width / 2f), ry = Math.min(R, height / 2f);
-
-            path.rewind();
-            AndroidUtilities.rectTmp.set(inset, inset, inset + rx * 2, inset + ry * 2);
-            path.arcTo(AndroidUtilities.rectTmp, 180, 90);
-            AndroidUtilities.rectTmp.set(inset + width - rx * 2, inset, inset + width, inset + ry * 2);
-            path.arcTo(AndroidUtilities.rectTmp, 270, 90);
-            canvas.drawPath(path, paint);
-
-            path.rewind();
-            AndroidUtilities.rectTmp.set(inset, inset + height - ry * 2, inset + rx * 2, inset + height);
-            path.arcTo(AndroidUtilities.rectTmp, 180, -90);
-            AndroidUtilities.rectTmp.set(inset + width - rx * 2, inset + height - ry * 2, inset + width, inset + height);
-            path.arcTo(AndroidUtilities.rectTmp, 90, -90);
-            canvas.drawPath(path, paint);
-
-            canvas.drawCircle(inset, inset + height / 2.0f, radius, dotStrokePaint);
-            canvas.drawCircle(inset, inset + height / 2.0f, radius - dp(1) + 1, dotPaint);
-
-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius, dotStrokePaint);
-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius - dp(1) + 1, dotPaint);
-
-            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), 0xFF, Canvas.ALL_SAVE_FLAG);
-
-            canvas.drawLine(inset, inset + ry, inset, inset + height - ry, paint);
-            canvas.drawLine(inset + width, inset + ry, inset + width, inset + height - ry, paint);
-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius + dp(1) - 1, clearPaint);
-            canvas.drawCircle(inset, inset + height / 2.0f, radius + dp(1) - 1, clearPaint);
-
-            canvas.restoreToCount(count);
+            drawRectSelection(canvas, path, clearPaint);
         }
     }
 

@@ -49,21 +49,7 @@ public class ImageReceiverSpan extends ReplacementSpan {
     }
 
     public void setParent(View parent) {
-        if (this.parent == parent) return;
-        if (this.parent != null) {
-            this.parent.removeOnAttachStateChangeListener(parentAttachListener);
-            if (this.parent.isAttachedToWindow() && !parent.isAttachedToWindow()) {
-                imageReceiver.onDetachedFromWindow();
-            }
-        }
-        if ((this.parent == null || !this.parent.isAttachedToWindow()) && parent != null && parent.isAttachedToWindow()) {
-            imageReceiver.onAttachedToWindow();
-        }
-        this.parent = parent;
-        imageReceiver.setParentView(parent);
-        if (parent != null) {
-            parent.addOnAttachStateChangeListener(parentAttachListener);
-        }
+        this.parent = AvatarSpan.updateParent(this.parent, parent, imageReceiver, parentAttachListener);
     }
 
     private final View.OnAttachStateChangeListener parentAttachListener = new View.OnAttachStateChangeListener() {

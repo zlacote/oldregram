@@ -1411,7 +1411,7 @@ final class RoundVideoOverlayRenderer {
         }
     }
 
-    private static int createShader(int type, @NonNull String source) {
+    static int createShader(int type, @NonNull String source) {
         int shader = GLES20.glCreateShader(type);
         GLES20.glShaderSource(shader, source);
         GLES20.glCompileShader(shader);

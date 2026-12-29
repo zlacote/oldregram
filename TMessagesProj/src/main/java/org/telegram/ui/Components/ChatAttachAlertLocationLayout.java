@@ -92,6 +92,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLayout implements Theme.Colorable, NotificationCenter.NotificationCenterDelegate {
+    private static final Pattern VIDEO_LOCATION_PATTERN = Pattern.compile("([+\\-][0-9.]+)([+\\-][0-9.]+)");
 
     private ImageView locationButton;
     private ActionBarMenuItem mapTypeButton;
@@ -1694,20 +1695,27 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                     try {
                         if (isVideo) {
                             MediaMetadataRetriever mediaMetadataRetriever = new MediaMetadataRetriever();
-                            mediaMetadataRetriever.setDataSource(file.getAbsolutePath());
-                            String location = mediaMetadataRetriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION);
-                            if (location != null) {
-                                Matcher m = Pattern.compile("([+\\-][0-9.]+)([+\\-][0-9.]+)").matcher(location);
-                                if (m.find() && m.groupCount() == 2) {
-                                    String latstr = m.group(1);
-                                    String lonstr = m.group(2);
-                                    try {
-                                        double lat = Double.parseDouble(latstr);
-                                        double lon = Double.parseDouble(lonstr);
-                                        AndroidUtilities.runOnUIThread(() -> resetMapPosition(lat, lon));
-                                        reset = false;
-                                    } catch (NumberFormatException ignored) {
+                            try {
+                                mediaMetadataRetriever.setDataSource(file.getAbsolutePath());
+                                String location = mediaMetadataRetriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION);
+                                if (location != null) {
+                                    Matcher m = VIDEO_LOCATION_PATTERN.matcher(location);
+                                    if (m.find() && m.groupCount() == 2) {
+                                        String latstr = m.group(1);
+                                        String lonstr = m.group(2);
+                                        try {
+                                            double lat = Double.parseDouble(latstr);
+                                            double lon = Double.parseDouble(lonstr);
+                                            AndroidUtilities.runOnUIThread(() -> resetMapPosition(lat, lon));
+                                            reset = false;
+                                        } catch (NumberFormatException ignored) {
+                                        }
                                     }
+                                }
+                            } finally {
+                                try {
+                                    mediaMetadataRetriever.release();
+                                } catch (Exception ignored) {
                                 }
                             }
                         } else {

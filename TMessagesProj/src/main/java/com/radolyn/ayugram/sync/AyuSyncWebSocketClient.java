@@ -23,13 +23,13 @@ import java.net.URISyntaxException;
 public class AyuSyncWebSocketClient extends WebSocketClient {
 
     private static final Gson GSON = new Gson();
-    private static AyuSyncWebSocketClient instance;
+    private static volatile AyuSyncWebSocketClient instance;
 
     private AyuSyncWebSocketClient(URI uri) {
         super(uri);
     }
 
-    public static boolean create() {
+    public static synchronized boolean create() {
         if (instance != null) {
             return true;
         }
@@ -43,42 +43,50 @@ public class AyuSyncWebSocketClient extends WebSocketClient {
 
         Log.d("AyuSync", "Creating new WebSocket client");
 
-        instance = new AyuSyncWebSocketClient(url);
+        var client = new AyuSyncWebSocketClient(url);
 
-        instance.setConnectTimeout(5000);
-        instance.setReadTimeout(60000);
-        instance.addHeader("X-APP-PACKAGE", AyuUtils.getPackageName());
-        instance.addHeader("X-DEVICE-IDENTIFIER", AyuUtils.getDeviceIdentifier());
-        instance.addHeader("Authorization", AyuSyncConfig.getToken());
-        instance.enableAutomaticReconnection(1500);
-        instance.connect();
+        client.setConnectTimeout(5000);
+        client.setReadTimeout(60000);
+        client.addHeader("X-APP-PACKAGE", AyuUtils.getPackageName());
+        client.addHeader("X-DEVICE-IDENTIFIER", AyuUtils.getDeviceIdentifier());
+        client.addHeader("Authorization", AyuSyncConfig.getToken());
+        client.enableAutomaticReconnection(1500);
+        instance = client;
+        client.connect();
 
         return true;
     }
 
     public static AyuSyncWebSocketClient getInstance() {
-        if (instance == null) {
-            create();
+        var local = instance;
+        if (local == null) {
+            synchronized (AyuSyncWebSocketClient.class) {
+                local = instance;
+                if (local == null) {
+                    create();
+                    local = instance;
+                }
+            }
         }
 
-        return instance;
+        return local;
     }
 
-    public static void nullifyInstance() {
-        if (instance == null) {
+    public static synchronized void nullifyInstance() {
+        var local = instance;
+        if (local == null) {
             return;
         }
+        instance = null;
 
         AyuSyncState.setConnectionState(AyuSyncConnectionState.Disconnected);
 
         try {
             // crashed once with "java.lang.IllegalStateException: Timer already cancelled."
-            instance.close(200, 0, "nullified");
+            local.close(200, 0, "nullified");
         } catch (Exception e) {
             Log.e("AyuSync", "Error while closing WebSocket", e);
         }
-
-        instance = null;
     }
 
     @Override
@@ -106,7 +114,9 @@ public class AyuSyncWebSocketClient extends WebSocketClient {
 
         try {
             var response = GSON.fromJson(message, JsonObject.class);
-            AyuSyncController.getInstance().invokeHandler(response);
+            if (response != null) {
+                AyuSyncController.getInstance().invokeHandler(response);
+            }
         } catch (Exception e) {
             Log.e("AyuSync", "Error while invoking handler", e);
         }

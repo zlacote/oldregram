@@ -17,10 +17,10 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 
 public class AyuSyncState {
-    private static int lastSent;
-    private static int lastReceived;
-    private static AyuSyncConnectionState connectionState = AyuSyncConnectionState.NotRegistered;
-    private static int registerStatusCode;
+    private static volatile int lastSent;
+    private static volatile int lastReceived;
+    private static volatile AyuSyncConnectionState connectionState = AyuSyncConnectionState.NotRegistered;
+    private static volatile int registerStatusCode;
 
     public static int getLastSent() {
         return lastSent;

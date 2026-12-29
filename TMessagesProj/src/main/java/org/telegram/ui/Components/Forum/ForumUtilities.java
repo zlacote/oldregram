@@ -78,22 +78,21 @@ public class ForumUtilities {
         return chat != null ? chat.title : null;
     }
 
-    public static void setMonoForumAvatar(int currentAccount, TLRPC.Chat chat, AvatarDrawable avatarDrawable, BackupImageView imageView) {
+    private static TLRPC.Chat resolveMonoForumAvatarChat(int currentAccount, TLRPC.Chat chat, AvatarDrawable avatarDrawable) {
         TLRPC.Chat mfChat = null;
         if (ChatObject.isMonoForum(chat)) {
             mfChat = MessagesController.getInstance(currentAccount).getChat(chat.linked_monoforum_id);
         }
         avatarDrawable.setInfo(currentAccount, mfChat != null ? mfChat : chat);
-        imageView.setForUserOrChat(mfChat, avatarDrawable);
+        return mfChat;
+    }
+
+    public static void setMonoForumAvatar(int currentAccount, TLRPC.Chat chat, AvatarDrawable avatarDrawable, BackupImageView imageView) {
+        imageView.setForUserOrChat(resolveMonoForumAvatarChat(currentAccount, chat, avatarDrawable), avatarDrawable);
     }
 
     public static void setMonoForumAvatar(int currentAccount, TLRPC.Chat chat, AvatarDrawable avatarDrawable, ImageReceiver imageView) {
-        TLRPC.Chat mfChat = null;
-        if (ChatObject.isMonoForum(chat)) {
-            mfChat = MessagesController.getInstance(currentAccount).getChat(chat.linked_monoforum_id);
-        }
-        avatarDrawable.setInfo(currentAccount, mfChat != null ? mfChat : chat);
-        imageView.setForUserOrChat(mfChat, avatarDrawable);
+        imageView.setForUserOrChat(resolveMonoForumAvatarChat(currentAccount, chat, avatarDrawable), avatarDrawable);
     }
 
 

@@ -40,6 +40,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class DialogsBotsAdapter extends UniversalAdapter {
+    private static final Pattern USERNAME_PATTERN = Pattern.compile("@([a-zA-Z0-9_-]+)");
 
     private final Context context;
     private final int currentAccount;
@@ -74,7 +75,7 @@ public class DialogsBotsAdapter extends UniversalAdapter {
                     alert[0].dismiss();
                 }
             }));
-            Matcher m = Pattern.compile("@([a-zA-Z0-9_-]+)").matcher(text);
+            Matcher m = USERNAME_PATTERN.matcher(text);
             while (m.find()) {
                 final String username = m.group(1);
                 text.setSpan(new ClickableSpan() {

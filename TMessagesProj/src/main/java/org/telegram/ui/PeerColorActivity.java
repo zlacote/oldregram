@@ -2718,7 +2718,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 if (hasClose) {
                     if (lock) {
                         if (lockDrawable == null) {
-                            lockDrawable = getContext().getResources().getDrawable(R.drawable.msg_mini_lock3);
+                            lockDrawable = getContext().getResources().getDrawable(R.drawable.msg_mini_lock3).mutate();
                             lockDrawable.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
                         }
                         lockDrawable.setBounds(

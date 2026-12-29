@@ -36,6 +36,17 @@ import org.telegram.ui.Components.LayoutHelper;
 public class VoIPToggleButton extends FrameLayout {
 
     Paint circlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private PorterDuffColorFilter cachedIconColorFilter;
+    private int cachedIconFilterColor;
+
+    private PorterDuffColorFilter getIconMultiplyFilter(int color) {
+        if (cachedIconColorFilter == null || cachedIconFilterColor != color) {
+            cachedIconFilterColor = color;
+            cachedIconColorFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY);
+        }
+        return cachedIconColorFilter;
+    }
+
     private boolean drawBackground = true;
     private boolean drawRipple = true;
     private boolean animateBackground;
@@ -165,14 +176,7 @@ public class VoIPToggleButton extends FrameLayout {
             if (drawCross || crossProgress != 0) {
                 if (iconChangeColor) {
                     int color = ColorUtils.blendARGB(replaceColorFrom, currentIconColor, replaceProgress);
-                    icon[0].setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
-                    crossPaint.setColor(color);
-                }
-                icon[0].setAlpha(255);
-
-                if (replaceProgress != 0 && iconChangeColor) {
-                    int color = ColorUtils.blendARGB(replaceColorFrom, currentIconColor, replaceProgress);
-                    icon[0].setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
+                    icon[0].setColorFilter(getIconMultiplyFilter(color));
                     crossPaint.setColor(color);
                 }
                 icon[0].setAlpha(255);
@@ -230,7 +234,7 @@ public class VoIPToggleButton extends FrameLayout {
                         } else {
                             if (iconChangeColor) {
                                 int color = ColorUtils.blendARGB(replaceColorFrom, currentIconColor, replaceProgress);
-                                icon[i].setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
+                                icon[i].setColorFilter(getIconMultiplyFilter(color));
                                 crossPaint.setColor(color);
                             }
                             icon[i].setAlpha(255);

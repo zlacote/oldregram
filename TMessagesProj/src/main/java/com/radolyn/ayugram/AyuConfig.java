@@ -12,6 +12,7 @@ package com.radolyn.ayugram;
 import android.app.Activity;
 import android.content.SharedPreferences;
 import com.google.gson.Gson;
+import com.google.gson.JsonSyntaxException;
 import org.telegram.messenger.*;
 
 import java.util.ArrayList;
@@ -19,6 +20,7 @@ import java.util.Arrays;
 
 public class AyuConfig {
     private static final Object sync = new Object();
+    private static final Gson GSON = new Gson();
 
     public static SharedPreferences preferences;
     public static SharedPreferences.Editor editor;
@@ -132,10 +134,12 @@ public class AyuConfig {
         sendUploadProgress = !enabled;
         sendOfflinePacketAfterOnline = enabled;
 
-        AyuConfig.editor.putBoolean("sendReadPackets", AyuConfig.sendReadPackets).apply();
-        AyuConfig.editor.putBoolean("sendOnlinePackets", AyuConfig.sendOnlinePackets).apply();
-        AyuConfig.editor.putBoolean("sendUploadProgress", AyuConfig.sendUploadProgress).apply();
-        AyuConfig.editor.putBoolean("sendOfflinePacketAfterOnline", AyuConfig.sendOfflinePacketAfterOnline).apply();
+        preferences.edit()
+                .putBoolean("sendReadPackets", AyuConfig.sendReadPackets)
+                .putBoolean("sendOnlinePackets", AyuConfig.sendOnlinePackets)
+                .putBoolean("sendUploadProgress", AyuConfig.sendUploadProgress)
+                .putBoolean("sendOfflinePacketAfterOnline", AyuConfig.sendOfflinePacketAfterOnline)
+                .apply();
     }
 
     public static void toggleGhostMode() {
@@ -148,7 +152,11 @@ public class AyuConfig {
             return false;
         }
 
-        var user = MessagesController.getInstance(accountId).getUser(Math.abs(dialogId));
+        if (!DialogObject.isUserDialog(dialogId)) {
+            return true;
+        }
+
+        var user = MessagesController.getInstance(accountId).getUser(dialogId);
         if (user == null) {
             return true;
         }
@@ -186,14 +194,21 @@ public class AyuConfig {
 
     public static ArrayList<String> getRegexFilters() {
         var str = preferences.getString("regexFilters", "[]");
-        var arr = new Gson().fromJson(str, String[].class);
-
-        return new ArrayList<>(Arrays.asList(arr));
+        try {
+            var arr = GSON.fromJson(str, String[].class);
+            if (arr == null) {
+                return new ArrayList<>();
+            }
+            return new ArrayList<>(Arrays.asList(arr));
+        } catch (JsonSyntaxException e) {
+            FileLog.e(e);
+            return new ArrayList<>();
+        }
     }
 
     private static void saveFilters(ArrayList<String> list) {
-        var str = new Gson().toJson(list);
-        editor.putString("regexFilters", str).apply();
+        var str = GSON.toJson(list);
+        preferences.edit().putString("regexFilters", str).apply();
 
         AyuFilter.rebuildCache();
     }
@@ -206,12 +221,18 @@ public class AyuConfig {
 
     public static void editFilter(int filterIdx, String text) {
         var list = getRegexFilters();
+        if (filterIdx < 0 || filterIdx >= list.size()) {
+            return;
+        }
         list.set(filterIdx, text);
         saveFilters(list);
     }
 
     public static void removeFilter(int filterIdx) {
         var list = getRegexFilters();
+        if (filterIdx < 0 || filterIdx >= list.size()) {
+            return;
+        }
         list.remove(filterIdx);
         saveFilters(list);
     }

@@ -587,14 +587,17 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                     uri += text;
                     connection = (HttpURLConnection) new URI(uri).toURL().openConnection();
                     connection.setRequestMethod("GET");
+                    connection.setConnectTimeout(15000);
+                    connection.setReadTimeout(15000);
                     connection.setRequestProperty("User-Agent", userAgents[(int) Math.round(Math.random() * (userAgents.length - 1))]);
                     connection.setRequestProperty("Content-Type", "application/json");
 
                     StringBuilder textBuilder = new StringBuilder();
+                    char[] buffer = new char[4096];
                     try (Reader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), Charsets.UTF_8))) {
-                        int c = 0;
-                        while ((c = reader.read()) != -1) {
-                            textBuilder.append((char) c);
+                        int read;
+                        while ((read = reader.read(buffer)) != -1) {
+                            textBuilder.append(buffer, 0, read);
                         }
                     }
                     String jsonString = textBuilder.toString();
@@ -609,15 +612,17 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                     if (sourceLanguage != null && sourceLanguage.contains("-")) {
                         sourceLanguage = sourceLanguage.substring(0, sourceLanguage.indexOf("-"));
                     }
-                    String result = "";
+                    StringBuilder resultBuilder = new StringBuilder();
+                    if (text.length() > 0 && text.charAt(0) == '\n') {
+                        resultBuilder.append('\n');
+                    }
                     for (int i = 0; i < array1.length(); ++i) {
                         String blockText = array1.getJSONArray(i).getString(0);
-                        if (blockText != null && !blockText.equals("null"))
-                            result += /*(i > 0 ? "\n" : "") +*/ blockText;
+                        if (blockText != null && !blockText.equals("null")) {
+                            resultBuilder.append(blockText);
+                        }
                     }
-                    if (text.length() > 0 && text.charAt(0) == '\n')
-                        result = "\n" + result;
-                    final String finalResult = result;
+                    final String finalResult = resultBuilder.toString();
                     AndroidUtilities.runOnUIThread(() -> {
                         if (done != null)
                             done.run(finalResult, false);
@@ -626,9 +631,9 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                     try {
                         Log.e("translate", "failed to translate a text " + (connection != null ? connection.getResponseCode() : null) + " " + (connection != null ? connection.getResponseMessage() : null));
                     } catch (IOException ioException) {
-                        ioException.printStackTrace();
+                        FileLog.e(ioException);
                     }
-                    e.printStackTrace();
+                    FileLog.e(e);
 
                     try {
                         final boolean rateLimit = connection != null && connection.getResponseCode() == 429;
@@ -639,6 +644,10 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                         AndroidUtilities.runOnUIThread(() -> {
                             done.run(null, false);
                         });
+                    }
+                } finally {
+                    if (connection != null) {
+                        connection.disconnect();
                     }
                 }
             }

@@ -18,12 +18,35 @@ import java.util.HashMap;
 
 public class AyuEasyUtils {
     public static void loadDocumentsSync(int currentAccount, ArrayList<MessageObject> toBeDownloaded) {
-        var waiter = new DummyFileLoadWaiter(currentAccount, toBeDownloaded);
+        if (toBeDownloaded == null || toBeDownloaded.isEmpty()) {
+            return;
+        }
+
+        var loadable = new ArrayList<MessageObject>(toBeDownloaded.size());
+        for (var message : toBeDownloaded) {
+            if (message == null || message.messageOwner == null) {
+                continue;
+            }
+            if (message.getDocument() != null) {
+                loadable.add(message);
+            } else {
+                var photo = MessageObject.getPhoto(message.messageOwner);
+                if (photo != null && photo.sizes != null && FileLoader.getClosestPhotoSizeWithSize(photo.sizes, AndroidUtilities.getPhotoSize()) != null) {
+                    loadable.add(message);
+                }
+            }
+        }
+
+        if (loadable.isEmpty()) {
+            return;
+        }
+
+        var waiter = new DummyFileLoadWaiter(currentAccount, loadable);
         waiter.subscribe();
 
         var fileLoader = FileLoader.getInstance(currentAccount);
 
-        for (var message : toBeDownloaded) {
+        for (var message : loadable) {
             var doc = message.getDocument();
             var photo = MessageObject.getPhoto(message.messageOwner);
 
@@ -95,18 +118,23 @@ public class AyuEasyUtils {
     ) {
         var dialogId = AyuGhostUtils.getDialogId(MessagesController.getInstance(currentAccount).getInputPeer(peer));
 
-        var waitToSend = groupId == 0 || isFinalInGroup;
-        var sendWaiter = new DummyMessageWaiter(currentAccount);
+        var gid = groupId != null ? groupId : 0L;
+        var waitToSend = gid == 0L || isFinalInGroup;
+        DummyMessageWaiter sendWaiter = null;
         if (waitToSend) {
+            sendWaiter = new DummyMessageWaiter(currentAccount);
             sendWaiter.subscribe();
         }
 
-        var uploadWaiter = new DummyFileUploadWaiter(currentAccount, path);
-        uploadWaiter.subscribe();
+        DummyFileUploadWaiter uploadWaiter = null;
+        if (gid == 0L) {
+            uploadWaiter = new DummyFileUploadWaiter(currentAccount, path);
+            uploadWaiter.subscribe();
+        }
 
         var helper = SendMessagesHelper.getInstance(currentAccount);
 
-        var params = createParams(groupId, isFinalInGroup);
+        var params = createParams(gid, isFinalInGroup);
 
         AndroidUtilities.runOnUIThread(() -> {
             helper.sendMessage(SendMessagesHelper.SendMessageParams.of(
@@ -130,15 +158,15 @@ public class AyuEasyUtils {
             ));
         });
 
-        if (waitToSend) {
+        if (sendWaiter != null) {
             sendWaiter.trySetSendingId(dialogId);
         }
 
-        if (groupId == 0) {
+        if (uploadWaiter != null) {
             uploadWaiter.await();
         }
 
-        if (waitToSend) {
+        if (sendWaiter != null) {
             sendWaiter.await();
         }
     }
@@ -157,23 +185,30 @@ public class AyuEasyUtils {
             boolean isFinalInGroup
     ) {
         // why? because.
-        var bigPhoto = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, AndroidUtilities.getPhotoSize());
-        var filename = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE) + "/" + bigPhoto.location.volume_id + "_" + bigPhoto.location.local_id + ".jpg";
+        var bigPhoto = photo != null ? FileLoader.getClosestPhotoSizeWithSize(photo.sizes, AndroidUtilities.getPhotoSize()) : null;
+        String filename = (bigPhoto != null && bigPhoto.location != null)
+                ? FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE) + "/" + bigPhoto.location.volume_id + "_" + bigPhoto.location.local_id + ".jpg"
+                : null;
 
         var dialogId = AyuGhostUtils.getDialogId(MessagesController.getInstance(currentAccount).getInputPeer(peer));
 
-        var waitToSend = groupId == 0 || isFinalInGroup;
-        var sendWaiter = new DummyMessageWaiter(currentAccount);
+        var gid = groupId != null ? groupId : 0L;
+        var waitToSend = gid == 0L || isFinalInGroup;
+        DummyMessageWaiter sendWaiter = null;
         if (waitToSend) {
+            sendWaiter = new DummyMessageWaiter(currentAccount);
             sendWaiter.subscribe();
         }
 
-        var uploadWaiter = new DummyFileUploadWaiter(currentAccount, filename);
-        uploadWaiter.subscribe();
+        DummyFileUploadWaiter uploadWaiter = null;
+        if (gid == 0L && filename != null) {
+            uploadWaiter = new DummyFileUploadWaiter(currentAccount, filename);
+            uploadWaiter.subscribe();
+        }
 
         var helper = SendMessagesHelper.getInstance(currentAccount);
 
-        var params = createParams(groupId, isFinalInGroup);
+        var params = createParams(gid, isFinalInGroup);
 
         AndroidUtilities.runOnUIThread(() -> {
             helper.sendMessage(SendMessagesHelper.SendMessageParams.of(
@@ -196,15 +231,15 @@ public class AyuEasyUtils {
             ));
         });
 
-        if (waitToSend) {
+        if (sendWaiter != null) {
             sendWaiter.trySetSendingId(dialogId);
         }
 
-        if (groupId == 0) {
+        if (uploadWaiter != null) {
             uploadWaiter.await();
         }
 
-        if (waitToSend) {
+        if (sendWaiter != null) {
             sendWaiter.await();
         }
     }

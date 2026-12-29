@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import java.nio.charset.StandardCharsets;
+
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
@@ -314,38 +316,45 @@ public class PhotoViewerWebView extends FrameLayout {
                 String url = request.getUrl().toString();
                 if (isYouTube && url.startsWith("https://www.youtube.com/youtubei/v1/player?key=")) {
                     Utilities.externalNetworkQueue.postRunnable(()->{
+                        HttpURLConnection con = null;
                         try {
-                            HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+                            con = (HttpURLConnection) new URL(url).openConnection();
                             con.setRequestMethod("POST");
+                            con.setConnectTimeout(15000);
+                            con.setReadTimeout(15000);
                             for (Map.Entry<String, String> en : request.getRequestHeaders().entrySet()) {
                                 con.addRequestProperty(en.getKey(), en.getValue());
                             }
                             con.setDoOutput(true);
-                            OutputStream out = con.getOutputStream();
-                            out.write(new JSONObject()
-                                            .put("context", new JSONObject()
-                                                    .put("client", new JSONObject()
-                                                            .put("userAgent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/105.0.0.0 Safari/537.36,gzip(gfe)")
-                                                            .put("clientName", "WEB")
-                                                            .put("clientVersion", request.getRequestHeaders().get("X-Youtube-Client-Version"))
-                                                            .put("osName", "Windows")
-                                                            .put("osVersion", "10.0")
-                                                            .put("originalUrl", "https://www.youtube.com/watch?v=" + currentYoutubeId)
-                                                            .put("platform", "DESKTOP")))
-                                            .put("videoId", currentYoutubeId)
-                                    .toString().getBytes("UTF-8"));
-                            out.close();
-
-                            InputStream in = con.getResponseCode() == 200 ? con.getInputStream() : con.getErrorStream();
-                            byte[] buffer = new byte[10240]; int c;
-                            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                            while ((c = in.read(buffer)) != -1) {
-                                bos.write(buffer, 0, c);
+                            try (OutputStream out = con.getOutputStream()) {
+                                out.write(new JSONObject()
+                                                .put("context", new JSONObject()
+                                                        .put("client", new JSONObject()
+                                                                .put("userAgent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/105.0.0.0 Safari/537.36,gzip(gfe)")
+                                                                .put("clientName", "WEB")
+                                                                .put("clientVersion", request.getRequestHeaders().get("X-Youtube-Client-Version"))
+                                                                .put("osName", "Windows")
+                                                                .put("osVersion", "10.0")
+                                                                .put("originalUrl", "https://www.youtube.com/watch?v=" + currentYoutubeId)
+                                                                .put("platform", "DESKTOP")))
+                                                .put("videoId", currentYoutubeId)
+                                        .toString().getBytes(StandardCharsets.UTF_8));
                             }
-                            bos.close();
-                            in.close();
 
-                            String str = bos.toString("UTF-8");
+                            InputStream rawIn = con.getResponseCode() == 200 ? con.getInputStream() : con.getErrorStream();
+                            if (rawIn == null) {
+                                return;
+                            }
+                            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                            try (InputStream in = rawIn) {
+                                byte[] buffer = new byte[8192];
+                                int c;
+                                while ((c = in.read(buffer)) != -1) {
+                                    bos.write(buffer, 0, c);
+                                }
+                            }
+
+                            String str = bos.toString(StandardCharsets.UTF_8.name());
                             JSONObject obj = new JSONObject(str);
                             JSONObject storyboards = obj.optJSONObject("storyboards");
                             if (storyboards != null) {
@@ -363,6 +372,10 @@ public class PhotoViewerWebView extends FrameLayout {
                             }
                         } catch (Exception e) {
                             FileLog.e(e);
+                        } finally {
+                            if (con != null) {
+                                con.disconnect();
+                            }
                         }
                     });
                 }

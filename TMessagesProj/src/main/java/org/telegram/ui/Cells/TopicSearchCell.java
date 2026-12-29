@@ -59,21 +59,12 @@ public class TopicSearchCell extends FrameLayout implements Theme.Colorable {
             textView.setText(AndroidUtilities.highlightText(AndroidUtilities.removeDiacritics(topic.title), topic.searchQuery, null));
         }
         ForumUtilities.setTopicIcon(backupImageView, topic);
-        if (backupImageView != null && backupImageView.getImageReceiver() != null && backupImageView.getImageReceiver().getDrawable() instanceof ForumUtilities.GeneralTopicDrawable) {
-            ((ForumUtilities.GeneralTopicDrawable) backupImageView.getImageReceiver().getDrawable()).setColor(Theme.getColor(Theme.key_chats_archiveBackground));
-        }
+        TopicExceptionCell.updateGeneralTopicIconColor(backupImageView, false);
     }
 
     @Override
     public void updateColors() {
-        try {
-            if (backupImageView != null && backupImageView.getImageReceiver() != null && backupImageView.getImageReceiver().getDrawable() instanceof ForumUtilities.GeneralTopicDrawable) {
-                ((ForumUtilities.GeneralTopicDrawable) backupImageView.getImageReceiver().getDrawable()).setColor(Theme.getColor(Theme.key_chats_archiveBackground));
-                backupImageView.invalidate();
-            }
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
+        TopicExceptionCell.updateGeneralTopicIconColor(backupImageView, true);
     }
 
     public TLRPC.TL_forumTopic getTopic() {

@@ -12,7 +12,6 @@
 package com.exteragram.messenger.utils;
 
 import android.net.Uri;
-import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
 
 import org.json.JSONArray;
@@ -26,12 +25,16 @@ import org.telegram.messenger.Utilities;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
-import java.io.Reader;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 
 public class TranslatorUtils {
+
+    private static final int HTTP_CONNECT_TIMEOUT_MS = 15000;
+    private static final int HTTP_READ_TIMEOUT_MS = 15000;
+    private static final Object queueLock = new Object();
+    private static volatile boolean queueStarted;
 
     public static final DispatchQueue translateQueue = new DispatchQueue("translateQueue", false);
 
@@ -49,6 +52,29 @@ public class TranslatorUtils {
         String deviceModel = deviceModels[Utilities.random.nextInt(deviceModels.length)];
         String chromeVersion = chromeVersions[Utilities.random.nextInt(chromeVersions.length)];
         return String.format("Mozilla/5.0 (Linux; Android %s; %s) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/%s Mobile Safari/537.36", androidVersion, deviceModel, chromeVersion);
+    }
+
+    static String httpGetUtf8(String url) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URI(url).toURL().openConnection();
+        try {
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(HTTP_CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(HTTP_READ_TIMEOUT_MS);
+            connection.setRequestProperty("User-Agent", formatUserAgent());
+            connection.setRequestProperty("Content-Type", "application/json");
+
+            StringBuilder textBuilder = new StringBuilder();
+            char[] buffer = new char[4096];
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+                int read;
+                while ((read = reader.read(buffer)) != -1) {
+                    textBuilder.append(buffer, 0, read);
+                }
+            }
+            return textBuilder.toString();
+        } finally {
+            connection.disconnect();
+        }
     }
 
     public interface OnTranslationSuccess {
@@ -87,29 +113,28 @@ public class TranslatorUtils {
         if (TextUtils.isEmpty(text)) {
             return;
         }
-        if (!translateQueue.isAlive()) {
-            translateQueue.start();
-        }
-        translateQueue.postRunnable(() -> {
-            String uri;
-            HttpURLConnection connection;
-            try {
-                uri = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=";
-                uri += fromLang + "&tl=";
-                uri += Uri.encode(toLang);
-                uri += "&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=";
-                uri += Uri.encode(text.toString());
-                connection = (HttpURLConnection) new URI(uri).toURL().openConnection();
-                connection.setRequestMethod("GET");
-                connection.setRequestProperty("User-Agent", formatUserAgent());
-                connection.setRequestProperty("Content-Type", "application/json");
-
-                StringBuilder textBuilder = new StringBuilder();
-                try (Reader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
-                    int c;
-                    while ((c = reader.read()) != -1) textBuilder.append((char) c);
+        if (!queueStarted) {
+            synchronized (queueLock) {
+                if (!queueStarted) {
+                    if (!translateQueue.isAlive()) {
+                        translateQueue.start();
+                    }
+                    queueStarted = true;
                 }
-                JSONTokener tokener = new JSONTokener(textBuilder.toString());
+            }
+        }
+        String safeFromLang = TextUtils.isEmpty(fromLang) ? "auto" : fromLang;
+        String safeToLang = toLang != null ? toLang : "";
+        translateQueue.postRunnable(() -> {
+            try {
+                String uri = "https://translate.googleapis.com/translate_a/single?client=gtx&sl="
+                        + Uri.encode(safeFromLang)
+                        + "&tl=" + Uri.encode(safeToLang)
+                        + "&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q="
+                        + Uri.encode(text.toString());
+
+                String responseBody = httpGetUtf8(uri);
+                JSONTokener tokener = new JSONTokener(responseBody);
                 JSONArray array = new JSONArray(tokener);
                 JSONArray array1 = array.getJSONArray(0);
                 StringBuilder result = new StringBuilder();
@@ -122,7 +147,7 @@ public class TranslatorUtils {
                 if (onSuccess != null)
                     AndroidUtilities.runOnUIThread(() -> onSuccess.run(result.toString()));
             } catch (Exception e) {
-                e.printStackTrace();
+                FileLog.e(e);
                 if (onFail != null)
                     AndroidUtilities.runOnUIThread(onFail::run);
             }

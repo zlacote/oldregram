@@ -38,7 +38,7 @@ public class AyuMessagesController {
                     Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), AyuConstants.APP_NAME),
             attachmentsSubfolder
     );
-    private static AyuMessagesController instance;
+    private static volatile AyuMessagesController instance;
     private final EditedMessageDao editedMessageDao;
     private final DeletedMessageDao deletedMessageDao;
 
@@ -61,10 +61,16 @@ public class AyuMessagesController {
     }
 
     public static AyuMessagesController getInstance() {
-        if (instance == null) {
-            instance = new AyuMessagesController();
+        var localInstance = instance;
+        if (localInstance == null) {
+            synchronized (AyuMessagesController.class) {
+                localInstance = instance;
+                if (localInstance == null) {
+                    instance = localInstance = new AyuMessagesController();
+                }
+            }
         }
-        return instance;
+        return localInstance;
     }
 
     public void onMessageEdited(AyuSavePreferences prefs, TLRPC.Message newMessage) {
@@ -91,13 +97,18 @@ public class AyuMessagesController {
         }
 
         var oldMessage = prefs.getMessage();
+        if (oldMessage == null || newMessage == null) {
+            return;
+        }
 
         boolean sameMedia = oldMessage.media == newMessage.media ||
                 (oldMessage.media != null && newMessage.media != null && oldMessage.media.getClass() == newMessage.media.getClass());
-        if (oldMessage.media instanceof TLRPC.TL_messageMediaPhoto && newMessage.media instanceof TLRPC.TL_messageMediaPhoto && oldMessage.media.photo != null && newMessage.media.photo != null) {
-            sameMedia = oldMessage.media.photo.id == newMessage.media.photo.id;
-        } else if (oldMessage.media instanceof TLRPC.TL_messageMediaDocument && newMessage.media instanceof TLRPC.TL_messageMediaDocument && oldMessage.media.document != null && newMessage.media.document != null) {
-            sameMedia = oldMessage.media.document.id == newMessage.media.document.id;
+        if (oldMessage.media instanceof TLRPC.TL_messageMediaPhoto && newMessage.media instanceof TLRPC.TL_messageMediaPhoto) {
+            sameMedia = (oldMessage.media.photo == null && newMessage.media.photo == null) ||
+                    (oldMessage.media.photo != null && newMessage.media.photo != null && oldMessage.media.photo.id == newMessage.media.photo.id);
+        } else if (oldMessage.media instanceof TLRPC.TL_messageMediaDocument && newMessage.media instanceof TLRPC.TL_messageMediaDocument) {
+            sameMedia = (oldMessage.media.document == null && newMessage.media.document == null) ||
+                    (oldMessage.media.document != null && newMessage.media.document != null && oldMessage.media.document.id == newMessage.media.document.id);
         }
 
         if (force) {
@@ -173,6 +184,9 @@ public class AyuMessagesController {
     }
 
     private void processDeletedReactions(long fakeMessageId, TLRPC.TL_messageReactions reactions) {
+        if (reactions == null || reactions.results == null) {
+            return;
+        }
         for (var reaction : reactions.results) {
             if (reaction.reaction instanceof TLRPC.TL_reactionEmpty) {
                 continue;
@@ -225,7 +239,7 @@ public class AyuMessagesController {
 
         deletedMessageDao.delete(userId, dialogId, messageId);
 
-        if (!TextUtils.isEmpty(msg.message.mediaPath)) {
+        if (msg.message != null && !TextUtils.isEmpty(msg.message.mediaPath)) {
             var p = new File(msg.message.mediaPath);
             if (p.exists()) {
                 try {
@@ -238,10 +252,12 @@ public class AyuMessagesController {
     }
 
     public void clean() {
-        AyuData.clean();
-        AyuData.create();
+        synchronized (AyuMessagesController.class) {
+            AyuData.clean();
+            AyuData.create();
 
-        // force to recreate a database to avoid crash
-        instance = null;
+            // force to recreate a database to avoid crash
+            instance = null;
+        }
     }
 }

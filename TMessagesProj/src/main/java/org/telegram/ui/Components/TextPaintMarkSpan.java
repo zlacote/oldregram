@@ -23,27 +23,24 @@ public class TextPaintMarkSpan extends MetricAffectingSpan {
         return textPaint;
     }
 
-    @Override
-    public void updateMeasureState(TextPaint p) {
-        if (textPaint != null) {
-            p.setColor(textPaint.getColor());
-            p.setTypeface(textPaint.getTypeface());
-            p.setFlags(textPaint.getFlags());
-            p.setTextSize(textPaint.getTextSize());
-            p.baselineShift = textPaint.baselineShift;
-            p.bgColor = textPaint.bgColor;
+    static void applyTextPaint(TextPaint source, TextPaint target) {
+        if (source != null) {
+            target.setColor(source.getColor());
+            target.setTypeface(source.getTypeface());
+            target.setFlags(source.getFlags());
+            target.setTextSize(source.getTextSize());
+            target.baselineShift = source.baselineShift;
+            target.bgColor = source.bgColor;
         }
     }
 
     @Override
+    public void updateMeasureState(TextPaint p) {
+        applyTextPaint(textPaint, p);
+    }
+
+    @Override
     public void updateDrawState(TextPaint p) {
-        if (textPaint != null) {
-            p.setColor(textPaint.getColor());
-            p.setTypeface(textPaint.getTypeface());
-            p.setFlags(textPaint.getFlags());
-            p.setTextSize(textPaint.getTextSize());
-            p.baselineShift = textPaint.baselineShift;
-            p.bgColor = textPaint.bgColor;
-        }
+        applyTextPaint(textPaint, p);
     }
 }

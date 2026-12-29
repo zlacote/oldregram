@@ -56,7 +56,62 @@ public class BubbleActivity extends BasePermissionsActivity implements INavigati
     private int passcodeSaveIntentState;
     private boolean passcodeSaveIntentIsRestore;
 
-    private Runnable lockRunnable;
+    static final class PasscodeLockController {
+        private Runnable lockRunnable;
+
+        void cancel() {
+            if (lockRunnable != null) {
+                AndroidUtilities.cancelRunOnUIThread(lockRunnable);
+                lockRunnable = null;
+            }
+        }
+
+        void onPause(Runnable showPasscodeAction) {
+            cancel();
+            if (!SharedConfig.passcodeHash.isEmpty()) {
+                SharedConfig.lastPauseTime = (int) (SystemClock.elapsedRealtime() / 1000);
+                lockRunnable = new Runnable() {
+                    @Override
+                    public void run() {
+                        if (lockRunnable == this) {
+                            if (AndroidUtilities.needShowPasscode(true)) {
+                                if (BuildVars.LOGS_ENABLED) {
+                                    FileLog.d("lock app");
+                                }
+                                showPasscodeAction.run();
+                            } else {
+                                if (BuildVars.LOGS_ENABLED) {
+                                    FileLog.d("didn't pass lock check");
+                                }
+                            }
+                            lockRunnable = null;
+                        }
+                    }
+                };
+                if (SharedConfig.appLocked) {
+                    AndroidUtilities.runOnUIThread(lockRunnable, 1000);
+                } else if (SharedConfig.autoLockIn != 0) {
+                    AndroidUtilities.runOnUIThread(lockRunnable, (long) SharedConfig.autoLockIn * 1000 + 1000);
+                }
+            } else {
+                SharedConfig.lastPauseTime = 0;
+            }
+            SharedConfig.saveConfig();
+        }
+
+        void onResume(Runnable showPasscodeAction) {
+            cancel();
+            if (AndroidUtilities.needShowPasscode(true)) {
+                showPasscodeAction.run();
+            }
+            if (SharedConfig.lastPauseTime != 0) {
+                SharedConfig.lastPauseTime = 0;
+                SharedConfig.saveConfig();
+            }
+        }
+    }
+
+    private final PasscodeLockController passcodeLockController = new PasscodeLockController();
 
     private long dialogId;
 
@@ -195,10 +250,7 @@ public class BubbleActivity extends BasePermissionsActivity implements INavigati
         if (finished) {
             return;
         }
-        if (lockRunnable != null) {
-            AndroidUtilities.cancelRunOnUIThread(lockRunnable);
-            lockRunnable = null;
-        }
+        passcodeLockController.cancel();
         finished = true;
         instance = null;
     }
@@ -276,53 +328,11 @@ public class BubbleActivity extends BasePermissionsActivity implements INavigati
     }
 
     private void onPasscodePause() {
-        if (lockRunnable != null) {
-            AndroidUtilities.cancelRunOnUIThread(lockRunnable);
-            lockRunnable = null;
-        }
-        if (!SharedConfig.passcodeHash.isEmpty()) {
-            SharedConfig.lastPauseTime = (int) (SystemClock.elapsedRealtime() / 1000);
-            lockRunnable = new Runnable() {
-                @Override
-                public void run() {
-                    if (lockRunnable == this) {
-                        if (AndroidUtilities.needShowPasscode(true)) {
-                            if (BuildVars.LOGS_ENABLED) {
-                                FileLog.d("lock app");
-                            }
-                            showPasscodeActivity();
-                        } else {
-                            if (BuildVars.LOGS_ENABLED) {
-                                FileLog.d("didn't pass lock check");
-                            }
-                        }
-                        lockRunnable = null;
-                    }
-                }
-            };
-            if (SharedConfig.appLocked) {
-                AndroidUtilities.runOnUIThread(lockRunnable, 1000);
-            } else if (SharedConfig.autoLockIn != 0) {
-                AndroidUtilities.runOnUIThread(lockRunnable, (long) SharedConfig.autoLockIn * 1000 + 1000);
-            }
-        } else {
-            SharedConfig.lastPauseTime = 0;
-        }
-        SharedConfig.saveConfig();
+        passcodeLockController.onPause(this::showPasscodeActivity);
     }
 
     private void onPasscodeResume() {
-        if (lockRunnable != null) {
-            AndroidUtilities.cancelRunOnUIThread(lockRunnable);
-            lockRunnable = null;
-        }
-        if (AndroidUtilities.needShowPasscode(true)) {
-            showPasscodeActivity();
-        }
-        if (SharedConfig.lastPauseTime != 0) {
-            SharedConfig.lastPauseTime = 0;
-            SharedConfig.saveConfig();
-        }
+        passcodeLockController.onResume(this::showPasscodeActivity);
     }
 
     @Override

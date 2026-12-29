@@ -13119,15 +13119,19 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
-    public MessageObject.GroupedMessages getValidGroupedMessage(MessageObject message) {
-        MessageObject.GroupedMessages groupedMessages = null;
-        if (message.getGroupId() != 0) {
-            groupedMessages = groupedMessagesMap.get(message.getGroupId());
-            if (groupedMessages != null && (groupedMessages.messages.size() <= 1 || groupedMessages.getPosition(message) == null)) {
-                groupedMessages = null;
-            }
+    static MessageObject.GroupedMessages getValidGroupedMessage(LongSparseArray<MessageObject.GroupedMessages> map, MessageObject message) {
+        if (map == null || message == null || message.getGroupId() == 0) {
+            return null;
+        }
+        MessageObject.GroupedMessages groupedMessages = map.get(message.getGroupId());
+        if (groupedMessages != null && (groupedMessages.messages.size() <= 1 || groupedMessages.getPosition(message) == null)) {
+            return null;
         }
         return groupedMessages;
+    }
+
+    public MessageObject.GroupedMessages getValidGroupedMessage(MessageObject message) {
+        return getValidGroupedMessage(groupedMessagesMap, message);
     }
 
     public void jumpToDate(int date) {
@@ -20979,16 +20983,18 @@ public class ChatActivity extends BaseFragment implements
                 if (path == null) {
                     try {
                         final File file = AndroidUtilities.generatePicturePath(isSecretChat, "");
-                        InputStream in = ApplicationLoader.applicationContext.getContentResolver().openInputStream(photoInfo.uri);
-                        FileOutputStream fos = new FileOutputStream(file);
-                        byte[] buffer = new byte[8 * 1024];
-                        int lengthRead;
-                        while ((lengthRead = in.read(buffer)) > 0) {
-                            fos.write(buffer, 0, lengthRead);
-                            fos.flush();
+                        try (InputStream in = ApplicationLoader.applicationContext.getContentResolver().openInputStream(photoInfo.uri)) {
+                            if (in == null) {
+                                continue;
+                            }
+                            try (FileOutputStream fos = new FileOutputStream(file)) {
+                                byte[] buffer = new byte[8 * 1024];
+                                int lengthRead;
+                                while ((lengthRead = in.read(buffer)) > 0) {
+                                    fos.write(buffer, 0, lengthRead);
+                                }
+                            }
                         }
-                        in.close();
-                        fos.close();
                         path = file.getAbsolutePath();
                     } catch (Exception e) {
                         FileLog.e(e);
@@ -39464,6 +39470,9 @@ public class ChatActivity extends BaseFragment implements
                 if (AyuConfig.regexFiltersEnabled && (AyuConfig.regexFiltersInChats || ChatObject.isChannel(currentChat))) {
                     MessageObject.GroupedMessages group = getGroup(msg.getGroupId());
                     MessageObject msgToCheck = group == null ? msg : group.findPrimaryMessageObject();
+                    if (msgToCheck == null) {
+                        msgToCheck = msg;
+                    }
                     if (AyuFilter.isFiltered(msgToCheck, group)) {
                         return -1000;
                     }

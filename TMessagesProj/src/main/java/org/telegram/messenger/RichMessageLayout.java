@@ -5808,23 +5808,9 @@ public class RichMessageLayout {
                 fm.descent = originalDescent;
                 fm.bottom = originalBottom;
                 fm.leading = originalLeading;
-                expandFontMetrics(fm, minimumLineHeight);
+                Emoji.EmojiSpan.expandFontMetrics(fm, minimumLineHeight);
             }
             return button.width + (button.link ? 0 : (dp(MARGIN_HORIZONTAL) * 2));
-        }
-
-        private static void expandFontMetrics(Paint.FontMetricsInt fm, int minimumHeight) {
-            final int currentHeight = fm.descent - fm.ascent;
-            if (minimumHeight <= currentHeight) {
-                return;
-            }
-            final int extra = minimumHeight - currentHeight;
-            final int above = (extra + 1) / 2;
-            final int below = extra - above;
-            fm.ascent -= above;
-            fm.descent += below;
-            fm.top = Math.min(fm.top, fm.ascent);
-            fm.bottom = Math.max(fm.bottom, fm.descent);
         }
 
         @Override

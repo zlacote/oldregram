@@ -35,20 +35,7 @@ public class ContactsWidgetProvider extends AppWidgetProvider {
     @Override
     public void onDeleted(Context context, int[] appWidgetIds) {
         super.onDeleted(context, appWidgetIds);
-        ApplicationLoader.postInitApplication();
-        SharedPreferences preferences = context.getSharedPreferences("shortcut_widget", Activity.MODE_PRIVATE);
-        SharedPreferences.Editor editor = preferences.edit();
-        for (int a = 0; a < appWidgetIds.length; a++) {
-            int accountId = preferences.getInt("account" + appWidgetIds[a], -1);
-            if (accountId >= 0) {
-                AccountInstance accountInstance = AccountInstance.getInstance(accountId);
-                accountInstance.getMessagesStorage().clearWidgetDialogs(appWidgetIds[a]);
-            }
-            editor.remove("account" + appWidgetIds[a]);
-            editor.remove("type" + appWidgetIds[a]);
-            editor.remove("deleted" + appWidgetIds[a]);
-        }
-        editor.commit();
+        ChatsWidgetProvider.deleteShortcutWidgets(context, appWidgetIds);
     }
 
     @Override

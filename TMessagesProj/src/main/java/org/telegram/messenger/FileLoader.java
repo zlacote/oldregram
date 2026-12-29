@@ -8,6 +8,8 @@
 
 package org.telegram.messenger;
 
+import java.util.concurrent.atomic.AtomicReferenceArray;
+
 import android.text.TextUtils;
 import android.util.SparseArray;
 
@@ -230,15 +232,16 @@ public class FileLoader extends BaseController {
     private int lastReferenceId;
     private final ConcurrentHashMap<Integer, Object> parentObjectReferences = new ConcurrentHashMap<>();
 
-    private static final FileLoader[] Instance = new FileLoader[UserConfig.MAX_ACCOUNT_COUNT];
+    private static final AtomicReferenceArray<FileLoader> Instance = new AtomicReferenceArray<>(UserConfig.MAX_ACCOUNT_COUNT);
 
     public static FileLoader getInstance(int num) {
-        FileLoader localInstance = Instance[num];
+        FileLoader localInstance = Instance.get(num);
         if (localInstance == null) {
             synchronized (FileLoader.class) {
-                localInstance = Instance[num];
+                localInstance = Instance.get(num);
                 if (localInstance == null) {
-                    Instance[num] = localInstance = new FileLoader(num);
+                    localInstance = new FileLoader(num);
+                    Instance.set(num, localInstance);
                 }
             }
         }

@@ -107,6 +107,8 @@ public class CheckBox2 extends View {
         checkBoxBase.setBounds(0, 0, right - left, bottom - top);
     }
 
+    private Paint iconStrokePaint;
+
     @Override
     protected void onDraw(Canvas canvas) {
         if (iconDrawable != null) {
@@ -114,11 +116,13 @@ public class CheckBox2 extends View {
             int cy = getMeasuredHeight() >> 1;
             iconDrawable.setBounds(cx - iconDrawable.getIntrinsicWidth() / 2, cy - iconDrawable.getIntrinsicHeight() / 2, cx + iconDrawable.getIntrinsicWidth() / 2, cy + iconDrawable.getIntrinsicHeight() / 2);
             iconDrawable.draw(canvas);
-            Paint paint = new Paint();
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(AndroidUtilities.dp(1.2f));
-            paint.setColor(Theme.getColor(Theme.key_switch2Track));
-            canvas.drawCircle(cx, cy, cx - AndroidUtilities.dp(1.5f), paint);
+            if (iconStrokePaint == null) {
+                iconStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                iconStrokePaint.setStyle(Paint.Style.STROKE);
+                iconStrokePaint.setStrokeWidth(AndroidUtilities.dp(1.2f));
+            }
+            iconStrokePaint.setColor(Theme.getColor(Theme.key_switch2Track));
+            canvas.drawCircle(cx, cy, cx - AndroidUtilities.dp(1.5f), iconStrokePaint);
         } else {
             checkBoxBase.draw(canvas);
         }

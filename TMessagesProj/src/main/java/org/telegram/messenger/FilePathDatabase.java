@@ -22,7 +22,7 @@ public class FilePathDatabase {
 
     public final static int FLAG_LOCALLY_CREATED = 1; //file is locally created, skip file size check in FileLoader
 
-    private DispatchQueue2 dispatchQueue;
+    private volatile DispatchQueue2 dispatchQueue;
     private final int currentAccount;
 
     private SQLiteDatabase database;
@@ -607,8 +607,9 @@ public class FilePathDatabase {
         if (dispatchQueue == null) {
             synchronized (this) {
                 if (dispatchQueue == null) {
-                    dispatchQueue = new DispatchQueue2("files_database_queue_" + currentAccount);
-                    dispatchQueue.setPriority(Thread.MAX_PRIORITY);
+                    DispatchQueue2 queue = new DispatchQueue2("files_database_queue_" + currentAccount);
+                    queue.setPriority(Thread.MAX_PRIORITY);
+                    dispatchQueue = queue;
                 }
             }
         }
