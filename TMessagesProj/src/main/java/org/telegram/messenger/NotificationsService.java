@@ -60,46 +60,39 @@ public class NotificationsService extends Service {
 
         if (AyuConfig.keepAliveService && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             String CHANNEL_ID = "ayugram_push";
-            NotificationChannelCompat channel = new NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW)
-                    .setName("AyuGram Push Service")
+            NotificationChannelCompat channel = new NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_MIN)
+                    .setName("Regram Push Service")
                     .setLightsEnabled(false)
                     .setVibrationEnabled(false)
                     .setSound(null, null)
+                    .setShowBadge(false)
                     .build();
 
             NotificationManagerCompat notificationManager = NotificationManagerCompat.from(this);
             notificationManager.createNotificationChannel(channel);
 
-            var cuteText = notifications[new Random().nextInt(notifications.length)];
+            var cuteText = notifications[Utilities.random.nextInt(notifications.length)];
 
-            Notification notification;
-
-            // todo: remove try catch
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.notification)
+                    .setShowWhen(false)
+                    .setOngoing(true)
+                    .setSilent(true)
+                    .setContentText(cuteText)
+                    .setCategory(NotificationCompat.CATEGORY_STATUS);
             try {
                 var startIntent = new Intent(this, LaunchActivity.class);
                 var pendingIntent = PendingIntent.getActivity(this, 0, startIntent, PendingIntent.FLAG_IMMUTABLE);
-
-                notification = new NotificationCompat.Builder(this, CHANNEL_ID)
-                        .setContentIntent(pendingIntent)
-                        .setSmallIcon(R.drawable.msg_premium_badge)
-                        .setShowWhen(false)
-                        .setOngoing(true)
-                        .setContentText(cuteText)
-                        .setCategory(NotificationCompat.CATEGORY_STATUS)
-                        .build();
+                builder.setContentIntent(pendingIntent);
             } catch (Exception e) {
-                Log.e("Regram", "Xiaomi moment", e);
-
-                notification = new NotificationCompat.Builder(this, CHANNEL_ID)
-                        .setSmallIcon(R.drawable.msg_premium_badge)
-                        .setShowWhen(false)
-                        .setOngoing(true)
-                        .setContentText(cuteText)
-                        .setCategory(NotificationCompat.CATEGORY_STATUS)
-                        .build();
+                FileLog.e(e);
             }
 
-            startForeground(9999, notification);
+            try {
+                startForeground(9999, builder.build());
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
         }
     }
 

@@ -20,23 +20,32 @@ public class KeepAliveJob extends JobIntentService {
     private static volatile boolean startingJob;
     private static final Object sync = new Object();
 
-    public static void startJob() {
-        Utilities.globalQueue.postRunnable(() -> {
+    private static final Runnable startJobRunnable = () -> {
+        synchronized (sync) {
             if (startingJob || countDownLatch != null) {
                 return;
             }
-            try {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.d("starting keep-alive job");
-                }
-                synchronized (sync) {
-                    startingJob = true;
-                }
-                enqueueWork(ApplicationLoader.applicationContext, KeepAliveJob.class, 1000, new Intent());
-            } catch (Exception ignore) {
-
+            startingJob = true;
+        }
+        try {
+            if (BuildVars.LOGS_ENABLED) {
+                FileLog.d("starting keep-alive job");
             }
-        });
+            enqueueWork(ApplicationLoader.applicationContext, KeepAliveJob.class, 1000, new Intent());
+        } catch (Exception e) {
+            synchronized (sync) {
+                startingJob = false;
+            }
+            if (BuildVars.LOGS_ENABLED) {
+                FileLog.e(e);
+            }
+        }
+    };
+
+    private static final Runnable finishJobRunnable = KeepAliveJob::finishJobInternal;
+
+    public static void startJob() {
+        Utilities.globalQueue.postRunnable(startJobRunnable);
     }
 
     private static void finishJobInternal() {
@@ -57,31 +66,35 @@ public class KeepAliveJob extends JobIntentService {
     }
 
     public static void finishJob() {
-        Utilities.globalQueue.postRunnable(KeepAliveJob::finishJobInternal);
+        Utilities.globalQueue.postRunnable(finishJobRunnable);
     }
 
-    private static Runnable finishJobByTimeoutRunnable = KeepAliveJob::finishJobInternal;
+    private static final Runnable finishJobByTimeoutRunnable = KeepAliveJob::finishJobInternal;
 
     @Override
     protected void onHandleWork(Intent intent) {
+        final CountDownLatch latch;
         synchronized (sync) {
             if (!startingJob) {
                 return;
             }
-            countDownLatch = new CountDownLatch(1);
+            latch = new CountDownLatch(1);
+            countDownLatch = latch;
         }
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("started keep-alive job");
         }
-        Utilities.globalQueue.postRunnable(finishJobByTimeoutRunnable, 60 * 1000);
+        Utilities.globalQueue.postRunnable(finishJobByTimeoutRunnable, 30 * 1000);
         try {
-            countDownLatch.await();
+            latch.await();
         } catch (Throwable ignore) {
 
-        }
-        Utilities.globalQueue.cancelRunnable(finishJobByTimeoutRunnable);
-        synchronized (sync) {
-            countDownLatch = null;
+        } finally {
+            Utilities.globalQueue.cancelRunnable(finishJobByTimeoutRunnable);
+            synchronized (sync) {
+                countDownLatch = null;
+                startingJob = false;
+            }
         }
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("ended keep-alive job");
