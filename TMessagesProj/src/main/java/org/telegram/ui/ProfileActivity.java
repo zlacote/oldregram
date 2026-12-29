@@ -17875,12 +17875,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private void updateVerifiedDrawablesColor(float mediaProgress) {
         if (verifiedDrawable != null) {
-            int baseColor = applyPeerColor(getThemedColor(Theme.key_profile_verifiedBackground), true);
+            int baseColor = applyPeerColor(getThemedColor(Theme.key_profile_verifiedBackground), true, null);
             int color = mediaProgress <= 0f ? baseColor : ColorUtils.blendARGB(baseColor, getThemedColor(Theme.key_player_actionBarTitle), mediaProgress);
             setFilterIfChanged(verifiedDrawable, FILTER_SLOT_VERIFIED, color, PorterDuff.Mode.MULTIPLY);
         }
         if (verifiedCheckDrawable != null) {
-            int baseColor = applyPeerColor(getThemedColor(Theme.key_profile_verifiedCheck), true);
+            int baseColor = applyPeerColor(getThemedColor(Theme.key_profile_verifiedCheck), true, null);
             int color = mediaProgress <= 0f ? baseColor : ColorUtils.blendARGB(baseColor, getThemedColor(Theme.key_windowBackgroundWhite), mediaProgress);
             setFilterIfChanged(verifiedCheckDrawable, FILTER_SLOT_VERIFIED_CHECK, color, PorterDuff.Mode.MULTIPLY);
         }
@@ -17893,12 +17893,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    private DecimalFormat profileFormatterTON;
+
     private void appendTonBalance(SpannableStringBuilder ssb, long tonBalance) {
         if (tonBalance > 0) {
             if (tonBalance / 1_000_000_000.0 > 1000.0) {
                 ssb.append("TON ").append(AndroidUtilities.formatWholeNumber((int) (tonBalance / 1_000_000_000.0), 0));
             } else {
-                ssb.append("TON ").append(getFormatterTON().format(tonBalance / 1_000_000_000.0));
+                if (profileFormatterTON == null) {
+                    profileFormatterTON = ChatEditActivity.createTonFormatter();
+                }
+                ssb.append("TON ").append(profileFormatterTON.format(tonBalance / 1_000_000_000.0));
             }
         }
     }
