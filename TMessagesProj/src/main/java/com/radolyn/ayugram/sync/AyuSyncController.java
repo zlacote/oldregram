@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
 public class AyuSyncController {
 
     private static final Object stateLock = new Object();
-    private static final DispatchQueue queue = new DispatchQueue("AyuSyncController");
+    private static volatile DispatchQueue queue;
     private static final Gson GSON = new Gson();
     private static final Gson GSON_WITH_DATE = new GsonBuilder()
             .setDateFormat("yyyy-MM-dd'T'HH:mm:ssz")
@@ -45,6 +45,20 @@ public class AyuSyncController {
     private static volatile AyuSyncController instance;
     private final ConcurrentHashMap<Long, Integer> accounts;
     private final OkHttpClient client;
+
+    private static DispatchQueue getQueue() {
+        DispatchQueue q = queue;
+        if (q == null) {
+            synchronized (stateLock) {
+                q = queue;
+                if (q == null) {
+                    q = new DispatchQueue("AyuSyncController");
+                    queue = q;
+                }
+            }
+        }
+        return q;
+    }
 
     public AyuSyncController() {
         accounts = new ConcurrentHashMap<>();
@@ -66,6 +80,9 @@ public class AyuSyncController {
 
             if (!AyuConfig.syncEnabled) {
                 AyuSyncWebSocketClient.nullifyInstance();
+                if (queue != null) {
+                    queue.cancelRunnable(retryRunnable);
+                }
                 instance = new AyuSyncControllerEmpty();
                 return;
             }
@@ -74,7 +91,7 @@ public class AyuSyncController {
             instance = localInstance;
         }
 
-        queue.postRunnable(() -> {
+        getQueue().postRunnable(() -> {
             localInstance.loadAccounts();
             localInstance.connect();
         });
@@ -91,36 +108,54 @@ public class AyuSyncController {
     }
 
     public static void nullifyInstance() {
+        final AyuSyncController previous;
         synchronized (stateLock) {
             if (instance == null || instance instanceof AyuSyncControllerEmpty) {
                 return;
             }
 
+            previous = instance;
             AyuSyncWebSocketClient.nullifyInstance();
+
+            if (queue != null) {
+                queue.cancelRunnable(retryRunnable);
+            }
 
             AyuSyncState.setConnectionState(AyuSyncConnectionState.NotRegistered);
 
             instance = new AyuSyncControllerEmpty();
+        }
+        if (previous.client != null) {
+            previous.client.connectionPool().evictAll();
         }
     }
 
     public static void resetRetryBackoff() {
         synchronized (stateLock) {
             retryDelayMs = INITIAL_RETRY_DELAY_MS;
-            queue.cancelRunnable(retryRunnable);
+            if (queue != null) {
+                queue.cancelRunnable(retryRunnable);
+            }
         }
     }
 
     public static void scheduleReconnect() {
+        if (!AyuConfig.syncEnabled) {
+            return;
+        }
         enqueueRetry();
     }
 
     private static void enqueueRetry() {
+        if (!AyuConfig.syncEnabled) {
+            return;
+        }
         synchronized (stateLock) {
             long delay = retryDelayMs;
             retryDelayMs = Math.min(retryDelayMs * 2, MAX_RETRY_DELAY_MS);
-            queue.cancelRunnable(retryRunnable);
-            queue.postRunnable(retryRunnable, delay);
+            DispatchQueue q = getQueue();
+            q.cancelRunnable(retryRunnable);
+            q.postRunnable(retryRunnable, delay);
         }
     }
 
@@ -233,7 +268,7 @@ public class AyuSyncController {
     }
 
     public void forceSync() {
-        queue.postRunnable(this::forceSyncInner);
+        getQueue().postRunnable(this::forceSyncInner);
     }
 
     private void forceSyncInner() {
