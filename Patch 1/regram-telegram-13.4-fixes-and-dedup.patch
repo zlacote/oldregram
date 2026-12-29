@@ -1,0 +1,2871 @@
+diff -ruN a/TMessagesProj/src/main/java/com/exteragram/messenger/camera/CameraXController.java b/TMessagesProj/src/main/java/com/exteragram/messenger/camera/CameraXController.java
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/camera/CameraXController.java	2026-12-29 13:37:42.847374970 +0000
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/camera/CameraXController.java	2026-12-29 13:37:43.310522582 +0000
+@@ -499,9 +499,6 @@
+             public void onCaptureSuccess(@NonNull ImageProxy image) {
+                 int orientation = image.getImageInfo().getRotationDegrees();
+                 try {
+-
+-                    FileOutputStream output = new FileOutputStream(file);
+-
+                     int flipState = 0;
+                     if (isFrontface && (orientation == 90 || orientation == 270)) {
+                         flipState = JpegImageUtils.FLIP_Y;
+@@ -510,8 +507,9 @@
+                     }
+ 
+                     byte[] jpegByteArray = JpegImageUtils.imageToJpegByteArray(image, flipState);
+-                    output.write(jpegByteArray);
+-                    output.close();
++                    try (FileOutputStream output = new FileOutputStream(file)) {
++                        output.write(jpegByteArray);
++                    }
+                     Exif exif = Exif.createFromFile(file);
+                     exif.attachTimestamp();
+ 
+@@ -528,10 +526,10 @@
+                     }
+                     exif.save();
+                 } catch (JpegImageUtils.CodecFailedException | IOException e) {
+-                    e.printStackTrace();
+                     FileLog.e(e);
++                } finally {
++                    image.close();
+                 }
+-                image.close();
+                 AndroidUtilities.runOnUIThread(onTake);
+             }
+ 
+diff -ruN a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/AvatarCornersPreviewCell.java b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/AvatarCornersPreviewCell.java
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/AvatarCornersPreviewCell.java	2026-12-29 13:37:42.852871939 +0000
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/AvatarCornersPreviewCell.java	2026-12-29 13:37:43.315001672 +0000
+@@ -11,6 +11,8 @@
+ 
+ package com.exteragram.messenger.preferences.components;
+ 
++import com.exteragram.messenger.utils.CanvasUtils;
++
+ import android.annotation.SuppressLint;
+ import android.content.Context;
+ import android.graphics.Canvas;
+@@ -122,8 +124,8 @@
+     @Override
+     protected void onDraw(Canvas canvas) {
+         super.onDraw(canvas);
+-        if (!ExteraConfig.disableDividers && needDivider)
+-            canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(21), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(21) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
++        if (needDivider)
++            CanvasUtils.drawPreferenceDivider(canvas, this);
+     }
+ 
+     @Override
+diff -ruN a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/CameraTypeSelector.java b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/CameraTypeSelector.java
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/CameraTypeSelector.java	2026-12-29 13:37:42.853096530 +0000
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/CameraTypeSelector.java	2026-12-29 13:37:43.315191992 +0000
+@@ -11,6 +11,8 @@
+ 
+ package com.exteragram.messenger.preferences.components;
+ 
++import com.exteragram.messenger.utils.CanvasUtils;
++
+ import android.animation.Animator;
+ import android.animation.AnimatorListenerAdapter;
+ import android.animation.ValueAnimator;
+@@ -208,7 +210,7 @@
+ 
+     @Override
+     protected void onDraw(Canvas canvas) {
+-        if (!ExteraConfig.disableDividers && numberPicker.getValue() == 1)
+-            canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(21), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(21) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
++        if (numberPicker.getValue() == 1)
++            CanvasUtils.drawPreferenceDivider(canvas, this);
+     }
+ }
+diff -ruN a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/ChatListPreviewCell.java b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/ChatListPreviewCell.java
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/ChatListPreviewCell.java	2026-12-29 13:37:42.853342250 +0000
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/ChatListPreviewCell.java	2026-12-29 13:37:43.315379322 +0000
+@@ -11,6 +11,8 @@
+ 
+ package com.exteragram.messenger.preferences.components;
+ 
++import com.exteragram.messenger.utils.CanvasUtils;
++
+ import android.animation.Animator;
+ import android.animation.AnimatorListenerAdapter;
+ import android.animation.ValueAnimator;
+@@ -203,8 +205,7 @@
+     @Override
+     protected void onDraw(Canvas canvas) {
+         super.onDraw(canvas);
+-        if (!ExteraConfig.disableDividers)
+-            canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(21), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(21) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
++        CanvasUtils.drawPreferenceDivider(canvas, this);
+     }
+ 
+     @Override
+diff -ruN a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/DoubleTapCell.java b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/DoubleTapCell.java
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/DoubleTapCell.java	2026-12-29 13:37:42.853555570 +0000
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/DoubleTapCell.java	2026-12-29 13:37:43.315569422 +0000
+@@ -11,6 +11,8 @@
+ 
+ package com.exteragram.messenger.preferences.components;
+ 
++import com.exteragram.messenger.utils.CanvasUtils;
++
+ import android.animation.Animator;
+ import android.animation.AnimatorListenerAdapter;
+ import android.animation.ValueAnimator;
+@@ -228,8 +230,7 @@
+     @Override
+     protected void onDraw(Canvas canvas) {
+         super.onDraw(canvas);
+-        if (!ExteraConfig.disableDividers)
+-            canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(21), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(21) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
++        CanvasUtils.drawPreferenceDivider(canvas, this);
+     }
+ 
+     @Override
+diff -ruN a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/FabShapeCell.java b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/FabShapeCell.java
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/FabShapeCell.java	2026-12-29 13:37:42.853751530 +0000
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/FabShapeCell.java	2026-12-29 13:37:43.315754812 +0000
+@@ -11,6 +11,8 @@
+ 
+ package com.exteragram.messenger.preferences.components;
+ 
++import com.exteragram.messenger.utils.CanvasUtils;
++
+ import android.animation.ValueAnimator;
+ import android.annotation.SuppressLint;
+ import android.content.Context;
+@@ -44,6 +46,7 @@
+         private final Paint outlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+         private final boolean squareFab;
+         private float progress;
++        private ValueAnimator selectionAnimator;
+ 
+         public FabShape(Context context, boolean square) {
+             super(context);
+@@ -113,11 +116,12 @@
+             }
+ 
+             if (animate) {
+-                ValueAnimator animator = ValueAnimator.ofFloat(progress, to).setDuration(250);
+-                animator.setInterpolator(Easings.easeInOutQuad);
+-                animator.addUpdateListener(animation -> setProgress((Float) animation.getAnimatedValue()));
+-                animator.start();
++                selectionAnimator = CanvasUtils.animateSelection(selectionAnimator, progress, to, animation -> setProgress((Float) animation.getAnimatedValue()));
+             } else {
++                if (selectionAnimator != null) {
++                    selectionAnimator.cancel();
++                    selectionAnimator = null;
++                }
+                 setProgress(to);
+             }
+         }
+@@ -160,8 +164,7 @@
+     protected void onDraw(Canvas canvas) {
+         super.onDraw(canvas);
+ 
+-        if (!ExteraConfig.disableDividers)
+-            canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(21), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(21) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
++        CanvasUtils.drawPreferenceDivider(canvas, this);
+     }
+ 
+     @Override
+diff -ruN a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/FoldersPreviewCell.java b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/FoldersPreviewCell.java
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/FoldersPreviewCell.java	2026-12-29 13:37:42.854014070 +0000
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/FoldersPreviewCell.java	2026-12-29 13:37:43.315965892 +0000
+@@ -11,6 +11,8 @@
+ 
+ package com.exteragram.messenger.preferences.components;
+ 
++import com.exteragram.messenger.utils.CanvasUtils;
++
+ import static org.telegram.messenger.AndroidUtilities.dp;
+ import static org.telegram.messenger.AndroidUtilities.dpf2;
+ 
+@@ -353,8 +355,7 @@
+     @Override
+     protected void onDraw(Canvas canvas) {
+         super.onDraw(canvas);
+-        if (!ExteraConfig.disableDividers)
+-            canvas.drawLine(LocaleController.isRTL ? 0 : dp(21), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? dp(21) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
++        CanvasUtils.drawPreferenceDivider(canvas, this);
+     }
+ 
+     @Override
+diff -ruN a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/SolarIconsPreview.java b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/SolarIconsPreview.java
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/SolarIconsPreview.java	2026-12-29 13:37:42.854607079 +0000
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/SolarIconsPreview.java	2026-12-29 13:37:43.316440122 +0000
+@@ -11,6 +11,8 @@
+ 
+ package com.exteragram.messenger.preferences.components;
+ 
++import com.exteragram.messenger.utils.CanvasUtils;
++
+ import android.animation.Animator;
+ import android.animation.AnimatorListenerAdapter;
+ import android.animation.ValueAnimator;
+@@ -159,8 +161,7 @@
+     @Override
+     protected void onDraw(Canvas canvas) {
+         super.onDraw(canvas);
+-        if (!ExteraConfig.disableDividers)
+-            canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(21), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(21) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
++        CanvasUtils.drawPreferenceDivider(canvas, this);
+     }
+ 
+     @Override
+diff -ruN a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/StickerShapeCell.java b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/StickerShapeCell.java
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/StickerShapeCell.java	2026-12-29 13:37:42.854799550 +0000
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/StickerShapeCell.java	2026-12-29 13:37:43.316612822 +0000
+@@ -11,6 +11,8 @@
+ 
+ package com.exteragram.messenger.preferences.components;
+ 
++import com.exteragram.messenger.utils.CanvasUtils;
++
+ import android.animation.ValueAnimator;
+ import android.annotation.SuppressLint;
+ import android.content.Context;
+@@ -47,6 +49,7 @@
+         private final RectF rect = new RectF();
+         private final Paint outlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+         private float progress;
++        private ValueAnimator selectionAnimator;
+ 
+         public StickerShape(Context context, boolean rounded, boolean roundedAsMsg) {
+             super(context);
+@@ -117,11 +120,12 @@
+             }
+ 
+             if (animate) {
+-                ValueAnimator animator = ValueAnimator.ofFloat(progress, to).setDuration(250);
+-                animator.setInterpolator(Easings.easeInOutQuad);
+-                animator.addUpdateListener(animation -> setProgress((Float) animation.getAnimatedValue()));
+-                animator.start();
++                selectionAnimator = CanvasUtils.animateSelection(selectionAnimator, progress, to, animation -> setProgress((Float) animation.getAnimatedValue()));
+             } else {
++                if (selectionAnimator != null) {
++                    selectionAnimator.cancel();
++                    selectionAnimator = null;
++                }
+                 setProgress(to);
+             }
+         }
+diff -ruN a/TMessagesProj/src/main/java/com/exteragram/messenger/utils/CanvasUtils.java b/TMessagesProj/src/main/java/com/exteragram/messenger/utils/CanvasUtils.java
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/utils/CanvasUtils.java	2026-12-29 13:37:42.855703619 +0000
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/utils/CanvasUtils.java	2026-12-29 13:37:43.317411282 +0000
+@@ -11,12 +11,15 @@
+ 
+ package com.exteragram.messenger.utils;
+ 
++import android.animation.ValueAnimator;
+ import android.content.Context;
++import android.graphics.Canvas;
+ import android.graphics.Paint;
+ import android.graphics.drawable.Drawable;
+ import android.graphics.drawable.ShapeDrawable;
+ import android.graphics.drawable.shapes.OvalShape;
+ import android.graphics.drawable.shapes.RoundRectShape;
++import android.view.View;
+ 
+ import androidx.core.content.ContextCompat;
+ 
+@@ -24,13 +27,38 @@
+ 
+ import org.telegram.messenger.AndroidUtilities;
+ import org.telegram.messenger.ApplicationLoader;
++import org.telegram.messenger.LocaleController;
+ import org.telegram.ui.ActionBar.Theme;
+ import org.telegram.ui.Components.CombinedDrawable;
++import org.telegram.ui.Components.Easings;
+ 
+ import java.util.Objects;
+ 
+ public class CanvasUtils {
+ 
++    public static void drawPreferenceDivider(Canvas canvas, View view) {
++        if (!ExteraConfig.disableDividers) {
++            canvas.drawLine(
++                    LocaleController.isRTL ? 0 : AndroidUtilities.dp(21),
++                    view.getMeasuredHeight() - 1,
++                    view.getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(21) : 0),
++                    view.getMeasuredHeight() - 1,
++                    Theme.dividerPaint
++            );
++        }
++    }
++
++    public static ValueAnimator animateSelection(ValueAnimator currentAnimator, float from, float to, ValueAnimator.AnimatorUpdateListener listener) {
++        if (currentAnimator != null) {
++            currentAnimator.cancel();
++        }
++        ValueAnimator animator = ValueAnimator.ofFloat(from, to).setDuration(250);
++        animator.setInterpolator(Easings.easeInOutQuad);
++        animator.addUpdateListener(listener);
++        animator.start();
++        return animator;
++    }
++
+     public static Drawable createFabBackground() {
+         return createFabBackground(false);
+     }
+diff -ruN a/TMessagesProj/src/main/java/com/exteragram/messenger/utils/ChatUtils.java b/TMessagesProj/src/main/java/com/exteragram/messenger/utils/ChatUtils.java
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/utils/ChatUtils.java	2026-12-29 13:37:42.855908610 +0000
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/utils/ChatUtils.java	2026-12-29 13:37:43.317617312 +0000
+@@ -11,7 +11,6 @@
+ 
+ package com.exteragram.messenger.utils;
+ 
+-import android.text.SpannableStringBuilder;
+ import android.text.TextUtils;
+ 
+ import org.telegram.messenger.AndroidUtilities;
+@@ -34,9 +33,11 @@
+ 
+ import java.io.File;
+ import java.util.Locale;
++import java.util.regex.Pattern;
+ 
+ public class ChatUtils {
+-    private static boolean useFallback;
++    private static final Pattern CONTROL_CHARS_PATTERN = Pattern.compile("\\p{C}");
++    private static final Pattern NON_DIGITS_PATTERN = Pattern.compile("\\D+");
+ 
+     public static String getDC(TLRPC.User user) {
+         return getDC(user, null);
+@@ -104,26 +105,24 @@
+     }
+ 
+     public static void searchById(Long userId, SearchCallback callback) {
+-        if (userId == 0) {
++        if (userId == null || userId == 0L || callback == null) {
+             return;
+         }
++        searchById(userId, true, callback);
++    }
++
++    private static void searchById(long userId, boolean allowFallback, SearchCallback callback) {
+         TLRPC.User user = getMessagesController().getUser(userId);
+         if (user != null) {
+-            useFallback = false;
+             callback.run(user);
+         } else {
+             searchUser(userId, true, true, user1 -> {
+                 if (user1 != null && user1.access_hash != 0) {
+-                    useFallback = false;
+                     callback.run(user1);
++                } else if (allowFallback) {
++                    searchById(0x100000000L + userId, false, callback);
+                 } else {
+-                    if (!useFallback) {
+-                        useFallback = true;
+-                        searchById(0x100000000L + userId, callback);
+-                    } else {
+-                        useFallback = false;
+-                        callback.run(null);
+-                    }
++                    callback.run(null);
+                 }
+             });
+         }
+@@ -169,11 +168,14 @@
+                 }
+                 var user1 = new TLRPC.TL_user();
+                 for (String line : lines) {
+-                    line = line.replaceAll("\\p{C}", "").trim();
++                    line = CONTROL_CHARS_PATTERN.matcher(line).replaceAll("").trim();
+                     if (line.startsWith("\uD83C\uDD94")) {
+-                        user1.id = Utilities.parseLong(line.replaceAll("\\D+", "").trim());
++                        user1.id = Utilities.parseLong(NON_DIGITS_PATTERN.matcher(line).replaceAll("").trim());
+                     } else if (line.startsWith("\uD83D\uDCE7")) {
+-                        user1.username = line.substring(line.indexOf('@') + 1).trim();
++                        int atIndex = line.indexOf('@');
++                        if (atIndex >= 0) {
++                            user1.username = line.substring(atIndex + 1).trim();
++                        }
+                     }
+                 }
+                 if (user1.id == 0) {
+@@ -337,15 +339,13 @@
+     }
+ 
+     private static CharSequence getMessageContent(MessageObject messageObject) {
+-        SpannableStringBuilder str = new SpannableStringBuilder();
+         String restrictionReason = MessagesController.getInstance(UserConfig.selectedAccount).getRestrictionReason(messageObject.messageOwner.restriction_reason);
+         if (!TextUtils.isEmpty(restrictionReason)) {
+-            str.append(restrictionReason);
+-        } else if (messageObject.caption != null) {
+-            str.append(messageObject.caption);
+-        } else {
+-            str.append(messageObject.messageText);
++            return restrictionReason;
++        }
++        if (messageObject.caption != null) {
++            return messageObject.caption;
+         }
+-        return str.toString();
++        return messageObject.messageText != null ? messageObject.messageText : "";
+     }
+ }
+diff -ruN a/TMessagesProj/src/main/java/com/exteragram/messenger/utils/SystemUtils.java b/TMessagesProj/src/main/java/com/exteragram/messenger/utils/SystemUtils.java
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/utils/SystemUtils.java	2026-12-29 13:37:42.857328210 +0000
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/utils/SystemUtils.java	2026-12-29 13:37:43.318727482 +0000
+@@ -142,13 +142,21 @@
+     }
+ 
+     public static void addFileToClipboard(File file, Runnable callback) {
++        if (file == null) {
++            return;
++        }
+         try {
+             Context context = ApplicationLoader.applicationContext;
+             ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
++            if (clipboard == null) {
++                return;
++            }
+             Uri uri = FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + ".provider", file);
+             ClipData clip = ClipData.newUri(context.getContentResolver(), "label", uri);
+             clipboard.setPrimaryClip(clip);
+-            callback.run();
++            if (callback != null) {
++                callback.run();
++            }
+         } catch (Exception e) {
+             FileLog.e(e);
+         }
+diff -ruN a/TMessagesProj/src/main/java/com/exteragram/messenger/utils/TranslatorUtils.java b/TMessagesProj/src/main/java/com/exteragram/messenger/utils/TranslatorUtils.java
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/utils/TranslatorUtils.java	2026-12-29 13:37:42.857615790 +0000
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/utils/TranslatorUtils.java	2026-12-29 13:38:06.944110223 +0000
+@@ -12,7 +12,6 @@
+ package com.exteragram.messenger.utils;
+ 
+ import android.net.Uri;
+-import android.text.SpannableStringBuilder;
+ import android.text.TextUtils;
+ 
+ import org.json.JSONArray;
+@@ -26,13 +25,17 @@
+ 
+ import java.io.BufferedReader;
+ import java.io.InputStreamReader;
+-import java.io.Reader;
+ import java.net.HttpURLConnection;
+ import java.net.URI;
+ import java.nio.charset.StandardCharsets;
+ 
+ public class TranslatorUtils {
+ 
++    private static final int HTTP_CONNECT_TIMEOUT_MS = 15000;
++    private static final int HTTP_READ_TIMEOUT_MS = 15000;
++    private static final Object queueLock = new Object();
++    private static volatile boolean queueStarted;
++
+     public static final DispatchQueue translateQueue = new DispatchQueue("translateQueue", false);
+ 
+     public static final String[] deviceModels = {
+@@ -51,6 +54,29 @@
+         return String.format("Mozilla/5.0 (Linux; Android %s; %s) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/%s Mobile Safari/537.36", androidVersion, deviceModel, chromeVersion);
+     }
+ 
++    static String httpGetUtf8(String url) throws Exception {
++        HttpURLConnection connection = (HttpURLConnection) new URI(url).toURL().openConnection();
++        try {
++            connection.setRequestMethod("GET");
++            connection.setConnectTimeout(HTTP_CONNECT_TIMEOUT_MS);
++            connection.setReadTimeout(HTTP_READ_TIMEOUT_MS);
++            connection.setRequestProperty("User-Agent", formatUserAgent());
++            connection.setRequestProperty("Content-Type", "application/json");
++
++            StringBuilder textBuilder = new StringBuilder();
++            char[] buffer = new char[4096];
++            try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
++                int read;
++                while ((read = reader.read(buffer)) != -1) {
++                    textBuilder.append(buffer, 0, read);
++                }
++            }
++            return textBuilder.toString();
++        } finally {
++            connection.disconnect();
++        }
++    }
++
+     public interface OnTranslationSuccess {
+         void run(CharSequence translated);
+     }
+@@ -87,29 +113,28 @@
+         if (TextUtils.isEmpty(text)) {
+             return;
+         }
+-        if (!translateQueue.isAlive()) {
+-            translateQueue.start();
++        if (!queueStarted) {
++            synchronized (queueLock) {
++                if (!queueStarted) {
++                    if (!translateQueue.isAlive()) {
++                        translateQueue.start();
++                    }
++                    queueStarted = true;
++                }
++            }
+         }
++        String safeFromLang = TextUtils.isEmpty(fromLang) ? "auto" : fromLang;
++        String safeToLang = toLang != null ? toLang : "";
+         translateQueue.postRunnable(() -> {
+-            String uri;
+-            HttpURLConnection connection;
+             try {
+-                uri = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=";
+-                uri += fromLang + "&tl=";
+-                uri += Uri.encode(toLang);
+-                uri += "&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=";
+-                uri += Uri.encode(text.toString());
+-                connection = (HttpURLConnection) new URI(uri).toURL().openConnection();
+-                connection.setRequestMethod("GET");
+-                connection.setRequestProperty("User-Agent", formatUserAgent());
+-                connection.setRequestProperty("Content-Type", "application/json");
+-
+-                StringBuilder textBuilder = new StringBuilder();
+-                try (Reader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+-                    int c;
+-                    while ((c = reader.read()) != -1) textBuilder.append((char) c);
+-                }
+-                JSONTokener tokener = new JSONTokener(textBuilder.toString());
++                String uri = "https://translate.googleapis.com/translate_a/single?client=gtx&sl="
++                        + Uri.encode(safeFromLang)
++                        + "&tl=" + Uri.encode(safeToLang)
++                        + "&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q="
++                        + Uri.encode(text.toString());
++
++                String responseBody = httpGetUtf8(uri);
++                JSONTokener tokener = new JSONTokener(responseBody);
+                 JSONArray array = new JSONArray(tokener);
+                 JSONArray array1 = array.getJSONArray(0);
+                 StringBuilder result = new StringBuilder();
+@@ -122,7 +147,7 @@
+                 if (onSuccess != null)
+                     AndroidUtilities.runOnUIThread(() -> onSuccess.run(result.toString()));
+             } catch (Exception e) {
+-                e.printStackTrace();
++                FileLog.e(e);
+                 if (onFail != null)
+                     AndroidUtilities.runOnUIThread(onFail::run);
+             }
+diff -ruN a/TMessagesProj/src/main/java/com/exteragram/messenger/utils/UpdaterUtils.java b/TMessagesProj/src/main/java/com/exteragram/messenger/utils/UpdaterUtils.java
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/utils/UpdaterUtils.java	2026-12-29 13:37:42.857905539 +0000
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/utils/UpdaterUtils.java	2026-12-29 13:37:43.319129612 +0000
+@@ -41,16 +41,12 @@
+ import org.telegram.ui.Components.AlertsCreator;
+ import org.telegram.ui.Components.TypefaceSpan;
+ 
+-import java.io.BufferedReader;
+ import java.io.File;
+-import java.io.InputStreamReader;
+-import java.io.Reader;
+-import java.net.HttpURLConnection;
+-import java.net.URI;
+-import java.nio.charset.StandardCharsets;
+ import java.text.SimpleDateFormat;
+ import java.util.Date;
++import java.util.Locale;
+ import java.util.Objects;
++import java.util.TimeZone;
+ 
+ public class UpdaterUtils {
+ 
+@@ -61,11 +57,11 @@
+     public static String version, changelog, size, uploadDate;
+     public static File otaPath, versionPath, apkFile;
+ 
+-    private static long id = 1L;
++    private static volatile long id = 1L;
+     private static final long updateCheckInterval = 3600000L; // 1 hour
+ 
+-    private static boolean updateDownloaded;
+-    private static boolean checkingForUpdates;
++    private static volatile boolean updateDownloaded;
++    private static volatile boolean checkingForUpdates;
+ 
+     public static void checkDirs() {
+         otaPath = new File(ApplicationLoader.applicationContext.getExternalFilesDir(null), "ota");
+@@ -95,33 +91,27 @@
+     }
+ 
+     public static void checkUpdates(BaseFragment fragment, boolean manual, OnUpdateNotFound onUpdateNotFound, OnUpdateFound onUpdateFound) {
+-
+-        if (checkingForUpdates || id != 1L || (System.currentTimeMillis() - ExteraConfig.updateScheduleTimestamp < updateCheckInterval && !manual))
+-            return;
+-
+-        checkingForUpdates = true;
++        synchronized (UpdaterUtils.class) {
++            if (checkingForUpdates || id != 1L || (System.currentTimeMillis() - ExteraConfig.updateScheduleTimestamp < updateCheckInterval && !manual))
++                return;
++            checkingForUpdates = true;
++        }
+         otaQueue.postRunnable(() -> {
+             ExteraConfig.editor.putLong("lastUpdateCheckTime", ExteraConfig.lastUpdateCheckTime = System.currentTimeMillis()).apply();
+             try {
+-                if (BuildVars.isBetaApp())
+-                    uri = uri.replace("/" + AyuConstants.APP_NAME + "/", "/" + AyuConstants.APP_NAME + "-Beta/");
+-                var connection = (HttpURLConnection) new URI(uri).toURL().openConnection();
+-                connection.setRequestMethod("GET");
+-                connection.setRequestProperty("User-Agent", TranslatorUtils.formatUserAgent());
+-                connection.setRequestProperty("Content-Type", "application/json");
+-
+-                var textBuilder = new StringBuilder();
+-                try (Reader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+-                    int c;
+-                    while ((c = reader.read()) != -1)
+-                        textBuilder.append((char) c);
+-                }
++                String requestUri = BuildVars.isBetaApp()
++                        ? uri.replace("/" + AyuConstants.APP_NAME + "/", "/" + AyuConstants.APP_NAME + "-Beta/")
++                        : uri;
++                String responseBody = TranslatorUtils.httpGetUtf8(requestUri);
+ 
+-                var obj = new JSONObject(textBuilder.toString());
++                var obj = new JSONObject(responseBody);
+                 var arr = obj.getJSONArray("assets");
+ 
+-                if (arr.length() == 0)
++                if (arr.length() == 0) {
++                    if (onUpdateNotFound != null)
++                        AndroidUtilities.runOnUIThread(onUpdateNotFound::run);
+                     return;
++                }
+ 
+                 String link, installedApkType = getInstalledApkType();
+                 String[] supportedTypes = {"arm64-v8a", "armeabi-v7a", "x86", "x86_64", "universal"};
+@@ -140,8 +130,8 @@
+                 }
+                 version = obj.getString("tag_name");
+                 changelog = obj.getString("body");
+-                uploadDate = obj.getString("published_at").replaceAll("[TZ]", " ");
+-                uploadDate = LocaleController.formatDateTime(getMillisFromDate(uploadDate, "yyyy-M-dd hh:mm:ss") / 1000, false);
++                uploadDate = obj.getString("published_at").replace('T', ' ').replace('Z', ' ').trim();
++                uploadDate = LocaleController.formatDateTime(getMillisFromDate(uploadDate, "yyyy-MM-dd HH:mm:ss") / 1000, false);
+                 Update update = new Update(version, changelog, size, downloadURL, uploadDate);
+                 if (update.isNew() && fragment != null) {
+                     checkDirs();
+@@ -156,8 +146,9 @@
+                 }
+             } catch (Exception e) {
+                 FileLog.e(e);
++            } finally {
++                checkingForUpdates = false;
+             }
+-            checkingForUpdates = false;
+         }, 200);
+     }
+ 
+@@ -257,11 +248,11 @@
+ 
+     public static long getMillisFromDate(String d, String format) {
+         @SuppressLint("SimpleDateFormat")
+-        var sdf = new SimpleDateFormat(format);
++        var sdf = new SimpleDateFormat(format, Locale.US);
++        sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
+         try {
+             Date date = sdf.parse(d);
+-            assert date != null;
+-            return date.getTime();
++            return date != null ? date.getTime() : 1L;
+         } catch (Exception ignore) {
+             return 1L;
+         }
+@@ -310,25 +301,44 @@
+     public static class DownloadReceiver extends BroadcastReceiver {
+         @Override
+         public void onReceive(Context context, Intent intent){
++            if (intent == null) {
++                return;
++            }
+             String action = intent.getAction();
+             if (DownloadManager.ACTION_DOWNLOAD_COMPLETE.equals(action)) {
+-                long downloadId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, 1L);
++                long downloadId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L);
++                if (downloadId == -1L || downloadId != id) {
++                    return;
++                }
+                 DownloadManager downloadManager = (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
+-                DownloadManager.Query query = new DownloadManager.Query();
+-                query.setFilterById(downloadId);
+-                Cursor cursor = downloadManager.query(query);
+-                if (cursor.moveToFirst()) {
+-                    int columnIndex = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
+-                    int status = cursor.getInt(columnIndex);
+-                    if (status == DownloadManager.STATUS_SUCCESSFUL) {
+-                        installApk(context, apkFile.getAbsolutePath());
+-                        id = 1L;
+-                        updateDownloaded = false;
+-                    } else {
+-                        // ignore for now
++                if (downloadManager != null) {
++                    DownloadManager.Query query = new DownloadManager.Query();
++                    query.setFilterById(downloadId);
++                    Cursor cursor = null;
++                    try {
++                        cursor = downloadManager.query(query);
++                        if (cursor != null && cursor.moveToFirst()) {
++                            int columnIndex = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
++                            if (columnIndex >= 0) {
++                                int status = cursor.getInt(columnIndex);
++                                if (status == DownloadManager.STATUS_SUCCESSFUL) {
++                                    if (apkFile != null) {
++                                        installApk(context, apkFile.getAbsolutePath());
++                                    }
++                                    id = 1L;
++                                    updateDownloaded = false;
++                                } else if (status == DownloadManager.STATUS_FAILED) {
++                                    id = 1L;
++                                    updateDownloaded = false;
++                                }
++                            }
++                        }
++                    } finally {
++                        if (cursor != null) {
++                            cursor.close();
++                        }
+                     }
+                 }
+-                cursor.close();
+                 try {
+                     context.unregisterReceiver(this);
+                 } catch (IllegalArgumentException ignore) {
+diff -ruN a/TMessagesProj/src/main/java/com/radolyn/ayugram/AyuConfig.java b/TMessagesProj/src/main/java/com/radolyn/ayugram/AyuConfig.java
+--- a/TMessagesProj/src/main/java/com/radolyn/ayugram/AyuConfig.java	2026-12-29 13:37:42.858243019 +0000
++++ b/TMessagesProj/src/main/java/com/radolyn/ayugram/AyuConfig.java	2026-12-29 13:37:43.319341832 +0000
+@@ -12,6 +12,7 @@
+ import android.app.Activity;
+ import android.content.SharedPreferences;
+ import com.google.gson.Gson;
++import com.google.gson.JsonSyntaxException;
+ import org.telegram.messenger.*;
+ 
+ import java.util.ArrayList;
+@@ -19,6 +20,7 @@
+ 
+ public class AyuConfig {
+     private static final Object sync = new Object();
++    private static final Gson GSON = new Gson();
+ 
+     public static SharedPreferences preferences;
+     public static SharedPreferences.Editor editor;
+@@ -132,10 +134,12 @@
+         sendUploadProgress = !enabled;
+         sendOfflinePacketAfterOnline = enabled;
+ 
+-        AyuConfig.editor.putBoolean("sendReadPackets", AyuConfig.sendReadPackets).apply();
+-        AyuConfig.editor.putBoolean("sendOnlinePackets", AyuConfig.sendOnlinePackets).apply();
+-        AyuConfig.editor.putBoolean("sendUploadProgress", AyuConfig.sendUploadProgress).apply();
+-        AyuConfig.editor.putBoolean("sendOfflinePacketAfterOnline", AyuConfig.sendOfflinePacketAfterOnline).apply();
++        preferences.edit()
++                .putBoolean("sendReadPackets", AyuConfig.sendReadPackets)
++                .putBoolean("sendOnlinePackets", AyuConfig.sendOnlinePackets)
++                .putBoolean("sendUploadProgress", AyuConfig.sendUploadProgress)
++                .putBoolean("sendOfflinePacketAfterOnline", AyuConfig.sendOfflinePacketAfterOnline)
++                .apply();
+     }
+ 
+     public static void toggleGhostMode() {
+@@ -148,7 +152,11 @@
+             return false;
+         }
+ 
+-        var user = MessagesController.getInstance(accountId).getUser(Math.abs(dialogId));
++        if (!DialogObject.isUserDialog(dialogId)) {
++            return true;
++        }
++
++        var user = MessagesController.getInstance(accountId).getUser(dialogId);
+         if (user == null) {
+             return true;
+         }
+@@ -186,14 +194,21 @@
+ 
+     public static ArrayList<String> getRegexFilters() {
+         var str = preferences.getString("regexFilters", "[]");
+-        var arr = new Gson().fromJson(str, String[].class);
+-
+-        return new ArrayList<>(Arrays.asList(arr));
++        try {
++            var arr = GSON.fromJson(str, String[].class);
++            if (arr == null) {
++                return new ArrayList<>();
++            }
++            return new ArrayList<>(Arrays.asList(arr));
++        } catch (JsonSyntaxException e) {
++            FileLog.e(e);
++            return new ArrayList<>();
++        }
+     }
+ 
+     private static void saveFilters(ArrayList<String> list) {
+-        var str = new Gson().toJson(list);
+-        editor.putString("regexFilters", str).apply();
++        var str = GSON.toJson(list);
++        preferences.edit().putString("regexFilters", str).apply();
+ 
+         AyuFilter.rebuildCache();
+     }
+@@ -206,12 +221,18 @@
+ 
+     public static void editFilter(int filterIdx, String text) {
+         var list = getRegexFilters();
++        if (filterIdx < 0 || filterIdx >= list.size()) {
++            return;
++        }
+         list.set(filterIdx, text);
+         saveFilters(list);
+     }
+ 
+     public static void removeFilter(int filterIdx) {
+         var list = getRegexFilters();
++        if (filterIdx < 0 || filterIdx >= list.size()) {
++            return;
++        }
+         list.remove(filterIdx);
+         saveFilters(list);
+     }
+diff -ruN a/TMessagesProj/src/main/java/com/radolyn/ayugram/AyuFilter.java b/TMessagesProj/src/main/java/com/radolyn/ayugram/AyuFilter.java
+--- a/TMessagesProj/src/main/java/com/radolyn/ayugram/AyuFilter.java	2026-12-29 13:37:42.858849899 +0000
++++ b/TMessagesProj/src/main/java/com/radolyn/ayugram/AyuFilter.java	2026-12-29 13:37:43.319802272 +0000
+@@ -13,14 +13,20 @@
+ import android.util.LongSparseArray;
+ import android.util.SparseBooleanArray;
+ import com.exteragram.messenger.utils.ChatUtils;
++import org.telegram.messenger.FileLog;
+ import org.telegram.messenger.MessageObject;
+ 
+ import java.util.ArrayList;
+ import java.util.regex.Pattern;
++import java.util.regex.PatternSyntaxException;
+ 
+ public class AyuFilter {
+-    private static ArrayList<Pattern> patterns;
+-    private static LongSparseArray<SparseBooleanArray> filteredCache;
++    private static final int MAX_CACHED_DIALOGS = 128;
++    private static final int MAX_CACHED_MESSAGES_PER_DIALOG = 512;
++
++    private static final Object cacheLock = new Object();
++    private static volatile ArrayList<Pattern> patterns;
++    private static LongSparseArray<SparseBooleanArray> filteredCache = new LongSparseArray<>();
+ 
+     public static void rebuildCache() {
+         var filters = AyuConfig.getRegexFilters();
+@@ -32,11 +38,20 @@
+ 
+         var nextPatterns = new ArrayList<Pattern>(filters.size());
+         for (var filter : filters) {
+-            nextPatterns.add(Pattern.compile(filter, flags));
++            if (TextUtils.isEmpty(filter)) {
++                continue;
++            }
++            try {
++                nextPatterns.add(Pattern.compile(filter, flags));
++            } catch (PatternSyntaxException e) {
++                FileLog.e("Invalid regex filter skipped: " + filter, e);
++            }
+         }
+ 
+-        patterns = nextPatterns;
+-        filteredCache = new LongSparseArray<>();
++        synchronized (cacheLock) {
++            patterns = nextPatterns;
++            filteredCache = new LongSparseArray<>();
++        }
+     }
+ 
+     private static boolean isFiltered(CharSequence text, ArrayList<Pattern> activePatterns) {
+@@ -58,37 +73,51 @@
+             return false;
+         }
+ 
+-        if (patterns == null) {
++        var activePatterns = patterns;
++        if (activePatterns == null) {
+             rebuildCache();
++            activePatterns = patterns;
+         }
+ 
+-        var activePatterns = patterns;
+-        if (activePatterns.isEmpty()) {
++        if (activePatterns == null || activePatterns.isEmpty()) {
+             return false;
+         }
+ 
+         var dialogId = msg.getDialogId();
+         var msgId = msg.getId();
+-        var cached = filteredCache.get(dialogId);
+-        if (cached != null) {
+-            var idx = cached.indexOfKey(msgId);
+-            if (idx >= 0) {
+-                return cached.valueAt(idx);
++        synchronized (cacheLock) {
++            var cached = filteredCache.get(dialogId);
++            if (cached != null) {
++                var idx = cached.indexOfKey(msgId);
++                if (idx >= 0) {
++                    return cached.valueAt(idx);
++                }
+             }
+         }
+ 
+         var res = isFiltered(ChatUtils.getMessageText(msg, group), activePatterns);
+ 
+-        if (cached == null) {
+-            cached = new SparseBooleanArray();
+-            filteredCache.put(dialogId, cached);
+-        }
++        synchronized (cacheLock) {
++            if (patterns != activePatterns) {
++                return res;
++            }
++            var cached = filteredCache.get(dialogId);
++            if (cached == null) {
++                if (filteredCache.size() >= MAX_CACHED_DIALOGS) {
++                    filteredCache.clear();
++                }
++                cached = new SparseBooleanArray();
++                filteredCache.put(dialogId, cached);
++            } else if (cached.size() >= MAX_CACHED_MESSAGES_PER_DIALOG) {
++                cached.clear();
++            }
+ 
+-        cached.put(msgId, res);
++            cached.put(msgId, res);
+ 
+-        if (group != null && group.messages != null && !group.messages.isEmpty()) {
+-            for (int i = 0, size = group.messages.size(); i < size; i++) {
+-                cached.put(group.messages.get(i).getId(), res);
++            if (group != null && group.messages != null && !group.messages.isEmpty()) {
++                for (int i = 0, size = group.messages.size(); i < size; i++) {
++                    cached.put(group.messages.get(i).getId(), res);
++                }
+             }
+         }
+ 
+diff -ruN a/TMessagesProj/src/main/java/com/radolyn/ayugram/AyuForwarder.java b/TMessagesProj/src/main/java/com/radolyn/ayugram/AyuForwarder.java
+--- a/TMessagesProj/src/main/java/com/radolyn/ayugram/AyuForwarder.java	2026-12-29 13:37:42.859067369 +0000
++++ b/TMessagesProj/src/main/java/com/radolyn/ayugram/AyuForwarder.java	2026-12-29 13:37:43.319963832 +0000
+@@ -24,11 +24,17 @@
+ // https://open.spotify.com/track/2qpOzuQGFqTKNn56w7qShx
+ public class AyuForwarder {
+     public static boolean isFullAyuForwardsNeeded(int currentAccount, ArrayList<MessageObject> messages) {
++        if (messages == null || messages.isEmpty() || messages.get(0) == null) {
++            return false;
++        }
+         var dialogId = messages.get(0).getDialogId();
+         return MessagesController.getInstance(currentAccount).isPeerNoForwards(dialogId);
+     }
+ 
+     public static boolean isAyuForwardNeeded(ArrayList<MessageObject> messages) {
++        if (messages == null) {
++            return false;
++        }
+         for (var message : messages) {
+             if (isAyuForwardNeeded(message)) {
+                 return true;
+@@ -43,10 +49,13 @@
+     }
+ 
+     private static boolean isAyuForwardNeeded(MessageObject message) {
+-        return message.messageOwner != null && (isAyuDeleted(message) || message.messageOwner.noforwards || message.messageOwner.ayuNoforwards);
++        return message != null && message.messageOwner != null && (isAyuDeleted(message) || message.messageOwner.noforwards || message.messageOwner.ayuNoforwards);
+     }
+ 
+     public static void intelligentForward(int currentAccount, ArrayList<MessageObject> messages, long peer, boolean forwardFromMyName, boolean hideCaption, boolean notify, int scheduleDate, MessageObject replyToTopMsg) {
++        if (messages == null || messages.isEmpty()) {
++            return;
++        }
+         var batches = new ArrayList<ForwardBatch>();
+ 
+         var currentArray = new ArrayList<MessageObject>();
+@@ -76,6 +85,9 @@
+     }
+ 
+     public static void forwardMessages(int currentAccount, ArrayList<MessageObject> messages, long peer, boolean forwardFromMyName, boolean hideCaption, boolean notify, int scheduleDate, MessageObject replyToTopMsg) {
++        if (messages == null || messages.isEmpty()) {
++            return;
++        }
+         var toBeDownloaded = new ArrayList<MessageObject>();
+ 
+         var groups = new LongSparseArray<Long>();
+@@ -86,6 +98,9 @@
+         var fullNoforwards = isFullAyuForwardsNeeded(currentAccount, messages);
+ 
+         for (var message : messages) {
++            if (message == null || message.messageOwner == null) {
++                continue;
++            }
+             if (fullNoforwards || message.messageOwner.noforwards || message.messageOwner.ayuNoforwards || isAyuDeleted(message)) {
+                 if (AyuUtils.isMediaDownloadable(message, false)) {
+                     toBeDownloaded.add(message);
+@@ -108,6 +123,9 @@
+         }
+ 
+         for (var message : messages) {
++            if (message == null || message.messageOwner == null) {
++                continue;
++            }
+             var textExtracted = ChatUtils.getMessageText(message, null);
+             var text = textExtracted == null ? "" : textExtracted.toString();
+             var mediaDownloadable = AyuUtils.isMediaDownloadable(message, false);
+@@ -158,7 +176,15 @@
+                 );
+             } else if (message.isPhoto()) {
+                 var photo = MessageObject.getPhoto(message.messageOwner);
++                if (photo == null) {
++                    Log.w("Regram", "Skipping photo message with null photo");
++                    continue;
++                }
+                 var newPhoto = mapPhoto(currentAccount, photo, messagePath);
++                if (newPhoto == null) {
++                    Log.w("Regram", "Failed to generate photo sizes for: " + messagePath);
++                    continue;
++                }
+ 
+                 var caption = TextUtils.isEmpty(photo.caption) ? text : photo.caption;
+ 
+@@ -194,7 +220,7 @@
+         newDoc.file_name = doc.file_name;
+         newDoc.file_name_fixed = doc.file_name_fixed;
+         newDoc.date = AccountInstance.getInstance(currentAccount).getConnectionsManager().getCurrentTime();
+-        newDoc.size = (int) messagePath.length();
++        newDoc.size = messagePath.length();
+ 
+         newDoc.attributes = doc.attributes;
+         newDoc.localPath = messagePath.getAbsolutePath();
+@@ -206,6 +232,9 @@
+         var helper = SendMessagesHelper.getInstance(currentAccount);
+ 
+         var newPhoto = helper.generatePhotoSizes(messagePath.getAbsolutePath(), null); // todo: mapPhoto
++        if (newPhoto == null) {
++            return null;
++        }
+         newPhoto.flags = photo.flags;
+         newPhoto.has_stickers = photo.has_stickers;
+         newPhoto.date = AccountInstance.getInstance(currentAccount).getConnectionsManager().getCurrentTime();
+diff -ruN a/TMessagesProj/src/main/java/com/radolyn/ayugram/AyuUtils.java b/TMessagesProj/src/main/java/com/radolyn/ayugram/AyuUtils.java
+--- a/TMessagesProj/src/main/java/com/radolyn/ayugram/AyuUtils.java	2026-12-29 13:37:42.859285589 +0000
++++ b/TMessagesProj/src/main/java/com/radolyn/ayugram/AyuUtils.java	2026-12-29 13:37:43.320142452 +0000
+@@ -29,18 +29,25 @@
+ 
+ public class AyuUtils {
+     public static Pair<Integer, Integer> extractImageSizeFromName(String name) {
++        if (TextUtils.isEmpty(name)) {
++            return null;
++        }
++
+         var start = name.lastIndexOf("#") + 1;
+         if (start == 0) {
+             return null;
+         }
+ 
+         var end = name.lastIndexOf("@");
+-        if (end == -1) {
++        if (end <= start) {
+             return null;
+         }
+ 
+         try {
+             var size = name.substring(start, end).split("x");
++            if (size.length < 2) {
++                return null;
++            }
+             var w = Integer.parseInt(size[0]);
+             var h = Integer.parseInt(size[1]);
+ 
+@@ -87,9 +94,12 @@
+     }
+ 
+     public static int getMinRealId(ArrayList<MessageObject> messages) {
+-        for (int i = messages.size() - 1; i > 0; i--) {
++        if (messages == null) {
++            return Integer.MAX_VALUE;
++        }
++        for (int i = messages.size() - 1; i >= 0; i--) {
+             var message = messages.get(i);
+-            if (message.getId() > 0 && message.isSent()) {
++            if (message != null && message.getId() > 0 && message.isSent()) {
+                 return message.getId();
+             }
+         }
+@@ -108,6 +118,9 @@
+     }
+ 
+     public static CharSequence shortify(CharSequence text, int maxLength) {
++        if (maxLength <= 0) {
++            return "";
++        }
+         if (TextUtils.isEmpty(text) || text.length() <= maxLength) {
+             return text;
+         }
+@@ -121,6 +134,9 @@
+         }
+ 
+         if (!TextUtils.isEmpty(messageObject.messageOwner.message)) {
++            if (messageObject.messageOwner.entities == null) {
++                messageObject.messageOwner.entities = new ArrayList<>();
++            }
+             var entity = new TLRPC.TL_messageEntitySpoiler();
+             entity.offset = 0;
+             entity.length = messageObject.messageOwner.message.length();
+@@ -133,6 +149,9 @@
+     }
+ 
+     public static CharSequence htmlToString(String text) {
++        if (text == null) {
++            return "";
++        }
+         Spannable htmlParsed;
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+             htmlParsed = new SpannableString(Html.fromHtml(text, Html.FROM_HTML_MODE_LEGACY));
+diff -ruN a/TMessagesProj/src/main/java/com/radolyn/ayugram/database/AyuData.java b/TMessagesProj/src/main/java/com/radolyn/ayugram/database/AyuData.java
+--- a/TMessagesProj/src/main/java/com/radolyn/ayugram/database/AyuData.java	2026-12-29 13:37:42.859571829 +0000
++++ b/TMessagesProj/src/main/java/com/radolyn/ayugram/database/AyuData.java	2026-12-29 13:37:43.320308442 +0000
+@@ -16,22 +16,23 @@
+ import org.telegram.messenger.ApplicationLoader;
+ 
+ public class AyuData {
+-    private static AyuDatabase database;
+-    private static EditedMessageDao editedMessageDao;
+-    private static DeletedMessageDao deletedMessageDao;
++    private static volatile AyuDatabase database;
++    private static volatile EditedMessageDao editedMessageDao;
++    private static volatile DeletedMessageDao deletedMessageDao;
+ 
+     static {
+         create();
+     }
+ 
+-    public static void create() {
+-        database = Room.databaseBuilder(ApplicationLoader.applicationContext, AyuDatabase.class, AyuConstants.AYU_DATABASE)
++    public static synchronized void create() {
++        var db = Room.databaseBuilder(ApplicationLoader.applicationContext, AyuDatabase.class, AyuConstants.AYU_DATABASE)
+                 .allowMainThreadQueries()
+                 .fallbackToDestructiveMigration()
+                 .build();
+ 
+-        editedMessageDao = database.editedMessageDao();
+-        deletedMessageDao = database.deletedMessageDao();
++        editedMessageDao = db.editedMessageDao();
++        deletedMessageDao = db.deletedMessageDao();
++        database = db;
+     }
+ 
+     public static AyuDatabase getDatabase() {
+@@ -46,8 +47,11 @@
+         return deletedMessageDao;
+     }
+ 
+-    public static void clean() {
+-        database.close();
++    public static synchronized void clean() {
++        if (database != null) {
++            database.close();
++            database = null;
++        }
+ 
+         ApplicationLoader.applicationContext.deleteDatabase(AyuConstants.AYU_DATABASE);
+     }
+diff -ruN a/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/AyuEasyUtils.java b/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/AyuEasyUtils.java
+--- a/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/AyuEasyUtils.java	2026-12-29 13:37:42.861396229 +0000
++++ b/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/AyuEasyUtils.java	2026-12-29 13:37:43.321706312 +0000
+@@ -18,12 +18,35 @@
+ 
+ public class AyuEasyUtils {
+     public static void loadDocumentsSync(int currentAccount, ArrayList<MessageObject> toBeDownloaded) {
+-        var waiter = new DummyFileLoadWaiter(currentAccount, toBeDownloaded);
++        if (toBeDownloaded == null || toBeDownloaded.isEmpty()) {
++            return;
++        }
++
++        var loadable = new ArrayList<MessageObject>(toBeDownloaded.size());
++        for (var message : toBeDownloaded) {
++            if (message == null || message.messageOwner == null) {
++                continue;
++            }
++            if (message.getDocument() != null) {
++                loadable.add(message);
++            } else {
++                var photo = MessageObject.getPhoto(message.messageOwner);
++                if (photo != null && photo.sizes != null && FileLoader.getClosestPhotoSizeWithSize(photo.sizes, AndroidUtilities.getPhotoSize()) != null) {
++                    loadable.add(message);
++                }
++            }
++        }
++
++        if (loadable.isEmpty()) {
++            return;
++        }
++
++        var waiter = new DummyFileLoadWaiter(currentAccount, loadable);
+         waiter.subscribe();
+ 
+         var fileLoader = FileLoader.getInstance(currentAccount);
+ 
+-        for (var message : toBeDownloaded) {
++        for (var message : loadable) {
+             var doc = message.getDocument();
+             var photo = MessageObject.getPhoto(message.messageOwner);
+ 
+@@ -95,18 +118,23 @@
+     ) {
+         var dialogId = AyuGhostUtils.getDialogId(MessagesController.getInstance(currentAccount).getInputPeer(peer));
+ 
+-        var waitToSend = groupId == 0 || isFinalInGroup;
+-        var sendWaiter = new DummyMessageWaiter(currentAccount);
++        var gid = groupId != null ? groupId : 0L;
++        var waitToSend = gid == 0L || isFinalInGroup;
++        DummyMessageWaiter sendWaiter = null;
+         if (waitToSend) {
++            sendWaiter = new DummyMessageWaiter(currentAccount);
+             sendWaiter.subscribe();
+         }
+ 
+-        var uploadWaiter = new DummyFileUploadWaiter(currentAccount, path);
+-        uploadWaiter.subscribe();
++        DummyFileUploadWaiter uploadWaiter = null;
++        if (gid == 0L) {
++            uploadWaiter = new DummyFileUploadWaiter(currentAccount, path);
++            uploadWaiter.subscribe();
++        }
+ 
+         var helper = SendMessagesHelper.getInstance(currentAccount);
+ 
+-        var params = createParams(groupId, isFinalInGroup);
++        var params = createParams(gid, isFinalInGroup);
+ 
+         AndroidUtilities.runOnUIThread(() -> {
+             helper.sendMessage(SendMessagesHelper.SendMessageParams.of(
+@@ -130,15 +158,15 @@
+             ));
+         });
+ 
+-        if (waitToSend) {
++        if (sendWaiter != null) {
+             sendWaiter.trySetSendingId(dialogId);
+         }
+ 
+-        if (groupId == 0) {
++        if (uploadWaiter != null) {
+             uploadWaiter.await();
+         }
+ 
+-        if (waitToSend) {
++        if (sendWaiter != null) {
+             sendWaiter.await();
+         }
+     }
+@@ -157,23 +185,30 @@
+             boolean isFinalInGroup
+     ) {
+         // why? because.
+-        var bigPhoto = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, AndroidUtilities.getPhotoSize());
+-        var filename = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE) + "/" + bigPhoto.location.volume_id + "_" + bigPhoto.location.local_id + ".jpg";
++        var bigPhoto = photo != null ? FileLoader.getClosestPhotoSizeWithSize(photo.sizes, AndroidUtilities.getPhotoSize()) : null;
++        String filename = (bigPhoto != null && bigPhoto.location != null)
++                ? FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE) + "/" + bigPhoto.location.volume_id + "_" + bigPhoto.location.local_id + ".jpg"
++                : null;
+ 
+         var dialogId = AyuGhostUtils.getDialogId(MessagesController.getInstance(currentAccount).getInputPeer(peer));
+ 
+-        var waitToSend = groupId == 0 || isFinalInGroup;
+-        var sendWaiter = new DummyMessageWaiter(currentAccount);
++        var gid = groupId != null ? groupId : 0L;
++        var waitToSend = gid == 0L || isFinalInGroup;
++        DummyMessageWaiter sendWaiter = null;
+         if (waitToSend) {
++            sendWaiter = new DummyMessageWaiter(currentAccount);
+             sendWaiter.subscribe();
+         }
+ 
+-        var uploadWaiter = new DummyFileUploadWaiter(currentAccount, filename);
+-        uploadWaiter.subscribe();
++        DummyFileUploadWaiter uploadWaiter = null;
++        if (gid == 0L && filename != null) {
++            uploadWaiter = new DummyFileUploadWaiter(currentAccount, filename);
++            uploadWaiter.subscribe();
++        }
+ 
+         var helper = SendMessagesHelper.getInstance(currentAccount);
+ 
+-        var params = createParams(groupId, isFinalInGroup);
++        var params = createParams(gid, isFinalInGroup);
+ 
+         AndroidUtilities.runOnUIThread(() -> {
+             helper.sendMessage(SendMessagesHelper.SendMessageParams.of(
+@@ -196,15 +231,15 @@
+             ));
+         });
+ 
+-        if (waitToSend) {
++        if (sendWaiter != null) {
+             sendWaiter.trySetSendingId(dialogId);
+         }
+ 
+-        if (groupId == 0) {
++        if (uploadWaiter != null) {
+             uploadWaiter.await();
+         }
+ 
+-        if (waitToSend) {
++        if (sendWaiter != null) {
+             sendWaiter.await();
+         }
+     }
+diff -ruN a/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/DummyFileLoadWaiter.java b/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/DummyFileLoadWaiter.java
+--- a/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/DummyFileLoadWaiter.java	2026-12-29 13:37:42.861616559 +0000
++++ b/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/DummyFileLoadWaiter.java	2026-12-29 13:37:43.321888912 +0000
+@@ -11,6 +11,7 @@
+ 
+ import android.text.TextUtils;
+ import android.util.Log;
++import org.telegram.messenger.AndroidUtilities;
+ import org.telegram.messenger.FileLoader;
+ import org.telegram.messenger.MessageObject;
+ import org.telegram.messenger.NotificationCenter;
+@@ -24,33 +25,53 @@
+ 
+     public DummyFileLoadWaiter(int currentAccount, ArrayList<MessageObject> messages) {
+         super(currentAccount);
+-        this.messages = messages;
++        this.messages = messages != null ? new ArrayList<>(messages) : new ArrayList<>();
+ 
+         notifications.add(NotificationCenter.fileLoaded);
+         notifications.add(NotificationCenter.fileLoadFailed);
+     }
+ 
++    private static boolean matchesFilename(String target, String name) {
++        return !TextUtils.isEmpty(target) && (target.equals(name) || target.contains(name) || name.contains(target));
++    }
++
+     private void process(String name) {
+-        for (var message : messages) {
+-            var docName = message.getDocumentName();
+-            var docFilename = FileLoader.getAttachFileName(message.getDocument());
+-
+-            var res = false;
+-            if (!TextUtils.isEmpty(docName) && docName.equals(name)) {
+-                res = true;
+-            } else if (!TextUtils.isEmpty(docFilename) && docFilename.contains(name)) {
+-                res = true;
+-            } else if (!TextUtils.isEmpty(name) && name.contains(docFilename)) {
+-                res = true;
+-            }
++        if (TextUtils.isEmpty(name)) {
++            return;
++        }
+ 
+-            if (res) {
+-                messages.remove(message);
+-                break;
++        boolean done = false;
++        synchronized (messages) {
++            for (int i = 0; i < messages.size(); i++) {
++                var message = messages.get(i);
++                var res = false;
++
++                var doc = message.getDocument();
++                if (doc != null) {
++                    var docName = message.getDocumentName();
++                    var docFilename = FileLoader.getAttachFileName(doc);
++                    res = (!TextUtils.isEmpty(docName) && docName.equals(name)) || matchesFilename(docFilename, name);
++                } else {
++                    var photo = MessageObject.getPhoto(message.messageOwner);
++                    if (photo != null && photo.sizes != null) {
++                        var photoSize = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, AndroidUtilities.getPhotoSize());
++                        if (photoSize != null) {
++                            var photoFilename = FileLoader.getAttachFileName(photoSize);
++                            res = matchesFilename(photoFilename, name);
++                        }
++                    }
++                }
++
++                if (res) {
++                    messages.remove(i);
++                    break;
++                }
+             }
++
++            done = messages.isEmpty();
+         }
+ 
+-        if (messages.isEmpty()) {
++        if (done) {
+             unsubscribe();
+         }
+     }
+diff -ruN a/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/DummyFileUploadWaiter.java b/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/DummyFileUploadWaiter.java
+--- a/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/DummyFileUploadWaiter.java	2026-12-29 13:37:42.861778479 +0000
++++ b/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/DummyFileUploadWaiter.java	2026-12-29 13:37:43.322046721 +0000
+@@ -25,7 +25,10 @@
+     }
+ 
+     private void process(String path) {
+-        if (this.path.contains(path) || (!TextUtils.isEmpty(path) && path.endsWith(this.path))) {
++        if (TextUtils.isEmpty(this.path) || TextUtils.isEmpty(path)) {
++            return;
++        }
++        if (this.path.contains(path) || path.endsWith(this.path)) {
+             unsubscribe();
+         }
+     }
+diff -ruN a/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/DummyMessageWaiter.java b/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/DummyMessageWaiter.java
+--- a/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/DummyMessageWaiter.java	2026-12-29 13:37:42.861922999 +0000
++++ b/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/DummyMessageWaiter.java	2026-12-29 13:37:43.322187121 +0000
+@@ -16,6 +16,7 @@
+ import java.util.ArrayList;
+ 
+ public class DummyMessageWaiter extends EasyWaiter {
++    private final Object lock = new Object();
+     private final ArrayList<Integer> alreadySent;
+     private int sendingId;
+ 
+@@ -51,14 +52,15 @@
+                 Log.w("Regram", "Failed to get sending message id, possibly sent already");
+ 
+                 unsubscribe();
+-                break;
++                return;
+             }
+ 
+             try {
+                 Thread.sleep(25);
+             } catch (InterruptedException e) {
+                 Thread.currentThread().interrupt();
+-                break;
++                unsubscribe();
++                return;
+             }
+         }
+ 
+@@ -70,12 +72,14 @@
+     }
+ 
+     private void setSendingId(int sendingId) {
+-        this.sendingId = sendingId;
++        boolean shouldUnsubscribe;
++        synchronized (lock) {
++            this.sendingId = sendingId;
++            shouldUnsubscribe = alreadySent.contains(sendingId);
++        }
+ 
+-        if (!alreadySent.isEmpty()) {
+-            if (alreadySent.contains(sendingId)) {
+-                unsubscribe();
+-            }
++        if (shouldUnsubscribe) {
++            unsubscribe();
+         }
+     }
+ 
+@@ -84,12 +88,16 @@
+         if (id == NotificationCenter.messageReceivedByAck || id == NotificationCenter.messageReceivedByServer || id == NotificationCenter.messageSendError) {
+             var msgId = (Integer) args[0];
+ 
+-            if (sendingId == 0) {
+-                alreadySent.add(msgId);
+-                return;
++            boolean shouldUnsubscribe = false;
++            synchronized (lock) {
++                if (sendingId == 0) {
++                    alreadySent.add(msgId);
++                } else if (msgId != null && msgId == sendingId) {
++                    shouldUnsubscribe = true;
++                }
+             }
+ 
+-            if (msgId == sendingId) {
++            if (shouldUnsubscribe) {
+                 unsubscribe();
+             }
+         }
+diff -ruN a/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/EasyWaiter.java b/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/EasyWaiter.java
+--- a/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/EasyWaiter.java	2026-12-29 13:37:42.862084749 +0000
++++ b/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/EasyWaiter.java	2026-12-29 13:37:43.322324301 +0000
+@@ -16,6 +16,7 @@
+ 
+ import java.util.ArrayList;
+ import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.atomic.AtomicBoolean;
+ 
+ // music for real coders
+ // https://music.youtube.com/watch?v=Cw_tD7MXeEI
+@@ -25,6 +26,7 @@
+     protected final ArrayList<Integer> notifications;
+     protected final CountDownLatch latch;
+     protected final int currentAccount;
++    private final AtomicBoolean unsubscribed = new AtomicBoolean(false);
+ 
+     public EasyWaiter(int currentAccount) {
+         this.currentAccount = currentAccount;
+@@ -33,56 +35,53 @@
+         latch = new CountDownLatch(1);
+     }
+ 
+-    public void subscribe() {
+-        if (notifications.isEmpty()) {
+-            Log.e("Regram", "saving some hours of debugging just for you <3");
+-            throw new IllegalStateException("NO NOTIFICATIONS SPECIFIED");
+-        }
++    private void updateObservers(boolean add) {
++        Runnable action = () -> {
++            NotificationCenter center = NotificationCenter.getInstance(currentAccount);
++            for (var notification : notifications) {
++                if (add) {
++                    center.addObserver(this, notification);
++                } else {
++                    center.removeObserver(this, notification);
++                }
++            }
++        };
+ 
+         if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) {
+-            var subscribeLatch = new CountDownLatch(1);
++            var syncLatch = new CountDownLatch(1);
+ 
+             AndroidUtilities.runOnUIThread(() -> {
+-                for (var notification : notifications) {
+-                    NotificationCenter.getInstance(currentAccount).addObserver(this, notification);
++                try {
++                    action.run();
++                } finally {
++                    syncLatch.countDown();
+                 }
+-
+-                subscribeLatch.countDown();
+             });
+ 
+             try {
+-                subscribeLatch.await();
++                syncLatch.await();
+             } catch (InterruptedException e) {
++                Thread.currentThread().interrupt();
+                 Log.w("AyuGran", "wtf", e);
+             }
+         } else {
+-            for (var notification : notifications) {
+-                NotificationCenter.getInstance(currentAccount).addObserver(this, notification);
+-            }
++            action.run();
+         }
+     }
+ 
+-    protected void unsubscribe() {
+-        if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) {
+-            var unsubscribeLatch = new CountDownLatch(1);
+-
+-            AndroidUtilities.runOnUIThread(() -> {
+-                for (var notification : notifications) {
+-                    NotificationCenter.getInstance(currentAccount).removeObserver(this, notification);
+-                }
++    public void subscribe() {
++        if (notifications.isEmpty()) {
++            Log.e("Regram", "saving some hours of debugging just for you <3");
++            throw new IllegalStateException("NO NOTIFICATIONS SPECIFIED");
++        }
+ 
+-                unsubscribeLatch.countDown();
+-            });
++        unsubscribed.set(false);
++        updateObservers(true);
++    }
+ 
+-            try {
+-                unsubscribeLatch.await();
+-            } catch (InterruptedException e) {
+-                Log.w("AyuGran", "wtf", e);
+-            }
+-        } else {
+-            for (var notification : notifications) {
+-                NotificationCenter.getInstance(currentAccount).removeObserver(this, notification);
+-            }
++    protected void unsubscribe() {
++        if (unsubscribed.compareAndSet(false, true)) {
++            updateObservers(false);
+         }
+ 
+         latch.countDown();
+@@ -92,6 +91,7 @@
+         try {
+             latch.await();
+         } catch (InterruptedException e) {
++            Thread.currentThread().interrupt();
+             Log.w("AyuGran", "wtf", e);
+         }
+     }
+diff -ruN a/TMessagesProj/src/main/java/com/radolyn/ayugram/messages/AyuMessagesController.java b/TMessagesProj/src/main/java/com/radolyn/ayugram/messages/AyuMessagesController.java
+--- a/TMessagesProj/src/main/java/com/radolyn/ayugram/messages/AyuMessagesController.java	2026-12-29 13:37:42.862594479 +0000
++++ b/TMessagesProj/src/main/java/com/radolyn/ayugram/messages/AyuMessagesController.java	2026-12-29 13:37:43.322703152 +0000
+@@ -38,7 +38,7 @@
+                     Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), AyuConstants.APP_NAME),
+             attachmentsSubfolder
+     );
+-    private static AyuMessagesController instance;
++    private static volatile AyuMessagesController instance;
+     private final EditedMessageDao editedMessageDao;
+     private final DeletedMessageDao deletedMessageDao;
+ 
+@@ -61,10 +61,16 @@
+     }
+ 
+     public static AyuMessagesController getInstance() {
+-        if (instance == null) {
+-            instance = new AyuMessagesController();
++        var localInstance = instance;
++        if (localInstance == null) {
++            synchronized (AyuMessagesController.class) {
++                localInstance = instance;
++                if (localInstance == null) {
++                    instance = localInstance = new AyuMessagesController();
++                }
++            }
+         }
+-        return instance;
++        return localInstance;
+     }
+ 
+     public void onMessageEdited(AyuSavePreferences prefs, TLRPC.Message newMessage) {
+@@ -91,13 +97,18 @@
+         }
+ 
+         var oldMessage = prefs.getMessage();
++        if (oldMessage == null || newMessage == null) {
++            return;
++        }
+ 
+         boolean sameMedia = oldMessage.media == newMessage.media ||
+                 (oldMessage.media != null && newMessage.media != null && oldMessage.media.getClass() == newMessage.media.getClass());
+-        if (oldMessage.media instanceof TLRPC.TL_messageMediaPhoto && newMessage.media instanceof TLRPC.TL_messageMediaPhoto && oldMessage.media.photo != null && newMessage.media.photo != null) {
+-            sameMedia = oldMessage.media.photo.id == newMessage.media.photo.id;
+-        } else if (oldMessage.media instanceof TLRPC.TL_messageMediaDocument && newMessage.media instanceof TLRPC.TL_messageMediaDocument && oldMessage.media.document != null && newMessage.media.document != null) {
+-            sameMedia = oldMessage.media.document.id == newMessage.media.document.id;
++        if (oldMessage.media instanceof TLRPC.TL_messageMediaPhoto && newMessage.media instanceof TLRPC.TL_messageMediaPhoto) {
++            sameMedia = (oldMessage.media.photo == null && newMessage.media.photo == null) ||
++                    (oldMessage.media.photo != null && newMessage.media.photo != null && oldMessage.media.photo.id == newMessage.media.photo.id);
++        } else if (oldMessage.media instanceof TLRPC.TL_messageMediaDocument && newMessage.media instanceof TLRPC.TL_messageMediaDocument) {
++            sameMedia = (oldMessage.media.document == null && newMessage.media.document == null) ||
++                    (oldMessage.media.document != null && newMessage.media.document != null && oldMessage.media.document.id == newMessage.media.document.id);
+         }
+ 
+         if (force) {
+@@ -173,6 +184,9 @@
+     }
+ 
+     private void processDeletedReactions(long fakeMessageId, TLRPC.TL_messageReactions reactions) {
++        if (reactions == null || reactions.results == null) {
++            return;
++        }
+         for (var reaction : reactions.results) {
+             if (reaction.reaction instanceof TLRPC.TL_reactionEmpty) {
+                 continue;
+@@ -225,7 +239,7 @@
+ 
+         deletedMessageDao.delete(userId, dialogId, messageId);
+ 
+-        if (!TextUtils.isEmpty(msg.message.mediaPath)) {
++        if (msg.message != null && !TextUtils.isEmpty(msg.message.mediaPath)) {
+             var p = new File(msg.message.mediaPath);
+             if (p.exists()) {
+                 try {
+@@ -238,10 +252,12 @@
+     }
+ 
+     public void clean() {
+-        AyuData.clean();
+-        AyuData.create();
++        synchronized (AyuMessagesController.class) {
++            AyuData.clean();
++            AyuData.create();
+ 
+-        // force to recreate a database to avoid crash
+-        instance = null;
++            // force to recreate a database to avoid crash
++            instance = null;
++        }
+     }
+ }
+diff -ruN a/TMessagesProj/src/main/java/com/radolyn/ayugram/sync/AyuSyncController.java b/TMessagesProj/src/main/java/com/radolyn/ayugram/sync/AyuSyncController.java
+--- a/TMessagesProj/src/main/java/com/radolyn/ayugram/sync/AyuSyncController.java	2026-12-29 13:37:42.863895889 +0000
++++ b/TMessagesProj/src/main/java/com/radolyn/ayugram/sync/AyuSyncController.java	2026-12-29 13:37:43.323841421 +0000
+@@ -27,10 +27,12 @@
+ import org.telegram.messenger.UserConfig;
+ 
+ import java.io.IOException;
+-import java.util.HashMap;
++import java.util.concurrent.ConcurrentHashMap;
++import java.util.concurrent.TimeUnit;
+ 
+ public class AyuSyncController {
+ 
++    private static final Object stateLock = new Object();
+     private static final DispatchQueue queue = new DispatchQueue("AyuSyncController");
+     private static final Gson GSON = new Gson();
+     private static final Gson GSON_WITH_DATE = new GsonBuilder()
+@@ -40,60 +42,73 @@
+     private static final long MAX_RETRY_DELAY_MS = 60000L;
+     private static long retryDelayMs = INITIAL_RETRY_DELAY_MS;
+     private static final Runnable retryRunnable = AyuSyncController::create;
+-    private static AyuSyncController instance;
+-    private final HashMap<Long, Integer> accounts;
++    private static volatile AyuSyncController instance;
++    private final ConcurrentHashMap<Long, Integer> accounts;
+     private final OkHttpClient client;
+ 
+     public AyuSyncController() {
+-        accounts = new HashMap<>();
++        accounts = new ConcurrentHashMap<>();
+ 
+         var clientBuilder = new OkHttpClient.Builder()
++                .connectTimeout(15, TimeUnit.SECONDS)
++                .readTimeout(30, TimeUnit.SECONDS)
++                .writeTimeout(30, TimeUnit.SECONDS)
+                 .addInterceptor(new AyuInterceptor());
+         client = clientBuilder.build();
+     }
+ 
+     public static void create() {
+-        if (instance != null && !(instance instanceof AyuSyncControllerEmpty)) {
+-            return;
+-        }
++        final AyuSyncController localInstance;
++        synchronized (stateLock) {
++            if (instance != null && !(instance instanceof AyuSyncControllerEmpty)) {
++                return;
++            }
+ 
+-        if (!AyuConfig.syncEnabled) {
+-            AyuSyncWebSocketClient.nullifyInstance();
+-            instance = new AyuSyncControllerEmpty();
+-            return;
+-        }
++            if (!AyuConfig.syncEnabled) {
++                AyuSyncWebSocketClient.nullifyInstance();
++                instance = new AyuSyncControllerEmpty();
++                return;
++            }
+ 
+-        instance = new AyuSyncController();
++            localInstance = new AyuSyncController();
++            instance = localInstance;
++        }
+ 
+         queue.postRunnable(() -> {
+-            instance.loadAccounts();
+-            instance.connect();
++            localInstance.loadAccounts();
++            localInstance.connect();
+         });
+     }
+ 
+     public static AyuSyncController getInstance() {
+-        if (instance == null) {
++        var local = instance;
++        if (local == null) {
+             create();
++            local = instance;
+         }
+ 
+-        return instance;
++        return local;
+     }
+ 
+     public static void nullifyInstance() {
+-        if (instance == null || instance instanceof AyuSyncControllerEmpty) {
+-            return;
+-        }
++        synchronized (stateLock) {
++            if (instance == null || instance instanceof AyuSyncControllerEmpty) {
++                return;
++            }
+ 
+-        AyuSyncWebSocketClient.nullifyInstance();
++            AyuSyncWebSocketClient.nullifyInstance();
+ 
+-        AyuSyncState.setConnectionState(AyuSyncConnectionState.NotRegistered);
++            AyuSyncState.setConnectionState(AyuSyncConnectionState.NotRegistered);
+ 
+-        instance = new AyuSyncControllerEmpty();
++            instance = new AyuSyncControllerEmpty();
++        }
+     }
+ 
+     public static void resetRetryBackoff() {
+-        retryDelayMs = INITIAL_RETRY_DELAY_MS;
+-        queue.cancelRunnable(retryRunnable);
++        synchronized (stateLock) {
++            retryDelayMs = INITIAL_RETRY_DELAY_MS;
++            queue.cancelRunnable(retryRunnable);
++        }
+     }
+ 
+     public static void scheduleReconnect() {
+@@ -101,19 +116,21 @@
+     }
+ 
+     private static void enqueueRetry() {
+-        long delay = retryDelayMs;
+-        retryDelayMs = Math.min(retryDelayMs * 2, MAX_RETRY_DELAY_MS);
+-        queue.cancelRunnable(retryRunnable);
+-        queue.postRunnable(retryRunnable, delay);
++        synchronized (stateLock) {
++            long delay = retryDelayMs;
++            retryDelayMs = Math.min(retryDelayMs * 2, MAX_RETRY_DELAY_MS);
++            queue.cancelRunnable(retryRunnable);
++            queue.postRunnable(retryRunnable, delay);
++        }
+     }
+ 
+     private void loadAccounts() {
+         accounts.clear();
+ 
+         for (int id = 0; id < UserConfig.MAX_ACCOUNT_COUNT; id++) {
+-            var instance = UserConfig.getInstance(id);
+-            if (instance.isClientActivated()) {
+-                accounts.put(instance.getClientUserId(), id);
++            var userConfig = UserConfig.getInstance(id);
++            if (userConfig.isClientActivated()) {
++                accounts.put(userConfig.getClientUserId(), id);
+             }
+         }
+     }
+@@ -195,9 +212,18 @@
+                 .build();
+ 
+         try (var response = client.newCall(request).execute()) {
+-            Log.d("AyuSync", "Get self status: " + response.code());
++            int code = response.code();
++            Log.d("AyuSync", "Get self status: " + code);
++
++            var responseBody = response.body();
++            if (!response.isSuccessful() || responseBody == null) {
++                if (code >= 500 || code == 429) {
++                    enqueueRetry();
++                }
++                return null;
++            }
+ 
+-            return GSON_WITH_DATE.fromJson(response.body().string(), AyuUser.class);
++            return GSON_WITH_DATE.fromJson(responseBody.string(), AyuUser.class);
+         } catch (Exception e) {
+             Log.d("AyuSync", "Failed to get self: " + e.getMessage());
+             enqueueRetry();
+@@ -226,18 +252,27 @@
+                 .post(body)
+                 .build();
+ 
+-        boolean success;
+         try (var response = client.newCall(request).execute()) {
+-            success = response.isSuccessful();
+             Log.d("AyuSync", "Force sync status: " + response.code());
+         } catch (IOException e) {
+-            success = false;
+             Log.d("AyuSync", "Failed to force sync: " + e.getMessage());
+         }
+     }
+ 
+     public void onForceSync(SyncForce req) {
++        if (req == null) {
++            return;
++        }
+         var accountId = accounts.get(req.userId);
++        if (accountId == null) {
++            Log.w("AyuSync", "onForceSync for unknown userId: " + req.userId);
++            return;
++        }
++
++        var ws = AyuSyncWebSocketClient.getInstance();
++        if (ws == null) {
++            return;
++        }
+ 
+         var controller = MessagesController.getInstance(accountId);
+ 
+@@ -266,7 +301,7 @@
+         }
+ 
+         var readEventsMessage = GSON.toJson(readsBatchEvent);
+-        AyuSyncWebSocketClient.getInstance().send(readEventsMessage);
++        ws.send(readEventsMessage);
+ 
+         // ~ sync edits history
+ //        var editedMessageDao = AyuData.getEditedMessageDao();
+@@ -277,22 +312,34 @@
+ //            var edits = editedMessageDao.getForSync(req.userId, req.args.fromDate, page * 50);
+ //
+ //            var editsMessage = new Gson().toJson(edits);
+-//            AyuSyncWebSocketClient.getInstance().send(editsMessage);
++//            ws.send(editsMessage);
+ //        }
+ 
+         var finishEvent = GSON.toJson(new SyncForceFinish());
+-        AyuSyncWebSocketClient.getInstance().send(finishEvent);
++        ws.send(finishEvent);
+     }
+ 
+     public void onBatchSync(JsonObject req) {
+-        for (var event : req.getAsJsonObject("args").get("events").getAsJsonArray()) {
+-            invokeHandler(event.getAsJsonObject());
++        if (req == null || !req.has("args") || !req.get("args").isJsonObject()) {
++            return;
++        }
++        var args = req.getAsJsonObject("args");
++        if (!args.has("events") || !args.get("events").isJsonArray()) {
++            return;
++        }
++        for (var event : args.getAsJsonArray("events")) {
++            if (event != null && event.isJsonObject()) {
++                invokeHandler(event.getAsJsonObject());
++            }
+         }
+     }
+ 
+     public void syncRead(int accountId, long dialogId, int untilId) {
+         var controller = MessagesController.getInstance(accountId);
+         var dialog = controller.getDialog(dialogId);
++        if (dialog == null) {
++            return;
++        }
+         var unread = controller.getDialogUnreadCount(dialog);
+ 
+         var req = new SyncRead();
+@@ -308,16 +355,26 @@
+         var message = GSON.toJson(req);
+ 
+         Log.d("AyuSync", "Sending sync_read: " + message);
+-        AyuSyncWebSocketClient.getInstance().send(message);
++        var ws = AyuSyncWebSocketClient.getInstance();
++        if (ws != null) {
++            ws.send(message);
++        }
+     }
+ 
+     public void onSyncRead(SyncRead req) {
++        if (req == null || req.args == null) {
++            return;
++        }
+         var accountId = accounts.get(req.userId);
++        if (accountId == null) {
++            Log.w("AyuSync", "onSyncRead for unknown userId: " + req.userId);
++            return;
++        }
+ 
+         var controller = MessagesController.getInstance(accountId);
+ 
+         var dialog = controller.getDialog(req.args.dialogId);
+-        if (dialog.unread_count <= req.args.unread) {
++        if (dialog == null || dialog.unread_count <= req.args.unread) {
+             return;
+         }
+ 
+@@ -325,6 +382,9 @@
+     }
+ 
+     public void invokeHandler(JsonObject req) {
++        if (req == null || !req.has("userId") || !req.has("type")) {
++            return;
++        }
+         Log.d("AyuSync", req.toString());
+ 
+         var userId = req.get("userId").getAsLong();
+diff -ruN a/TMessagesProj/src/main/java/com/radolyn/ayugram/sync/AyuSyncState.java b/TMessagesProj/src/main/java/com/radolyn/ayugram/sync/AyuSyncState.java
+--- a/TMessagesProj/src/main/java/com/radolyn/ayugram/sync/AyuSyncState.java	2026-12-29 13:37:42.864208279 +0000
++++ b/TMessagesProj/src/main/java/com/radolyn/ayugram/sync/AyuSyncState.java	2026-12-29 13:37:43.324116321 +0000
+@@ -17,10 +17,10 @@
+ import org.telegram.messenger.R;
+ 
+ public class AyuSyncState {
+-    private static int lastSent;
+-    private static int lastReceived;
+-    private static AyuSyncConnectionState connectionState = AyuSyncConnectionState.NotRegistered;
+-    private static int registerStatusCode;
++    private static volatile int lastSent;
++    private static volatile int lastReceived;
++    private static volatile AyuSyncConnectionState connectionState = AyuSyncConnectionState.NotRegistered;
++    private static volatile int registerStatusCode;
+ 
+     public static int getLastSent() {
+         return lastSent;
+diff -ruN a/TMessagesProj/src/main/java/com/radolyn/ayugram/sync/AyuSyncWebSocketClient.java b/TMessagesProj/src/main/java/com/radolyn/ayugram/sync/AyuSyncWebSocketClient.java
+--- a/TMessagesProj/src/main/java/com/radolyn/ayugram/sync/AyuSyncWebSocketClient.java	2026-12-29 13:37:42.864373979 +0000
++++ b/TMessagesProj/src/main/java/com/radolyn/ayugram/sync/AyuSyncWebSocketClient.java	2026-12-29 13:37:43.324271321 +0000
+@@ -23,13 +23,13 @@
+ public class AyuSyncWebSocketClient extends WebSocketClient {
+ 
+     private static final Gson GSON = new Gson();
+-    private static AyuSyncWebSocketClient instance;
++    private static volatile AyuSyncWebSocketClient instance;
+ 
+     private AyuSyncWebSocketClient(URI uri) {
+         super(uri);
+     }
+ 
+-    public static boolean create() {
++    public static synchronized boolean create() {
+         if (instance != null) {
+             return true;
+         }
+@@ -43,42 +43,50 @@
+ 
+         Log.d("AyuSync", "Creating new WebSocket client");
+ 
+-        instance = new AyuSyncWebSocketClient(url);
++        var client = new AyuSyncWebSocketClient(url);
+ 
+-        instance.setConnectTimeout(5000);
+-        instance.setReadTimeout(60000);
+-        instance.addHeader("X-APP-PACKAGE", AyuUtils.getPackageName());
+-        instance.addHeader("X-DEVICE-IDENTIFIER", AyuUtils.getDeviceIdentifier());
+-        instance.addHeader("Authorization", AyuSyncConfig.getToken());
+-        instance.enableAutomaticReconnection(1500);
+-        instance.connect();
++        client.setConnectTimeout(5000);
++        client.setReadTimeout(60000);
++        client.addHeader("X-APP-PACKAGE", AyuUtils.getPackageName());
++        client.addHeader("X-DEVICE-IDENTIFIER", AyuUtils.getDeviceIdentifier());
++        client.addHeader("Authorization", AyuSyncConfig.getToken());
++        client.enableAutomaticReconnection(1500);
++        instance = client;
++        client.connect();
+ 
+         return true;
+     }
+ 
+     public static AyuSyncWebSocketClient getInstance() {
+-        if (instance == null) {
+-            create();
+-        }
+-
+-        return instance;
+-    }
+-
+-    public static void nullifyInstance() {
+-        if (instance == null) {
++        var local = instance;
++        if (local == null) {
++            synchronized (AyuSyncWebSocketClient.class) {
++                local = instance;
++                if (local == null) {
++                    create();
++                    local = instance;
++                }
++            }
++        }
++
++        return local;
++    }
++
++    public static synchronized void nullifyInstance() {
++        var local = instance;
++        if (local == null) {
+             return;
+         }
++        instance = null;
+ 
+         AyuSyncState.setConnectionState(AyuSyncConnectionState.Disconnected);
+ 
+         try {
+             // crashed once with "java.lang.IllegalStateException: Timer already cancelled."
+-            instance.close(200, 0, "nullified");
++            local.close(200, 0, "nullified");
+         } catch (Exception e) {
+             Log.e("AyuSync", "Error while closing WebSocket", e);
+         }
+-
+-        instance = null;
+     }
+ 
+     @Override
+@@ -106,7 +114,9 @@
+ 
+         try {
+             var response = GSON.fromJson(message, JsonObject.class);
+-            AyuSyncController.getInstance().invokeHandler(response);
++            if (response != null) {
++                AyuSyncController.getInstance().invokeHandler(response);
++            }
+         } catch (Exception e) {
+             Log.e("AyuSync", "Error while invoking handler", e);
+         }
+diff -ruN a/TMessagesProj/src/main/java/com/radolyn/ayugram/utils/AyuGhostUtils.java b/TMessagesProj/src/main/java/com/radolyn/ayugram/utils/AyuGhostUtils.java
+--- a/TMessagesProj/src/main/java/com/radolyn/ayugram/utils/AyuGhostUtils.java	2026-12-29 13:37:42.868130139 +0000
++++ b/TMessagesProj/src/main/java/com/radolyn/ayugram/utils/AyuGhostUtils.java	2026-12-29 13:37:43.327315271 +0000
+@@ -61,6 +61,9 @@
+     }
+ 
+     public static Long getDialogId(TLRPC.InputPeer peer) {
++        if (peer == null) {
++            return 0L;
++        }
+         long dialogId;
+         if (peer.chat_id != 0) {
+             dialogId = -peer.chat_id;
+@@ -74,6 +77,9 @@
+     }
+ 
+     public static Long getDialogId(TLRPC.InputChannel peer) {
++        if (peer == null) {
++            return 0L;
++        }
+         return -peer.channel_id;
+     }
+ 
+diff -ruN a/TMessagesProj/src/main/java/com/radolyn/ayugram/utils/AyuState.java b/TMessagesProj/src/main/java/com/radolyn/ayugram/utils/AyuState.java
+--- a/TMessagesProj/src/main/java/com/radolyn/ayugram/utils/AyuState.java	2026-12-29 13:37:42.868290989 +0000
++++ b/TMessagesProj/src/main/java/com/radolyn/ayugram/utils/AyuState.java	2026-12-29 13:37:43.327472091 +0000
+@@ -21,8 +21,7 @@
+     private static final LongSparseArray<ArrayList<Integer>> deletePermitted = new LongSparseArray<>();
+ 
+     public static void setAllowReadPacket(boolean val, int resetAfter) {
+-        allowReadPacket.val = val;
+-        allowReadPacket.resetAfter = resetAfter;
++        allowReadPacket.set(val, resetAfter);
+     }
+ 
+     public static boolean getAllowReadPacket() {
+@@ -30,8 +29,7 @@
+     }
+ 
+     public static void setAutomaticallyScheduled(boolean val, int resetAfter) {
+-        automaticallyScheduled.val = val;
+-        automaticallyScheduled.resetAfter = resetAfter;
++        automaticallyScheduled.set(val, resetAfter);
+     }
+ 
+     public static boolean getAutomaticallyScheduled() {
+@@ -39,8 +37,7 @@
+     }
+ 
+     public static void setHideSelection(boolean val, int resetAfter) {
+-        hideSelection.val = val;
+-        hideSelection.resetAfter = resetAfter;
++        hideSelection.set(val, resetAfter);
+     }
+ 
+     public static boolean getHideSelection() {
+@@ -48,30 +45,39 @@
+     }
+ 
+     public static void permitDeleteMessage(long dialogId, int messageId) {
+-        var list = deletePermitted.get(dialogId);
+-        if (list == null) {
+-            list = new ArrayList<>();
+-            deletePermitted.put(dialogId, list);
+-        }
++        synchronized (deletePermitted) {
++            var list = deletePermitted.get(dialogId);
++            if (list == null) {
++                list = new ArrayList<>();
++                deletePermitted.put(dialogId, list);
++            }
+ 
+-        list.add(messageId);
++            list.add(messageId);
++        }
+     }
+ 
+     public static boolean isDeletePermitted(long dialogId, int messageId) {
+-        var list = deletePermitted.get(dialogId);
+-        if (list == null) {
+-            return false;
+-        }
++        synchronized (deletePermitted) {
++            var list = deletePermitted.get(dialogId);
++            if (list == null) {
++                return false;
++            }
+ 
+-        return list.contains(messageId);
++            return list.contains(messageId);
++        }
+     }
+ 
+     public static void messageDeleted(long dialogId, int messageId) {
+-        var list = deletePermitted.get(dialogId);
+-        if (list == null) {
+-            return;
++        synchronized (deletePermitted) {
++            var list = deletePermitted.get(dialogId);
++            if (list == null) {
++                return;
++            }
++
++            list.remove((Object) messageId);
++            if (list.isEmpty()) {
++                deletePermitted.remove(dialogId);
++            }
+         }
+-
+-        list.remove((Object) messageId);
+     }
+ }
+diff -ruN a/TMessagesProj/src/main/java/com/radolyn/ayugram/utils/AyuStateVariable.java b/TMessagesProj/src/main/java/com/radolyn/ayugram/utils/AyuStateVariable.java
+--- a/TMessagesProj/src/main/java/com/radolyn/ayugram/utils/AyuStateVariable.java	2026-12-29 13:37:42.868430159 +0000
++++ b/TMessagesProj/src/main/java/com/radolyn/ayugram/utils/AyuStateVariable.java	2026-12-29 13:37:43.327602701 +0000
+@@ -15,17 +15,25 @@
+     public boolean val;
+     public int resetAfter;
+ 
++    public void set(boolean val, int resetAfter) {
++        synchronized (sync) {
++            this.val = val;
++            this.resetAfter = resetAfter;
++        }
++    }
++
+     public boolean process() {
+         synchronized (sync) {
+-            if (resetAfter == -1) {
++            if (resetAfter < 0) {
+                 return val;
+             }
+ 
+-            resetAfter -= 1;
+             var currentVal = val;
+-
+-            if (resetAfter == 0) {
++            if (resetAfter <= 1) {
++                resetAfter = 0;
+                 val = false;
++            } else {
++                resetAfter -= 1;
+             }
+ 
+             return currentVal;
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java b/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java	2026-12-29 13:37:42.872645189 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java	2026-12-29 13:37:43.331007861 +0000
+@@ -4028,17 +4028,19 @@
+         return generateVideoPath(false);
+     }
+ 
+-    private static SimpleDateFormat generatingVideoPathFormat;
++    private static final ThreadLocal<SimpleDateFormat> generatingVideoPathFormat = new ThreadLocal<SimpleDateFormat>() {
++        @Override
++        protected SimpleDateFormat initialValue() {
++            return new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US);
++        }
++    };
+ 
+     public static File generateVideoPath(boolean secretChat) {
+         try {
+             File storageDir = getAlbumDir(secretChat);
+             Date date = new Date();
+             date.setTime(System.currentTimeMillis() + Utilities.random.nextInt(1000) + 1);
+-            if (generatingVideoPathFormat == null) {
+-                generatingVideoPathFormat = new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US);
+-            }
+-            String timeStamp = generatingVideoPathFormat.format(date);
++            String timeStamp = generatingVideoPathFormat.get().format(date);
+             return new File(storageDir, "VID_" + timeStamp + ".mp4");
+         } catch (Exception e) {
+             FileLog.e(e);
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/messenger/ChatsWidgetProvider.java b/TMessagesProj/src/main/java/org/telegram/messenger/ChatsWidgetProvider.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/ChatsWidgetProvider.java	2026-12-29 13:37:42.881313889 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/ChatsWidgetProvider.java	2026-12-29 13:37:43.337906141 +0000
+@@ -41,18 +41,25 @@
+     @Override
+     public void onDeleted(Context context, int[] appWidgetIds) {
+         super.onDeleted(context, appWidgetIds);
++        deleteShortcutWidgets(context, appWidgetIds);
++    }
++
++    static void deleteShortcutWidgets(Context context, int[] appWidgetIds) {
++        if (appWidgetIds == null || appWidgetIds.length == 0) {
++            return;
++        }
+         ApplicationLoader.postInitApplication();
+         SharedPreferences preferences = context.getSharedPreferences("shortcut_widget", Activity.MODE_PRIVATE);
+         SharedPreferences.Editor editor = preferences.edit();
+-        for (int a = 0; a < appWidgetIds.length; a++) {
+-            int accountId = preferences.getInt("account" + appWidgetIds[a], -1);
++        for (int appWidgetId : appWidgetIds) {
++            int accountId = preferences.getInt("account" + appWidgetId, -1);
+             if (accountId >= 0) {
+                 AccountInstance accountInstance = AccountInstance.getInstance(accountId);
+-                accountInstance.getMessagesStorage().clearWidgetDialogs(appWidgetIds[a]);
++                accountInstance.getMessagesStorage().clearWidgetDialogs(appWidgetId);
+             }
+-            editor.remove("account" + appWidgetIds[a]);
+-            editor.remove("type" + appWidgetIds[a]);
+-            editor.remove("deleted" + appWidgetIds[a]);
++            editor.remove("account" + appWidgetId);
++            editor.remove("type" + appWidgetId);
++            editor.remove("deleted" + appWidgetId);
+         }
+         editor.commit();
+     }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/messenger/ContactsWidgetProvider.java b/TMessagesProj/src/main/java/org/telegram/messenger/ContactsWidgetProvider.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/ContactsWidgetProvider.java	2026-12-29 13:37:42.883717169 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/ContactsWidgetProvider.java	2026-12-29 13:37:43.339521141 +0000
+@@ -35,20 +35,7 @@
+     @Override
+     public void onDeleted(Context context, int[] appWidgetIds) {
+         super.onDeleted(context, appWidgetIds);
+-        ApplicationLoader.postInitApplication();
+-        SharedPreferences preferences = context.getSharedPreferences("shortcut_widget", Activity.MODE_PRIVATE);
+-        SharedPreferences.Editor editor = preferences.edit();
+-        for (int a = 0; a < appWidgetIds.length; a++) {
+-            int accountId = preferences.getInt("account" + appWidgetIds[a], -1);
+-            if (accountId >= 0) {
+-                AccountInstance accountInstance = AccountInstance.getInstance(accountId);
+-                accountInstance.getMessagesStorage().clearWidgetDialogs(appWidgetIds[a]);
+-            }
+-            editor.remove("account" + appWidgetIds[a]);
+-            editor.remove("type" + appWidgetIds[a]);
+-            editor.remove("deleted" + appWidgetIds[a]);
+-        }
+-        editor.commit();
++        ChatsWidgetProvider.deleteShortcutWidgets(context, appWidgetIds);
+     }
+ 
+     @Override
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/messenger/Emoji.java b/TMessagesProj/src/main/java/org/telegram/messenger/Emoji.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/Emoji.java	2026-12-29 13:37:42.887807888 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/Emoji.java	2026-12-29 13:37:43.342603491 +0000
+@@ -829,7 +829,7 @@
+             }
+         }
+ 
+-        private static void expandFontMetrics(Paint.FontMetricsInt fm, int minimumHeight) {
++        static void expandFontMetrics(Paint.FontMetricsInt fm, int minimumHeight) {
+             final int currentHeight = fm.descent - fm.ascent;
+             if (minimumHeight <= currentHeight) {
+                 return;
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/messenger/FeedWidgetProvider.java b/TMessagesProj/src/main/java/org/telegram/messenger/FeedWidgetProvider.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/FeedWidgetProvider.java	2026-12-29 13:37:42.891031018 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/FeedWidgetProvider.java	2026-12-29 13:37:43.345008841 +0000
+@@ -31,10 +31,16 @@
+     @Override
+     public void onDeleted(Context context, int[] appWidgetIds) {
+         super.onDeleted(context, appWidgetIds);
+-        for (int a = 0; a < appWidgetIds.length; a++) {
+-            SharedPreferences preferences = context.getSharedPreferences("shortcut_widget", Activity.MODE_PRIVATE);
+-            preferences.edit().remove("account" + appWidgetIds[a]).remove("dialogId" + appWidgetIds[a]).commit();
++        if (appWidgetIds == null || appWidgetIds.length == 0) {
++            return;
+         }
++        SharedPreferences preferences = context.getSharedPreferences("shortcut_widget", Activity.MODE_PRIVATE);
++        SharedPreferences.Editor editor = preferences.edit();
++        for (int appWidgetId : appWidgetIds) {
++            editor.remove("account" + appWidgetId);
++            editor.remove("dialogId" + appWidgetId);
++        }
++        editor.commit();
+     }
+ 
+     public static void updateWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/messenger/FileLoader.java b/TMessagesProj/src/main/java/org/telegram/messenger/FileLoader.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/FileLoader.java	2026-12-29 13:37:42.893057588 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/FileLoader.java	2026-12-29 13:37:43.346494141 +0000
+@@ -8,6 +8,8 @@
+ 
+ package org.telegram.messenger;
+ 
++import java.util.concurrent.atomic.AtomicReferenceArray;
++
+ import android.text.TextUtils;
+ import android.util.SparseArray;
+ 
+@@ -230,15 +232,16 @@
+     private int lastReferenceId;
+     private final ConcurrentHashMap<Integer, Object> parentObjectReferences = new ConcurrentHashMap<>();
+ 
+-    private static final FileLoader[] Instance = new FileLoader[UserConfig.MAX_ACCOUNT_COUNT];
++    private static final AtomicReferenceArray<FileLoader> Instance = new AtomicReferenceArray<>(UserConfig.MAX_ACCOUNT_COUNT);
+ 
+     public static FileLoader getInstance(int num) {
+-        FileLoader localInstance = Instance[num];
++        FileLoader localInstance = Instance.get(num);
+         if (localInstance == null) {
+             synchronized (FileLoader.class) {
+-                localInstance = Instance[num];
++                localInstance = Instance.get(num);
+                 if (localInstance == null) {
+-                    Instance[num] = localInstance = new FileLoader(num);
++                    localInstance = new FileLoader(num);
++                    Instance.set(num, localInstance);
+                 }
+             }
+         }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/messenger/FilePathDatabase.java b/TMessagesProj/src/main/java/org/telegram/messenger/FilePathDatabase.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/FilePathDatabase.java	2026-12-29 13:37:42.894072738 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/FilePathDatabase.java	2026-12-29 13:37:43.347445841 +0000
+@@ -22,7 +22,7 @@
+ 
+     public final static int FLAG_LOCALLY_CREATED = 1; //file is locally created, skip file size check in FileLoader
+ 
+-    private DispatchQueue2 dispatchQueue;
++    private volatile DispatchQueue2 dispatchQueue;
+     private final int currentAccount;
+ 
+     private SQLiteDatabase database;
+@@ -607,8 +607,9 @@
+         if (dispatchQueue == null) {
+             synchronized (this) {
+                 if (dispatchQueue == null) {
+-                    dispatchQueue = new DispatchQueue2("files_database_queue_" + currentAccount);
+-                    dispatchQueue.setPriority(Thread.MAX_PRIORITY);
++                    DispatchQueue2 queue = new DispatchQueue2("files_database_queue_" + currentAccount);
++                    queue.setPriority(Thread.MAX_PRIORITY);
++                    dispatchQueue = queue;
+                 }
+             }
+         }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java	2026-12-29 13:37:42.908689697 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java	2026-12-29 13:37:43.359256910 +0000
+@@ -3306,6 +3306,20 @@
+         currentAspectRatioFrameLayout.addView(roundFrameView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+     }
+ 
++    private void updateAspectRatioFrameLayout(int width, int height, int unappliedRotationDegrees, float pixelWidthHeightRatio) {
++        currentAspectRatioFrameLayoutRotation = unappliedRotationDegrees;
++        if (unappliedRotationDegrees == 90 || unappliedRotationDegrees == 270) {
++            int temp = width;
++            width = height;
++            height = temp;
++        }
++        currentAspectRatioFrameLayoutRatio = height == 0 ? 1 : (width * pixelWidthHeightRatio) / height;
++
++        if (currentAspectRatioFrameLayout != null) {
++            currentAspectRatioFrameLayout.setAspectRatio(currentAspectRatioFrameLayoutRatio, currentAspectRatioFrameLayoutRotation);
++        }
++    }
++
+     private void hideRoundFrame() {
+         if (roundFrameView != null) {
+             AndroidUtilities.removeFromParent(roundFrameView);
+@@ -3513,17 +3527,7 @@
+ 
+             @Override
+             public void onVideoSizeChanged(int width, int height, int unappliedRotationDegrees, float pixelWidthHeightRatio) {
+-                currentAspectRatioFrameLayoutRotation = unappliedRotationDegrees;
+-                if (unappliedRotationDegrees == 90 || unappliedRotationDegrees == 270) {
+-                    int temp = width;
+-                    width = height;
+-                    height = temp;
+-                }
+-                currentAspectRatioFrameLayoutRatio = height == 0 ? 1 : (width * pixelWidthHeightRatio) / height;
+-
+-                if (currentAspectRatioFrameLayout != null) {
+-                    currentAspectRatioFrameLayout.setAspectRatio(currentAspectRatioFrameLayoutRatio, currentAspectRatioFrameLayoutRotation);
+-                }
++                updateAspectRatioFrameLayout(width, height, unappliedRotationDegrees, pixelWidthHeightRatio);
+             }
+ 
+             @Override
+@@ -3820,17 +3824,7 @@
+ 
+                 @Override
+                 public void onVideoSizeChanged(int width, int height, int unappliedRotationDegrees, float pixelWidthHeightRatio) {
+-                    currentAspectRatioFrameLayoutRotation = unappliedRotationDegrees;
+-                    if (unappliedRotationDegrees == 90 || unappliedRotationDegrees == 270) {
+-                        int temp = width;
+-                        width = height;
+-                        height = temp;
+-                    }
+-                    currentAspectRatioFrameLayoutRatio = height == 0 ? 1 : (width * pixelWidthHeightRatio) / height;
+-
+-                    if (currentAspectRatioFrameLayout != null) {
+-                        currentAspectRatioFrameLayout.setAspectRatio(currentAspectRatioFrameLayoutRatio, currentAspectRatioFrameLayoutRotation);
+-                    }
++                    updateAspectRatioFrameLayout(width, height, unappliedRotationDegrees, pixelWidthHeightRatio);
+                 }
+ 
+                 @Override
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/messenger/RichMessageLayout.java b/TMessagesProj/src/main/java/org/telegram/messenger/RichMessageLayout.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/RichMessageLayout.java	2026-12-29 13:37:42.935092647 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/RichMessageLayout.java	2026-12-29 13:37:43.382736039 +0000
+@@ -5808,25 +5808,11 @@
+                 fm.descent = originalDescent;
+                 fm.bottom = originalBottom;
+                 fm.leading = originalLeading;
+-                expandFontMetrics(fm, minimumLineHeight);
++                Emoji.EmojiSpan.expandFontMetrics(fm, minimumLineHeight);
+             }
+             return button.width + (button.link ? 0 : (dp(MARGIN_HORIZONTAL) * 2));
+         }
+ 
+-        private static void expandFontMetrics(Paint.FontMetricsInt fm, int minimumHeight) {
+-            final int currentHeight = fm.descent - fm.ascent;
+-            if (minimumHeight <= currentHeight) {
+-                return;
+-            }
+-            final int extra = minimumHeight - currentHeight;
+-            final int above = (extra + 1) / 2;
+-            final int below = extra - above;
+-            fm.ascent -= above;
+-            fm.descent += below;
+-            fm.top = Math.min(fm.top, fm.ascent);
+-            fm.bottom = Math.max(fm.bottom, fm.descent);
+-        }
+-
+         @Override
+         public void draw(@NonNull Canvas canvas, CharSequence text, int start, int end, float x, int top, int y, int bottom, @NonNull Paint paint) {
+             boolean centerEmojiInLineBox = false;
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/messenger/UserObject.java b/TMessagesProj/src/main/java/org/telegram/messenger/UserObject.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/UserObject.java	2026-12-29 13:37:42.946688726 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/UserObject.java	2026-12-29 13:37:43.393297239 +0000
+@@ -246,30 +246,24 @@
+         return 0;
+     }
+ 
+-    public static TL_account.RequirementToContact getRequirementToContact(TLRPC.User user) {
+-        if (user == null) return null;
+-        if (user.send_paid_messages_stars != 0) {
++    private static TL_account.RequirementToContact buildRequirementToContact(long sendPaidMessagesStars, boolean contactRequirePremium) {
++        if (sendPaidMessagesStars != 0) {
+             final TL_account.requirementToContactPaidMessages r = new TL_account.requirementToContactPaidMessages();
+-            r.stars_amount = user.send_paid_messages_stars;
++            r.stars_amount = sendPaidMessagesStars;
+             return r;
+-        } else if (user.contact_require_premium) {
++        } else if (contactRequirePremium) {
+             return new TL_account.requirementToContactPremium();
+         } else {
+             return null;
+         }
+     }
+ 
++    public static TL_account.RequirementToContact getRequirementToContact(TLRPC.User user) {
++        return user == null ? null : buildRequirementToContact(user.send_paid_messages_stars, user.contact_require_premium);
++    }
++
+     public static TL_account.RequirementToContact getRequirementToContact(TLRPC.UserFull user) {
+-        if (user == null) return null;
+-        if (user.send_paid_messages_stars != 0) {
+-            final TL_account.requirementToContactPaidMessages r = new TL_account.requirementToContactPaidMessages();
+-            r.stars_amount = user.send_paid_messages_stars;
+-            return r;
+-        } else if (user.contact_require_premium) {
+-            return new TL_account.requirementToContactPremium();
+-        } else {
+-            return null;
+-        }
++        return user == null ? null : buildRequirementToContact(user.send_paid_messages_stars, user.contact_require_premium);
+     }
+ 
+     public static boolean eq(TL_account.RequirementToContact a, TL_account.RequirementToContact b) {
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/messenger/camera/CameraSession.java b/TMessagesProj/src/main/java/org/telegram/messenger/camera/CameraSession.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/camera/CameraSession.java	2026-12-29 13:37:42.955844606 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/camera/CameraSession.java	2026-12-29 13:37:43.401851069 +0000
+@@ -8,6 +8,8 @@
+ 
+ package org.telegram.messenger.camera;
+ 
++import org.telegram.messenger.voip.OrientationHelper;
++
+ import android.app.Activity;
+ import android.content.Context;
+ import android.content.SharedPreferences;
+@@ -86,7 +88,7 @@
+                 if (orientationEventListener == null || !initied || orientation == ORIENTATION_UNKNOWN) {
+                     return;
+                 }
+-                jpegOrientation = roundOrientation(orientation, jpegOrientation);
++                jpegOrientation = OrientationHelper.roundOrientation(orientation, jpegOrientation);
+                 WindowManager mgr = (WindowManager) ApplicationLoader.applicationContext.getSystemService(Context.WINDOW_SERVICE);
+                 int rotation = mgr.getDefaultDisplay().getRotation();
+                 if (lastOrientation != jpegOrientation || rotation != lastDisplayOrientation) {
+@@ -113,21 +115,6 @@
+         }
+     }
+ 
+-    private int roundOrientation(int orientation, int orientationHistory) {
+-        boolean changeOrientation;
+-        if (orientationHistory == OrientationEventListener.ORIENTATION_UNKNOWN) {
+-            changeOrientation = true;
+-        } else {
+-            int dist = Math.abs(orientation - orientationHistory);
+-            dist = Math.min(dist, 360 - dist);
+-            changeOrientation = (dist >= 45 + ORIENTATION_HYSTERESIS);
+-        }
+-        if (changeOrientation) {
+-            return ((orientation + 45) / 90 * 90) % 360;
+-        }
+-        return orientationHistory;
+-    }
+-
+     public void setOptimizeForBarcode(boolean value) {
+         optimizeForBarcode = value;
+         configurePhotoCamera();
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/messenger/simbinding/SimBindController.java b/TMessagesProj/src/main/java/org/telegram/messenger/simbinding/SimBindController.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/simbinding/SimBindController.java	2026-12-29 13:37:42.960946055 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/simbinding/SimBindController.java	2026-12-29 13:37:43.407017628 +0000
+@@ -1,5 +1,7 @@
+ package org.telegram.messenger.simbinding;
+ 
++import java.util.concurrent.atomic.AtomicReferenceArray;
++
+ import android.content.BroadcastReceiver;
+ import android.content.Context;
+ import android.content.Intent;
+@@ -35,15 +37,16 @@
+ 
+     private static final long SIM_DEBOUNCE_MS = 5_000;
+ 
+-    private static final SimBindController[] Instance = new SimBindController[UserConfig.MAX_ACCOUNT_COUNT];
++    private static final AtomicReferenceArray<SimBindController> Instance = new AtomicReferenceArray<>(UserConfig.MAX_ACCOUNT_COUNT);
+ 
+     public static SimBindController getInstance(int num) {
+-        SimBindController local = Instance[num];
++        SimBindController local = Instance.get(num);
+         if (local == null) {
+             synchronized (SimBindController.class) {
+-                local = Instance[num];
++                local = Instance.get(num);
+                 if (local == null) {
+-                    Instance[num] = local = new SimBindController(num);
++                    local = new SimBindController(num);
++                    Instance.set(num, local);
+                 }
+             }
+         }
+@@ -310,7 +313,7 @@
+     private static void dispatchSimEvent() {
+         Utilities.stageQueue.postRunnable(() -> {
+             for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+-                final SimBindController c = Instance[a];
++                final SimBindController c = Instance.get(a);
+                 if (c != null) {
+                     c.onSimEvent();
+                 }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/messenger/video/TextureRenderer.java b/TMessagesProj/src/main/java/org/telegram/messenger/video/TextureRenderer.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/video/TextureRenderer.java	2026-12-29 13:37:42.977612085 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/video/TextureRenderer.java	2026-12-29 13:37:43.423533718 +0000
+@@ -280,9 +280,47 @@
+     }
+ 
+     private boolean firstFrame = true;
+-    Path path;
+-    Paint xRefPaint;
+-    Paint textColorPaint;
++    private final RoundRadiusDrawer roundRadiusDrawer = new RoundRadiusDrawer();
++
++    static final class RoundRadiusDrawer {
++        private Path path;
++        private Paint xRefPaint;
++        private Paint textColorPaint;
++        private final RectF rect = new RectF();
++
++        void apply(VideoEditedInfo.MediaEntity entity, Bitmap stickerBitmap, int color) {
++            if (stickerBitmap == null || entity == null || entity.roundRadius == 0 && color == 0) {
++                return;
++            }
++            if (entity.roundRadiusCanvas == null) {
++                entity.roundRadiusCanvas = new Canvas(stickerBitmap);
++            }
++            if (entity.roundRadius != 0) {
++                if (path == null) {
++                    path = new Path();
++                }
++                if (xRefPaint == null) {
++                    xRefPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++                    xRefPaint.setColor(0xff000000);
++                    xRefPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
++                }
++                float rad = Math.min(stickerBitmap.getWidth(), stickerBitmap.getHeight()) * entity.roundRadius;
++                path.rewind();
++                rect.set(0, 0, stickerBitmap.getWidth(), stickerBitmap.getHeight());
++                path.addRoundRect(rect, rad, rad, Path.Direction.CCW);
++                path.toggleInverseFillType();
++                entity.roundRadiusCanvas.drawPath(path, xRefPaint);
++            }
++            if (color != 0) {
++                if (textColorPaint == null) {
++                    textColorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++                    textColorPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
++                }
++                textColorPaint.setColor(color);
++                entity.roundRadiusCanvas.drawRect(0, 0, stickerBitmap.getWidth(), stickerBitmap.getHeight(), textColorPaint);
++            }
++        }
++    }
+ 
+     private final MediaController.CropState cropState;
+     private int[] blurTexture;
+@@ -915,36 +953,7 @@
+     }
+ 
+     private void applyRoundRadius(VideoEditedInfo.MediaEntity entity, Bitmap stickerBitmap, int color) {
+-        if (stickerBitmap == null || entity == null || entity.roundRadius == 0 && color == 0) {
+-            return;
+-        }
+-        if (entity.roundRadiusCanvas == null) {
+-            entity.roundRadiusCanvas = new Canvas(stickerBitmap);
+-        }
+-        if (entity.roundRadius != 0) {
+-            if (path == null) {
+-                path = new Path();
+-            }
+-            if (xRefPaint == null) {
+-                xRefPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+-                xRefPaint.setColor(0xff000000);
+-                xRefPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
+-            }
+-            float rad = Math.min(stickerBitmap.getWidth(), stickerBitmap.getHeight()) * entity.roundRadius;
+-            path.rewind();
+-            RectF rect = new RectF(0, 0, stickerBitmap.getWidth(), stickerBitmap.getHeight());
+-            path.addRoundRect(rect, rad, rad, Path.Direction.CCW);
+-            path.toggleInverseFillType();
+-            entity.roundRadiusCanvas.drawPath(path, xRefPaint);
+-        }
+-        if (color != 0) {
+-            if (textColorPaint == null) {
+-                textColorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+-                textColorPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
+-            }
+-            textColorPaint.setColor(color);
+-            entity.roundRadiusCanvas.drawRect(0, 0, stickerBitmap.getWidth(), stickerBitmap.getHeight(), textColorPaint);
+-        }
++        roundRadiusDrawer.apply(entity, stickerBitmap, color);
+     }
+ 
+     private void drawTexture(boolean bind, int texture) {
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/messenger/video/WebmEncoder.java b/TMessagesProj/src/main/java/org/telegram/messenger/video/WebmEncoder.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/video/WebmEncoder.java	2026-12-29 13:37:42.979239225 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/video/WebmEncoder.java	2026-12-29 13:37:43.425283948 +0000
+@@ -443,40 +443,10 @@
+             entity.matrix.postRotate((float) (-entity.rotation / Math.PI * 180), (entity.x + entity.width / 2f) * W, (entity.y + entity.height / 2f) * H);
+         }
+ 
+-        Path path;
+-        Paint xRefPaint;
+-        Paint textColorPaint;
++        private final TextureRenderer.RoundRadiusDrawer roundRadiusDrawer = new TextureRenderer.RoundRadiusDrawer();
++
+         private void applyRoundRadius(VideoEditedInfo.MediaEntity entity, Bitmap stickerBitmap, int color) {
+-            if (stickerBitmap == null || entity == null || entity.roundRadius == 0 && color == 0) {
+-                return;
+-            }
+-            if (entity.roundRadiusCanvas == null) {
+-                entity.roundRadiusCanvas = new Canvas(stickerBitmap);
+-            }
+-            if (entity.roundRadius != 0) {
+-                if (path == null) {
+-                    path = new Path();
+-                }
+-                if (xRefPaint == null) {
+-                    xRefPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+-                    xRefPaint.setColor(0xff000000);
+-                    xRefPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
+-                }
+-                float rad = Math.min(stickerBitmap.getWidth(), stickerBitmap.getHeight()) * entity.roundRadius;
+-                path.rewind();
+-                RectF rect = new RectF(0, 0, stickerBitmap.getWidth(), stickerBitmap.getHeight());
+-                path.addRoundRect(rect, rad, rad, Path.Direction.CCW);
+-                path.toggleInverseFillType();
+-                entity.roundRadiusCanvas.drawPath(path, xRefPaint);
+-            }
+-            if (color != 0) {
+-                if (textColorPaint == null) {
+-                    textColorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+-                    textColorPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
+-                }
+-                textColorPaint.setColor(color);
+-                entity.roundRadiusCanvas.drawRect(0, 0, stickerBitmap.getWidth(), stickerBitmap.getHeight(), textColorPaint);
+-            }
++            roundRadiusDrawer.apply(entity, stickerBitmap, color);
+         }
+     }
+ 
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/messenger/voip/OrientationHelper.java b/TMessagesProj/src/main/java/org/telegram/messenger/voip/OrientationHelper.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/voip/OrientationHelper.java	2026-12-29 13:37:42.984324714 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/voip/OrientationHelper.java	2026-12-29 13:37:43.429989748 +0000
+@@ -14,7 +14,7 @@
+     public static volatile int cameraRotation;
+     public static volatile int cameraOrientation;
+ 
+-    private int roundOrientation(int orientation, int orientationHistory) {
++    public static int roundOrientation(int orientation, int orientationHistory) {
+         boolean changeOrientation;
+         if (orientationHistory == OrientationEventListener.ORIENTATION_UNKNOWN) {
+             changeOrientation = true;
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java b/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
+--- a/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java	2026-12-29 13:37:42.990893064 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java	2026-12-29 13:37:43.436267907 +0000
+@@ -1,5 +1,7 @@
+ package org.telegram.tgnet;
+ 
++import java.util.concurrent.atomic.AtomicReferenceArray;
++
+ import android.annotation.SuppressLint;
+ import android.app.Activity;
+ import android.content.Context;
+@@ -209,14 +211,15 @@
+ 
+     private static int lastClassGuid = 1;
+     
+-    private static final ConnectionsManager[] Instance = new ConnectionsManager[UserConfig.MAX_ACCOUNT_COUNT];
++    private static final AtomicReferenceArray<ConnectionsManager> Instance = new AtomicReferenceArray<>(UserConfig.MAX_ACCOUNT_COUNT);
+     public static ConnectionsManager getInstance(int num) {
+-        ConnectionsManager localInstance = Instance[num];
++        ConnectionsManager localInstance = Instance.get(num);
+         if (localInstance == null) {
+             synchronized (ConnectionsManager.class) {
+-                localInstance = Instance[num];
++                localInstance = Instance.get(num);
+                 if (localInstance == null) {
+-                    Instance[num] = localInstance = new ConnectionsManager(num);
++                    localInstance = new ConnectionsManager(num);
++                    Instance.set(num, localInstance);
+                 }
+             }
+         }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoOverlayRenderer.java b/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoOverlayRenderer.java
+--- a/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoOverlayRenderer.java	2026-12-29 13:37:43.023733773 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoOverlayRenderer.java	2026-12-29 13:37:43.471344216 +0000
+@@ -1411,7 +1411,7 @@
+         }
+     }
+ 
+-    private static int createShader(int type, @NonNull String source) {
++    static int createShader(int type, @NonNull String source) {
+         int shader = GLES20.glCreateShader(type);
+         GLES20.glShaderSource(shader, source);
+         GLES20.glCompileShader(shader);
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoTranscoder.java b/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoTranscoder.java
+--- a/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoTranscoder.java	2026-12-29 13:37:43.024910693 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoTranscoder.java	2026-12-29 13:37:43.472488546 +0000
+@@ -434,8 +434,14 @@
+         }
+ 
+         private static int createProgram() {
+-            int vertex = compileShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER);
+-            int fragment = compileShader(GLES20.GL_FRAGMENT_SHADER, FRAGMENT_SHADER);
++            int vertex = RoundVideoOverlayRenderer.createShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER);
++            int fragment;
++            try {
++                fragment = RoundVideoOverlayRenderer.createShader(GLES20.GL_FRAGMENT_SHADER, FRAGMENT_SHADER);
++            } catch (RuntimeException e) {
++                GLES20.glDeleteShader(vertex);
++                throw e;
++            }
+             int program = GLES20.glCreateProgram();
+             GLES20.glAttachShader(program, vertex);
+             GLES20.glAttachShader(program, fragment);
+@@ -451,19 +457,5 @@
+             }
+             return program;
+         }
+-
+-        private static int compileShader(int type, @NonNull String source) {
+-            int shader = GLES20.glCreateShader(type);
+-            GLES20.glShaderSource(shader, source);
+-            GLES20.glCompileShader(shader);
+-            int[] status = new int[1];
+-            GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, status, 0);
+-            if (status[0] == 0) {
+-                String log = GLES20.glGetShaderInfoLog(shader);
+-                GLES20.glDeleteShader(shader);
+-                throw new IllegalStateException("Unable to compile shader: " + log);
+-            }
+-            return shader;
+-        }
+     }
+ }

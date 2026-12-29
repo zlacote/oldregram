@@ -1,0 +1,2249 @@
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/AvatarConstructorFragment.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/AvatarConstructorFragment.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/AvatarConstructorFragment.java	2026-12-29 13:56:25.869490492 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/AvatarConstructorFragment.java	2026-12-29 14:00:29.886248444 +0000
+@@ -1413,7 +1413,7 @@
+             } else if (isCustom) {
+                 if (backgroundGradient == null) {
+                     if (addIcon == null) {
+-                        addIcon = ContextCompat.getDrawable(getContext(), R.drawable.msg_filled_plus);
++                        addIcon = ContextCompat.getDrawable(getContext(), R.drawable.msg_filled_plus).mutate();
+                         addIcon.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_chat_emojiSearchIcon), PorterDuff.Mode.MULTIPLY));
+                     }
+                     addIcon.setBounds(
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/BackupImageView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/BackupImageView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/BackupImageView.java	2026-12-29 13:56:25.871412162 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/BackupImageView.java	2026-12-29 14:00:29.886457734 +0000
+@@ -239,6 +239,7 @@
+     public void setImageResource(int resId, int color) {
+         Drawable drawable = getResources().getDrawable(resId);
+         if (drawable != null) {
++            drawable = drawable.mutate();
+             drawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
+         }
+         imageReceiver.setImageBitmap(drawable);
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/BitmapSectionsItemDecoration.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/BitmapSectionsItemDecoration.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/BitmapSectionsItemDecoration.java	2026-12-29 13:56:25.872410842 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/BitmapSectionsItemDecoration.java	2026-12-29 14:00:29.895565674 +0000
+@@ -320,21 +320,25 @@
+         opaqueIntervals[opaqueIntervalsCount++] = to;
+     }
+ 
+-    private void sortOpaqueIntervals() {
+-        for (int i = 2; i < opaqueIntervalsCount; i += 2) {
+-            final float from = opaqueIntervals[i];
+-            final float to = opaqueIntervals[i + 1];
++    static void sortOpaqueIntervals(float[] intervals, int count) {
++        for (int i = 2; i < count; i += 2) {
++            final float from = intervals[i];
++            final float to = intervals[i + 1];
+             int j = i - 2;
+-            while (j >= 0 && opaqueIntervals[j] > from) {
+-                opaqueIntervals[j + 2] = opaqueIntervals[j];
+-                opaqueIntervals[j + 3] = opaqueIntervals[j + 1];
++            while (j >= 0 && intervals[j] > from) {
++                intervals[j + 2] = intervals[j];
++                intervals[j + 3] = intervals[j + 1];
+                 j -= 2;
+             }
+-            opaqueIntervals[j + 2] = from;
+-            opaqueIntervals[j + 3] = to;
++            intervals[j + 2] = from;
++            intervals[j + 3] = to;
+         }
+     }
+ 
++    private void sortOpaqueIntervals() {
++        sortOpaqueIntervals(opaqueIntervals, opaqueIntervalsCount);
++    }
++
+     private void drawSectionsBackgrounds(Canvas canvas) {
+         if (parent.isAnimating()) drawAnimatingSectionsBackgrounds(canvas);
+         else drawStableSectionsBackgrounds(canvas);
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/BlobDrawable.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/BlobDrawable.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/BlobDrawable.java	2026-12-29 13:56:25.872767012 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/BlobDrawable.java	2026-12-29 14:00:29.896584014 +0000
+@@ -202,18 +202,23 @@
+         }
+     }
+ 
+-    public void updateAmplitude(long dt) {
+-        if (animateToAmplitude != amplitude) {
+-            amplitude += animateAmplitudeDiff * dt;
+-            if (animateAmplitudeDiff > 0) {
+-                if (amplitude > animateToAmplitude) {
+-                    amplitude = animateToAmplitude;
++    static float stepAmplitude(float current, float target, float diff, long dt) {
++        if (target != current) {
++            current += diff * dt;
++            if (diff > 0) {
++                if (current > target) {
++                    current = target;
+                 }
+             } else {
+-                if (amplitude < animateToAmplitude) {
+-                    amplitude = animateToAmplitude;
++                if (current < target) {
++                    current = target;
+                 }
+             }
+         }
++        return current;
++    }
++
++    public void updateAmplitude(long dt) {
++        amplitude = stepAmplitude(amplitude, animateToAmplitude, animateAmplitudeDiff, dt);
+     }
+ }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/CapsuleBlobDrawable.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/CapsuleBlobDrawable.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/CapsuleBlobDrawable.java	2026-12-29 13:56:25.877561432 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/CapsuleBlobDrawable.java	2026-12-29 14:00:29.896807864 +0000
+@@ -617,18 +617,7 @@
+     }
+ 
+     private void updateAmplitude(long dt) {
+-        if (animateToAmplitude != amplitude) {
+-            amplitude += animateAmplitudeDiff * dt;
+-            if (animateAmplitudeDiff > 0) {
+-                if (amplitude > animateToAmplitude) {
+-                    amplitude = animateToAmplitude;
+-                }
+-            } else {
+-                if (amplitude < animateToAmplitude) {
+-                    amplitude = animateToAmplitude;
+-                }
+-            }
+-        }
++        amplitude = BlobDrawable.stepAmplitude(amplitude, animateToAmplitude, animateAmplitudeDiff, dt);
+     }
+ 
+     private int mAlpha = 255;
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java	2026-12-29 13:56:25.883389842 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java	2026-12-29 13:59:08.733528163 +0000
+@@ -8004,17 +8004,17 @@
+         private void editPhoto(Uri uri, String mime) {
+             final File file = AndroidUtilities.generatePicturePath(parentFragment != null && parentFragment.isSecretChat(), MimeTypeMap.getSingleton().getExtensionFromMimeType(mime));
+             Utilities.globalQueue.postRunnable(() -> {
+-                try {
+-                    InputStream in = getContext().getContentResolver().openInputStream(uri);
+-                    FileOutputStream fos = new FileOutputStream(file);
+-                    byte[] buffer = new byte[1024];
+-                    int lengthRead;
+-                    while ((lengthRead = in.read(buffer)) > 0) {
+-                        fos.write(buffer, 0, lengthRead);
+-                        fos.flush();
++                try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
++                    if (in == null) {
++                        return;
++                    }
++                    try (FileOutputStream fos = new FileOutputStream(file)) {
++                        byte[] buffer = new byte[8 * 1024];
++                        int lengthRead;
++                        while ((lengthRead = in.read(buffer)) > 0) {
++                            fos.write(buffer, 0, lengthRead);
++                        }
+                     }
+-                    in.close();
+-                    fos.close();
+                     MediaController.PhotoEntry photoEntry = new MediaController.PhotoEntry(0, -1, 0, file.getAbsolutePath(), 0, false, 0, 0, 0);
+                     ArrayList<Object> entries = new ArrayList<>();
+                     entries.add(photoEntry);
+@@ -8022,7 +8022,7 @@
+                         openPhotoViewerForEdit(entries, file);
+                     });
+                 } catch (Throwable e) {
+-                    e.printStackTrace();
++                    FileLog.e(e);
+                 }
+             });
+         }
+@@ -19550,7 +19550,7 @@
+ 
+                 if (ephemeralFactor > 0) {
+                     if (ephemeralOutlineDrawable == null) {
+-                        ephemeralOutlineDrawable = getContext().getResources().getDrawable(R.drawable.send_outline);
++                        ephemeralOutlineDrawable = getContext().getResources().getDrawable(R.drawable.send_outline).mutate();
+                     }
+                     ephemeralOutlineDrawable.setColorFilter(backgroundPaint.getColor(), PorterDuff.Mode.MULTIPLY);
+                     DrawableUtils.setBounds(ephemeralOutlineDrawable, bCX, bCY, Gravity.CENTER);
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlert.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlert.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlert.java	2026-12-29 13:56:25.886385531 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlert.java	2026-12-29 13:59:08.735142372 +0000
+@@ -2436,8 +2436,8 @@
+                 h = (int) (h * scale);
+             }
+             Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+-            try {
+-                b.compress(Bitmap.CompressFormat.WEBP, 100, new FileOutputStream(file));
++            try (FileOutputStream fos = new FileOutputStream(file)) {
++                b.compress(Bitmap.CompressFormat.WEBP, 100, fos);
+             } catch (Throwable e) {
+                 FileLog.e(e);
+             }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertLocationLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertLocationLayout.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertLocationLayout.java	2026-12-29 13:56:25.889637971 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertLocationLayout.java	2026-12-29 14:00:29.883974754 +0000
+@@ -92,6 +92,7 @@
+ import java.util.regex.Pattern;
+ 
+ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLayout implements Theme.Colorable, NotificationCenter.NotificationCenterDelegate {
++    private static final Pattern VIDEO_LOCATION_PATTERN = Pattern.compile("([+\\-][0-9.]+)([+\\-][0-9.]+)");
+ 
+     private ImageView locationButton;
+     private ActionBarMenuItem mapTypeButton;
+@@ -1694,21 +1695,28 @@
+                     try {
+                         if (isVideo) {
+                             MediaMetadataRetriever mediaMetadataRetriever = new MediaMetadataRetriever();
+-                            mediaMetadataRetriever.setDataSource(file.getAbsolutePath());
+-                            String location = mediaMetadataRetriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION);
+-                            if (location != null) {
+-                                Matcher m = Pattern.compile("([+\\-][0-9.]+)([+\\-][0-9.]+)").matcher(location);
+-                                if (m.find() && m.groupCount() == 2) {
+-                                    String latstr = m.group(1);
+-                                    String lonstr = m.group(2);
+-                                    try {
+-                                        double lat = Double.parseDouble(latstr);
+-                                        double lon = Double.parseDouble(lonstr);
+-                                        AndroidUtilities.runOnUIThread(() -> resetMapPosition(lat, lon));
+-                                        reset = false;
+-                                    } catch (NumberFormatException ignored) {
++                            try {
++                                mediaMetadataRetriever.setDataSource(file.getAbsolutePath());
++                                String location = mediaMetadataRetriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION);
++                                if (location != null) {
++                                    Matcher m = VIDEO_LOCATION_PATTERN.matcher(location);
++                                    if (m.find() && m.groupCount() == 2) {
++                                        String latstr = m.group(1);
++                                        String lonstr = m.group(2);
++                                        try {
++                                            double lat = Double.parseDouble(latstr);
++                                            double lon = Double.parseDouble(lonstr);
++                                            AndroidUtilities.runOnUIThread(() -> resetMapPosition(lat, lon));
++                                            reset = false;
++                                        } catch (NumberFormatException ignored) {
++                                        }
+                                     }
+                                 }
++                            } finally {
++                                try {
++                                    mediaMetadataRetriever.release();
++                                } catch (Exception ignored) {
++                                }
+                             }
+                         } else {
+                             ExifInterface ei = new ExifInterface(file.getAbsolutePath());
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPhotoLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPhotoLayout.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPhotoLayout.java	2026-12-29 13:56:25.890923811 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPhotoLayout.java	2026-12-29 13:59:08.736451262 +0000
+@@ -1644,16 +1644,11 @@
+             try {
+                 file.createNewFile();
+ 
+-                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+-                bitmap.compress(Bitmap.CompressFormat.PNG, 0, bos);
+-                byte[] bitmapdata = bos.toByteArray();
+-
+-                FileOutputStream fos = new FileOutputStream(file);
+-                fos.write(bitmapdata);
+-                fos.flush();
+-                fos.close();
++                try (FileOutputStream fos = new FileOutputStream(file)) {
++                    bitmap.compress(Bitmap.CompressFormat.PNG, 0, fos);
++                }
+             } catch (IOException e) {
+-                e.printStackTrace();
++                FileLog.e(e);
+             }
+ 
+             float scale = AvatarConstructorFragment.STICKER_DEFAULT_SCALE;
+@@ -1684,16 +1679,11 @@
+             try {
+                 thumb.createNewFile();
+ 
+-                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+-                bitmap.compress(Bitmap.CompressFormat.PNG, 0, bos);
+-                byte[] bitmapdata = bos.toByteArray();
+-
+-                FileOutputStream fos = new FileOutputStream(thumb);
+-                fos.write(bitmapdata);
+-                fos.flush();
+-                fos.close();
++                try (FileOutputStream fos = new FileOutputStream(thumb)) {
++                    bitmap.compress(Bitmap.CompressFormat.PNG, 0, fos);
++                }
+             } catch (IOException e) {
+-                e.printStackTrace();
++                FileLog.e(e);
+             }
+ 
+             MediaController.PhotoEntry photoEntry;
+@@ -2985,10 +2975,11 @@
+                     }
+                     Utilities.blurBitmap(lastBitmap, 7);
+                     File file = new File(ApplicationLoader.getFilesDirFixed(), "cthumb.jpg");
+-                    FileOutputStream stream = new FileOutputStream(file);
+-                    lastBitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
+-                    lastBitmap.recycle();
+-                    stream.close();
++                    try (FileOutputStream stream = new FileOutputStream(file)) {
++                        lastBitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
++                    } finally {
++                        lastBitmap.recycle();
++                    }
+                 }
+             }
+         } catch (Throwable ignore) {
+@@ -3077,11 +3068,12 @@
+             final Bitmap bitmap = SendMessagesHelper.createVideoThumbnail(videoPath, MediaStore.Video.Thumbnails.MINI_KIND);
+             String fileName = Integer.MIN_VALUE + "_" + SharedConfig.getLastLocalId() + ".jpg";
+             final File cacheFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), fileName);
+-            try {
+-                FileOutputStream stream = new FileOutputStream(cacheFile);
+-                bitmap.compress(Bitmap.CompressFormat.JPEG, 55, stream);
+-            } catch (Throwable e) {
+-                FileLog.e(e);
++            if (bitmap != null) {
++                try (FileOutputStream stream = new FileOutputStream(cacheFile)) {
++                    bitmap.compress(Bitmap.CompressFormat.JPEG, 55, stream);
++                } catch (Throwable e) {
++                    FileLog.e(e);
++                }
+             }
+             SharedConfig.saveConfig();
+ 
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPollLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPollLayout.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPollLayout.java	2026-12-29 13:56:25.892361511 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPollLayout.java	2026-12-29 14:00:29.886828164 +0000
+@@ -2063,8 +2063,8 @@
+                         checkDurationInfoRow(textCell, false);
+                     } else {
+                         textCell.setColors(-1, Theme.key_telegram_color_text);
+-                        Drawable drawable1 = mContext.getResources().getDrawable(R.drawable.poll_add_circle);
+-                        Drawable drawable2 = mContext.getResources().getDrawable(R.drawable.poll_add_plus);
++                        Drawable drawable1 = mContext.getResources().getDrawable(R.drawable.poll_add_circle).mutate();
++                        Drawable drawable2 = mContext.getResources().getDrawable(R.drawable.poll_add_plus).mutate();
+                         drawable1.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_switchTrackChecked), PorterDuff.Mode.MULTIPLY));
+                         drawable2.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_checkboxCheck), PorterDuff.Mode.MULTIPLY));
+                         addOptionCircleDrawable = drawable1;
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatThemeBottomSheet.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatThemeBottomSheet.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatThemeBottomSheet.java	2026-12-29 13:56:25.894919101 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatThemeBottomSheet.java	2026-12-29 14:01:31.151424253 +0000
+@@ -1468,8 +1468,12 @@
+                             File currentWallpaperPath = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), Utilities.random.nextInt() + ".jpg");
+                             Point screenSize = AndroidUtilities.getRealScreenSize();
+                             Bitmap bitmap = ImageLoader.loadBitmap(path, null, screenSize.x, screenSize.y, true);
+-                            FileOutputStream stream = new FileOutputStream(currentWallpaperPath);
+-                            bitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
++                            if (bitmap == null) {
++                                return;
++                            }
++                            try (FileOutputStream stream = new FileOutputStream(currentWallpaperPath)) {
++                                bitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
++                            }
+ 
+                             ThemePreviewActivity themePreviewActivity = new ThemePreviewActivity(new WallpapersListActivity.FileWallpaper("", currentWallpaperPath, currentWallpaperPath), bitmap) {
+                                 @Override
+@@ -1561,8 +1565,12 @@
+                             File currentWallpaperPath = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), Utilities.random.nextInt() + ".jpg");
+                             Point screenSize = AndroidUtilities.getRealScreenSize();
+                             Bitmap bitmap = ImageLoader.loadBitmap(path, null, screenSize.x, screenSize.y, true);
+-                            FileOutputStream stream = new FileOutputStream(currentWallpaperPath);
+-                            bitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
++                            if (bitmap == null) {
++                                return;
++                            }
++                            try (FileOutputStream stream = new FileOutputStream(currentWallpaperPath)) {
++                                bitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
++                            }
+ 
+                             ThemePreviewActivity themePreviewActivity = new ThemePreviewActivity(new WallpapersListActivity.FileWallpaper("", currentWallpaperPath, currentWallpaperPath), bitmap) {
+                                 @Override
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/CheckBox2.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/CheckBox2.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/CheckBox2.java	2026-12-29 13:56:25.895339741 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/CheckBox2.java	2026-12-29 14:00:29.887994674 +0000
+@@ -107,6 +107,8 @@
+         checkBoxBase.setBounds(0, 0, right - left, bottom - top);
+     }
+ 
++    private Paint iconStrokePaint;
++
+     @Override
+     protected void onDraw(Canvas canvas) {
+         if (iconDrawable != null) {
+@@ -114,11 +116,13 @@
+             int cy = getMeasuredHeight() >> 1;
+             iconDrawable.setBounds(cx - iconDrawable.getIntrinsicWidth() / 2, cy - iconDrawable.getIntrinsicHeight() / 2, cx + iconDrawable.getIntrinsicWidth() / 2, cy + iconDrawable.getIntrinsicHeight() / 2);
+             iconDrawable.draw(canvas);
+-            Paint paint = new Paint();
+-            paint.setStyle(Paint.Style.STROKE);
+-            paint.setStrokeWidth(AndroidUtilities.dp(1.2f));
+-            paint.setColor(Theme.getColor(Theme.key_switch2Track));
+-            canvas.drawCircle(cx, cy, cx - AndroidUtilities.dp(1.5f), paint);
++            if (iconStrokePaint == null) {
++                iconStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++                iconStrokePaint.setStyle(Paint.Style.STROKE);
++                iconStrokePaint.setStrokeWidth(AndroidUtilities.dp(1.2f));
++            }
++            iconStrokePaint.setColor(Theme.getColor(Theme.key_switch2Track));
++            canvas.drawCircle(cx, cy, cx - AndroidUtilities.dp(1.5f), iconStrokePaint);
+         } else {
+             checkBoxBase.draw(canvas);
+         }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/Crop/CropView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Crop/CropView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Crop/CropView.java	2026-12-29 13:56:25.902566981 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Crop/CropView.java	2026-12-29 13:59:08.737153322 +0000
+@@ -1060,9 +1060,9 @@
+             matrix.postScale(scale, scale);
+             matrix.postTranslate(canvasBitmap.getWidth() / 2, canvasBitmap.getHeight() / 2);
+             canvas.drawBitmap(b, matrix, new Paint(Paint.FILTER_BITMAP_FLAG));
+-            FileOutputStream stream = new FileOutputStream(new File(path));
+-            canvasBitmap.compress(format, 87, stream);
+-            stream.close();
++            try (FileOutputStream stream = new FileOutputStream(new File(path))) {
++                canvasBitmap.compress(format, 87, stream);
++            }
+ 
+             if (entities != null && !entities.isEmpty()) {
+                 float[] point = new float[4];
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/DialogsBotsAdapter.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/DialogsBotsAdapter.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/DialogsBotsAdapter.java	2026-12-29 13:56:25.904807741 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/DialogsBotsAdapter.java	2026-12-29 14:00:29.889733014 +0000
+@@ -40,6 +40,7 @@
+ import java.util.regex.Pattern;
+ 
+ public class DialogsBotsAdapter extends UniversalAdapter {
++    private static final Pattern USERNAME_PATTERN = Pattern.compile("@([a-zA-Z0-9_-]+)");
+ 
+     private final Context context;
+     private final int currentAccount;
+@@ -74,7 +75,7 @@
+                     alert[0].dismiss();
+                 }
+             }));
+-            Matcher m = Pattern.compile("@([a-zA-Z0-9_-]+)").matcher(text);
++            Matcher m = USERNAME_PATTERN.matcher(text);
+             while (m.find()) {
+                 final String username = m.group(1);
+                 text.setSpan(new ClickableSpan() {
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/FilterTabsView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/FilterTabsView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/FilterTabsView.java	2026-12-29 13:56:25.915390130 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/FilterTabsView.java	2026-12-29 14:00:29.888559804 +0000
+@@ -361,7 +361,11 @@
+                     textPaint.setColor(ColorUtils.blendARGB(color1, color2, animationValue));
+                 }
+             }
+-            emojiColorFilter = new PorterDuffColorFilter(textPaint.getColor(), PorterDuff.Mode.SRC_IN);
++            int emojiColor = textPaint.getColor();
++            if (emojiColorFilter == null || emojiColorFilterColor != emojiColor) {
++                emojiColorFilterColor = emojiColor;
++                emojiColorFilter = new PorterDuffColorFilter(emojiColor, PorterDuff.Mode.SRC_IN);
++            }
+ 
+             float counterWidth;
+             int countWidth;
+@@ -789,6 +793,7 @@
+     private final Paint deletePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+     private final Paint counterPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+     private ColorFilter emojiColorFilter = new PorterDuffColorFilter(0, PorterDuff.Mode.SRC_IN);
++    private int emojiColorFilterColor;
+ 
+     private final ArrayList<Tab> tabs = new ArrayList<>();
+ 
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/Forum/ForumUtilities.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Forum/ForumUtilities.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Forum/ForumUtilities.java	2026-12-29 13:56:25.919008850 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Forum/ForumUtilities.java	2026-12-29 14:00:29.896009744 +0000
+@@ -78,22 +78,21 @@
+         return chat != null ? chat.title : null;
+     }
+ 
+-    public static void setMonoForumAvatar(int currentAccount, TLRPC.Chat chat, AvatarDrawable avatarDrawable, BackupImageView imageView) {
++    private static TLRPC.Chat resolveMonoForumAvatarChat(int currentAccount, TLRPC.Chat chat, AvatarDrawable avatarDrawable) {
+         TLRPC.Chat mfChat = null;
+         if (ChatObject.isMonoForum(chat)) {
+             mfChat = MessagesController.getInstance(currentAccount).getChat(chat.linked_monoforum_id);
+         }
+         avatarDrawable.setInfo(currentAccount, mfChat != null ? mfChat : chat);
+-        imageView.setForUserOrChat(mfChat, avatarDrawable);
++        return mfChat;
++    }
++
++    public static void setMonoForumAvatar(int currentAccount, TLRPC.Chat chat, AvatarDrawable avatarDrawable, BackupImageView imageView) {
++        imageView.setForUserOrChat(resolveMonoForumAvatarChat(currentAccount, chat, avatarDrawable), avatarDrawable);
+     }
+ 
+     public static void setMonoForumAvatar(int currentAccount, TLRPC.Chat chat, AvatarDrawable avatarDrawable, ImageReceiver imageView) {
+-        TLRPC.Chat mfChat = null;
+-        if (ChatObject.isMonoForum(chat)) {
+-            mfChat = MessagesController.getInstance(currentAccount).getChat(chat.linked_monoforum_id);
+-        }
+-        avatarDrawable.setInfo(currentAccount, mfChat != null ? mfChat : chat);
+-        imageView.setForUserOrChat(mfChat, avatarDrawable);
++        imageView.setForUserOrChat(resolveMonoForumAvatarChat(currentAccount, chat, avatarDrawable), avatarDrawable);
+     }
+ 
+ 
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/InviteLinkBottomSheet.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/InviteLinkBottomSheet.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/InviteLinkBottomSheet.java	2026-12-29 13:56:25.929367620 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/InviteLinkBottomSheet.java	2026-12-29 14:00:29.887201314 +0000
+@@ -1362,7 +1362,7 @@
+         }
+         topView.addView(imageView, LayoutHelper.createFrame(100, 100, Gravity.CENTER));
+ 
+-        Drawable starBg = context.getResources().getDrawable(R.drawable.star_small_outline);
++        Drawable starBg = context.getResources().getDrawable(R.drawable.star_small_outline).mutate();
+         starBg.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_dialogBackground, resourcesProvider), PorterDuff.Mode.SRC_IN));
+         Drawable starFg = context.getResources().getDrawable(R.drawable.star_small_inner);
+ 
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Slice.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Slice.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Slice.java	2026-12-29 13:56:25.949843989 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Slice.java	2026-12-29 14:01:31.151707083 +0000
+@@ -44,34 +44,32 @@
+     }
+ 
+     private void storeData(ByteBuffer data) {
+-        try {
++        final Deflater deflater = new Deflater(Deflater.BEST_SPEED, true);
++        try (FileOutputStream fos = new FileOutputStream(file)) {
+             final byte[] input = data.array();
+-            FileOutputStream fos = new FileOutputStream(file);
+-
+-            final Deflater deflater = new Deflater(Deflater.BEST_SPEED, true);
+             deflater.setInput(input, data.arrayOffset(), data.remaining());
+             deflater.finish();
+ 
+-            byte[] buf = new byte[1024];
++            byte[] buf = new byte[4096];
+             while (!deflater.finished()) {
+                 int byteCount = deflater.deflate(buf);
+-                fos.write(buf, 0, byteCount);
++                if (byteCount > 0) {
++                    fos.write(buf, 0, byteCount);
++                }
+             }
+-            deflater.end();
+-
+-            fos.close();
+         } catch (Exception e) {
+             FileLog.e(e);
++        } finally {
++            deflater.end();
+         }
+     }
+ 
+     public ByteBuffer getData() {
+-        try {
+-            byte[] input = new byte[1024];
+-            byte[] output = new byte[1024];
+-            FileInputStream fin = new FileInputStream(file);
+-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+-            Inflater inflater = new Inflater(true);
++        Inflater inflater = new Inflater(true);
++        try (FileInputStream fin = new FileInputStream(file);
++             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
++            byte[] input = new byte[4096];
++            byte[] output = new byte[4096];
+ 
+             while (true) {
+                 int numRead = fin.read(input);
+@@ -87,19 +85,18 @@
+                 if (inflater.finished()) {
+                     break;
+                 } else if (inflater.needsInput()) {
++                    if (numRead == -1) {
++                        break;
++                    }
+                     continue;
+                 }
+             }
+ 
+-            inflater.end();
+-            ByteBuffer result = ByteBuffer.wrap(bos.toByteArray(), 0, bos.size());
+-
+-            bos.close();
+-            fin.close();
+-
+-            return result;
++            return ByteBuffer.wrap(bos.toByteArray(), 0, bos.size());
+         } catch (Exception e) {
+             FileLog.e(e);
++        } finally {
++            inflater.end();
+         }
+ 
+         return null;
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/EntityView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/EntityView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/EntityView.java	2026-12-29 13:56:25.951961839 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/EntityView.java	2026-12-29 14:00:29.892829754 +0000
+@@ -1,5 +1,9 @@
+ package org.telegram.ui.Components.Paint.Views;
+ 
++import android.graphics.RectF;
++
++import android.graphics.Path;
++
+ import static org.telegram.messenger.AndroidUtilities.dp;
+ 
+ import android.animation.Animator;
+@@ -722,6 +726,19 @@
+         updateSelectionView();
+     }
+ 
++    protected RectOld getDefaultSelectionBounds(int extraDp) {
++        ViewGroup parentView = (ViewGroup) getParent();
++        if (parentView == null) {
++            return new RectOld();
++        }
++        float scale = parentView.getScaleX();
++        float width = getMeasuredWidth() * getScale() + AndroidUtilities.dp(extraDp) / scale;
++        float height = getMeasuredHeight() * getScale() + AndroidUtilities.dp(extraDp) / scale;
++        float left = (getPositionX() - width / 2.0f) * scale;
++        float right = left + width * scale;
++        return new RectOld(left, (getPositionY() - height / 2f) * scale, right - left, height * scale);
++    }
++
+     public RectOld getSelectionBounds() {
+         return new RectOld(0, 0, 0, 0);
+     }
+@@ -852,6 +869,134 @@
+             return 0;
+         }
+ 
++        protected int pointInsideRectHandle(float x, float y, boolean allowWholeHandle) {
++            float thickness = AndroidUtilities.dp(1.0f);
++            float radius = AndroidUtilities.dp(19.5f);
++
++            float inset = radius + thickness;
++            float width = getMeasuredWidth() - inset * 2;
++            float height = getMeasuredHeight() - inset * 2;
++
++            float middle = inset + height / 2.0f;
++
++            if (x > inset - radius && y > middle - radius && x < inset + radius && y < middle + radius) {
++                return SELECTION_LEFT_HANDLE;
++            } else if (x > inset + width - radius && y > middle - radius && x < inset + width + radius && y < middle + radius) {
++                return SELECTION_RIGHT_HANDLE;
++            }
++
++            if (allowWholeHandle && x > inset && x < width && y > inset && y < height) {
++                return SELECTION_WHOLE_HANDLE;
++            }
++
++            return 0;
++        }
++
++        protected void drawRectSelection(Canvas canvas, Path path, Paint clearPaint) {
++            int count = canvas.getSaveCount();
++
++            float alpha = getShowAlpha();
++            if (alpha <= 0) {
++                return;
++            } else if (alpha < 1) {
++                canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * alpha), Canvas.ALL_SAVE_FLAG);
++            }
++
++            float thickness = AndroidUtilities.dp(2.0f);
++            float radius = AndroidUtilities.dpf2(5.66f);
++
++            float inset = radius + thickness + AndroidUtilities.dp(15);
++
++            float width = getMeasuredWidth() - inset * 2;
++            float height = getMeasuredHeight() - inset * 2;
++
++            AndroidUtilities.rectTmp.set(inset, inset, inset + width, inset + height);
++
++            float R = AndroidUtilities.dp(12);
++            float rx = Math.min(R, width / 2f), ry = Math.min(R, height / 2f);
++
++            path.rewind();
++            AndroidUtilities.rectTmp.set(inset, inset, inset + rx * 2, inset + ry * 2);
++            path.arcTo(AndroidUtilities.rectTmp, 180, 90);
++            AndroidUtilities.rectTmp.set(inset + width - rx * 2, inset, inset + width, inset + ry * 2);
++            path.arcTo(AndroidUtilities.rectTmp, 270, 90);
++            canvas.drawPath(path, paint);
++
++            path.rewind();
++            AndroidUtilities.rectTmp.set(inset, inset + height - ry * 2, inset + rx * 2, inset + height);
++            path.arcTo(AndroidUtilities.rectTmp, 180, -90);
++            AndroidUtilities.rectTmp.set(inset + width - rx * 2, inset + height - ry * 2, inset + width, inset + height);
++            path.arcTo(AndroidUtilities.rectTmp, 90, -90);
++            canvas.drawPath(path, paint);
++
++            canvas.drawCircle(inset, inset + height / 2.0f, radius, dotStrokePaint);
++            canvas.drawCircle(inset, inset + height / 2.0f, radius - AndroidUtilities.dp(1) + 1, dotPaint);
++
++            canvas.drawCircle(inset + width, inset + height / 2.0f, radius, dotStrokePaint);
++            canvas.drawCircle(inset + width, inset + height / 2.0f, radius - AndroidUtilities.dp(1) + 1, dotPaint);
++
++            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), 0xFF, Canvas.ALL_SAVE_FLAG);
++
++            canvas.drawLine(inset, inset + ry, inset, inset + height - ry, paint);
++            canvas.drawLine(inset + width, inset + ry, inset + width, inset + height - ry, paint);
++            canvas.drawCircle(inset + width, inset + height / 2.0f, radius + AndroidUtilities.dp(1) - 1, clearPaint);
++            canvas.drawCircle(inset, inset + height / 2.0f, radius + AndroidUtilities.dp(1) - 1, clearPaint);
++
++            canvas.restoreToCount(count);
++        }
++
++        protected int pointInsideCircleHandle(float x, float y) {
++            float thickness = AndroidUtilities.dp(1.0f);
++            float radius = AndroidUtilities.dp(19.5f);
++
++            float inset = radius + thickness;
++            float middle = inset + (getMeasuredHeight() - inset * 2) / 2.0f;
++
++            if (x > inset - radius && y > middle - radius && x < inset + radius && y < middle + radius) {
++                return SELECTION_LEFT_HANDLE;
++            } else if (x > inset + (getMeasuredWidth() - inset * 2) - radius && y > middle - radius && x < inset + (getMeasuredWidth() - inset * 2) + radius && y < middle + radius) {
++                return SELECTION_RIGHT_HANDLE;
++            }
++
++            float selectionRadius = getMeasuredWidth() / 2.0f;
++            float dx = x - selectionRadius;
++            float dy = y - selectionRadius;
++            if (dx * dx + dy * dy < selectionRadius * selectionRadius) {
++                return SELECTION_WHOLE_HANDLE;
++            }
++
++            return 0;
++        }
++
++        protected void drawCircleSelection(Canvas canvas, RectF arcRect) {
++            int count = canvas.getSaveCount();
++
++            float alpha = getShowAlpha();
++            if (alpha <= 0) {
++                return;
++            } else if (alpha < 1) {
++                canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * alpha), Canvas.ALL_SAVE_FLAG);
++            }
++
++            float thickness = AndroidUtilities.dp(1.0f);
++            float radius = AndroidUtilities.dpf2(5.66f);
++
++            float inset = radius + thickness + AndroidUtilities.dp(15);
++            float mainRadius = getMeasuredWidth() / 2f - inset;
++
++            arcRect.set(inset, inset, inset + mainRadius * 2, inset + mainRadius * 2);
++            canvas.drawArc(arcRect, 0, 180, false, paint);
++            canvas.drawArc(arcRect, 180, 180, false, paint);
++
++            canvas.drawCircle(inset, inset + mainRadius, radius, dotStrokePaint);
++            canvas.drawCircle(inset, inset + mainRadius, radius - AndroidUtilities.dp(1), dotPaint);
++
++            canvas.drawCircle(inset + mainRadius * 2, inset + mainRadius, radius, dotStrokePaint);
++            canvas.drawCircle(inset + mainRadius * 2, inset + mainRadius, radius - AndroidUtilities.dp(1), dotPaint);
++
++            canvas.restoreToCount(count);
++        }
++
+         @Override
+         public boolean onTouchEvent(MotionEvent event) {
+             int action = event.getActionMasked();
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/LinkView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/LinkView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/LinkView.java	2026-12-29 13:56:25.953445039 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/LinkView.java	2026-12-29 14:00:29.893082734 +0000
+@@ -120,16 +120,7 @@
+ 
+     @Override
+     public RectOld getSelectionBounds() {
+-        ViewGroup parentView = (ViewGroup) getParent();
+-        if (parentView == null) {
+-            return new RectOld();
+-        }
+-        float scale = parentView.getScaleX();
+-        float width = getMeasuredWidth() * getScale() + AndroidUtilities.dp(64) / scale;
+-        float height = getMeasuredHeight() * getScale() + AndroidUtilities.dp(64) / scale;
+-        float left = (getPositionX() - width / 2.0f) * scale;
+-        float right = left + width * scale;
+-        return new RectOld(left, (getPositionY() - height / 2f) * scale, right - left, height * scale);
++        return getDefaultSelectionBounds(64);
+     }
+ 
+     protected TextViewSelectionView createSelectionView() {
+@@ -147,84 +138,15 @@
+ 
+         @Override
+         protected int pointInsideHandle(float x, float y) {
+-            float thickness = AndroidUtilities.dp(1.0f);
+-            float radius = AndroidUtilities.dp(19.5f);
+-
+-            float inset = radius + thickness;
+-            float width = getMeasuredWidth() - inset * 2;
+-            float height = getMeasuredHeight() - inset * 2;
+-
+-            float middle = inset + height / 2.0f;
+-
+-            if (x > inset - radius && y > middle - radius && x < inset + radius && y < middle + radius) {
+-                return SELECTION_LEFT_HANDLE;
+-            } else if (x > inset + width - radius && y > middle - radius && x < inset + width + radius && y < middle + radius) {
+-                return SELECTION_RIGHT_HANDLE;
+-            }
+-
+-            if (x > inset && x < width && y > inset && y < height) {
+-                return 0;
+-            }
+-
+-            return 0;
++            return pointInsideRectHandle(x, y, false);
+         }
+ 
+-        private Path path = new Path();
++        private final Path path = new Path();
+ 
+         @Override
+         protected void onDraw(Canvas canvas) {
+             super.onDraw(canvas);
+-
+-            int count = canvas.getSaveCount();
+-
+-            float alpha = getShowAlpha();
+-            if (alpha <= 0) {
+-                return;
+-            } else if (alpha < 1) {
+-                canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * alpha), Canvas.ALL_SAVE_FLAG);
+-            }
+-
+-            float thickness = AndroidUtilities.dp(2.0f);
+-            float radius = AndroidUtilities.dpf2(5.66f);
+-
+-            float inset = radius + thickness + AndroidUtilities.dp(15);
+-
+-            float width = getMeasuredWidth() - inset * 2;
+-            float height = getMeasuredHeight() - inset * 2;
+-
+-            AndroidUtilities.rectTmp.set(inset, inset, inset + width, inset + height);
+-
+-            float R = AndroidUtilities.dp(12);
+-            float rx = Math.min(R, width / 2f), ry = Math.min(R, height / 2f);
+-
+-            path.rewind();
+-            AndroidUtilities.rectTmp.set(inset, inset, inset + rx * 2, inset + ry * 2);
+-            path.arcTo(AndroidUtilities.rectTmp, 180, 90);
+-            AndroidUtilities.rectTmp.set(inset + width - rx * 2, inset, inset + width, inset + ry * 2);
+-            path.arcTo(AndroidUtilities.rectTmp, 270, 90);
+-            canvas.drawPath(path, paint);
+-
+-            path.rewind();
+-            AndroidUtilities.rectTmp.set(inset, inset + height - ry * 2, inset + rx * 2, inset + height);
+-            path.arcTo(AndroidUtilities.rectTmp, 180, -90);
+-            AndroidUtilities.rectTmp.set(inset + width - rx * 2, inset + height - ry * 2, inset + width, inset + height);
+-            path.arcTo(AndroidUtilities.rectTmp, 90, -90);
+-            canvas.drawPath(path, paint);
+-
+-            canvas.drawCircle(inset, inset + height / 2.0f, radius, dotStrokePaint);
+-            canvas.drawCircle(inset, inset + height / 2.0f, radius - AndroidUtilities.dp(1) + 1, dotPaint);
+-
+-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius, dotStrokePaint);
+-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius - AndroidUtilities.dp(1) + 1, dotPaint);
+-
+-            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), 0xFF, Canvas.ALL_SAVE_FLAG);
+-
+-            canvas.drawLine(inset, inset + ry, inset, inset + height - ry, paint);
+-            canvas.drawLine(inset + width, inset + ry, inset + width, inset + height - ry, paint);
+-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius + AndroidUtilities.dp(1) - 1, clearPaint);
+-            canvas.drawCircle(inset, inset + height / 2.0f, radius + AndroidUtilities.dp(1) - 1, clearPaint);
+-
+-            canvas.restoreToCount(count);
++            drawRectSelection(canvas, path, clearPaint);
+         }
+     }
+ }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/LocationView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/LocationView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/LocationView.java	2026-12-29 13:56:25.954067899 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/LocationView.java	2026-12-29 14:00:29.893328934 +0000
+@@ -153,16 +153,7 @@
+ 
+     @Override
+     public RectOld getSelectionBounds() {
+-        ViewGroup parentView = (ViewGroup) getParent();
+-        if (parentView == null) {
+-            return new RectOld();
+-        }
+-        float scale = parentView.getScaleX();
+-        float width = getMeasuredWidth() * getScale() + AndroidUtilities.dp(64) / scale;
+-        float height = getMeasuredHeight() * getScale() + AndroidUtilities.dp(64) / scale;
+-        float left = (getPositionX() - width / 2.0f) * scale;
+-        float right = left + width * scale;
+-        return new RectOld(left, (getPositionY() - height / 2f) * scale, right - left, height * scale);
++        return getDefaultSelectionBounds(64);
+     }
+ 
+     protected TextViewSelectionView createSelectionView() {
+@@ -180,84 +171,15 @@
+ 
+         @Override
+         protected int pointInsideHandle(float x, float y) {
+-            float thickness = AndroidUtilities.dp(1.0f);
+-            float radius = AndroidUtilities.dp(19.5f);
+-
+-            float inset = radius + thickness;
+-            float width = getMeasuredWidth() - inset * 2;
+-            float height = getMeasuredHeight() - inset * 2;
+-
+-            float middle = inset + height / 2.0f;
+-
+-            if (x > inset - radius && y > middle - radius && x < inset + radius && y < middle + radius) {
+-                return SELECTION_LEFT_HANDLE;
+-            } else if (x > inset + width - radius && y > middle - radius && x < inset + width + radius && y < middle + radius) {
+-                return SELECTION_RIGHT_HANDLE;
+-            }
+-
+-            if (x > inset && x < width && y > inset && y < height) {
+-                return 0;
+-            }
+-
+-            return 0;
++            return pointInsideRectHandle(x, y, false);
+         }
+ 
+-        private Path path = new Path();
++        private final Path path = new Path();
+ 
+         @Override
+         protected void onDraw(Canvas canvas) {
+             super.onDraw(canvas);
+-
+-            int count = canvas.getSaveCount();
+-
+-            float alpha = getShowAlpha();
+-            if (alpha <= 0) {
+-                return;
+-            } else if (alpha < 1) {
+-                canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * alpha), Canvas.ALL_SAVE_FLAG);
+-            }
+-
+-            float thickness = AndroidUtilities.dp(2.0f);
+-            float radius = AndroidUtilities.dpf2(5.66f);
+-
+-            float inset = radius + thickness + AndroidUtilities.dp(15);
+-
+-            float width = getMeasuredWidth() - inset * 2;
+-            float height = getMeasuredHeight() - inset * 2;
+-
+-            AndroidUtilities.rectTmp.set(inset, inset, inset + width, inset + height);
+-
+-            float R = AndroidUtilities.dp(12);
+-            float rx = Math.min(R, width / 2f), ry = Math.min(R, height / 2f);
+-
+-            path.rewind();
+-            AndroidUtilities.rectTmp.set(inset, inset, inset + rx * 2, inset + ry * 2);
+-            path.arcTo(AndroidUtilities.rectTmp, 180, 90);
+-            AndroidUtilities.rectTmp.set(inset + width - rx * 2, inset, inset + width, inset + ry * 2);
+-            path.arcTo(AndroidUtilities.rectTmp, 270, 90);
+-            canvas.drawPath(path, paint);
+-
+-            path.rewind();
+-            AndroidUtilities.rectTmp.set(inset, inset + height - ry * 2, inset + rx * 2, inset + height);
+-            path.arcTo(AndroidUtilities.rectTmp, 180, -90);
+-            AndroidUtilities.rectTmp.set(inset + width - rx * 2, inset + height - ry * 2, inset + width, inset + height);
+-            path.arcTo(AndroidUtilities.rectTmp, 90, -90);
+-            canvas.drawPath(path, paint);
+-
+-            canvas.drawCircle(inset, inset + height / 2.0f, radius, dotStrokePaint);
+-            canvas.drawCircle(inset, inset + height / 2.0f, radius - AndroidUtilities.dp(1) + 1, dotPaint);
+-
+-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius, dotStrokePaint);
+-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius - AndroidUtilities.dp(1) + 1, dotPaint);
+-
+-            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), 0xFF, Canvas.ALL_SAVE_FLAG);
+-
+-            canvas.drawLine(inset, inset + ry, inset, inset + height - ry, paint);
+-            canvas.drawLine(inset + width, inset + ry, inset + width, inset + height - ry, paint);
+-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius + AndroidUtilities.dp(1) - 1, clearPaint);
+-            canvas.drawCircle(inset, inset + height / 2.0f, radius + AndroidUtilities.dp(1) - 1, clearPaint);
+-
+-            canvas.restoreToCount(count);
++            drawRectSelection(canvas, path, clearPaint);
+         }
+     }
+ }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/MessageEntityView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/MessageEntityView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/MessageEntityView.java	2026-12-29 13:56:25.954868029 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/MessageEntityView.java	2026-12-29 14:00:29.894146004 +0000
+@@ -1166,84 +1166,15 @@
+ 
+         @Override
+         protected int pointInsideHandle(float x, float y) {
+-            float thickness = dp(1.0f);
+-            float radius = dp(19.5f);
+-
+-            float inset = radius + thickness;
+-            float width = getMeasuredWidth() - inset * 2;
+-            float height = getMeasuredHeight() - inset * 2;
+-
+-            float middle = inset + height / 2.0f;
+-
+-            if (x > inset - radius && y > middle - radius && x < inset + radius && y < middle + radius) {
+-                return SELECTION_LEFT_HANDLE;
+-            } else if (x > inset + width - radius && y > middle - radius && x < inset + width + radius && y < middle + radius) {
+-                return SELECTION_RIGHT_HANDLE;
+-            }
+-
+-            if (x > inset && x < width && y > inset && y < height) {
+-                return SELECTION_WHOLE_HANDLE;
+-            }
+-
+-            return 0;
++            return pointInsideRectHandle(x, y, true);
+         }
+ 
+-        private Path path = new Path();
++        private final Path path = new Path();
+ 
+         @Override
+         protected void onDraw(Canvas canvas) {
+             super.onDraw(canvas);
+-
+-            int count = canvas.getSaveCount();
+-
+-            float alpha = getShowAlpha();
+-            if (alpha <= 0) {
+-                return;
+-            } else if (alpha < 1) {
+-                canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * alpha), Canvas.ALL_SAVE_FLAG);
+-            }
+-
+-            float thickness = dp(2.0f);
+-            float radius = AndroidUtilities.dpf2(5.66f);
+-
+-            float inset = radius + thickness + dp(15);
+-
+-            float width = getMeasuredWidth() - inset * 2;
+-            float height = getMeasuredHeight() - inset * 2;
+-
+-            AndroidUtilities.rectTmp.set(inset, inset, inset + width, inset + height);
+-
+-            float R = dp(12);
+-            float rx = Math.min(R, width / 2f), ry = Math.min(R, height / 2f);
+-
+-            path.rewind();
+-            AndroidUtilities.rectTmp.set(inset, inset, inset + rx * 2, inset + ry * 2);
+-            path.arcTo(AndroidUtilities.rectTmp, 180, 90);
+-            AndroidUtilities.rectTmp.set(inset + width - rx * 2, inset, inset + width, inset + ry * 2);
+-            path.arcTo(AndroidUtilities.rectTmp, 270, 90);
+-            canvas.drawPath(path, paint);
+-
+-            path.rewind();
+-            AndroidUtilities.rectTmp.set(inset, inset + height - ry * 2, inset + rx * 2, inset + height);
+-            path.arcTo(AndroidUtilities.rectTmp, 180, -90);
+-            AndroidUtilities.rectTmp.set(inset + width - rx * 2, inset + height - ry * 2, inset + width, inset + height);
+-            path.arcTo(AndroidUtilities.rectTmp, 90, -90);
+-            canvas.drawPath(path, paint);
+-
+-            canvas.drawCircle(inset, inset + height / 2.0f, radius, dotStrokePaint);
+-            canvas.drawCircle(inset, inset + height / 2.0f, radius - dp(1) + 1, dotPaint);
+-
+-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius, dotStrokePaint);
+-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius - dp(1) + 1, dotPaint);
+-
+-            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), 0xFF, Canvas.ALL_SAVE_FLAG);
+-
+-            canvas.drawLine(inset, inset + ry, inset, inset + height - ry, paint);
+-            canvas.drawLine(inset + width, inset + ry, inset + width, inset + height - ry, paint);
+-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius + dp(1) - 1, clearPaint);
+-            canvas.drawCircle(inset, inset + height / 2.0f, radius + dp(1) - 1, clearPaint);
+-
+-            canvas.restoreToCount(count);
++            drawRectSelection(canvas, path, clearPaint);
+         }
+     }
+ 
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/PaintTextOptionsView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/PaintTextOptionsView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/PaintTextOptionsView.java	2026-12-29 13:56:25.955685169 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/PaintTextOptionsView.java	2026-12-29 14:01:31.151955123 +0000
+@@ -312,7 +312,7 @@
+                 setBackground(Theme.AdaptiveRipple.rect(0xFF282829));
+             }
+             if (isCurrent && expandDrawable == null) {
+-                expandDrawable = ContextCompat.getDrawable(getContext(), R.drawable.photo_expand);
++                expandDrawable = ContextCompat.getDrawable(getContext(), R.drawable.photo_expand).mutate();
+                 expandDrawable.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
+             }
+             invalidate();
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/PhotoView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/PhotoView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/PhotoView.java	2026-12-29 13:56:25.956609229 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/PhotoView.java	2026-12-29 14:01:31.152196043 +0000
+@@ -202,11 +202,12 @@
+             return null;
+         }
+         if (segmentedFile == null) {
+-            segmentedFile = StoryEntry.makeCacheFile(currentAccount, "webp");
+-            try {
+-                segmentedImage.compress(Bitmap.CompressFormat.WEBP, 100, new FileOutputStream(segmentedFile));
+-            } catch (FileNotFoundException e) {
+-                e.printStackTrace();
++            File target = StoryEntry.makeCacheFile(currentAccount, "webp");
++            try (FileOutputStream fos = new FileOutputStream(target)) {
++                segmentedImage.compress(Bitmap.CompressFormat.WEBP, 100, fos);
++                segmentedFile = target;
++            } catch (Exception e) {
++                FileLog.e(e);
+             }
+         }
+         return segmentedFile;
+@@ -562,84 +563,15 @@
+ 
+         @Override
+         protected int pointInsideHandle(float x, float y) {
+-            float thickness = dp(1.0f);
+-            float radius = dp(19.5f);
+-
+-            float inset = radius + thickness;
+-            float width = getMeasuredWidth() - inset * 2;
+-            float height = getMeasuredHeight() - inset * 2;
+-
+-            float middle = inset + height / 2.0f;
+-
+-            if (x > inset - radius && y > middle - radius && x < inset + radius && y < middle + radius) {
+-                return SELECTION_LEFT_HANDLE;
+-            } else if (x > inset + width - radius && y > middle - radius && x < inset + width + radius && y < middle + radius) {
+-                return SELECTION_RIGHT_HANDLE;
+-            }
+-
+-            if (x > inset && x < width && y > inset && y < height) {
+-                return SELECTION_WHOLE_HANDLE;
+-            }
+-
+-            return 0;
++            return pointInsideRectHandle(x, y, true);
+         }
+ 
+-        private Path path = new Path();
++        private final Path path = new Path();
+ 
+         @Override
+         protected void onDraw(Canvas canvas) {
+             super.onDraw(canvas);
+-
+-            int count = canvas.getSaveCount();
+-
+-            float alpha = getShowAlpha();
+-            if (alpha <= 0) {
+-                return;
+-            } else if (alpha < 1) {
+-                canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * alpha), Canvas.ALL_SAVE_FLAG);
+-            }
+-
+-            float thickness = dp(2.0f);
+-            float radius = AndroidUtilities.dpf2(5.66f);
+-
+-            float inset = radius + thickness + dp(15);
+-
+-            float width = getMeasuredWidth() - inset * 2;
+-            float height = getMeasuredHeight() - inset * 2;
+-
+-            AndroidUtilities.rectTmp.set(inset, inset, inset + width, inset + height);
+-
+-            float R = dp(12);
+-            float rx = Math.min(R, width / 2f), ry = Math.min(R, height / 2f);
+-
+-            path.rewind();
+-            AndroidUtilities.rectTmp.set(inset, inset, inset + rx * 2, inset + ry * 2);
+-            path.arcTo(AndroidUtilities.rectTmp, 180, 90);
+-            AndroidUtilities.rectTmp.set(inset + width - rx * 2, inset, inset + width, inset + ry * 2);
+-            path.arcTo(AndroidUtilities.rectTmp, 270, 90);
+-            canvas.drawPath(path, paint);
+-
+-            path.rewind();
+-            AndroidUtilities.rectTmp.set(inset, inset + height - ry * 2, inset + rx * 2, inset + height);
+-            path.arcTo(AndroidUtilities.rectTmp, 180, -90);
+-            AndroidUtilities.rectTmp.set(inset + width - rx * 2, inset + height - ry * 2, inset + width, inset + height);
+-            path.arcTo(AndroidUtilities.rectTmp, 90, -90);
+-            canvas.drawPath(path, paint);
+-
+-            canvas.drawCircle(inset, inset + height / 2.0f, radius, dotStrokePaint);
+-            canvas.drawCircle(inset, inset + height / 2.0f, radius - dp(1) + 1, dotPaint);
+-
+-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius, dotStrokePaint);
+-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius - dp(1) + 1, dotPaint);
+-
+-            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), 0xFF, Canvas.ALL_SAVE_FLAG);
+-
+-            canvas.drawLine(inset, inset + ry, inset, inset + height - ry, paint);
+-            canvas.drawLine(inset + width, inset + ry, inset + width, inset + height - ry, paint);
+-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius + dp(1) - 1, clearPaint);
+-            canvas.drawCircle(inset, inset + height / 2.0f, radius + dp(1) - 1, clearPaint);
+-
+-            canvas.restoreToCount(count);
++            drawRectSelection(canvas, path, clearPaint);
+         }
+     }
+ 
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/ReactionWidgetEntityView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/ReactionWidgetEntityView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/ReactionWidgetEntityView.java	2026-12-29 13:56:25.957066839 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/ReactionWidgetEntityView.java	2026-12-29 14:01:31.152493163 +0000
+@@ -290,57 +290,13 @@
+ 
+         @Override
+         protected int pointInsideHandle(float x, float y) {
+-            float thickness = AndroidUtilities.dp(1.0f);
+-            float radius = AndroidUtilities.dp(19.5f);
+-
+-            float inset = radius + thickness;
+-            float middle = inset + (getMeasuredHeight() - inset * 2) / 2.0f;
+-
+-            if (x > inset - radius && y > middle - radius && x < inset + radius && y < middle + radius) {
+-                return SELECTION_LEFT_HANDLE;
+-            } else if (x > inset + (getMeasuredWidth() - inset * 2) - radius && y > middle - radius && x < inset + (getMeasuredWidth() - inset * 2) + radius && y < middle + radius) {
+-                return SELECTION_RIGHT_HANDLE;
+-            }
+-
+-            float selectionRadius = getMeasuredWidth() / 2.0f;
+-
+-            if (Math.pow(x - selectionRadius, 2) + Math.pow(y - selectionRadius, 2) < Math.pow(selectionRadius, 2)) {
+-                return SELECTION_WHOLE_HANDLE;
+-            }
+-
+-            return 0;
++            return pointInsideCircleHandle(x, y);
+         }
+ 
+         @Override
+         protected void onDraw(Canvas canvas) {
+             super.onDraw(canvas);
+-
+-            int count = canvas.getSaveCount();
+-
+-            float alpha = getShowAlpha();
+-            if (alpha <= 0) {
+-                return;
+-            } else if (alpha < 1) {
+-                canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * alpha), Canvas.ALL_SAVE_FLAG);
+-            }
+-
+-            float thickness = AndroidUtilities.dp(1.0f);
+-            float radius = AndroidUtilities.dpf2(5.66f);
+-
+-            float inset = radius + thickness + AndroidUtilities.dp(15);
+-            float mainRadius = getMeasuredWidth() / 2 - inset;
+-
+-            arcRect.set(inset, inset, inset + mainRadius * 2, inset + mainRadius * 2);
+-            canvas.drawArc(arcRect, 0, 180, false, paint);
+-            canvas.drawArc(arcRect, 180, 180, false, paint);
+-
+-            canvas.drawCircle(inset, inset + mainRadius, radius, dotStrokePaint);
+-            canvas.drawCircle(inset, inset + mainRadius, radius - AndroidUtilities.dp(1), dotPaint);
+-
+-            canvas.drawCircle(inset + mainRadius * 2, inset + mainRadius, radius, dotStrokePaint);
+-            canvas.drawCircle(inset + mainRadius * 2, inset + mainRadius, radius - AndroidUtilities.dp(1), dotPaint);
+-
+-            canvas.restoreToCount(count);
++            drawCircleSelection(canvas, arcRect);
+         }
+     }
+ 
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/RoundView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/RoundView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/RoundView.java	2026-12-29 13:56:25.957440108 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/RoundView.java	2026-12-29 14:00:29.895283034 +0000
+@@ -223,25 +223,7 @@
+ 
+         @Override
+         protected int pointInsideHandle(float x, float y) {
+-            float thickness = AndroidUtilities.dp(1.0f);
+-            float radius = AndroidUtilities.dp(19.5f);
+-
+-            float inset = radius + thickness;
+-            float middle = inset + (getMeasuredHeight() - inset * 2) / 2.0f;
+-
+-            if (x > inset - radius && y > middle - radius && x < inset + radius && y < middle + radius) {
+-                return SELECTION_LEFT_HANDLE;
+-            } else if (x > inset + (getMeasuredWidth() - inset * 2) - radius && y > middle - radius && x < inset + (getMeasuredWidth() - inset * 2) + radius && y < middle + radius) {
+-                return SELECTION_RIGHT_HANDLE;
+-            }
+-
+-            float selectionRadius = getMeasuredWidth() / 2.0f;
+-
+-            if (Math.pow(x - selectionRadius, 2) + Math.pow(y - selectionRadius, 2) < Math.pow(selectionRadius, 2)) {
+-                return SELECTION_WHOLE_HANDLE;
+-            }
+-
+-            return 0;
++            return pointInsideCircleHandle(x, y);
+         }
+ 
+         private final RectF arcRect = new RectF();
+@@ -249,33 +231,7 @@
+         @Override
+         protected void onDraw(Canvas canvas) {
+             super.onDraw(canvas);
+-
+-            int count = canvas.getSaveCount();
+-
+-            float alpha = getShowAlpha();
+-            if (alpha <= 0) {
+-                return;
+-            } else if (alpha < 1) {
+-                canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * alpha), Canvas.ALL_SAVE_FLAG);
+-            }
+-
+-            float thickness = AndroidUtilities.dp(1.0f);
+-            float radius = AndroidUtilities.dpf2(5.66f);
+-
+-            float inset = radius + thickness + AndroidUtilities.dp(15);
+-            float mainRadius = getMeasuredWidth() / 2f - inset;
+-
+-            arcRect.set(inset, inset, inset + mainRadius * 2, inset + mainRadius * 2);
+-            canvas.drawArc(arcRect, 0, 180, false, paint);
+-            canvas.drawArc(arcRect, 180, 180, false, paint);
+-
+-            canvas.drawCircle(inset, inset + mainRadius, radius, dotStrokePaint);
+-            canvas.drawCircle(inset, inset + mainRadius, radius - AndroidUtilities.dp(1), dotPaint);
+-
+-            canvas.drawCircle(inset + mainRadius * 2, inset + mainRadius, radius, dotStrokePaint);
+-            canvas.drawCircle(inset + mainRadius * 2, inset + mainRadius, radius - AndroidUtilities.dp(1), dotPaint);
+-
+-            canvas.restoreToCount(count);
++            drawCircleSelection(canvas, arcRect);
+         }
+     }
+ 
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/StickerView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/StickerView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/StickerView.java	2026-12-29 13:56:25.958639448 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/StickerView.java	2026-12-29 14:01:31.152691453 +0000
+@@ -211,57 +211,13 @@
+ 
+         @Override
+         protected int pointInsideHandle(float x, float y) {
+-            float thickness = AndroidUtilities.dp(1.0f);
+-            float radius = AndroidUtilities.dp(19.5f);
+-
+-            float inset = radius + thickness;
+-            float middle = inset + (getMeasuredHeight() - inset * 2) / 2.0f;
+-
+-            if (x > inset - radius && y > middle - radius && x < inset + radius && y < middle + radius) {
+-                return SELECTION_LEFT_HANDLE;
+-            } else if (x > inset + (getMeasuredWidth() - inset * 2) - radius && y > middle - radius && x < inset + (getMeasuredWidth() - inset * 2) + radius && y < middle + radius) {
+-                return SELECTION_RIGHT_HANDLE;
+-            }
+-
+-            float selectionRadius = getMeasuredWidth() / 2.0f;
+-
+-            if (Math.pow(x - selectionRadius, 2) + Math.pow(y - selectionRadius, 2) < Math.pow(selectionRadius, 2)) {
+-                return SELECTION_WHOLE_HANDLE;
+-            }
+-
+-            return 0;
++            return pointInsideCircleHandle(x, y);
+         }
+ 
+         @Override
+         protected void onDraw(Canvas canvas) {
+             super.onDraw(canvas);
+-
+-            int count = canvas.getSaveCount();
+-
+-            float alpha = getShowAlpha();
+-            if (alpha <= 0) {
+-                return;
+-            } else if (alpha < 1) {
+-                canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * alpha), Canvas.ALL_SAVE_FLAG);
+-            }
+-
+-            float thickness = AndroidUtilities.dp(1.0f);
+-            float radius = AndroidUtilities.dpf2(5.66f);
+-
+-            float inset = radius + thickness + AndroidUtilities.dp(15);
+-            float mainRadius = getMeasuredWidth() / 2 - inset;
+-
+-            arcRect.set(inset, inset, inset + mainRadius * 2, inset + mainRadius * 2);
+-            canvas.drawArc(arcRect, 0, 180, false, paint);
+-            canvas.drawArc(arcRect, 180, 180, false, paint);
+-
+-            canvas.drawCircle(inset, inset + mainRadius, radius, dotStrokePaint);
+-            canvas.drawCircle(inset, inset + mainRadius, radius - AndroidUtilities.dp(1), dotPaint);
+-
+-            canvas.drawCircle(inset + mainRadius * 2, inset + mainRadius, radius, dotStrokePaint);
+-            canvas.drawCircle(inset + mainRadius * 2, inset + mainRadius, radius - AndroidUtilities.dp(1), dotPaint);
+-
+-            canvas.restoreToCount(count);
++            drawCircleSelection(canvas, arcRect);
+         }
+     }
+ }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/TextPaintView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/TextPaintView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/TextPaintView.java	2026-12-29 13:56:25.959197088 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/TextPaintView.java	2026-12-29 14:00:29.893763914 +0000
+@@ -415,84 +415,15 @@
+ 
+         @Override
+         protected int pointInsideHandle(float x, float y) {
+-            float thickness = AndroidUtilities.dp(1.0f);
+-            float radius = AndroidUtilities.dp(19.5f);
+-
+-            float inset = radius + thickness;
+-            float width = getMeasuredWidth() - inset * 2;
+-            float height = getMeasuredHeight() - inset * 2;
+-
+-            float middle = inset + height / 2.0f;
+-
+-            if (x > inset - radius && y > middle - radius && x < inset + radius && y < middle + radius) {
+-                return SELECTION_LEFT_HANDLE;
+-            } else if (x > inset + width - radius && y > middle - radius && x < inset + width + radius && y < middle + radius) {
+-                return SELECTION_RIGHT_HANDLE;
+-            }
+-
+-            if (x > inset && x < width && y > inset && y < height) {
+-                return 0;
+-            }
+-
+-            return 0;
++            return pointInsideRectHandle(x, y, false);
+         }
+ 
+-        private Path path = new Path();
++        private final Path path = new Path();
+ 
+         @Override
+         protected void onDraw(Canvas canvas) {
+             super.onDraw(canvas);
+-
+-            int count = canvas.getSaveCount();
+-
+-            float alpha = getShowAlpha();
+-            if (alpha <= 0) {
+-                return;
+-            } else if (alpha < 1) {
+-                canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * alpha), Canvas.ALL_SAVE_FLAG);
+-            }
+-
+-            float thickness = AndroidUtilities.dp(2.0f);
+-            float radius = AndroidUtilities.dpf2(5.66f);
+-
+-            float inset = radius + thickness + AndroidUtilities.dp(15);
+-
+-            float width = getMeasuredWidth() - inset * 2;
+-            float height = getMeasuredHeight() - inset * 2;
+-
+-            AndroidUtilities.rectTmp.set(inset, inset, inset + width, inset + height);
+-
+-            float R = AndroidUtilities.dp(12);
+-            float rx = Math.min(R, width / 2f), ry = Math.min(R, height / 2f);
+-
+-            path.rewind();
+-            AndroidUtilities.rectTmp.set(inset, inset, inset + rx * 2, inset + ry * 2);
+-            path.arcTo(AndroidUtilities.rectTmp, 180, 90);
+-            AndroidUtilities.rectTmp.set(inset + width - rx * 2, inset, inset + width, inset + ry * 2);
+-            path.arcTo(AndroidUtilities.rectTmp, 270, 90);
+-            canvas.drawPath(path, paint);
+-
+-            path.rewind();
+-            AndroidUtilities.rectTmp.set(inset, inset + height - ry * 2, inset + rx * 2, inset + height);
+-            path.arcTo(AndroidUtilities.rectTmp, 180, -90);
+-            AndroidUtilities.rectTmp.set(inset + width - rx * 2, inset + height - ry * 2, inset + width, inset + height);
+-            path.arcTo(AndroidUtilities.rectTmp, 90, -90);
+-            canvas.drawPath(path, paint);
+-
+-            canvas.drawCircle(inset, inset + height / 2.0f, radius, dotStrokePaint);
+-            canvas.drawCircle(inset, inset + height / 2.0f, radius - AndroidUtilities.dp(1) + 1, dotPaint);
+-
+-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius, dotStrokePaint);
+-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius - AndroidUtilities.dp(1) + 1, dotPaint);
+-
+-            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), 0xFF, Canvas.ALL_SAVE_FLAG);
+-
+-            canvas.drawLine(inset, inset + ry, inset, inset + height - ry, paint);
+-            canvas.drawLine(inset + width, inset + ry, inset + width, inset + height - ry, paint);
+-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius + AndroidUtilities.dp(1) - 1, clearPaint);
+-            canvas.drawCircle(inset, inset + height / 2.0f, radius + AndroidUtilities.dp(1) - 1, clearPaint);
+-
+-            canvas.restoreToCount(count);
++            drawRectSelection(canvas, path, clearPaint);
+         }
+     }
+ }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/WeatherView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/WeatherView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/WeatherView.java	2026-12-29 13:56:25.959391908 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/WeatherView.java	2026-12-29 14:00:29.893555834 +0000
+@@ -124,16 +124,7 @@
+ 
+     @Override
+     public RectOld getSelectionBounds() {
+-        ViewGroup parentView = (ViewGroup) getParent();
+-        if (parentView == null) {
+-            return new RectOld();
+-        }
+-        float scale = parentView.getScaleX();
+-        float width = getMeasuredWidth() * getScale() + AndroidUtilities.dp(64) / scale;
+-        float height = getMeasuredHeight() * getScale() + AndroidUtilities.dp(64) / scale;
+-        float left = (getPositionX() - width / 2.0f) * scale;
+-        float right = left + width * scale;
+-        return new RectOld(left, (getPositionY() - height / 2f) * scale, right - left, height * scale);
++        return getDefaultSelectionBounds(64);
+     }
+ 
+     protected TextViewSelectionView createSelectionView() {
+@@ -151,84 +142,15 @@
+ 
+         @Override
+         protected int pointInsideHandle(float x, float y) {
+-            float thickness = AndroidUtilities.dp(1.0f);
+-            float radius = AndroidUtilities.dp(19.5f);
+-
+-            float inset = radius + thickness;
+-            float width = getMeasuredWidth() - inset * 2;
+-            float height = getMeasuredHeight() - inset * 2;
+-
+-            float middle = inset + height / 2.0f;
+-
+-            if (x > inset - radius && y > middle - radius && x < inset + radius && y < middle + radius) {
+-                return SELECTION_LEFT_HANDLE;
+-            } else if (x > inset + width - radius && y > middle - radius && x < inset + width + radius && y < middle + radius) {
+-                return SELECTION_RIGHT_HANDLE;
+-            }
+-
+-            if (x > inset && x < width && y > inset && y < height) {
+-                return 0;
+-            }
+-
+-            return 0;
++            return pointInsideRectHandle(x, y, false);
+         }
+ 
+-        private Path path = new Path();
++        private final Path path = new Path();
+ 
+         @Override
+         protected void onDraw(Canvas canvas) {
+             super.onDraw(canvas);
+-
+-            int count = canvas.getSaveCount();
+-
+-            float alpha = getShowAlpha();
+-            if (alpha <= 0) {
+-                return;
+-            } else if (alpha < 1) {
+-                canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * alpha), Canvas.ALL_SAVE_FLAG);
+-            }
+-
+-            float thickness = AndroidUtilities.dp(2.0f);
+-            float radius = AndroidUtilities.dpf2(5.66f);
+-
+-            float inset = radius + thickness + AndroidUtilities.dp(15);
+-
+-            float width = getMeasuredWidth() - inset * 2;
+-            float height = getMeasuredHeight() - inset * 2;
+-
+-            AndroidUtilities.rectTmp.set(inset, inset, inset + width, inset + height);
+-
+-            float R = AndroidUtilities.dp(12);
+-            float rx = Math.min(R, width / 2f), ry = Math.min(R, height / 2f);
+-
+-            path.rewind();
+-            AndroidUtilities.rectTmp.set(inset, inset, inset + rx * 2, inset + ry * 2);
+-            path.arcTo(AndroidUtilities.rectTmp, 180, 90);
+-            AndroidUtilities.rectTmp.set(inset + width - rx * 2, inset, inset + width, inset + ry * 2);
+-            path.arcTo(AndroidUtilities.rectTmp, 270, 90);
+-            canvas.drawPath(path, paint);
+-
+-            path.rewind();
+-            AndroidUtilities.rectTmp.set(inset, inset + height - ry * 2, inset + rx * 2, inset + height);
+-            path.arcTo(AndroidUtilities.rectTmp, 180, -90);
+-            AndroidUtilities.rectTmp.set(inset + width - rx * 2, inset + height - ry * 2, inset + width, inset + height);
+-            path.arcTo(AndroidUtilities.rectTmp, 90, -90);
+-            canvas.drawPath(path, paint);
+-
+-            canvas.drawCircle(inset, inset + height / 2.0f, radius, dotStrokePaint);
+-            canvas.drawCircle(inset, inset + height / 2.0f, radius - AndroidUtilities.dp(1) + 1, dotPaint);
+-
+-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius, dotStrokePaint);
+-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius - AndroidUtilities.dp(1) + 1, dotPaint);
+-
+-            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), 0xFF, Canvas.ALL_SAVE_FLAG);
+-
+-            canvas.drawLine(inset, inset + ry, inset, inset + height - ry, paint);
+-            canvas.drawLine(inset + width, inset + ry, inset + width, inset + height - ry, paint);
+-            canvas.drawCircle(inset + width, inset + height / 2.0f, radius + AndroidUtilities.dp(1) - 1, clearPaint);
+-            canvas.drawCircle(inset, inset + height / 2.0f, radius + AndroidUtilities.dp(1) - 1, clearPaint);
+-
+-            canvas.restoreToCount(count);
++            drawRectSelection(canvas, path, clearPaint);
+         }
+     }
+ }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/PhotoViewerWebView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/PhotoViewerWebView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/PhotoViewerWebView.java	2026-12-29 13:56:25.964297738 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/PhotoViewerWebView.java	2026-12-29 14:00:29.884927074 +0000
+@@ -1,5 +1,7 @@
+ package org.telegram.ui.Components;
+ 
++import java.nio.charset.StandardCharsets;
++
+ import android.animation.Animator;
+ import android.animation.AnimatorListenerAdapter;
+ import android.animation.AnimatorSet;
+@@ -314,38 +316,45 @@
+                 String url = request.getUrl().toString();
+                 if (isYouTube && url.startsWith("https://www.youtube.com/youtubei/v1/player?key=")) {
+                     Utilities.externalNetworkQueue.postRunnable(()->{
++                        HttpURLConnection con = null;
+                         try {
+-                            HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
++                            con = (HttpURLConnection) new URL(url).openConnection();
+                             con.setRequestMethod("POST");
++                            con.setConnectTimeout(15000);
++                            con.setReadTimeout(15000);
+                             for (Map.Entry<String, String> en : request.getRequestHeaders().entrySet()) {
+                                 con.addRequestProperty(en.getKey(), en.getValue());
+                             }
+                             con.setDoOutput(true);
+-                            OutputStream out = con.getOutputStream();
+-                            out.write(new JSONObject()
+-                                            .put("context", new JSONObject()
+-                                                    .put("client", new JSONObject()
+-                                                            .put("userAgent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/105.0.0.0 Safari/537.36,gzip(gfe)")
+-                                                            .put("clientName", "WEB")
+-                                                            .put("clientVersion", request.getRequestHeaders().get("X-Youtube-Client-Version"))
+-                                                            .put("osName", "Windows")
+-                                                            .put("osVersion", "10.0")
+-                                                            .put("originalUrl", "https://www.youtube.com/watch?v=" + currentYoutubeId)
+-                                                            .put("platform", "DESKTOP")))
+-                                            .put("videoId", currentYoutubeId)
+-                                    .toString().getBytes("UTF-8"));
+-                            out.close();
++                            try (OutputStream out = con.getOutputStream()) {
++                                out.write(new JSONObject()
++                                                .put("context", new JSONObject()
++                                                        .put("client", new JSONObject()
++                                                                .put("userAgent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/105.0.0.0 Safari/537.36,gzip(gfe)")
++                                                                .put("clientName", "WEB")
++                                                                .put("clientVersion", request.getRequestHeaders().get("X-Youtube-Client-Version"))
++                                                                .put("osName", "Windows")
++                                                                .put("osVersion", "10.0")
++                                                                .put("originalUrl", "https://www.youtube.com/watch?v=" + currentYoutubeId)
++                                                                .put("platform", "DESKTOP")))
++                                                .put("videoId", currentYoutubeId)
++                                        .toString().getBytes(StandardCharsets.UTF_8));
++                            }
+ 
+-                            InputStream in = con.getResponseCode() == 200 ? con.getInputStream() : con.getErrorStream();
+-                            byte[] buffer = new byte[10240]; int c;
++                            InputStream rawIn = con.getResponseCode() == 200 ? con.getInputStream() : con.getErrorStream();
++                            if (rawIn == null) {
++                                return;
++                            }
+                             ByteArrayOutputStream bos = new ByteArrayOutputStream();
+-                            while ((c = in.read(buffer)) != -1) {
+-                                bos.write(buffer, 0, c);
++                            try (InputStream in = rawIn) {
++                                byte[] buffer = new byte[8192];
++                                int c;
++                                while ((c = in.read(buffer)) != -1) {
++                                    bos.write(buffer, 0, c);
++                                }
+                             }
+-                            bos.close();
+-                            in.close();
+ 
+-                            String str = bos.toString("UTF-8");
++                            String str = bos.toString(StandardCharsets.UTF_8.name());
+                             JSONObject obj = new JSONObject(str);
+                             JSONObject storyboards = obj.optJSONObject("storyboards");
+                             if (storyboards != null) {
+@@ -363,6 +372,10 @@
+                             }
+                         } catch (Exception e) {
+                             FileLog.e(e);
++                        } finally {
++                            if (con != null) {
++                                con.disconnect();
++                            }
+                         }
+                     });
+                 }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/PostsSearchContainer.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/PostsSearchContainer.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/PostsSearchContainer.java	2026-12-29 13:56:25.967370428 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/PostsSearchContainer.java	2026-12-29 14:00:29.890560194 +0000
+@@ -48,6 +48,7 @@
+ import java.util.regex.Pattern;
+ 
+ public class PostsSearchContainer extends FrameLayout {
++    private static final Pattern FLOOD_WAIT_STARS_PATTERN = Pattern.compile("FLOOD_WAIT_(\\d+)_OR_STARS_(\\d+)");
+ 
+     private final BaseFragment fragment;
+     private final int currentAccount;
+@@ -317,8 +318,7 @@
+                 }
+ 
+             } else if (err != null && err.text.startsWith("FLOOD_WAIT_") && err.text.contains("_OR_STARS_")) {
+-                final Pattern pattern = Pattern.compile("FLOOD_WAIT_(\\d+)_OR_STARS_(\\d+)");
+-                final Matcher matcher = pattern.matcher(err.text);
++                final Matcher matcher = FLOOD_WAIT_STARS_PATTERN.matcher(err.text);
+                 if (matcher != null && matcher.matches()) {
+                     final int waitSeconds = Integer.parseInt(matcher.group(1));
+                     final int starsPrice = Integer.parseInt(matcher.group(2));
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/GLIcon/Icon3D.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/GLIcon/Icon3D.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/GLIcon/Icon3D.java	2026-12-29 13:56:25.970805358 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/GLIcon/Icon3D.java	2026-12-29 14:00:29.891349254 +0000
+@@ -30,6 +30,7 @@
+ import java.util.regex.Pattern;
+ 
+ public class Icon3D {
++    private static final Pattern RGB_HEX_PATTERN = Pattern.compile("RGB#([0-9a-fA-F]{6})");
+     private DiamondRenderer diamondRenderer;
+     float diamondYaw, diamondPitch, diamondRoll;
+     float diamondResolutionScale = 1f;
+@@ -391,8 +392,7 @@
+     }
+ 
+     private String preprocessShader(String code) {
+-        final Pattern pattern = Pattern.compile("RGB#([0-9a-fA-F]{6})");
+-        final Matcher matcher = pattern.matcher(code);
++        final Matcher matcher = RGB_HEX_PATTERN.matcher(code);
+ 
+         StringBuffer result = new StringBuffer();
+         while (matcher.find()) {
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/StarParticlesView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/StarParticlesView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/StarParticlesView.java	2026-12-29 13:56:25.977445068 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/StarParticlesView.java	2026-12-29 14:01:31.152934723 +0000
+@@ -435,7 +435,7 @@
+                 Canvas canvas = new Canvas(bitmap);
+ 
+                 if (type == PremiumPreviewFragment.PREMIUM_FEATURE_PROFILE_BADGE && (i == 1 || i == 2)) {
+-                    android.graphics.drawable.Drawable drawable = ContextCompat.getDrawable(ApplicationLoader.applicationContext, R.drawable.msg_premium_liststar);
++                    android.graphics.drawable.Drawable drawable = ContextCompat.getDrawable(ApplicationLoader.applicationContext, R.drawable.msg_premium_liststar).mutate();
+                     drawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(colorKey, resourcesProvider), PorterDuff.Mode.MULTIPLY));
+                     drawable.setBounds(0, 0, size, size);
+                     drawable.draw(canvas);
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/boosts/adapters/BoostAdapter.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/boosts/adapters/BoostAdapter.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/boosts/adapters/BoostAdapter.java	2026-12-29 13:56:25.982343588 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/boosts/adapters/BoostAdapter.java	2026-12-29 14:00:29.897254604 +0000
+@@ -93,16 +93,7 @@
+     }
+ 
+     private int getParticipantsCount(TLRPC.Chat chat) {
+-        TLRPC.ChatFull chatFull = MessagesController.getInstance(UserConfig.selectedAccount).getChatFull(chat.id);
+-        if (chatFull != null && chatFull.participants_count > 0) {
+-            return chatFull.participants_count;
+-        } else if (!chatsParticipantsCount.isEmpty()) {
+-            Integer count = chatsParticipantsCount.get(chat.id);
+-            if (count != null) {
+-                return count;
+-            }
+-        }
+-        return chat.participants_count;
++        return SelectorAdapter.resolveParticipantsCount(chat, chatsParticipantsCount);
+     }
+ 
+     public void updateBoostCounter(int value) {
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/boosts/adapters/SelectorAdapter.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/boosts/adapters/SelectorAdapter.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/boosts/adapters/SelectorAdapter.java	2026-12-29 13:56:25.982857408 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/boosts/adapters/SelectorAdapter.java	2026-12-29 14:00:29.897032694 +0000
+@@ -175,11 +175,11 @@
+         return new RecyclerListView.Holder(view);
+     }
+ 
+-    public int getParticipantsCount(TLRPC.Chat chat) {
++    static int resolveParticipantsCount(TLRPC.Chat chat, HashMap<Long, Integer> chatsParticipantsCount) {
+         TLRPC.ChatFull chatFull = MessagesController.getInstance(UserConfig.selectedAccount).getChatFull(chat.id);
+         if (chatFull != null && chatFull.participants_count > 0) {
+             return chatFull.participants_count;
+-        } else if (!chatsParticipantsCount.isEmpty()) {
++        } else if (chatsParticipantsCount != null && !chatsParticipantsCount.isEmpty()) {
+             Integer count = chatsParticipantsCount.get(chat.id);
+             if (count != null) {
+                 return count;
+@@ -188,6 +188,10 @@
+         return chat.participants_count;
+     }
+ 
++    public int getParticipantsCount(TLRPC.Chat chat) {
++        return resolveParticipantsCount(chat, chatsParticipantsCount);
++    }
++
+     @Override
+     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+         if (items == null || position < 0) {
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/boosts/cells/statistics/GiftedUserCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/boosts/cells/statistics/GiftedUserCell.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/boosts/cells/statistics/GiftedUserCell.java	2026-12-29 13:56:25.989458117 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Premium/boosts/cells/statistics/GiftedUserCell.java	2026-12-29 14:00:29.887804394 +0000
+@@ -121,7 +121,7 @@
+ 
+             if (boost.gift) {
+                 if (giftDrawable == null) {
+-                    giftDrawable = getResources().getDrawable(R.drawable.mini_gift);
++                    giftDrawable = getResources().getDrawable(R.drawable.mini_gift).mutate();
+                     giftDrawable.setColorFilter(new PorterDuffColorFilter(0xFFce8e1f, PorterDuff.Mode.MULTIPLY));
+                 }
+                 badgeTextView.setTextColor(0xFFce8e1f);
+@@ -132,7 +132,7 @@
+             }
+             if (boost.giveaway) {
+                 if (giveawayDrawable == null) {
+-                    giveawayDrawable = getResources().getDrawable(R.drawable.mini_giveaway);
++                    giveawayDrawable = getResources().getDrawable(R.drawable.mini_giveaway).mutate();
+                     giveawayDrawable.setColorFilter(new PorterDuffColorFilter(0XFF3391d4, PorterDuff.Mode.MULTIPLY));
+                 }
+                 badgeTextView.setTextColor(0XFF3391d4);
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/SectionsScrollView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/SectionsScrollView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/SectionsScrollView.java	2026-12-29 13:56:26.012250697 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/SectionsScrollView.java	2026-12-29 14:00:29.895782294 +0000
+@@ -382,18 +382,7 @@
+     }
+ 
+     private void sortOpaqueIntervals() {
+-        for (int i = 2; i < opaqueIntervalsCount; i += 2) {
+-            final float from = opaqueIntervals[i];
+-            final float to = opaqueIntervals[i + 1];
+-            int j = i - 2;
+-            while (j >= 0 && opaqueIntervals[j] > from) {
+-                opaqueIntervals[j + 2] = opaqueIntervals[j];
+-                opaqueIntervals[j + 3] = opaqueIntervals[j + 1];
+-                j -= 2;
+-            }
+-            opaqueIntervals[j + 2] = from;
+-            opaqueIntervals[j + 3] = to;
+-        }
++        BitmapSectionsItemDecoration.sortOpaqueIntervals(opaqueIntervals, opaqueIntervalsCount);
+     }
+ 
+     private void mergeOpaqueIntervals() {
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/StickersAlert.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/StickersAlert.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/StickersAlert.java	2026-12-29 13:56:26.028583076 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/StickersAlert.java	2026-12-29 13:59:08.735680772 +0000
+@@ -347,8 +347,8 @@
+                     size.width = (float) Math.floor(size.height * w / h);
+                 }
+                 Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+-                try {
+-                    b.compress(Bitmap.CompressFormat.WEBP, 100, new FileOutputStream(file));
++                try (FileOutputStream fos = new FileOutputStream(file)) {
++                    b.compress(Bitmap.CompressFormat.WEBP, 100, fos);
+                 } catch (Throwable e) {
+                     FileLog.e(e);
+                 }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/TextPaintMarkSpan.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/TextPaintMarkSpan.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/TextPaintMarkSpan.java	2026-12-29 13:56:26.034623596 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/TextPaintMarkSpan.java	2026-12-29 14:00:29.896220664 +0000
+@@ -23,27 +23,24 @@
+         return textPaint;
+     }
+ 
++    static void applyTextPaint(TextPaint source, TextPaint target) {
++        if (source != null) {
++            target.setColor(source.getColor());
++            target.setTypeface(source.getTypeface());
++            target.setFlags(source.getFlags());
++            target.setTextSize(source.getTextSize());
++            target.baselineShift = source.baselineShift;
++            target.bgColor = source.bgColor;
++        }
++    }
++
+     @Override
+     public void updateMeasureState(TextPaint p) {
+-        if (textPaint != null) {
+-            p.setColor(textPaint.getColor());
+-            p.setTypeface(textPaint.getTypeface());
+-            p.setFlags(textPaint.getFlags());
+-            p.setTextSize(textPaint.getTextSize());
+-            p.baselineShift = textPaint.baselineShift;
+-            p.bgColor = textPaint.bgColor;
+-        }
++        applyTextPaint(textPaint, p);
+     }
+ 
+     @Override
+     public void updateDrawState(TextPaint p) {
+-        if (textPaint != null) {
+-            p.setColor(textPaint.getColor());
+-            p.setTypeface(textPaint.getTypeface());
+-            p.setFlags(textPaint.getFlags());
+-            p.setTextSize(textPaint.getTextSize());
+-            p.baselineShift = textPaint.baselineShift;
+-            p.bgColor = textPaint.bgColor;
+-        }
++        applyTextPaint(textPaint, p);
+     }
+ }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/TextPaintUrlSpan.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/TextPaintUrlSpan.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/TextPaintUrlSpan.java	2026-12-29 13:56:26.034923886 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/TextPaintUrlSpan.java	2026-12-29 14:00:29.896388474 +0000
+@@ -33,25 +33,11 @@
+ 
+     @Override
+     public void updateMeasureState(TextPaint p) {
+-        if (textPaint != null) {
+-            p.setColor(textPaint.getColor());
+-            p.setTypeface(textPaint.getTypeface());
+-            p.setFlags(textPaint.getFlags());
+-            p.setTextSize(textPaint.getTextSize());
+-            p.baselineShift = textPaint.baselineShift;
+-            p.bgColor = textPaint.bgColor;
+-        }
++        TextPaintMarkSpan.applyTextPaint(textPaint, p);
+     }
+ 
+     @Override
+     public void updateDrawState(TextPaint p) {
+-        if (textPaint != null) {
+-            p.setColor(textPaint.getColor());
+-            p.setTypeface(textPaint.getTypeface());
+-            p.setFlags(textPaint.getFlags());
+-            p.setTextSize(textPaint.getTextSize());
+-            p.baselineShift = textPaint.baselineShift;
+-            p.bgColor = textPaint.bgColor;
+-        }
++        TextPaintMarkSpan.applyTextPaint(textPaint, p);
+     }
+ }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/TextSelectionHint.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/TextSelectionHint.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/TextSelectionHint.java	2026-12-29 13:56:26.035339065 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/TextSelectionHint.java	2026-12-29 14:00:29.892110244 +0000
+@@ -27,6 +27,7 @@
+ import java.util.regex.Pattern;
+ 
+ public class TextSelectionHint extends View {
++    private static final Pattern BOLD_WORD_PATTERN = Pattern.compile("\\*\\*.*\\*\\*");
+ 
+     StaticLayout textLayout;
+     TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+@@ -80,8 +81,7 @@
+             }
+ 
+             String text = LocaleController.getString(R.string.TextSelectionHint);
+-            Pattern pattern = Pattern.compile("\\*\\*.*\\*\\*");
+-            Matcher matcher = pattern.matcher(text);
++            Matcher matcher = BOLD_WORD_PATTERN.matcher(text);
+             String word = null;
+             if (matcher.matches()) {
+                 word = matcher.group();
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/TopicsSidePanel.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/TopicsSidePanel.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/TopicsSidePanel.java	2026-12-29 13:56:26.039524485 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/TopicsSidePanel.java	2026-12-29 14:00:29.888908444 +0000
+@@ -1333,6 +1333,8 @@
+         private String counter;
+         private boolean muted, pinned, selected;
+         private Drawable muteDrawable, pinDrawable;
++        private PorterDuffColorFilter iconColorFilter;
++        private int iconFilterColor;
+ 
+         TopicRow(Context context) {
+             super(context);
+@@ -1506,15 +1508,21 @@
+                 x -= dp(6);
+             }
+             final int iconColor = getThemedColor(Theme.key_windowBackgroundWhiteGrayText);
++            if ((pinned && pinDrawable != null) || (muted && muteDrawable != null)) {
++                if (iconColorFilter == null || iconFilterColor != iconColor) {
++                    iconFilterColor = iconColor;
++                    iconColorFilter = new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN);
++                }
++            }
+             if (pinned && pinDrawable != null) {
+-                pinDrawable.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
++                pinDrawable.setColorFilter(iconColorFilter);
+                 final int s = dp(13);
+                 pinDrawable.setBounds((int) x - s, dp(14), (int) x, dp(14) + s);
+                 pinDrawable.draw(canvas);
+                 x -= s + dp(6);
+             }
+             if (muted && muteDrawable != null) {
+-                muteDrawable.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
++                muteDrawable.setColorFilter(iconColorFilter);
+                 final int s = dp(12);
+                 muteDrawable.setBounds((int) x - s, dp(14), (int) x, dp(14) + s);
+                 muteDrawable.draw(canvas);
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/TranslateAlert2.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/TranslateAlert2.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/TranslateAlert2.java	2026-12-29 13:56:26.041906715 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/TranslateAlert2.java	2026-12-29 14:00:29.884440284 +0000
+@@ -587,14 +587,17 @@
+                     uri += text;
+                     connection = (HttpURLConnection) new URI(uri).toURL().openConnection();
+                     connection.setRequestMethod("GET");
++                    connection.setConnectTimeout(15000);
++                    connection.setReadTimeout(15000);
+                     connection.setRequestProperty("User-Agent", userAgents[(int) Math.round(Math.random() * (userAgents.length - 1))]);
+                     connection.setRequestProperty("Content-Type", "application/json");
+ 
+                     StringBuilder textBuilder = new StringBuilder();
++                    char[] buffer = new char[4096];
+                     try (Reader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), Charsets.UTF_8))) {
+-                        int c = 0;
+-                        while ((c = reader.read()) != -1) {
+-                            textBuilder.append((char) c);
++                        int read;
++                        while ((read = reader.read(buffer)) != -1) {
++                            textBuilder.append(buffer, 0, read);
+                         }
+                     }
+                     String jsonString = textBuilder.toString();
+@@ -609,15 +612,17 @@
+                     if (sourceLanguage != null && sourceLanguage.contains("-")) {
+                         sourceLanguage = sourceLanguage.substring(0, sourceLanguage.indexOf("-"));
+                     }
+-                    String result = "";
++                    StringBuilder resultBuilder = new StringBuilder();
++                    if (text.length() > 0 && text.charAt(0) == '\n') {
++                        resultBuilder.append('\n');
++                    }
+                     for (int i = 0; i < array1.length(); ++i) {
+                         String blockText = array1.getJSONArray(i).getString(0);
+-                        if (blockText != null && !blockText.equals("null"))
+-                            result += /*(i > 0 ? "\n" : "") +*/ blockText;
++                        if (blockText != null && !blockText.equals("null")) {
++                            resultBuilder.append(blockText);
++                        }
+                     }
+-                    if (text.length() > 0 && text.charAt(0) == '\n')
+-                        result = "\n" + result;
+-                    final String finalResult = result;
++                    final String finalResult = resultBuilder.toString();
+                     AndroidUtilities.runOnUIThread(() -> {
+                         if (done != null)
+                             done.run(finalResult, false);
+@@ -626,9 +631,9 @@
+                     try {
+                         Log.e("translate", "failed to translate a text " + (connection != null ? connection.getResponseCode() : null) + " " + (connection != null ? connection.getResponseMessage() : null));
+                     } catch (IOException ioException) {
+-                        ioException.printStackTrace();
++                        FileLog.e(ioException);
+                     }
+-                    e.printStackTrace();
++                    FileLog.e(e);
+ 
+                     try {
+                         final boolean rateLimit = connection != null && connection.getResponseCode() == 429;
+@@ -640,6 +645,10 @@
+                             done.run(null, false);
+                         });
+                     }
++                } finally {
++                    if (connection != null) {
++                        connection.disconnect();
++                    }
+                 }
+             }
+         }.start();
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoSeekPreviewImage.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoSeekPreviewImage.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoSeekPreviewImage.java	2026-12-29 13:56:26.050720275 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoSeekPreviewImage.java	2026-12-29 13:59:08.737563202 +0000
+@@ -436,8 +436,7 @@
+             storyBoardMap = null;
+             return;
+         }
+-        try {
+-            RandomAccessFile ram = new RandomAccessFile(file, "r");
++        try (RandomAccessFile ram = new RandomAccessFile(file, "r")) {
+ 
+             long picId = 0;
+             int frameWidth = 0;
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/WallpaperUpdater.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/WallpaperUpdater.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/WallpaperUpdater.java	2026-12-29 13:56:26.052849455 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/WallpaperUpdater.java	2026-12-29 13:59:08.737832782 +0000
+@@ -159,9 +159,12 @@
+                     currentWallpaperPath = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), Utilities.random.nextInt() + ".jpg");
+                     Point screenSize = AndroidUtilities.getRealScreenSize();
+                     Bitmap bitmap = ImageLoader.loadBitmap(info.path, null, screenSize.x, screenSize.y, true);
+-                    FileOutputStream stream = new FileOutputStream(currentWallpaperPath);
+-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
+-                    delegate.didSelectWallpaper(currentWallpaperPath, bitmap, true);
++                    if (bitmap != null) {
++                        try (FileOutputStream stream = new FileOutputStream(currentWallpaperPath)) {
++                            bitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
++                        }
++                        delegate.didSelectWallpaper(currentWallpaperPath, bitmap, true);
++                    }
+                 }
+             }
+         } catch (Throwable e) {
+@@ -187,24 +190,18 @@
+         if (resultCode == Activity.RESULT_OK) {
+             if (requestCode == 10) {
+                 AndroidUtilities.addMediaToGallery(currentPicturePath);
+-                FileOutputStream stream = null;
+                 try {
+                     currentWallpaperPath = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), Utilities.random.nextInt() + ".jpg");
+                     Point screenSize = AndroidUtilities.getRealScreenSize();
+                     Bitmap bitmap = ImageLoader.loadBitmap(currentPicturePath, null, screenSize.x, screenSize.y, true);
+-                    stream = new FileOutputStream(currentWallpaperPath);
+-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
+-                    delegate.didSelectWallpaper(currentWallpaperPath, bitmap, false);
+-                } catch (Exception e) {
+-                    FileLog.e(e);
+-                } finally {
+-                    try {
+-                        if (stream != null) {
+-                            stream.close();
++                    if (bitmap != null) {
++                        try (FileOutputStream stream = new FileOutputStream(currentWallpaperPath)) {
++                            bitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
+                         }
+-                    } catch (Exception e) {
+-                        FileLog.e(e);
++                        delegate.didSelectWallpaper(currentWallpaperPath, bitmap, false);
+                     }
++                } catch (Exception e) {
++                    FileLog.e(e);
+                 }
+                 currentPicturePath = null;
+             } else if (requestCode == 11) {
+@@ -215,9 +212,12 @@
+                     currentWallpaperPath = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), Utilities.random.nextInt() + ".jpg");
+                     Point screenSize = AndroidUtilities.getRealScreenSize();
+                     Bitmap bitmap = ImageLoader.loadBitmap(null, data.getData(), screenSize.x, screenSize.y, true);
+-                    FileOutputStream stream = new FileOutputStream(currentWallpaperPath);
+-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
+-                    delegate.didSelectWallpaper(currentWallpaperPath, bitmap, false);
++                    if (bitmap != null) {
++                        try (FileOutputStream stream = new FileOutputStream(currentWallpaperPath)) {
++                            bitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
++                        }
++                        delegate.didSelectWallpaper(currentWallpaperPath, bitmap, false);
++                    }
+                 } catch (Exception e) {
+                     FileLog.e(e);
+                 }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/WebPlayerView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/WebPlayerView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/WebPlayerView.java	2026-12-29 13:56:26.053928575 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/WebPlayerView.java	2026-12-29 14:00:29.885964924 +0000
+@@ -8,6 +8,10 @@
+ 
+ package org.telegram.ui.Components;
+ 
++import java.nio.charset.StandardCharsets;
++
++import java.io.InputStreamReader;
++
+ import android.animation.Animator;
+ import android.animation.AnimatorListenerAdapter;
+ import android.animation.AnimatorSet;
+@@ -575,19 +579,19 @@
+             }
+ 
+             if (httpConnectionStream != null) {
+-                try {
+-                    byte[] data = new byte[1024 * 32];
++                try (InputStreamReader reader = new InputStreamReader(httpConnectionStream, StandardCharsets.UTF_8)) {
++                    char[] data = new char[8192];
+                     while (true) {
+                         if (parentTask.isCancelled()) {
+                             break;
+                         }
+                         try {
+-                            int read = httpConnectionStream.read(data);
++                            int read = reader.read(data);
+                             if (read > 0) {
+                                 if (result == null) {
+                                     result = new StringBuilder();
+                                 }
+-                                result.append(new String(data, 0, read, "UTF-8"));
++                                result.append(data, 0, read);
+                             } else if (read == -1) {
+                                 done = true;
+                                 break;
+@@ -603,16 +607,11 @@
+                     FileLog.e(e);
+                 }
+             }
+-
+-            try {
+-                if (httpConnectionStream != null) {
+-                    httpConnectionStream.close();
+-                }
+-            } catch (Throwable e) {
+-                FileLog.e(e);
+-            }
+         }
+-        return done ? result.toString() : null;
++        if (httpConnection != null) {
++            httpConnection.disconnect();
++        }
++        return done && result != null ? result.toString() : null;
+     }
+ 
+     private class YoutubeVideoTask extends AsyncTask<Void, Void, String[]> {
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/PrivateVideoPreviewDialog.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/PrivateVideoPreviewDialog.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/PrivateVideoPreviewDialog.java	2026-12-29 13:56:26.086430634 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/PrivateVideoPreviewDialog.java	2026-12-29 13:59:08.738008282 +0000
+@@ -401,8 +401,9 @@
+                     }
+                     Utilities.blurBitmap(lastBitmap, 7);
+                     File file = new File(ApplicationLoader.getFilesDirFixed(), "cthumb" + visibleCameraPage + ".jpg");
+-                    FileOutputStream stream = new FileOutputStream(file);
+-                    lastBitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
++                    try (FileOutputStream stream = new FileOutputStream(file)) {
++                        lastBitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
++                    }
+                     View view = viewPager.findViewWithTag(visibleCameraPage - (needScreencast ? 0 : 1));
+                     if (view instanceof ImageView) {
+                         ((ImageView) view).setImageBitmap(lastBitmap);
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/PrivateVideoPreviewDialogNew.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/PrivateVideoPreviewDialogNew.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/PrivateVideoPreviewDialogNew.java	2026-12-29 13:56:26.086775094 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/PrivateVideoPreviewDialogNew.java	2026-12-29 13:59:08.738192932 +0000
+@@ -728,9 +728,9 @@
+                     }
+                     Utilities.blurBitmap(lastBitmap, 7);
+                     File file = new File(ApplicationLoader.getFilesDirFixed(), "cthumb" + visibleCameraPage + ".jpg");
+-                    FileOutputStream stream = new FileOutputStream(file);
+-                    lastBitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
+-                    stream.close();
++                    try (FileOutputStream stream = new FileOutputStream(file)) {
++                        lastBitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
++                    }
+                     View view = viewPager.findViewWithTag("image_stab");
+                     if (view instanceof ImageView) {
+                         ((ImageView) view).setImageBitmap(lastBitmap);
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPTextureView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPTextureView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPTextureView.java	2026-12-29 13:56:26.090162763 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPTextureView.java	2026-12-29 13:59:08.738386102 +0000
+@@ -333,11 +333,9 @@
+         Bitmap bitmap = renderer.getBitmap(150, 150);
+         if (bitmap != null && bitmap.getPixel(0, 0) != 0) {
+             Utilities.blurBitmap(bitmap, 3);
+-            try {
+-                File file = new File(ApplicationLoader.getFilesDirFixed(), "voip_icthumb.jpg");
+-                FileOutputStream stream = new FileOutputStream(file);
++            File file = new File(ApplicationLoader.getFilesDirFixed(), "voip_icthumb.jpg");
++            try (FileOutputStream stream = new FileOutputStream(file)) {
+                 bitmap.compress(Bitmap.CompressFormat.JPEG, 100, stream);
+-                stream.close();
+             } catch (Throwable ignore) {
+ 
+             }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPToggleButton.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPToggleButton.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPToggleButton.java	2026-12-29 13:56:26.090697103 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPToggleButton.java	2026-12-29 14:00:29.888240024 +0000
+@@ -36,6 +36,17 @@
+ public class VoIPToggleButton extends FrameLayout {
+ 
+     Paint circlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++    private PorterDuffColorFilter cachedIconColorFilter;
++    private int cachedIconFilterColor;
++
++    private PorterDuffColorFilter getIconMultiplyFilter(int color) {
++        if (cachedIconColorFilter == null || cachedIconFilterColor != color) {
++            cachedIconFilterColor = color;
++            cachedIconColorFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY);
++        }
++        return cachedIconColorFilter;
++    }
++
+     private boolean drawBackground = true;
+     private boolean drawRipple = true;
+     private boolean animateBackground;
+@@ -165,14 +176,7 @@
+             if (drawCross || crossProgress != 0) {
+                 if (iconChangeColor) {
+                     int color = ColorUtils.blendARGB(replaceColorFrom, currentIconColor, replaceProgress);
+-                    icon[0].setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
+-                    crossPaint.setColor(color);
+-                }
+-                icon[0].setAlpha(255);
+-
+-                if (replaceProgress != 0 && iconChangeColor) {
+-                    int color = ColorUtils.blendARGB(replaceColorFrom, currentIconColor, replaceProgress);
+-                    icon[0].setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
++                    icon[0].setColorFilter(getIconMultiplyFilter(color));
+                     crossPaint.setColor(color);
+                 }
+                 icon[0].setAlpha(255);
+@@ -230,7 +234,7 @@
+                         } else {
+                             if (iconChangeColor) {
+                                 int color = ColorUtils.blendARGB(replaceColorFrom, currentIconColor, replaceProgress);
+-                                icon[i].setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
++                                icon[i].setColorFilter(getIconMultiplyFilter(color));
+                                 crossPaint.setColor(color);
+                             }
+                             icon[i].setAlpha(255);

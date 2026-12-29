@@ -1,0 +1,1379 @@
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/AccountFrozenAlert.java b/TMessagesProj/src/main/java/org/telegram/ui/AccountFrozenAlert.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/AccountFrozenAlert.java	2026-12-29 13:48:38.859794466 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AccountFrozenAlert.java	2026-12-29 13:52:30.090403347 +0000
+@@ -39,6 +39,8 @@
+ 
+ public class AccountFrozenAlert {
+ 
++    private static final Pattern APPEAL_URL_PATTERN = Pattern.compile("t\\.me/([a-zA-Z0-9]+)/?");
++
+     public static boolean shown;
+ 
+     public static boolean isSpamBot(int currentAccount, TLRPC.User user) {
+@@ -50,7 +52,11 @@
+             return false;
+         }
+         try {
+-            final Matcher m = Pattern.compile("t\\.me/([a-zA-Z0-9]+)/?").matcher(MessagesController.getInstance(currentAccount).config.freezeAppealUrl.get());
++            final String appealUrl = MessagesController.getInstance(currentAccount).config.freezeAppealUrl.get();
++            if (appealUrl == null) {
++                return false;
++            }
++            final Matcher m = APPEAL_URL_PATTERN.matcher(appealUrl);
+             return m.find() && username.equalsIgnoreCase(m.group(1));
+         } catch (Exception e) {
+             FileLog.e(e);
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java	2026-12-29 13:48:38.874720455 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java	2026-12-29 13:50:55.953904560 +0000
+@@ -7311,8 +7311,7 @@
+ 
+             String fileName = Integer.MIN_VALUE + "_" + SharedConfig.getLastLocalId() + ".jpg";
+             final File cacheFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), fileName);
+-            try {
+-                FileOutputStream stream = new FileOutputStream(cacheFile);
++            try (FileOutputStream stream = new FileOutputStream(cacheFile)) {
+                 bitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream);
+                 SharedConfig.saveConfig();
+                 return cacheFile.getAbsolutePath();
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/AvatarSpan.java b/TMessagesProj/src/main/java/org/telegram/ui/AvatarSpan.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/AvatarSpan.java	2026-12-29 13:48:38.882103374 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AvatarSpan.java	2026-12-29 13:52:30.089297993 +0000
+@@ -55,22 +55,30 @@
+         this.sz = sz;
+     }
+ 
+-    public void setParent(View parent) {
+-        if (this.parent == parent) return;
+-        if (this.parent != null) {
+-           this.parent.removeOnAttachStateChangeListener(parentAttachListener);
+-           if (this.parent.isAttachedToWindow() && !parent.isAttachedToWindow()) {
+-               imageReceiver.onDetachedFromWindow();
+-           }
++    static View updateParent(View currentParent, View newParent, ImageReceiver imageReceiver, View.OnAttachStateChangeListener attachListener) {
++        if (currentParent == newParent) {
++            return currentParent;
++        }
++        boolean wasAttached = currentParent != null && currentParent.isAttachedToWindow();
++        boolean willBeAttached = newParent != null && newParent.isAttachedToWindow();
++        if (currentParent != null) {
++            currentParent.removeOnAttachStateChangeListener(attachListener);
++            if (wasAttached && !willBeAttached) {
++                imageReceiver.onDetachedFromWindow();
++            }
+         }
+-        if ((this.parent == null || !this.parent.isAttachedToWindow()) && parent != null && parent.isAttachedToWindow()) {
++        if (!wasAttached && willBeAttached) {
+             imageReceiver.onAttachedToWindow();
+         }
+-        this.parent = parent;
+-        imageReceiver.setParentView(parent);
+-        if (parent != null) {
+-            parent.addOnAttachStateChangeListener(parentAttachListener);
++        imageReceiver.setParentView(newParent);
++        if (newParent != null) {
++            newParent.addOnAttachStateChangeListener(attachListener);
+         }
++        return newParent;
++    }
++
++    public void setParent(View parent) {
++        this.parent = updateParent(this.parent, parent, imageReceiver, parentAttachListener);
+     }
+ 
+     public static void checkSpansParent(CharSequence cs, View parent) {
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/BubbleActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/BubbleActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/BubbleActivity.java	2026-12-29 13:48:38.883858861 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/BubbleActivity.java	2026-12-29 13:53:20.412576930 +0000
+@@ -56,7 +56,62 @@
+     private int passcodeSaveIntentState;
+     private boolean passcodeSaveIntentIsRestore;
+ 
+-    private Runnable lockRunnable;
++    static final class PasscodeLockController {
++        private Runnable lockRunnable;
++
++        void cancel() {
++            if (lockRunnable != null) {
++                AndroidUtilities.cancelRunOnUIThread(lockRunnable);
++                lockRunnable = null;
++            }
++        }
++
++        void onPause(Runnable showPasscodeAction) {
++            cancel();
++            if (!SharedConfig.passcodeHash.isEmpty()) {
++                SharedConfig.lastPauseTime = (int) (SystemClock.elapsedRealtime() / 1000);
++                lockRunnable = new Runnable() {
++                    @Override
++                    public void run() {
++                        if (lockRunnable == this) {
++                            if (AndroidUtilities.needShowPasscode(true)) {
++                                if (BuildVars.LOGS_ENABLED) {
++                                    FileLog.d("lock app");
++                                }
++                                showPasscodeAction.run();
++                            } else {
++                                if (BuildVars.LOGS_ENABLED) {
++                                    FileLog.d("didn't pass lock check");
++                                }
++                            }
++                            lockRunnable = null;
++                        }
++                    }
++                };
++                if (SharedConfig.appLocked) {
++                    AndroidUtilities.runOnUIThread(lockRunnable, 1000);
++                } else if (SharedConfig.autoLockIn != 0) {
++                    AndroidUtilities.runOnUIThread(lockRunnable, (long) SharedConfig.autoLockIn * 1000 + 1000);
++                }
++            } else {
++                SharedConfig.lastPauseTime = 0;
++            }
++            SharedConfig.saveConfig();
++        }
++
++        void onResume(Runnable showPasscodeAction) {
++            cancel();
++            if (AndroidUtilities.needShowPasscode(true)) {
++                showPasscodeAction.run();
++            }
++            if (SharedConfig.lastPauseTime != 0) {
++                SharedConfig.lastPauseTime = 0;
++                SharedConfig.saveConfig();
++            }
++        }
++    }
++
++    private final PasscodeLockController passcodeLockController = new PasscodeLockController();
+ 
+     private long dialogId;
+ 
+@@ -195,10 +250,7 @@
+         if (finished) {
+             return;
+         }
+-        if (lockRunnable != null) {
+-            AndroidUtilities.cancelRunOnUIThread(lockRunnable);
+-            lockRunnable = null;
+-        }
++        passcodeLockController.cancel();
+         finished = true;
+         instance = null;
+     }
+@@ -276,53 +328,11 @@
+     }
+ 
+     private void onPasscodePause() {
+-        if (lockRunnable != null) {
+-            AndroidUtilities.cancelRunOnUIThread(lockRunnable);
+-            lockRunnable = null;
+-        }
+-        if (!SharedConfig.passcodeHash.isEmpty()) {
+-            SharedConfig.lastPauseTime = (int) (SystemClock.elapsedRealtime() / 1000);
+-            lockRunnable = new Runnable() {
+-                @Override
+-                public void run() {
+-                    if (lockRunnable == this) {
+-                        if (AndroidUtilities.needShowPasscode(true)) {
+-                            if (BuildVars.LOGS_ENABLED) {
+-                                FileLog.d("lock app");
+-                            }
+-                            showPasscodeActivity();
+-                        } else {
+-                            if (BuildVars.LOGS_ENABLED) {
+-                                FileLog.d("didn't pass lock check");
+-                            }
+-                        }
+-                        lockRunnable = null;
+-                    }
+-                }
+-            };
+-            if (SharedConfig.appLocked) {
+-                AndroidUtilities.runOnUIThread(lockRunnable, 1000);
+-            } else if (SharedConfig.autoLockIn != 0) {
+-                AndroidUtilities.runOnUIThread(lockRunnable, (long) SharedConfig.autoLockIn * 1000 + 1000);
+-            }
+-        } else {
+-            SharedConfig.lastPauseTime = 0;
+-        }
+-        SharedConfig.saveConfig();
++        passcodeLockController.onPause(this::showPasscodeActivity);
+     }
+ 
+     private void onPasscodeResume() {
+-        if (lockRunnable != null) {
+-            AndroidUtilities.cancelRunOnUIThread(lockRunnable);
+-            lockRunnable = null;
+-        }
+-        if (AndroidUtilities.needShowPasscode(true)) {
+-            showPasscodeActivity();
+-        }
+-        if (SharedConfig.lastPauseTime != 0) {
+-            SharedConfig.lastPauseTime = 0;
+-            SharedConfig.saveConfig();
+-        }
++        passcodeLockController.onResume(this::showPasscodeActivity);
+     }
+ 
+     @Override
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java	2026-12-29 13:48:38.899287243 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java	2026-12-29 13:52:30.113660188 +0000
+@@ -1127,7 +1127,7 @@
+     int[] pollPhotoImageRadius = new int[4];
+     ImageReceiver photoImage;
+     ImageReceiver blurredPhotoImage;
+-    private ColorMatrixColorFilter fancyBlurFilter;
++    private static ColorMatrixColorFilter sharedFancyBlurFilter;
+     private AvatarDrawable contactAvatarDrawable;
+     private ChatMessageLinkPreview linkPreview;
+     private Paint gradientLoadingPaint;
+@@ -23428,14 +23428,18 @@
+         return resourcesProvider != null ? resourcesProvider.hasGradientService() : Theme.hasGradientService();
+     }
+ 
+-    private ColorMatrixColorFilter getFancyBlurFilter() {
+-        if (fancyBlurFilter == null) {
++    public static ColorMatrixColorFilter getSharedFancyBlurFilter() {
++        if (sharedFancyBlurFilter == null) {
+             ColorMatrix colorMatrix = new ColorMatrix();
+             AndroidUtilities.multiplyBrightnessColorMatrix(colorMatrix, .9f);
+             AndroidUtilities.adjustSaturationColorMatrix(colorMatrix, +.6f);
+-            fancyBlurFilter = new ColorMatrixColorFilter(colorMatrix);
++            sharedFancyBlurFilter = new ColorMatrixColorFilter(colorMatrix);
+         }
+-        return fancyBlurFilter;
++        return sharedFancyBlurFilter;
++    }
++
++    private ColorMatrixColorFilter getFancyBlurFilter() {
++        return getSharedFancyBlurFilter();
+     }
+ 
+     public int getNameStatusX() {
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java	2026-12-29 13:48:38.904925773 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java	2026-12-29 13:52:30.066813686 +0000
+@@ -3810,7 +3810,7 @@
+         }
+ 
+         // --- AyuGram hook
+-        if (AyuFilter.isFiltered(message, null)) {
++        if (AyuFilter.isFiltered(message, null) && !hasFullSpoiler(message)) {
+             AyuUtils.blurify(message);
+         }
+         // --- AyuGram hook
+@@ -3838,6 +3838,25 @@
+         return requestLayout;
+     }
+ 
++    private static boolean hasFullSpoiler(MessageObject message) {
++        if (message == null || message.messageOwner == null) {
++            return true;
++        }
++        boolean textOk = TextUtils.isEmpty(message.messageOwner.message);
++        if (!textOk && message.messageOwner.entities != null) {
++            int msgLen = message.messageOwner.message.length();
++            for (int i = 0, size = message.messageOwner.entities.size(); i < size; i++) {
++                TLRPC.MessageEntity entity = message.messageOwner.entities.get(i);
++                if (entity instanceof TLRPC.TL_messageEntitySpoiler && entity.offset == 0 && entity.length == msgLen) {
++                    textOk = true;
++                    break;
++                }
++            }
++        }
++        boolean mediaOk = message.messageOwner.media == null || message.messageOwner.media.spoiler;
++        return textOk && mediaOk;
++    }
++
+     private int getTopicId() {
+         return forumTopic == null ? 0 : forumTopic.id;
+     }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ThemeCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ThemeCell.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ThemeCell.java	2026-12-29 13:48:38.927544243 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ThemeCell.java	2026-12-29 13:50:55.955682820 +0000
+@@ -8,6 +8,10 @@
+ 
+ package org.telegram.ui.Cells;
+ 
++import java.nio.charset.StandardCharsets;
++
++import org.telegram.ui.ActionBar.ThemeColors;
++
+ import android.content.Context;
+ import android.graphics.Canvas;
+ import android.graphics.Color;
+@@ -132,11 +136,9 @@
+             paint.setColor(Theme.changeColorAccent(themeInfo, accent != null ? accent.accentColor : 0, themeInfo.getPreviewBackgroundColor()));
+             finished = true;
+         } else if (themeInfo.pathToFile != null) {
+-            FileInputStream stream = null;
+-            try {
++            File file = new File(themeInfo.pathToFile);
++            try (FileInputStream stream = new FileInputStream(file)) {
+                 int currentPosition = 0;
+-                File file = new File(themeInfo.pathToFile);
+-                stream = new FileInputStream(file);
+                 int idx;
+                 int read;
+                 int linesRead = 0;
+@@ -147,13 +149,13 @@
+                         if (bytes[a] == '\n') {
+                             linesRead++;
+                             int len = a - start + 1;
+-                            String line = new String(bytes, start, len - 1, "UTF-8");
++                            String line = new String(bytes, start, len - 1, StandardCharsets.UTF_8);
+                             if (line.startsWith("WPS")) {
+                                 break;
+                             } else {
+                                 if ((idx = line.indexOf('=')) != -1) {
+                                     String key = line.substring(0, idx);
+-                                    if (key.equals(Theme.key_actionBarDefault)) {
++                                    if (ThemeColors.stringKeyToInt(key) == Theme.key_actionBarDefault) {
+                                         String param = line.substring(idx + 1);
+                                         int value;
+                                         if (param.length() > 0 && param.charAt(0) == '#') {
+@@ -185,14 +187,6 @@
+                 }
+             } catch (Throwable e) {
+                 FileLog.e(e);
+-            } finally {
+-                try {
+-                    if (stream != null) {
+-                        stream.close();
+-                    }
+-                } catch (Exception e) {
+-                    FileLog.e(e);
+-                }
+             }
+         }
+         if (!finished) {
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Cells/TopicExceptionCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/TopicExceptionCell.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/TopicExceptionCell.java	2026-12-29 13:48:38.928595554 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/TopicExceptionCell.java	2026-12-29 13:53:20.415728490 +0000
+@@ -47,19 +47,18 @@
+ 
+     public void setTopic(long dialogId, TLRPC.TL_forumTopic topic) {
+         ForumUtilities.setTopicIcon(backupImageView, topic);
+-        if (backupImageView != null && backupImageView.getImageReceiver() != null && backupImageView.getImageReceiver().getDrawable() instanceof ForumUtilities.GeneralTopicDrawable) {
+-            ((ForumUtilities.GeneralTopicDrawable) backupImageView.getImageReceiver().getDrawable()).setColor(Theme.getColor(Theme.key_chats_archiveBackground));
+-        }
++        updateGeneralTopicIconColor(backupImageView, false);
+         title.setText(topic.title);
+         subtitle.setText(MessagesController.getInstance(UserConfig.selectedAccount).getMutedString(dialogId, topic.id));
+     }
+ 
+-    @Override
+-    public void updateColors() {
++    static void updateGeneralTopicIconColor(BackupImageView imageView, boolean invalidate) {
+         try {
+-            if (backupImageView != null && backupImageView.getImageReceiver() != null && backupImageView.getImageReceiver().getDrawable() instanceof ForumUtilities.GeneralTopicDrawable) {
+-                ((ForumUtilities.GeneralTopicDrawable) backupImageView.getImageReceiver().getDrawable()).setColor(Theme.getColor(Theme.key_chats_archiveBackground));
+-                backupImageView.invalidate();
++            if (imageView != null && imageView.getImageReceiver() != null && imageView.getImageReceiver().getDrawable() instanceof ForumUtilities.GeneralTopicDrawable) {
++                ((ForumUtilities.GeneralTopicDrawable) imageView.getImageReceiver().getDrawable()).setColor(Theme.getColor(Theme.key_chats_archiveBackground));
++                if (invalidate) {
++                    imageView.invalidate();
++                }
+             }
+         } catch (Exception e) {
+             FileLog.e(e);
+@@ -67,6 +66,11 @@
+     }
+ 
+     @Override
++    public void updateColors() {
++        updateGeneralTopicIconColor(backupImageView, true);
++    }
++
++    @Override
+     public void addColorKeys(java.util.HashSet<Integer> colors) {
+         colors.add(Theme.key_chats_archiveBackground);
+     }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/Cells/TopicSearchCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/TopicSearchCell.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/TopicSearchCell.java	2026-12-29 13:48:38.928724711 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/TopicSearchCell.java	2026-12-29 13:53:20.415897695 +0000
+@@ -59,21 +59,12 @@
+             textView.setText(AndroidUtilities.highlightText(AndroidUtilities.removeDiacritics(topic.title), topic.searchQuery, null));
+         }
+         ForumUtilities.setTopicIcon(backupImageView, topic);
+-        if (backupImageView != null && backupImageView.getImageReceiver() != null && backupImageView.getImageReceiver().getDrawable() instanceof ForumUtilities.GeneralTopicDrawable) {
+-            ((ForumUtilities.GeneralTopicDrawable) backupImageView.getImageReceiver().getDrawable()).setColor(Theme.getColor(Theme.key_chats_archiveBackground));
+-        }
++        TopicExceptionCell.updateGeneralTopicIconColor(backupImageView, false);
+     }
+ 
+     @Override
+     public void updateColors() {
+-        try {
+-            if (backupImageView != null && backupImageView.getImageReceiver() != null && backupImageView.getImageReceiver().getDrawable() instanceof ForumUtilities.GeneralTopicDrawable) {
+-                ((ForumUtilities.GeneralTopicDrawable) backupImageView.getImageReceiver().getDrawable()).setColor(Theme.getColor(Theme.key_chats_archiveBackground));
+-                backupImageView.invalidate();
+-            }
+-        } catch (Exception e) {
+-            FileLog.e(e);
+-        }
++        TopicExceptionCell.updateGeneralTopicIconColor(backupImageView, true);
+     }
+ 
+     public TLRPC.TL_forumTopic getTopic() {
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/ChangeUsernameActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChangeUsernameActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChangeUsernameActivity.java	2026-12-29 13:48:38.930795391 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChangeUsernameActivity.java	2026-12-29 13:53:20.417275344 +0000
+@@ -154,22 +154,6 @@
+             }
+         }
+     }
+-    private static class LinkMovementMethodMy extends LinkMovementMethod {
+-        @Override
+-        public boolean onTouchEvent(TextView widget, Spannable buffer, MotionEvent event) {
+-            try {
+-                boolean result = super.onTouchEvent(widget, buffer, event);
+-                if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
+-                    Selection.removeSelection(buffer);
+-                }
+-                return result;
+-            } catch (Exception e) {
+-                FileLog.e(e);
+-            }
+-            return false;
+-        }
+-    }
+-
+     public ChangeUsernameActivity() {
+         this(null);
+     }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java	2026-12-29 13:48:38.947036451 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java	2026-12-29 13:50:55.992830925 +0000
+@@ -13119,17 +13119,21 @@
+         }
+     }
+ 
+-    public MessageObject.GroupedMessages getValidGroupedMessage(MessageObject message) {
+-        MessageObject.GroupedMessages groupedMessages = null;
+-        if (message.getGroupId() != 0) {
+-            groupedMessages = groupedMessagesMap.get(message.getGroupId());
+-            if (groupedMessages != null && (groupedMessages.messages.size() <= 1 || groupedMessages.getPosition(message) == null)) {
+-                groupedMessages = null;
+-            }
++    static MessageObject.GroupedMessages getValidGroupedMessage(LongSparseArray<MessageObject.GroupedMessages> map, MessageObject message) {
++        if (map == null || message == null || message.getGroupId() == 0) {
++            return null;
++        }
++        MessageObject.GroupedMessages groupedMessages = map.get(message.getGroupId());
++        if (groupedMessages != null && (groupedMessages.messages.size() <= 1 || groupedMessages.getPosition(message) == null)) {
++            return null;
+         }
+         return groupedMessages;
+     }
+ 
++    public MessageObject.GroupedMessages getValidGroupedMessage(MessageObject message) {
++        return getValidGroupedMessage(groupedMessagesMap, message);
++    }
++
+     public void jumpToDate(int date) {
+         if (messages.isEmpty()) {
+             return;
+@@ -20979,16 +20983,18 @@
+                 if (path == null) {
+                     try {
+                         final File file = AndroidUtilities.generatePicturePath(isSecretChat, "");
+-                        InputStream in = ApplicationLoader.applicationContext.getContentResolver().openInputStream(photoInfo.uri);
+-                        FileOutputStream fos = new FileOutputStream(file);
+-                        byte[] buffer = new byte[8 * 1024];
+-                        int lengthRead;
+-                        while ((lengthRead = in.read(buffer)) > 0) {
+-                            fos.write(buffer, 0, lengthRead);
+-                            fos.flush();
++                        try (InputStream in = ApplicationLoader.applicationContext.getContentResolver().openInputStream(photoInfo.uri)) {
++                            if (in == null) {
++                                continue;
++                            }
++                            try (FileOutputStream fos = new FileOutputStream(file)) {
++                                byte[] buffer = new byte[8 * 1024];
++                                int lengthRead;
++                                while ((lengthRead = in.read(buffer)) > 0) {
++                                    fos.write(buffer, 0, lengthRead);
++                                }
++                            }
+                         }
+-                        in.close();
+-                        fos.close();
+                         path = file.getAbsolutePath();
+                     } catch (Exception e) {
+                         FileLog.e(e);
+@@ -39464,6 +39470,9 @@
+                 if (AyuConfig.regexFiltersEnabled && (AyuConfig.regexFiltersInChats || ChatObject.isChannel(currentChat))) {
+                     MessageObject.GroupedMessages group = getGroup(msg.getGroupId());
+                     MessageObject msgToCheck = group == null ? msg : group.findPrimaryMessageObject();
++                    if (msgToCheck == null) {
++                        msgToCheck = msg;
++                    }
+                     if (AyuFilter.isFiltered(msgToCheck, group)) {
+                         return -1000;
+                     }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/ChatEditActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatEditActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatEditActivity.java	2026-12-29 13:48:38.948308067 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatEditActivity.java	2026-12-29 13:52:30.089059269 +0000
+@@ -234,14 +234,19 @@
+     private final List<AnimatedEmojiDrawable> preloadedReactions = new ArrayList<>();
+     private DecimalFormat formatterTON;
+ 
++    static DecimalFormat createTonFormatter() {
++        DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
++        symbols.setDecimalSeparator('.');
++        DecimalFormat formatter = new DecimalFormat("#.##", symbols);
++        formatter.setMinimumFractionDigits(2);
++        formatter.setMaximumFractionDigits(3);
++        formatter.setGroupingUsed(false);
++        return formatter;
++    }
++
+     private DecimalFormat getFormatterTON() {
+         if (formatterTON == null) {
+-            DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
+-            symbols.setDecimalSeparator('.');
+-            formatterTON = new DecimalFormat("#.##", symbols);
+-            formatterTON.setMinimumFractionDigits(2);
+-            formatterTON.setMaximumFractionDigits(3);
+-            formatterTON.setGroupingUsed(false);
++            formatterTON = createTonFormatter();
+         }
+         return formatterTON;
+     }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java	2026-12-29 13:48:38.961850455 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java	2026-12-29 13:52:30.117919700 +0000
+@@ -14266,24 +14266,24 @@
+         }
+     }
+ 
+-    public LinearLayout accountView(int account, boolean selected) {
+-        final LinearLayout btn = new LinearLayout(getContext());
++    static LinearLayout createAccountView(Context context, Theme.ResourcesProvider resourcesProvider, int account, boolean selected) {
++        final LinearLayout btn = new LinearLayout(context);
+         btn.setOrientation(LinearLayout.HORIZONTAL);
+-        ThemeBind.selectorBackground(btn, Theme.createRadSelectorDrawable(getThemedColor(Theme.key_listSelector), 0, 0), null, ThemeBind.of(Theme.key_listSelector), getResourceProvider());
++        ThemeBind.selectorBackground(btn, Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), 0, 0), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
+ 
+         final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+ 
+         final AvatarDrawable avatarDrawable = new AvatarDrawable();
+         avatarDrawable.setInfo(user);
+ 
+-        final FrameLayout avatarContainer = new FrameLayout(getContext()) {
++        final FrameLayout avatarContainer = new FrameLayout(context) {
+             private final Paint selectedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+             @Override
+             protected void dispatchDraw(@NonNull Canvas canvas) {
+                 if (selected) {
+                     selectedPaint.setStyle(Paint.Style.STROKE);
+                     selectedPaint.setStrokeWidth(dp(1.33f));
+-                    selectedPaint.setColor(getThemedColor(Theme.key_featuredStickers_addButton));
++                    selectedPaint.setColor(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
+                     canvas.drawCircle(getWidth() / 2.0f, getHeight() / 2.0f, dp(16), selectedPaint);
+                 }
+                 super.dispatchDraw(canvas);
+@@ -14291,7 +14291,7 @@
+         };
+         btn.addView(avatarContainer, LayoutHelper.createLinear(34, 34, Gravity.CENTER_VERTICAL, 12, 0, 0, 0));
+ 
+-        final BackupImageView avatarView = new BackupImageView(getContext());
++        final BackupImageView avatarView = new BackupImageView(context);
+         if (selected) {
+             avatarView.setScaleX(0.833f);
+             avatarView.setScaleY(0.833f);
+@@ -14301,9 +14301,9 @@
+         avatarView.setForUserOrChat(user, avatarDrawable);
+         avatarContainer.addView(avatarView, LayoutHelper.createLinear(32, 32, Gravity.CENTER, 1, 1, 1, 1));
+ 
+-        final TextView textView = new TextView(getContext());
++        final TextView textView = new TextView(context);
+         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+-        ThemeBind.textColor(textView, Theme.key_dialogTextBlack, getResourceProvider());
++        ThemeBind.textColor(textView, Theme.key_dialogTextBlack, resourcesProvider);
+         textView.setText(UserObject.getUserName(user));
+         textView.setMaxLines(2);
+         textView.setEllipsize(TextUtils.TruncateAt.END);
+@@ -14312,6 +14312,10 @@
+         return btn;
+     }
+ 
++    public LinearLayout accountView(int account, boolean selected) {
++        return createAccountView(getContext(), getResourceProvider(), account, selected);
++    }
++
+     private boolean openAccountSelector(View view) {
+         final ArrayList<Integer> accountNumbers = new ArrayList<>();
+ 
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/ExternalActionActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ExternalActionActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ExternalActionActivity.java	2026-12-29 13:48:38.965336792 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ExternalActionActivity.java	2026-12-29 13:53:20.412872016 +0000
+@@ -68,7 +68,7 @@
+     private int passcodeSaveIntentState;
+     private boolean passcodeSaveIntentIsRestore;
+ 
+-    private Runnable lockRunnable;
++    private final BubbleActivity.PasscodeLockController passcodeLockController = new BubbleActivity.PasscodeLockController();
+ 
+     @Override
+     protected void onCreate(Bundle savedInstanceState) {
+@@ -437,10 +437,7 @@
+         if (finished) {
+             return;
+         }
+-        if (lockRunnable != null) {
+-            AndroidUtilities.cancelRunOnUIThread(lockRunnable);
+-            lockRunnable = null;
+-        }
++        passcodeLockController.cancel();
+         finished = true;
+     }
+ 
+@@ -549,53 +546,11 @@
+     }
+ 
+     private void onPasscodePause() {
+-        if (lockRunnable != null) {
+-            AndroidUtilities.cancelRunOnUIThread(lockRunnable);
+-            lockRunnable = null;
+-        }
+-        if (!SharedConfig.passcodeHash.isEmpty()) {
+-            SharedConfig.lastPauseTime = (int) (SystemClock.elapsedRealtime() / 1000);
+-            lockRunnable = new Runnable() {
+-                @Override
+-                public void run() {
+-                    if (lockRunnable == this) {
+-                        if (AndroidUtilities.needShowPasscode(true)) {
+-                            if (BuildVars.LOGS_ENABLED) {
+-                                FileLog.d("lock app");
+-                            }
+-                            showPasscodeActivity();
+-                        } else {
+-                            if (BuildVars.LOGS_ENABLED) {
+-                                FileLog.d("didn't pass lock check");
+-                            }
+-                        }
+-                        lockRunnable = null;
+-                    }
+-                }
+-            };
+-            if (SharedConfig.appLocked) {
+-                AndroidUtilities.runOnUIThread(lockRunnable, 1000);
+-            } else if (SharedConfig.autoLockIn != 0) {
+-                AndroidUtilities.runOnUIThread(lockRunnable, (long) SharedConfig.autoLockIn * 1000 + 1000);
+-            }
+-        } else {
+-            SharedConfig.lastPauseTime = 0;
+-        }
+-        SharedConfig.saveConfig();
++        passcodeLockController.onPause(this::showPasscodeActivity);
+     }
+ 
+     private void onPasscodeResume() {
+-        if (lockRunnable != null) {
+-            AndroidUtilities.cancelRunOnUIThread(lockRunnable);
+-            lockRunnable = null;
+-        }
+-        if (AndroidUtilities.needShowPasscode(true)) {
+-            showPasscodeActivity();
+-        }
+-        if (SharedConfig.lastPauseTime != 0) {
+-            SharedConfig.lastPauseTime = 0;
+-            SharedConfig.saveConfig();
+-        }
++        passcodeLockController.onResume(this::showPasscodeActivity);
+     }
+ 
+     @Override
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/FilterChatlistActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/FilterChatlistActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/FilterChatlistActivity.java	2026-12-29 13:48:38.966261581 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/FilterChatlistActivity.java	2026-12-29 13:53:20.416691732 +0000
+@@ -1319,13 +1319,7 @@
+         public void editname() {}
+ 
+         public void qrcode() {
+-            if (lastUrl == null) {
+-                return;
+-            }
+-
+-            QRCodeBottomSheet qrCodeBottomSheet = new QRCodeBottomSheet(getContext(), LocaleController.getString(R.string.InviteByQRCode), lastUrl, LocaleController.getString(R.string.QRCodeLinkHelpFolder), false);
+-            qrCodeBottomSheet.setCenterAnimation(R.raw.qr_code_logo);
+-            qrCodeBottomSheet.show();
++            FilterCreateActivity.showInviteQrCode(getContext(), lastUrl);
+         }
+ 
+         private void getPointOnScreen(FrameLayout frameLayout, FrameLayout finalContainer, float[] point) {
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/FilterCreateActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/FilterCreateActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/FilterCreateActivity.java	2026-12-29 13:48:38.967169104 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/FilterCreateActivity.java	2026-12-29 13:53:20.416418545 +0000
+@@ -1885,6 +1885,16 @@
+         }
+     }
+ 
++    static void showInviteQrCode(Context context, String url) {
++        if (url == null) {
++            return;
++        }
++
++        QRCodeBottomSheet qrCodeBottomSheet = new QRCodeBottomSheet(context, LocaleController.getString(R.string.InviteByQRCode), url, LocaleController.getString(R.string.QRCodeLinkHelpFolder), false);
++        qrCodeBottomSheet.setCenterAnimation(R.raw.qr_code_logo);
++        qrCodeBottomSheet.show();
++    }
++
+     private static class LinkCell extends FrameLayout implements Theme.Colorable {
+ 
+         private BaseFragment fragment;
+@@ -2107,13 +2117,7 @@
+         }
+ 
+         public void qrcode() {
+-            if (lastUrl == null) {
+-                return;
+-            }
+-
+-            QRCodeBottomSheet qrCodeBottomSheet = new QRCodeBottomSheet(getContext(), LocaleController.getString(R.string.InviteByQRCode), lastUrl, LocaleController.getString(R.string.QRCodeLinkHelpFolder), false);
+-            qrCodeBottomSheet.setCenterAnimation(R.raw.qr_code_logo);
+-            qrCodeBottomSheet.show();
++            showInviteQrCode(getContext(), lastUrl);
+         }
+ 
+         @Override
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/ImageReceiverSpan.java b/TMessagesProj/src/main/java/org/telegram/ui/ImageReceiverSpan.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ImageReceiverSpan.java	2026-12-29 13:48:38.975533761 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ImageReceiverSpan.java	2026-12-29 13:52:30.089481781 +0000
+@@ -49,21 +49,7 @@
+     }
+ 
+     public void setParent(View parent) {
+-        if (this.parent == parent) return;
+-        if (this.parent != null) {
+-            this.parent.removeOnAttachStateChangeListener(parentAttachListener);
+-            if (this.parent.isAttachedToWindow() && !parent.isAttachedToWindow()) {
+-                imageReceiver.onDetachedFromWindow();
+-            }
+-        }
+-        if ((this.parent == null || !this.parent.isAttachedToWindow()) && parent != null && parent.isAttachedToWindow()) {
+-            imageReceiver.onAttachedToWindow();
+-        }
+-        this.parent = parent;
+-        imageReceiver.setParentView(parent);
+-        if (parent != null) {
+-            parent.addOnAttachStateChangeListener(parentAttachListener);
+-        }
++        this.parent = AvatarSpan.updateParent(this.parent, parent, imageReceiver, parentAttachListener);
+     }
+ 
+     private final View.OnAttachStateChangeListener parentAttachListener = new View.OnAttachStateChangeListener() {
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java	2026-12-29 13:48:38.979290885 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java	2026-12-29 13:52:30.093220832 +0000
+@@ -1729,22 +1729,8 @@
+                                             FileLog.d("export path = " + originalPath);
+                                         }
+                                         Set<String> exportUris = MessagesController.getInstance(intentAccount[0]).config.exportUri.get();
+-                                        String fileName = FileLoader.fixFileName(MediaController.getFileName(uri));
+-                                        for (String u : exportUris) {
+-                                            try {
+-                                                Pattern pattern = Pattern.compile(u);
+-                                                if (pattern.matcher(originalPath).find() || pattern.matcher(fileName).find()) {
+-                                                    exportingChatUri = uri;
+-                                                    break;
+-                                                }
+-                                            } catch (Exception e) {
+-                                                FileLog.e(e);
+-                                            }
+-                                        }
+-                                        if (exportingChatUri == null) {
+-                                            if (originalPath.startsWith("content://com.kakao.talk") && originalPath.endsWith("KakaoTalkChats.txt")) {
+-                                                exportingChatUri = uri;
+-                                            }
++                                        if (isExportChatUri(uri, originalPath, exportUris)) {
++                                            exportingChatUri = uri;
+                                         }
+                                     }
+                                     if (exportingChatUri == null) {
+@@ -1865,23 +1851,7 @@
+                                         FileLog.d("export path = " + originalPath);
+                                     }
+                                     if (dialogId == 0 && originalPath != null && exportingChatUri == null) {
+-                                        boolean ok = false;
+-                                        String fileName = FileLoader.fixFileName(MediaController.getFileName(uri));
+-                                        for (String u : exportUris) {
+-                                            try {
+-                                                Pattern pattern = Pattern.compile(u);
+-                                                if (pattern.matcher(originalPath).find() || pattern.matcher(fileName).find()) {
+-                                                    exportingChatUri = uri;
+-                                                    ok = true;
+-                                                    break;
+-                                                }
+-                                            } catch (Exception e) {
+-                                                FileLog.e(e);
+-                                            }
+-                                        }
+-                                        if (ok) {
+-                                            continue;
+-                                        } else if (originalPath.startsWith("content://com.kakao.talk") && originalPath.endsWith("KakaoTalkChats.txt")) {
++                                        if (isExportChatUri(uri, originalPath, exportUris)) {
+                                             exportingChatUri = uri;
+                                             continue;
+                                         }
+@@ -3329,6 +3299,35 @@
+         }
+     }
+ 
++    private static final HashMap<String, Pattern> exportUriPatternsCache = new HashMap<>();
++
++    private static boolean isExportChatUri(Uri uri, String originalPath, Set<String> exportUris) {
++        if (originalPath == null) {
++            return false;
++        }
++        String fileName = FileLoader.fixFileName(MediaController.getFileName(uri));
++        if (exportUris != null) {
++            for (String u : exportUris) {
++                try {
++                    Pattern pattern = exportUriPatternsCache.get(u);
++                    if (pattern == null) {
++                        pattern = Pattern.compile(u);
++                        if (exportUriPatternsCache.size() > 64) {
++                            exportUriPatternsCache.clear();
++                        }
++                        exportUriPatternsCache.put(u, pattern);
++                    }
++                    if (pattern.matcher(originalPath).find() || pattern.matcher(fileName).find()) {
++                        return true;
++                    }
++                } catch (Exception e) {
++                    FileLog.e(e);
++                }
++            }
++        }
++        return originalPath.startsWith("content://com.kakao.talk") && originalPath.endsWith("KakaoTalkChats.txt");
++    }
++
+     private static Pattern timestampPattern;
+     public static int getTimestampFromLink(Uri data) {
+         List<String> segments = data.getPathSegments();
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java	2026-12-29 13:48:38.984828190 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java	2026-12-29 13:52:30.118449325 +0000
+@@ -754,49 +754,7 @@
+     }
+ 
+     public LinearLayout accountView(int account, boolean selected) {
+-        final LinearLayout btn = new LinearLayout(getContext());
+-        btn.setOrientation(LinearLayout.HORIZONTAL);
+-        ThemeBind.selectorBackground(btn, Theme.createRadSelectorDrawable(getThemedColor(Theme.key_listSelector), 0, 0), null, ThemeBind.of(Theme.key_listSelector), getResourceProvider());
+-
+-        final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+-
+-        final AvatarDrawable avatarDrawable = new AvatarDrawable();
+-        avatarDrawable.setInfo(user);
+-
+-        final FrameLayout avatarContainer = new FrameLayout(getContext()) {
+-            private final Paint selectedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+-            @Override
+-            protected void dispatchDraw(@NonNull Canvas canvas) {
+-                if (selected) {
+-                    selectedPaint.setStyle(Paint.Style.STROKE);
+-                    selectedPaint.setStrokeWidth(dp(1.33f));
+-                    selectedPaint.setColor(getThemedColor(Theme.key_featuredStickers_addButton));
+-                    canvas.drawCircle(getWidth() / 2.0f, getHeight() / 2.0f, dp(16), selectedPaint);
+-                }
+-                super.dispatchDraw(canvas);
+-            }
+-        };
+-        btn.addView(avatarContainer, LayoutHelper.createLinear(34, 34, Gravity.CENTER_VERTICAL, 12, 0, 0, 0));
+-
+-        final BackupImageView avatarView = new BackupImageView(getContext());
+-        if (selected) {
+-            avatarView.setScaleX(0.833f);
+-            avatarView.setScaleY(0.833f);
+-        }
+-        avatarView.setRoundRadius(dp(16));
+-        avatarView.getImageReceiver().setCurrentAccount(account);
+-        avatarView.setForUserOrChat(user, avatarDrawable);
+-        avatarContainer.addView(avatarView, LayoutHelper.createLinear(32, 32, Gravity.CENTER, 1, 1, 1, 1));
+-
+-        final TextView textView = new TextView(getContext());
+-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+-        ThemeBind.textColor(textView, Theme.key_dialogTextBlack, getResourceProvider());
+-        textView.setText(UserObject.getUserName(user));
+-        textView.setMaxLines(2);
+-        textView.setEllipsize(TextUtils.TruncateAt.END);
+-        btn.addView(textView, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL, 13, 0, 14, 0));
+-
+-        return btn;
++        return DialogsActivity.createAccountView(getContext(), getResourceProvider(), account, selected);
+     }
+ 
+     @Override
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/MessageSendPreview.java b/TMessagesProj/src/main/java/org/telegram/ui/MessageSendPreview.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/MessageSendPreview.java	2026-12-29 13:48:38.987395673 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/MessageSendPreview.java	2026-12-29 13:50:55.993428267 +0000
+@@ -1905,14 +1905,7 @@
+ 
+ 
+     private MessageObject.GroupedMessages getValidGroupedMessage(MessageObject message) {
+-        MessageObject.GroupedMessages groupedMessages = null;
+-        if (message.getGroupId() != 0) {
+-            groupedMessages = groupedMessagesMap.get(message.getGroupId());
+-            if (groupedMessages != null && (groupedMessages.messages.size() <= 1 || groupedMessages.getPosition(message) == null)) {
+-                groupedMessages = null;
+-            }
+-        }
+-        return groupedMessages;
++        return ChatActivity.getValidGroupedMessage(groupedMessagesMap, message);
+     }
+ 
+     private boolean scrolledToLast;
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/NotificationsSoundActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/NotificationsSoundActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/NotificationsSoundActivity.java	2026-12-29 13:48:38.996198534 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/NotificationsSoundActivity.java	2026-12-29 13:50:55.956009811 +0000
+@@ -529,48 +529,51 @@
+             serverTones.add(tone);
+         }
+ 
+-        RingtoneManager manager = new RingtoneManager(ApplicationLoader.applicationContext);
+-        manager.setType(RingtoneManager.TYPE_NOTIFICATION);
+-        Cursor cursor = manager.getCursor();
+-
+         Tone noSoundTone = new Tone();
+         noSoundTone.stableId = stableIds++;
+         noSoundTone.title = LocaleController.getString(R.string.NoSound);
+         noSoundTone.isSystemNoSound = true;
+         systemTones.add(noSoundTone);
+ 
+-
+         Tone defaultTone = new Tone();
+         defaultTone.stableId = stableIds++;
+         defaultTone.title = LocaleController.getString(R.string.DefaultRingtone);
+         defaultTone.isSystemDefault = true;
+         systemTones.add(defaultTone);
+ 
+-        if (startSelectedTone != null && startSelectedTone.document == null && startSelectedTone.uri.equals("NoSound")) {
++        if (startSelectedTone != null && startSelectedTone.document == null && "NoSound".equals(startSelectedTone.uri)) {
+             startSelectedTone = null;
+             selectedTone = noSoundTone;
+         }
+ 
+-        if (startSelectedTone != null && startSelectedTone.document == null && startSelectedTone.uri.equals("Default")) {
++        if (startSelectedTone != null && startSelectedTone.document == null && "Default".equals(startSelectedTone.uri)) {
+             startSelectedTone = null;
+             selectedTone = defaultTone;
+         }
+ 
+-        while (cursor.moveToNext()) {
+-            String notificationTitle = cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX);
+-            String notificationUri = cursor.getString(RingtoneManager.URI_COLUMN_INDEX) + "/" + cursor.getString(RingtoneManager.ID_COLUMN_INDEX);
+-
+-            Tone tone = new Tone();
+-            tone.stableId = stableIds++;
+-            tone.title = notificationTitle;
+-            tone.uri = notificationUri;
+-
+-            if (startSelectedTone != null && startSelectedTone.document == null && startSelectedTone.uri.equals(notificationUri)) {
+-                startSelectedTone = null;
+-                selectedTone = tone;
+-            }
++        try {
++            RingtoneManager manager = new RingtoneManager(ApplicationLoader.applicationContext);
++            manager.setType(RingtoneManager.TYPE_NOTIFICATION);
++            try (Cursor cursor = manager.getCursor()) {
++                while (cursor != null && cursor.moveToNext()) {
++                    String notificationTitle = cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX);
++                    String notificationUri = cursor.getString(RingtoneManager.URI_COLUMN_INDEX) + "/" + cursor.getString(RingtoneManager.ID_COLUMN_INDEX);
++
++                    Tone tone = new Tone();
++                    tone.stableId = stableIds++;
++                    tone.title = notificationTitle;
++                    tone.uri = notificationUri;
++
++                    if (startSelectedTone != null && startSelectedTone.document == null && notificationUri.equals(startSelectedTone.uri)) {
++                        startSelectedTone = null;
++                        selectedTone = tone;
++                    }
+ 
+-            systemTones.add(tone);
++                    systemTones.add(tone);
++                }
++            }
++        } catch (Throwable e) {
++            FileLog.e(e);
+         }
+         if (getMediaDataController().ringtoneDataStore.isLoaded() && selectedTone == null) {
+             selectedTone = defaultTone;
+@@ -587,14 +590,14 @@
+         try {
+             RingtoneManager manager = new RingtoneManager(ApplicationLoader.applicationContext);
+             manager.setType(RingtoneManager.TYPE_NOTIFICATION);
+-            Cursor cursor = manager.getCursor();
+-
+-            while (cursor.moveToNext()) {
+-                String notificationTitle = cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX);
+-                String notificationUri = cursor.getString(RingtoneManager.URI_COLUMN_INDEX) + "/" + cursor.getString(RingtoneManager.ID_COLUMN_INDEX);
+-
+-                if (title.equalsIgnoreCase(notificationTitle)) {
+-                    return notificationUri;
++            try (Cursor cursor = manager.getCursor()) {
++                while (cursor != null && cursor.moveToNext()) {
++                    String notificationTitle = cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX);
++                    String notificationUri = cursor.getString(RingtoneManager.URI_COLUMN_INDEX) + "/" + cursor.getString(RingtoneManager.ID_COLUMN_INDEX);
++
++                    if (title.equalsIgnoreCase(notificationTitle)) {
++                        return notificationUri;
++                    }
+                 }
+             }
+         } catch (Throwable e) {
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/PassportActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/PassportActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/PassportActivity.java	2026-12-29 13:48:38.999136805 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/PassportActivity.java	2026-12-29 13:53:20.415425220 +0000
+@@ -5726,15 +5726,19 @@
+         }
+     }
+ 
+-    private void showAlertWithText(String title, String text) {
+-        if (getParentActivity() == null) {
++    static void showSimpleAlert(BaseFragment fragment, String title, String text) {
++        if (fragment == null || fragment.getParentActivity() == null) {
+             return;
+         }
+-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
++        AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity());
+         builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
+         builder.setTitle(title);
+         builder.setMessage(text);
+-        showDialog(builder.create());
++        fragment.showDialog(builder.create());
++    }
++
++    private void showAlertWithText(String title, String text) {
++        showSimpleAlert(this, title, text);
+     }
+ 
+     private void vibrateAndShake(View view) {
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java	2026-12-29 13:48:39.001295713 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/PeerColorActivity.java	2026-12-29 13:52:30.090159387 +0000
+@@ -2718,7 +2718,7 @@
+                 if (hasClose) {
+                     if (lock) {
+                         if (lockDrawable == null) {
+-                            lockDrawable = getContext().getResources().getDrawable(R.drawable.msg_mini_lock3);
++                            lockDrawable = getContext().getResources().getDrawable(R.drawable.msg_mini_lock3).mutate();
+                             lockDrawable.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+                         }
+                         lockDrawable.setBounds(
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java	2026-12-29 13:48:39.008539453 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java	2026-12-29 13:52:30.083678136 +0000
+@@ -7847,10 +7847,8 @@
+     }
+ 
+     private void saveCoverFrameAndFinish(MediaController.PhotoEntry entry, String coverPath, Bitmap frame, long coverSavedPosition) {
+-        try {
+-            FileOutputStream stream = new FileOutputStream(new File(coverPath));
++        try (FileOutputStream stream = new FileOutputStream(new File(coverPath))) {
+             frame.compress(Bitmap.CompressFormat.JPEG, 90, stream);
+-            stream.close();
+         } catch (Exception e) {
+             FileLog.e(e);
+             finishCoverUpdateFailed();
+@@ -11022,17 +11020,16 @@
+                 canvas.drawBitmap(thumb, null, dstRect, bitmapPaint);
+                 canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint);
+             }
+-            FileOutputStream stream = new FileOutputStream(new File(finalPath));
+-            dst.compress(format, size == thumbSize ? 83 : 87, stream);
+             try {
+-                stream.close();
+-            } catch (Exception e) {
+-                FileLog.e(e);
+-            }
+-            if (recycle) {
+-                thumb.recycle();
++                try (FileOutputStream stream = new FileOutputStream(new File(finalPath))) {
++                    dst.compress(format, size == thumbSize ? 83 : 87, stream);
++                }
++            } finally {
++                if (recycle) {
++                    thumb.recycle();
++                }
++                dst.recycle();
+             }
+-            dst.recycle();
+         } catch (Throwable e) {
+             FileLog.e(e);
+         }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/PinchToZoomHelper.java b/TMessagesProj/src/main/java/org/telegram/ui/PinchToZoomHelper.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/PinchToZoomHelper.java	2026-12-29 13:48:39.008950309 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/PinchToZoomHelper.java	2026-12-29 13:52:30.114171828 +0000
+@@ -813,14 +813,7 @@
+         return child;
+     }
+ 
+-    private ColorMatrixColorFilter fancyBlurFilter;
+     private ColorMatrixColorFilter getFancyBlurFilter() {
+-        if (fancyBlurFilter == null) {
+-            ColorMatrix colorMatrix = new ColorMatrix();
+-            AndroidUtilities.multiplyBrightnessColorMatrix(colorMatrix, .9f);
+-            AndroidUtilities.adjustSaturationColorMatrix(colorMatrix, +.6f);
+-            fancyBlurFilter = new ColorMatrixColorFilter(colorMatrix);
+-        }
+-        return fancyBlurFilter;
++        return ChatMessageCell.getSharedFancyBlurFilter();
+     }
+ }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java	2026-12-29 13:48:39.017718056 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java	2026-12-29 13:52:30.088488949 +0000
+@@ -13877,11 +13877,7 @@
+                 boolean[] finished = new boolean[1];
+                 long currentDate = System.currentTimeMillis();
+ 
+-                BufferedInputStream origin = null;
+-                ZipOutputStream out = null;
+-                try {
+-                    FileOutputStream dest = new FileOutputStream(zipFile);
+-                    out = new ZipOutputStream(new BufferedOutputStream(dest));
++                try (ZipOutputStream out = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(zipFile)))) {
+                     byte[] data = new byte[1024 * 64];
+ 
+                     for (int i = 0; i < files.size(); i++) {
+@@ -13892,28 +13888,19 @@
+                         if (!file.exists() || file.isDirectory()) {
+                             continue;
+                         }
+-                        FileInputStream fi = new FileInputStream(file);
+-                        origin = new BufferedInputStream(fi, data.length);
+-
+-                        ZipEntry entry = new ZipEntry(file.getName());
+-                        out.putNextEntry(entry);
+-                        int count;
+-                        while ((count = origin.read(data, 0, data.length)) != -1) {
+-                            out.write(data, 0, count);
++                        try (BufferedInputStream origin = new BufferedInputStream(new FileInputStream(file), data.length)) {
++                            ZipEntry entry = new ZipEntry(file.getName());
++                            out.putNextEntry(entry);
++                            int count;
++                            while ((count = origin.read(data, 0, data.length)) != -1) {
++                                out.write(data, 0, count);
++                            }
++                            out.closeEntry();
+                         }
+-                        origin.close();
+-                        origin = null;
+                     }
+                     finished[0] = true;
+                 } catch (Exception e) {
+-                    e.printStackTrace();
+-                } finally {
+-                    if (origin != null) {
+-                        origin.close();
+-                    }
+-                    if (out != null) {
+-                        out.close();
+-                    }
++                    FileLog.e(e);
+                 }
+ 
+                 AndroidUtilities.runOnUIThread(() -> {
+@@ -13964,12 +13951,7 @@
+ 
+         private DecimalFormat getFormatterTON() {
+             if (formatterTON == null) {
+-                DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
+-                symbols.setDecimalSeparator('.');
+-                formatterTON = new DecimalFormat("#.##", symbols);
+-                formatterTON.setMinimumFractionDigits(2);
+-                formatterTON.setMaximumFractionDigits(3);
+-                formatterTON.setGroupingUsed(false);
++                formatterTON = ChatEditActivity.createTonFormatter();
+             }
+             return formatterTON;
+         }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/ReportBottomSheet.java b/TMessagesProj/src/main/java/org/telegram/ui/ReportBottomSheet.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ReportBottomSheet.java	2026-12-29 13:48:39.020497024 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ReportBottomSheet.java	2026-12-29 13:53:20.416968500 +0000
+@@ -205,11 +205,11 @@
+         }
+     }
+ 
+-    private ReportBottomSheet setReportChooseOption(TLRPC.TL_channels_sponsoredMessageReportResultChooseOption chooseOption) {
++    private ReportBottomSheet bindReportOption(Utilities.Callback<Page> applyOption) {
+         View[] viewPages = viewPager.getViewPages();
+         if (viewPages[0] instanceof Page) {
+             ((Page) viewPages[0]).bind(PAGE_TYPE_OPTIONS);
+-            containerView.post(() -> ((Page) viewPages[0]).setOption(chooseOption));
++            containerView.post(() -> applyOption.run((Page) viewPages[0]));
+         }
+         if (viewPages[1] instanceof Page) {
+             ((Page) viewPages[1]).bind(PAGE_TYPE_SUB_OPTIONS);
+@@ -217,28 +217,16 @@
+         return this;
+     }
+ 
++    private ReportBottomSheet setReportChooseOption(TLRPC.TL_channels_sponsoredMessageReportResultChooseOption chooseOption) {
++        return bindReportOption(page -> page.setOption(chooseOption));
++    }
++
+     private ReportBottomSheet setReportChooseOption(TLRPC.TL_reportResultChooseOption chooseOption) {
+-        View[] viewPages = viewPager.getViewPages();
+-        if (viewPages[0] instanceof Page) {
+-            ((Page) viewPages[0]).bind(PAGE_TYPE_OPTIONS);
+-            containerView.post(() -> ((Page) viewPages[0]).setOption(chooseOption));
+-        }
+-        if (viewPages[1] instanceof Page) {
+-            ((Page) viewPages[1]).bind(PAGE_TYPE_SUB_OPTIONS);
+-        }
+-        return this;
++        return bindReportOption(page -> page.setOption(chooseOption));
+     }
+ 
+     private ReportBottomSheet setReportChooseOption(TLRPC.TL_reportResultAddComment chooseOption) {
+-        View[] viewPages = viewPager.getViewPages();
+-        if (viewPages[0] instanceof Page) {
+-            ((Page) viewPages[0]).bind(PAGE_TYPE_OPTIONS);
+-            containerView.post(() -> ((Page) viewPages[0]).setOption(chooseOption));
+-        }
+-        if (viewPages[1] instanceof Page) {
+-            ((Page) viewPages[1]).bind(PAGE_TYPE_SUB_OPTIONS);
+-        }
+-        return this;
++        return bindReportOption(page -> page.setOption(chooseOption));
+     }
+ 
+     private ReportBottomSheet setListener(Listener listener) {
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/SelectAnimatedEmojiDialog.java b/TMessagesProj/src/main/java/org/telegram/ui/SelectAnimatedEmojiDialog.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/SelectAnimatedEmojiDialog.java	2026-12-29 13:48:39.025772153 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/SelectAnimatedEmojiDialog.java	2026-12-29 13:52:30.095118567 +0000
+@@ -1412,12 +1412,19 @@
+             canvas.translate(0, -getTranslationY());
+             emojiSelectView.drawable.setAlpha((int) (255 * emojiSelectAlpha));
+             emojiSelectView.drawable.setBounds(emojiSelectRect);
+-            emojiSelectView.drawable.setColorFilter(new PorterDuffColorFilter(ColorUtils.blendARGB(accentColor, scrimColor, 1f - scrimAlpha), PorterDuff.Mode.SRC_IN));
++            int blended = ColorUtils.blendARGB(accentColor, scrimColor, 1f - scrimAlpha);
++            if (emojiSelectColorFilter == null || emojiSelectFilterColor != blended) {
++                emojiSelectFilterColor = blended;
++                emojiSelectColorFilter = new PorterDuffColorFilter(blended, PorterDuff.Mode.SRC_IN);
++            }
++            emojiSelectView.drawable.setColorFilter(emojiSelectColorFilter);
+             emojiSelectView.drawable.draw(canvas);
+             canvas.restore();
+         }
+     }
+ 
++    private PorterDuffColorFilter emojiSelectColorFilter;
++    private int emojiSelectFilterColor;
+     private ValueAnimator emojiSelectAnimator;
+ 
+     public void animateEmojiSelect(ImageViewEmoji view, Runnable onDone) {
+@@ -5914,6 +5921,9 @@
+                 );
+             }
+ 
++            private PorterDuffColorFilter scrimMultiplyFilter;
++            private int scrimMultiplyFilterColor;
++
+             @Override
+             protected void dispatchDraw(Canvas canvas) {
+                 if (blurBitmap != null && blurBitmapPaint != null) {
+@@ -5928,7 +5938,12 @@
+                     Drawable drawable = imageViewEmoji.drawable;
+                     if (drawable != null) {
+                         if (changeToScrimColor) {
+-                            drawable.setColorFilter(new PorterDuffColorFilter(ColorUtils.blendARGB(scrimColor, accentColor, showT), PorterDuff.Mode.MULTIPLY));
++                            int blended = ColorUtils.blendARGB(scrimColor, accentColor, showT);
++                            if (scrimMultiplyFilter == null || scrimMultiplyFilterColor != blended) {
++                                scrimMultiplyFilterColor = blended;
++                                scrimMultiplyFilter = new PorterDuffColorFilter(blended, PorterDuff.Mode.MULTIPLY);
++                            }
++                            drawable.setColorFilter(scrimMultiplyFilter);
+                         } else {
+                             drawable.setColorFilter(premiumStarColorFilter);
+                         }
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/ThemePreviewActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ThemePreviewActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ThemePreviewActivity.java	2026-12-29 13:48:39.033300149 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ThemePreviewActivity.java	2026-12-29 13:50:55.955050955 +0000
+@@ -998,14 +998,12 @@
+                                     File currentWallpaperPath = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), Utilities.random.nextInt() + ".jpg");
+                                     Point screenSize = AndroidUtilities.getRealScreenSize();
+                                     Bitmap bitmap = ImageLoader.loadBitmap(photoEntry.imagePath, null, screenSize.x, screenSize.y, true);
+-                                    FileOutputStream stream = null;
+-                                    try {
+-                                        stream = new FileOutputStream(currentWallpaperPath);
+-
+-                                        bitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
+-
+-                                    } catch (FileNotFoundException e) {
+-                                        e.printStackTrace();
++                                    if (bitmap != null) {
++                                        try (FileOutputStream stream = new FileOutputStream(currentWallpaperPath)) {
++                                            bitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
++                                        } catch (Exception e) {
++                                            FileLog.e(e);
++                                        }
+                                     }
+                                     File file = new File(photoEntry.imagePath);
+                                     currentWallpaper = new WallpapersListActivity.FileWallpaper("", file, file);
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationActivity.java	2026-12-29 13:48:39.036469108 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationActivity.java	2026-12-29 13:53:20.413191715 +0000
+@@ -985,14 +985,18 @@
+         });
+     }
+ 
+-    public TLRPC.TL_inputCheckPasswordSRP getNewSrpPassword() {
+-        if (currentPassword.current_algo instanceof TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
+-            TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) currentPassword.current_algo;
+-            return SRPHelper.startCheck(currentPasswordHash, currentPassword.srp_id, currentPassword.srp_B, algo);
++    static TLRPC.TL_inputCheckPasswordSRP createSrpPassword(TL_account.Password password, byte[] passwordHash) {
++        if (password != null && password.current_algo instanceof TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
++            TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) password.current_algo;
++            return SRPHelper.startCheck(passwordHash, password.srp_id, password.srp_B, algo);
+         }
+         return null;
+     }
+ 
++    public TLRPC.TL_inputCheckPasswordSRP getNewSrpPassword() {
++        return createSrpPassword(currentPassword, currentPasswordHash);
++    }
++
+     private boolean checkSecretValues(byte[] passwordBytes, TL_account.passwordSettings passwordSettings) {
+         if (passwordSettings.secure_settings != null) {
+             currentSecret = passwordSettings.secure_settings.secure_secret;
+diff -ruN a/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationSetupActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationSetupActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationSetupActivity.java	2026-12-29 13:48:39.037091890 +0000
++++ b/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationSetupActivity.java	2026-12-29 13:53:20.413710868 +0000
+@@ -1795,14 +1795,7 @@
+     }
+ 
+     private void showAlertWithText(String title, String text) {
+-        if (getParentActivity() == null) {
+-            return;
+-        }
+-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+-        builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
+-        builder.setTitle(title);
+-        builder.setMessage(text);
+-        showDialog(builder.create());
++        PassportActivity.showSimpleAlert(this, title, text);
+     }
+ 
+     private void setNewPassword(final boolean clear) {
+@@ -2062,11 +2055,7 @@
+     }
+ 
+     protected TLRPC.TL_inputCheckPasswordSRP getNewSrpPassword() {
+-        if (currentPassword.current_algo instanceof TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
+-            TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) currentPassword.current_algo;
+-            return SRPHelper.startCheck(currentPasswordHash, currentPassword.srp_id, currentPassword.srp_B, algo);
+-        }
+-        return null;
++        return TwoStepVerificationActivity.createSrpPassword(currentPassword, currentPasswordHash);
+     }
+ 
+     protected void onReset() {
