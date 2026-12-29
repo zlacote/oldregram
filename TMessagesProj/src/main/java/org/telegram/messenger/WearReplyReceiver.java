@@ -102,5 +102,6 @@ public class WearReplyReceiver extends BroadcastReceiver {
         if (topicId == 0) {
             accountInstance.getMessagesController().markDialogAsRead(dialog_id, max_id, max_id, 0, false, topicId, 0, true, 0);
         }
+        accountInstance.getNotificationsController().finishDirectReplyNotification(dialog_id);
     }
 }

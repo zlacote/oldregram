@@ -6505,6 +6505,21 @@ public class NotificationsController extends BaseController implements Notificat
         }
     }
 
+    public void finishDirectReplyNotification(long dialogId) {
+        notificationsQueue.postRunnable(() -> {
+            if (dialogId != 0) {
+                Integer id = wearNotificationsIds.get(dialogId);
+                if (id != null) {
+                    notificationManager.cancel(id);
+                    wearNotificationsIds.remove(dialogId);
+                }
+            }
+            if (pushMessages.isEmpty()) {
+                notificationManager.cancel(notificationId);
+            }
+        });
+    }
+
     private int getNotificationColor() {
         return AppUtils.getNotificationIconColor();
     }
