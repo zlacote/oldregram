@@ -6109,7 +6109,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     actionsView.beginApplyingActions();
                     actionsView.addCameraAction();
                     actionsView.addEditInfo();
-                    actionsView.addSettings();
                     actionsView.commitActions();
                 } else {
                     writeButton.setAnimation(cameraDrawable);

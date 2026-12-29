@@ -4793,6 +4793,13 @@ public class LocaleController {
     }
 
     @Nullable
+    private static String applyAppBranding(String value) {
+        if (value == null || value.indexOf("Telegram") < 0) {
+            return value;
+        }
+        return value.replace("Telegram", "Regram");
+    }
+
     private String getStringV2(String key, @StringRes int stringRes, String fallback) {
         final Context context = ApplicationLoader.applicationContext;
         String value;
@@ -4800,22 +4807,22 @@ public class LocaleController {
         if (BuildVars.USE_CLOUD_STRINGS) {
             value = localizationExternal.getByResNameOrResId(context, key, stringRes);
             if (value != null) {
-                return value;
+                return applyAppBranding(value);
             }
 
             value = localizationExternal.getByResName(fallback);
             if (value != null) {
-                return value;
+                return applyAppBranding(value);
             }
         }
 
         checkLocalizationInternal();
         value = localizationInternal.getByResNameOrResId(context, key, stringRes);
         if (value != null) {
-            return value;
+            return applyAppBranding(value);
         }
 
-        return localizationInternal.getByResName(fallback);
+        return applyAppBranding(localizationInternal.getByResName(fallback));
     }
 
 
