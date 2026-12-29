@@ -173,25 +173,29 @@ public class SecretChatHelper extends BaseController {
         }
     }
 
-    private TLRPC.TL_messageService createServiceSecretMessage(TLRPC.EncryptedChat encryptedChat, TLRPC.DecryptedMessageAction decryptedMessage) {
+    private TLRPC.TL_messageService createSecretServiceMessage(TLRPC.EncryptedChat encryptedChat, TLRPC.DecryptedMessageAction action) {
         TLRPC.TL_messageService newMsg = new TLRPC.TL_messageService();
-
         newMsg.action = new TLRPC.TL_messageEncryptedAction();
-        newMsg.action.encryptedAction = decryptedMessage;
-        newMsg.local_id = newMsg.id = getUserConfig().getNewMessageId();
+        newMsg.action.encryptedAction = action;
         newMsg.from_id = new TLRPC.TL_peerUser();
         newMsg.from_id.user_id = getUserConfig().getClientUserId();
         newMsg.unread = true;
         newMsg.out = true;
         newMsg.flags = TLRPC.MESSAGE_FLAG_HAS_FROM_ID;
         newMsg.dialog_id = DialogObject.makeEncryptedDialogId(encryptedChat.id);
-        newMsg.peer_id = new TLRPC.TL_peerUser();
         newMsg.send_state = MessageObject.MESSAGE_SEND_STATE_SENDING;
+        newMsg.peer_id = new TLRPC.TL_peerUser();
         if (encryptedChat.participant_id == getUserConfig().getClientUserId()) {
             newMsg.peer_id.user_id = encryptedChat.admin_id;
         } else {
             newMsg.peer_id.user_id = encryptedChat.participant_id;
         }
+        return newMsg;
+    }
+
+    private TLRPC.TL_messageService createServiceSecretMessage(TLRPC.EncryptedChat encryptedChat, TLRPC.DecryptedMessageAction decryptedMessage) {
+        TLRPC.TL_messageService newMsg = createSecretServiceMessage(encryptedChat, decryptedMessage);
+        newMsg.local_id = newMsg.id = getUserConfig().getNewMessageId();
         if (decryptedMessage instanceof TLRPC.TL_decryptedMessageActionScreenshotMessages || decryptedMessage instanceof TLRPC.TL_decryptedMessageActionSetMessageTTL) {
             newMsg.date = getConnectionsManager().getCurrentTime();
         } else {
@@ -241,6 +245,30 @@ public class SecretChatHelper extends BaseController {
         sendServiceEncryptedMessage(encryptedChat, resendMessage, action, false);
     }
 
+    private static void copyEncryptedChatState(TLRPC.EncryptedChat dst, TLRPC.EncryptedChat src, boolean copyTtl, boolean copyMtprotoState) {
+        dst.user_id = src.user_id;
+        dst.auth_key = src.auth_key;
+        dst.key_create_date = src.key_create_date;
+        dst.key_use_count_in = src.key_use_count_in;
+        dst.key_use_count_out = src.key_use_count_out;
+        if (copyTtl) {
+            dst.ttl = src.ttl;
+        }
+        dst.seq_in = src.seq_in;
+        dst.seq_out = src.seq_out;
+        if (copyMtprotoState) {
+            dst.admin_id = src.admin_id;
+            dst.mtproto_seq = src.mtproto_seq;
+        }
+    }
+
+    private static TLRPC.TL_encryptedChatDiscarded createDiscardedChat(TLRPC.EncryptedChat chat, boolean copyMtprotoState) {
+        TLRPC.TL_encryptedChatDiscarded newChat = new TLRPC.TL_encryptedChatDiscarded();
+        newChat.id = chat.id;
+        copyEncryptedChatState(newChat, chat, false, copyMtprotoState);
+        return newChat;
+    }
+
     protected void processUpdateEncryption(TLRPC.TL_updateEncryption update, ConcurrentHashMap<Long, TLRPC.User> usersDict) {
         TLRPC.EncryptedChat newChat = update.chat;
         long dialog_id = DialogObject.makeEncryptedDialogId(newChat.id);
@@ -287,16 +315,7 @@ public class SecretChatHelper extends BaseController {
         } else {
             TLRPC.EncryptedChat exist = existingChat;
             if (exist != null) {
-                newChat.user_id = exist.user_id;
-                newChat.auth_key = exist.auth_key;
-                newChat.key_create_date = exist.key_create_date;
-                newChat.key_use_count_in = exist.key_use_count_in;
-                newChat.key_use_count_out = exist.key_use_count_out;
-                newChat.ttl = exist.ttl;
-                newChat.seq_in = exist.seq_in;
-                newChat.seq_out = exist.seq_out;
-                newChat.admin_id = exist.admin_id;
-                newChat.mtproto_seq = exist.mtproto_seq;
+                copyEncryptedChatState(newChat, exist, true, true);
             }
             AndroidUtilities.runOnUIThread(() -> {
                 if (exist != null) {
@@ -634,18 +653,7 @@ public class SecretChatHelper extends BaseController {
                                 currentChat.key_hash = AndroidUtilities.calcAuthKeyHash(currentChat.auth_key);
                             }
 
-                            if (currentChat.key_hash.length == 16) {
-                                try {
-                                    byte[] sha256 = Utilities.computeSHA256(chat.auth_key, 0, chat.auth_key.length);
-                                    byte[] key_hash = new byte[36];
-                                    System.arraycopy(chat.key_hash, 0, key_hash, 0, 16);
-                                    System.arraycopy(sha256, 0, key_hash, 16, 20);
-                                    currentChat.key_hash = key_hash;
-                                    getMessagesStorage().updateEncryptedChat(currentChat);
-                                } catch (Throwable e) {
-                                    FileLog.e(e);
-                                }
-                            }
+                            upgradeKeyHash(currentChat, chat);
 
                             sendingNotifyLayer.remove((Integer) currentChat.id);
                             currentChat.layer = AndroidUtilities.setMyLayerVersion(currentChat.layer, CURRENT_SECRET_CHAT_LAYER);
@@ -699,16 +707,12 @@ public class SecretChatHelper extends BaseController {
         });
     }
 
-    private void applyPeerLayer(TLRPC.EncryptedChat chat, int newPeerLayer) {
-        int currentPeerLayer = AndroidUtilities.getPeerLayerVersion(chat.layer);
-        if (newPeerLayer <= currentPeerLayer) {
-            return;
-        }
-        if (chat.key_hash.length == 16) {
+    private void upgradeKeyHash(TLRPC.EncryptedChat chat, TLRPC.EncryptedChat keySource) {
+        if (chat.key_hash != null && chat.key_hash.length == 16) {
             try {
-                byte[] sha256 = Utilities.computeSHA256(chat.auth_key, 0, chat.auth_key.length);
+                byte[] sha256 = Utilities.computeSHA256(keySource.auth_key, 0, keySource.auth_key.length);
                 byte[] key_hash = new byte[36];
-                System.arraycopy(chat.key_hash, 0, key_hash, 0, 16);
+                System.arraycopy(keySource.key_hash, 0, key_hash, 0, 16);
                 System.arraycopy(sha256, 0, key_hash, 16, 20);
                 chat.key_hash = key_hash;
                 getMessagesStorage().updateEncryptedChat(chat);
@@ -716,6 +720,14 @@ public class SecretChatHelper extends BaseController {
                 FileLog.e(e);
             }
         }
+    }
+
+    private void applyPeerLayer(TLRPC.EncryptedChat chat, int newPeerLayer) {
+        int currentPeerLayer = AndroidUtilities.getPeerLayerVersion(chat.layer);
+        if (newPeerLayer <= currentPeerLayer) {
+            return;
+        }
+        upgradeKeyHash(chat, chat);
         chat.layer = AndroidUtilities.setPeerLayerVersion(chat.layer, newPeerLayer);
         getMessagesStorage().updateEncryptedChatLayer(chat);
         if (currentPeerLayer < CURRENT_SECRET_CHAT_LAYER) {
@@ -803,14 +815,12 @@ public class SecretChatHelper extends BaseController {
                     newMessage.media.geo.lat = decryptedMessage.media.lat;
                     newMessage.media.geo._long = decryptedMessage.media._long;
                 } else if (decryptedMessage.media instanceof TLRPC.TL_decryptedMessageMediaPhoto) {
-                    if (decryptedMessage.media.key == null || decryptedMessage.media.key.length != 32 || decryptedMessage.media.iv == null || decryptedMessage.media.iv.length != 32) {
+                    if (!hasValidEncryptedMediaKey(decryptedMessage.media)) {
                         return null;
                     }
                     newMessage.media = new TLRPC.TL_messageMediaPhoto();
                     newMessage.media.flags |= 3;
-                    if (TextUtils.isEmpty(newMessage.message)) {
-                        newMessage.message = decryptedMessage.media.caption != null ? decryptedMessage.media.caption : "";
-                    }
+                    applyEncryptedMediaCaption(newMessage, decryptedMessage.media);
                     newMessage.media.photo = new TLRPC.TL_photo();
                     newMessage.media.photo.file_reference = new byte[0];
                     newMessage.media.photo.date = newMessage.date;
@@ -843,7 +853,7 @@ public class SecretChatHelper extends BaseController {
                     big.location.local_id = file.key_fingerprint;
                     newMessage.media.photo.sizes.add(big);
                 } else if (decryptedMessage.media instanceof TLRPC.TL_decryptedMessageMediaVideo) {
-                    if (decryptedMessage.media.key == null || decryptedMessage.media.key.length != 32 || decryptedMessage.media.iv == null || decryptedMessage.media.iv.length != 32) {
+                    if (!hasValidEncryptedMediaKey(decryptedMessage.media)) {
                         return null;
                     }
                     newMessage.media = new TLRPC.TL_messageMediaDocument();
@@ -852,9 +862,7 @@ public class SecretChatHelper extends BaseController {
                     newMessage.media.document.key = decryptedMessage.media.key;
                     newMessage.media.document.iv = decryptedMessage.media.iv;
                     newMessage.media.document.dc_id = file.dc_id;
-                    if (TextUtils.isEmpty(newMessage.message)) {
-                        newMessage.message = decryptedMessage.media.caption != null ? decryptedMessage.media.caption : "";
-                    }
+                    applyEncryptedMediaCaption(newMessage, decryptedMessage.media);
                     newMessage.media.document.date = date;
                     newMessage.media.document.size = file.size;
                     newMessage.media.document.id = file.id;
@@ -892,14 +900,12 @@ public class SecretChatHelper extends BaseController {
                         newMessage.ttl = Math.max(decryptedMessage.media.duration + 1, newMessage.ttl);
                     }
                 } else if (decryptedMessage.media instanceof TLRPC.TL_decryptedMessageMediaDocument) {
-                    if (decryptedMessage.media.key == null || decryptedMessage.media.key.length != 32 || decryptedMessage.media.iv == null || decryptedMessage.media.iv.length != 32) {
+                    if (!hasValidEncryptedMediaKey(decryptedMessage.media)) {
                         return null;
                     }
                     newMessage.media = new TLRPC.TL_messageMediaDocument();
                     newMessage.media.flags |= 3;
-                    if (TextUtils.isEmpty(newMessage.message)) {
-                        newMessage.message = decryptedMessage.media.caption != null ? decryptedMessage.media.caption : "";
-                    }
+                    applyEncryptedMediaCaption(newMessage, decryptedMessage.media);
                     newMessage.media.document = new TLRPC.TL_documentEncrypted();
                     newMessage.media.document.id = file.id;
                     newMessage.media.document.access_hash = file.access_hash;
@@ -972,7 +978,7 @@ public class SecretChatHelper extends BaseController {
                         getMediaDataController().verifyAnimatedStickerMessage(newMessage, true);
                     }
                 } else if (decryptedMessage.media instanceof TLRPC.TL_decryptedMessageMediaAudio) {
-                    if (decryptedMessage.media.key == null || decryptedMessage.media.key.length != 32 || decryptedMessage.media.iv == null || decryptedMessage.media.iv.length != 32) {
+                    if (!hasValidEncryptedMediaKey(decryptedMessage.media)) {
                         return null;
                     }
                     newMessage.media = new TLRPC.TL_messageMediaDocument();
@@ -986,9 +992,7 @@ public class SecretChatHelper extends BaseController {
                     newMessage.media.document.size = file.size;
                     newMessage.media.document.dc_id = file.dc_id;
                     newMessage.media.document.mime_type = decryptedMessage.media.mime_type;
-                    if (TextUtils.isEmpty(newMessage.message)) {
-                        newMessage.message = decryptedMessage.media.caption != null ? decryptedMessage.media.caption : "";
-                    }
+                    applyEncryptedMediaCaption(newMessage, decryptedMessage.media);
                     if (newMessage.media.document.mime_type == null) {
                         newMessage.media.document.mime_type = "audio/ogg";
                     }
@@ -1098,8 +1102,7 @@ public class SecretChatHelper extends BaseController {
                     byte[] salt = new byte[256];
                     Utilities.random.nextBytes(salt);
                     BigInteger p = new BigInteger(1, getMessagesStorage().getSecretPBytes());
-                    BigInteger g_b = BigInteger.valueOf(getMessagesStorage().getSecretG());
-                    g_b = g_b.modPow(new BigInteger(1, salt), p);
+                    BigInteger g_b = computeSecretExponent(salt, p);
                     BigInteger g_a = new BigInteger(1, serviceMessage.action.g_a);
 
                     if (!Utilities.isGoodGaAndGb(g_a, p)) {
@@ -1107,35 +1110,16 @@ public class SecretChatHelper extends BaseController {
                         return null;
                     }
 
-                    byte[] g_b_bytes = g_b.toByteArray();
-                    if (g_b_bytes.length > 256) {
-                        byte[] correctedAuth = new byte[256];
-                        System.arraycopy(g_b_bytes, 1, correctedAuth, 0, 256);
-                        g_b_bytes = correctedAuth;
-                    }
+                    byte[] g_b_bytes = trimSecretBytes(g_b.toByteArray());
 
                     g_a = g_a.modPow(new BigInteger(1, salt), p);
 
-                    byte[] authKey = g_a.toByteArray();
-                    if (authKey.length > 256) {
-                        byte[] correctedAuth = new byte[256];
-                        System.arraycopy(authKey, authKey.length - 256, correctedAuth, 0, 256);
-                        authKey = correctedAuth;
-                    } else if (authKey.length < 256) {
-                        byte[] correctedAuth = new byte[256];
-                        System.arraycopy(authKey, 0, correctedAuth, 256 - authKey.length, authKey.length);
-                        for (int a = 0; a < 256 - authKey.length; a++) {
-                            correctedAuth[a] = 0;
-                        }
-                        authKey = correctedAuth;
-                    }
-                    byte[] authKeyHash = Utilities.computeSHA1(authKey);
-                    byte[] authKeyId = new byte[8];
-                    System.arraycopy(authKeyHash, authKeyHash.length - 8, authKeyId, 0, 8);
+                    byte[] authKey = normalizeAuthKey(g_a.toByteArray());
+                    long fingerprint = computeAuthKeyFingerprint(authKey);
 
                     chat.exchange_id = serviceMessage.action.exchange_id;
                     chat.future_auth_key = authKey;
-                    chat.future_key_fingerprint = Utilities.bytesToLong(authKeyId);
+                    chat.future_key_fingerprint = fingerprint;
                     chat.g_a_or_b = g_b_bytes;
 
                     getMessagesStorage().updateEncryptedChat(chat);
@@ -1148,52 +1132,24 @@ public class SecretChatHelper extends BaseController {
                         BigInteger i_authKey = new BigInteger(1, serviceMessage.action.g_b);
 
                         if (!Utilities.isGoodGaAndGb(i_authKey, p)) {
-                            chat.future_auth_key = new byte[256];
-                            chat.future_key_fingerprint = 0;
-                            chat.exchange_id = 0;
-                            getMessagesStorage().updateEncryptedChat(chat);
-
-                            sendAbortKeyMessage(chat, null, serviceMessage.action.exchange_id);
+                            resetPendingKeyExchange(chat, serviceMessage.action.exchange_id, true);
                             return null;
                         }
 
                         i_authKey = i_authKey.modPow(new BigInteger(1, chat.a_or_b), p);
 
-                        byte[] authKey = i_authKey.toByteArray();
-                        if (authKey.length > 256) {
-                            byte[] correctedAuth = new byte[256];
-                            System.arraycopy(authKey, authKey.length - 256, correctedAuth, 0, 256);
-                            authKey = correctedAuth;
-                        } else if (authKey.length < 256) {
-                            byte[] correctedAuth = new byte[256];
-                            System.arraycopy(authKey, 0, correctedAuth, 256 - authKey.length, authKey.length);
-                            for (int a = 0; a < 256 - authKey.length; a++) {
-                                correctedAuth[a] = 0;
-                            }
-                            authKey = correctedAuth;
-                        }
-                        byte[] authKeyHash = Utilities.computeSHA1(authKey);
-                        byte[] authKeyId = new byte[8];
-                        System.arraycopy(authKeyHash, authKeyHash.length - 8, authKeyId, 0, 8);
-                        long fingerprint = Utilities.bytesToLong(authKeyId);
+                        byte[] authKey = normalizeAuthKey(i_authKey.toByteArray());
+                        long fingerprint = computeAuthKeyFingerprint(authKey);
                         if (serviceMessage.action.key_fingerprint == fingerprint) {
                             chat.future_auth_key = authKey;
                             chat.future_key_fingerprint = fingerprint;
                             getMessagesStorage().updateEncryptedChat(chat);
                             sendCommitKeyMessage(chat, null);
                         } else {
-                            chat.future_auth_key = new byte[256];
-                            chat.future_key_fingerprint = 0;
-                            chat.exchange_id = 0;
-                            getMessagesStorage().updateEncryptedChat(chat);
-                            sendAbortKeyMessage(chat, null, serviceMessage.action.exchange_id);
+                            resetPendingKeyExchange(chat, serviceMessage.action.exchange_id, true);
                         }
                     } else {
-                        chat.future_auth_key = new byte[256];
-                        chat.future_key_fingerprint = 0;
-                        chat.exchange_id = 0;
-                        getMessagesStorage().updateEncryptedChat(chat);
-                        sendAbortKeyMessage(chat, null, serviceMessage.action.exchange_id);
+                        resetPendingKeyExchange(chat, serviceMessage.action.exchange_id, true);
                     }
                 } else if (serviceMessage.action instanceof TLRPC.TL_decryptedMessageActionCommitKey) {
                     if (chat.exchange_id == serviceMessage.action.exchange_id && chat.future_key_fingerprint == serviceMessage.action.key_fingerprint) {
@@ -1212,18 +1168,11 @@ public class SecretChatHelper extends BaseController {
 
                         sendNoopMessage(chat, null);
                     } else {
-                        chat.future_auth_key = new byte[256];
-                        chat.future_key_fingerprint = 0;
-                        chat.exchange_id = 0;
-                        getMessagesStorage().updateEncryptedChat(chat);
-                        sendAbortKeyMessage(chat, null, serviceMessage.action.exchange_id);
+                        resetPendingKeyExchange(chat, serviceMessage.action.exchange_id, true);
                     }
                 } else if (serviceMessage.action instanceof TLRPC.TL_decryptedMessageActionAbortKey) {
                     if (chat.exchange_id == serviceMessage.action.exchange_id) {
-                        chat.future_auth_key = new byte[256];
-                        chat.future_key_fingerprint = 0;
-                        chat.exchange_id = 0;
-                        getMessagesStorage().updateEncryptedChat(chat);
+                        resetPendingKeyExchange(chat, serviceMessage.action.exchange_id, false);
                     }
                 } else if (serviceMessage.action instanceof TLRPC.TL_decryptedMessageActionNoop) {
                     //do nothing
@@ -1251,27 +1200,33 @@ public class SecretChatHelper extends BaseController {
         return null;
     }
 
+    private static boolean hasValidEncryptedMediaKey(TLRPC.DecryptedMessageMedia media) {
+        return media.key != null && media.key.length == 32 && media.iv != null && media.iv.length == 32;
+    }
+
+    private static void applyEncryptedMediaCaption(TLRPC.Message message, TLRPC.DecryptedMessageMedia media) {
+        if (TextUtils.isEmpty(message.message)) {
+            message.message = media.caption != null ? media.caption : "";
+        }
+    }
+
+    private void resetPendingKeyExchange(TLRPC.EncryptedChat chat, long exchangeId, boolean notify) {
+        chat.future_auth_key = new byte[256];
+        chat.future_key_fingerprint = 0;
+        chat.exchange_id = 0;
+        getMessagesStorage().updateEncryptedChat(chat);
+        if (notify) {
+            sendAbortKeyMessage(chat, null, exchangeId);
+        }
+    }
+
     private TLRPC.Message createDeleteMessage(int mid, int seq_out, int seq_in, long random_id, TLRPC.EncryptedChat encryptedChat) {
-        TLRPC.TL_messageService newMsg = new TLRPC.TL_messageService();
-        newMsg.action = new TLRPC.TL_messageEncryptedAction();
-        newMsg.action.encryptedAction = new TLRPC.TL_decryptedMessageActionDeleteMessages();
-        newMsg.action.encryptedAction.random_ids.add(random_id);
+        TLRPC.TL_decryptedMessageActionDeleteMessages action = new TLRPC.TL_decryptedMessageActionDeleteMessages();
+        action.random_ids.add(random_id);
+        TLRPC.TL_messageService newMsg = createSecretServiceMessage(encryptedChat, action);
         newMsg.local_id = newMsg.id = mid;
-        newMsg.from_id = new TLRPC.TL_peerUser();
-        newMsg.from_id.user_id = getUserConfig().getClientUserId();
-        newMsg.unread = true;
-        newMsg.out = true;
-        newMsg.flags = TLRPC.MESSAGE_FLAG_HAS_FROM_ID;
-        newMsg.dialog_id = DialogObject.makeEncryptedDialogId(encryptedChat.id);
-        newMsg.send_state = MessageObject.MESSAGE_SEND_STATE_SENDING;
         newMsg.seq_in = seq_in;
         newMsg.seq_out = seq_out;
-        newMsg.peer_id = new TLRPC.TL_peerUser();
-        if (encryptedChat.participant_id == getUserConfig().getClientUserId()) {
-            newMsg.peer_id.user_id = encryptedChat.admin_id;
-        } else {
-            newMsg.peer_id.user_id = encryptedChat.participant_id;
-        }
         newMsg.date = 0;
         newMsg.random_id = random_id;
         return newMsg;
@@ -1559,15 +1514,7 @@ public class SecretChatHelper extends BaseController {
                         }
                         if (arr.size() >= 4) {
                             secretHolesQueue.remove(chat.id);
-                            TLRPC.TL_encryptedChatDiscarded newChat = new TLRPC.TL_encryptedChatDiscarded();
-                            newChat.id = chat.id;
-                            newChat.user_id = chat.user_id;
-                            newChat.auth_key = chat.auth_key;
-                            newChat.key_create_date = chat.key_create_date;
-                            newChat.key_use_count_in = chat.key_use_count_in;
-                            newChat.key_use_count_out = chat.key_use_count_out;
-                            newChat.seq_in = chat.seq_in;
-                            newChat.seq_out = chat.seq_out;
+                            TLRPC.TL_encryptedChatDiscarded newChat = createDiscardedChat(chat, false);
                             AndroidUtilities.runOnUIThread(() -> {
                                 getMessagesController().putEncryptedChat(newChat, false);
                                 getMessagesStorage().updateEncryptedChat(newChat);
@@ -1617,18 +1564,49 @@ public class SecretChatHelper extends BaseController {
         return null;
     }
 
+    private BigInteger computeSecretExponent(byte[] exponent, BigInteger p) {
+        BigInteger base = BigInteger.valueOf(getMessagesStorage().getSecretG());
+        return base.modPow(new BigInteger(1, exponent), p);
+    }
+
+    private static byte[] trimSecretBytes(byte[] bytes) {
+        if (bytes.length > 256) {
+            byte[] correctedAuth = new byte[256];
+            System.arraycopy(bytes, 1, correctedAuth, 0, 256);
+            return correctedAuth;
+        }
+        return bytes;
+    }
+
+    private static byte[] normalizeAuthKey(byte[] authKey) {
+        if (authKey.length > 256) {
+            byte[] correctedAuth = new byte[256];
+            System.arraycopy(authKey, authKey.length - 256, correctedAuth, 0, 256);
+            return correctedAuth;
+        } else if (authKey.length < 256) {
+            byte[] correctedAuth = new byte[256];
+            System.arraycopy(authKey, 0, correctedAuth, 256 - authKey.length, authKey.length);
+            for (int a = 0; a < 256 - authKey.length; a++) {
+                correctedAuth[a] = 0;
+            }
+            return correctedAuth;
+        }
+        return authKey;
+    }
+
+    private static long computeAuthKeyFingerprint(byte[] authKey) {
+        byte[] authKeyHash = Utilities.computeSHA1(authKey);
+        byte[] authKeyId = new byte[8];
+        System.arraycopy(authKeyHash, authKeyHash.length - 8, authKeyId, 0, 8);
+        return Utilities.bytesToLong(authKeyId);
+    }
+
     public void requestNewSecretChatKey(TLRPC.EncryptedChat encryptedChat) {
         byte[] salt = new byte[256];
         Utilities.random.nextBytes(salt);
 
-        BigInteger i_g_a = BigInteger.valueOf(getMessagesStorage().getSecretG());
-        i_g_a = i_g_a.modPow(new BigInteger(1, salt), new BigInteger(1, getMessagesStorage().getSecretPBytes()));
-        byte[] g_a = i_g_a.toByteArray();
-        if (g_a.length > 256) {
-            byte[] correctedAuth = new byte[256];
-            System.arraycopy(g_a, 1, correctedAuth, 0, 256);
-            g_a = correctedAuth;
-        }
+        BigInteger p = new BigInteger(1, getMessagesStorage().getSecretPBytes());
+        byte[] g_a = trimSecretBytes(computeSecretExponent(salt, p).toByteArray());
 
         encryptedChat.exchange_id = getSendMessagesHelper().getNextRandomId();
         encryptedChat.a_or_b = salt;
@@ -1650,23 +1628,8 @@ public class SecretChatHelper extends BaseController {
 
         i_authKey = i_authKey.modPow(new BigInteger(1, encryptedChat.a_or_b), p);
 
-        byte[] authKey = i_authKey.toByteArray();
-        if (authKey.length > 256) {
-            byte[] correctedAuth = new byte[256];
-            System.arraycopy(authKey, authKey.length - 256, correctedAuth, 0, 256);
-            authKey = correctedAuth;
-        } else if (authKey.length < 256) {
-            byte[] correctedAuth = new byte[256];
-            System.arraycopy(authKey, 0, correctedAuth, 256 - authKey.length, authKey.length);
-            for (int a = 0; a < 256 - authKey.length; a++) {
-                correctedAuth[a] = 0;
-            }
-            authKey = correctedAuth;
-        }
-        byte[] authKeyHash = Utilities.computeSHA1(authKey);
-        byte[] authKeyId = new byte[8];
-        System.arraycopy(authKeyHash, authKeyHash.length - 8, authKeyId, 0, 8);
-        long fingerprint = Utilities.bytesToLong(authKeyId);
+        byte[] authKey = normalizeAuthKey(i_authKey.toByteArray());
+        long fingerprint = computeAuthKeyFingerprint(authKey);
         if (encryptedChat.key_fingerprint == fingerprint) {
             encryptedChat.auth_key = authKey;
             encryptedChat.key_create_date = getConnectionsManager().getCurrentTime();
@@ -1684,17 +1647,7 @@ public class SecretChatHelper extends BaseController {
                 sendNotifyLayerMessage(encryptedChat, null);
             });
         } else {
-            TLRPC.TL_encryptedChatDiscarded newChat = new TLRPC.TL_encryptedChatDiscarded();
-            newChat.id = encryptedChat.id;
-            newChat.user_id = encryptedChat.user_id;
-            newChat.auth_key = encryptedChat.auth_key;
-            newChat.key_create_date = encryptedChat.key_create_date;
-            newChat.key_use_count_in = encryptedChat.key_use_count_in;
-            newChat.key_use_count_out = encryptedChat.key_use_count_out;
-            newChat.seq_in = encryptedChat.seq_in;
-            newChat.seq_out = encryptedChat.seq_out;
-            newChat.admin_id = encryptedChat.admin_id;
-            newChat.mtproto_seq = encryptedChat.mtproto_seq;
+            TLRPC.TL_encryptedChatDiscarded newChat = createDiscardedChat(encryptedChat, true);
             getMessagesStorage().updateEncryptedChat(newChat);
             AndroidUtilities.runOnUIThread(() -> {
                 getMessagesController().putEncryptedChat(newChat, false);
@@ -1765,8 +1718,7 @@ public class SecretChatHelper extends BaseController {
                 encryptedChat.seq_in = -1;
                 encryptedChat.seq_out = 0;
                 BigInteger p = new BigInteger(1, getMessagesStorage().getSecretPBytes());
-                BigInteger g_b = BigInteger.valueOf(getMessagesStorage().getSecretG());
-                g_b = g_b.modPow(new BigInteger(1, salt), p);
+                BigInteger g_b = computeSecretExponent(salt, p);
                 BigInteger g_a = new BigInteger(1, encryptedChat.g_a);
 
                 if (!Utilities.isGoodGaAndGb(g_a, p)) {
@@ -1775,31 +1727,11 @@ public class SecretChatHelper extends BaseController {
                     return;
                 }
 
-                byte[] g_b_bytes = g_b.toByteArray();
-                if (g_b_bytes.length > 256) {
-                    byte[] correctedAuth = new byte[256];
-                    System.arraycopy(g_b_bytes, 1, correctedAuth, 0, 256);
-                    g_b_bytes = correctedAuth;
-                }
+                byte[] g_b_bytes = trimSecretBytes(g_b.toByteArray());
 
                 g_a = g_a.modPow(new BigInteger(1, salt), p);
 
-                byte[] authKey = g_a.toByteArray();
-                if (authKey.length > 256) {
-                    byte[] correctedAuth = new byte[256];
-                    System.arraycopy(authKey, authKey.length - 256, correctedAuth, 0, 256);
-                    authKey = correctedAuth;
-                } else if (authKey.length < 256) {
-                    byte[] correctedAuth = new byte[256];
-                    System.arraycopy(authKey, 0, correctedAuth, 256 - authKey.length, authKey.length);
-                    for (int a = 0; a < 256 - authKey.length; a++) {
-                        correctedAuth[a] = 0;
-                    }
-                    authKey = correctedAuth;
-                }
-                byte[] authKeyHash = Utilities.computeSHA1(authKey);
-                byte[] authKeyId = new byte[8];
-                System.arraycopy(authKeyHash, authKeyHash.length - 8, authKeyId, 0, 8);
+                byte[] authKey = normalizeAuthKey(g_a.toByteArray());
                 encryptedChat.auth_key = authKey;
                 encryptedChat.key_create_date = getConnectionsManager().getCurrentTime();
 
@@ -1808,7 +1740,7 @@ public class SecretChatHelper extends BaseController {
                 req2.peer = new TLRPC.TL_inputEncryptedChat();
                 req2.peer.chat_id = encryptedChat.id;
                 req2.peer.access_hash = encryptedChat.access_hash;
-                req2.key_fingerprint = Utilities.bytesToLong(authKeyId);
+                req2.key_fingerprint = computeAuthKeyFingerprint(authKey);
                 getConnectionsManager().sendRequest(req2, (response1, error1) -> {
                     acceptingChats.remove(encryptedChat.id);
                     if (error1 == null) {
@@ -1869,14 +1801,8 @@ public class SecretChatHelper extends BaseController {
                     salt[a] = (byte) ((byte) (Utilities.random.nextDouble() * 256) ^ res.random[a]);
                 }
 
-                BigInteger i_g_a = BigInteger.valueOf(getMessagesStorage().getSecretG());
-                i_g_a = i_g_a.modPow(new BigInteger(1, salt), new BigInteger(1, getMessagesStorage().getSecretPBytes()));
-                byte[] g_a = i_g_a.toByteArray();
-                if (g_a.length > 256) {
-                    byte[] correctedAuth = new byte[256];
-                    System.arraycopy(g_a, 1, correctedAuth, 0, 256);
-                    g_a = correctedAuth;
-                }
+                BigInteger p = new BigInteger(1, getMessagesStorage().getSecretPBytes());
+                byte[] g_a = trimSecretBytes(computeSecretExponent(salt, p).toByteArray());
 
                 TLRPC.TL_messages_requestEncryption req2 = new TLRPC.TL_messages_requestEncryption();
                 req2.g_a = g_a;

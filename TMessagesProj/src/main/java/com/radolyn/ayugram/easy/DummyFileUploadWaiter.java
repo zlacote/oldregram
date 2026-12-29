@@ -32,16 +32,10 @@ public class DummyFileUploadWaiter extends EasyWaiter {
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.fileUploaded) {
+        if (id == NotificationCenter.fileUploaded || id == NotificationCenter.fileUploadFailed) {
             final String location = (String) args[0];
 
-            Log.w("Regram", "File uploaded: " + location);
-
-            process(location);
-        } else if (id == NotificationCenter.fileUploadFailed) {
-            final String location = (String) args[0];
-
-            Log.w("Regram", "File upload failed: " + location);
+            Log.w("Regram", (id == NotificationCenter.fileUploaded ? "File uploaded: " : "File upload failed: ") + location);
 
             process(location);
         }

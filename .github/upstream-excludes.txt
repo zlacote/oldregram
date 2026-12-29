@@ -38,6 +38,7 @@
 /TMessagesProj/src/main/java/com/radolyn/ayugram/AyuConstants.java
 /TMessagesProj/src/main/java/com/radolyn/ayugram/AyuFilter.java
 /TMessagesProj/src/main/java/com/radolyn/ayugram/AyuUtils.java
+/TMessagesProj/src/main/java/com/radolyn/ayugram/easy/DummyFileUploadWaiter.java
 /TMessagesProj/src/main/java/com/radolyn/ayugram/easy/DummyMessageWaiter.java
 /TMessagesProj/src/main/java/com/radolyn/ayugram/proprietary
 /TMessagesProj/src/main/java/com/radolyn/ayugram/sync/AyuSyncController.java
