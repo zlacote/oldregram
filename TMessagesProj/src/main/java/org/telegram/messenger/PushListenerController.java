@@ -26,6 +26,7 @@ import org.telegram.tgnet.tl.TL_update;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Locale;
@@ -44,7 +45,6 @@ public class PushListenerController {
     public @interface PushType {}
 
     public static final int NOTIFICATION_ID = 1;
-    private static CountDownLatch countDownLatch = new CountDownLatch(1);
 
     public static void sendRegistrationToServer(@PushType int pushType, String token) {
         Utilities.stageQueue.postRunnable(() -> {
@@ -61,8 +61,10 @@ public class PushListenerController {
             SharedConfig.pushType = pushType;
             for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
                 UserConfig userConfig = UserConfig.getInstance(a);
-                userConfig.registeredForPush = false;
-                userConfig.saveConfig(false);
+                if (userConfig.registeredForPush) {
+                    userConfig.registeredForPush = false;
+                    userConfig.saveConfig(false);
+                }
                 if (userConfig.getClientUserId() != 0) {
                     final int currentAccount = a;
                     if (sendStat) {
@@ -99,6 +101,7 @@ public class PushListenerController {
             FileLog.d(tag + " PRE START PROCESSING");
         }
         long receiveTime = SystemClock.elapsedRealtime();
+        final CountDownLatch countDownLatch = new CountDownLatch(1);
         AndroidUtilities.runOnUIThread(() -> {
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d(tag + " PRE INIT APP");
@@ -114,9 +117,21 @@ public class PushListenerController {
                 int currentAccount = -1;
                 String loc_key = null;
                 String jsonString = null;
+                NativeByteBuffer buffer = null;
+                boolean canRelease = true;
                 try {
+                    if (TextUtils.isEmpty(data) || SharedConfig.pushAuthKey == null || SharedConfig.pushAuthKey.length < 128) {
+                        onDecryptError(countDownLatch);
+                        canRelease = false;
+                        return;
+                    }
                     byte[] bytes = Base64.decode(data, Base64.URL_SAFE);
-                    NativeByteBuffer buffer = new NativeByteBuffer(bytes.length);
+                    if (bytes == null || bytes.length < 24) {
+                        onDecryptError(countDownLatch);
+                        canRelease = false;
+                        return;
+                    }
+                    buffer = new NativeByteBuffer(bytes.length);
                     buffer.writeBytes(bytes);
                     buffer.position(0);
 
@@ -128,7 +143,8 @@ public class PushListenerController {
                     byte[] inAuthKeyId = new byte[8];
                     buffer.readBytes(inAuthKeyId, true);
                     if (!Arrays.equals(SharedConfig.pushAuthKeyId, inAuthKeyId)) {
-                        onDecryptError();
+                        onDecryptError(countDownLatch);
+                        canRelease = false;
                         if (BuildVars.LOGS_ENABLED) {
                             FileLog.d(String.format(Locale.US, tag + " DECRYPT ERROR 2 k1=%s k2=%s, key=%s", Utilities.bytesToHex(SharedConfig.pushAuthKeyId), Utilities.bytesToHex(inAuthKeyId), Utilities.bytesToHex(SharedConfig.pushAuthKey)));
                         }
@@ -143,59 +159,46 @@ public class PushListenerController {
 
                     byte[] messageKeyFull = Utilities.computeSHA256(SharedConfig.pushAuthKey, 88 + 8, 32, buffer.buffer, 24, buffer.buffer.limit());
                     if (!Utilities.arraysEquals(messageKey, 0, messageKeyFull, 8)) {
-                        onDecryptError();
+                        onDecryptError(countDownLatch);
+                        canRelease = false;
                         if (BuildVars.LOGS_ENABLED) {
-                            FileLog.d(String.format(tag + " DECRYPT ERROR 3, key = %s", Utilities.bytesToHex(SharedConfig.pushAuthKey)));
+                            FileLog.d(String.format(Locale.US, tag + " DECRYPT ERROR 3, key = %s", Utilities.bytesToHex(SharedConfig.pushAuthKey)));
                         }
                         return;
                     }
 
                     int len = buffer.readInt32(true);
+                    if (len < 0 || len > buffer.remaining()) {
+                        onDecryptError(countDownLatch);
+                        canRelease = false;
+                        return;
+                    }
                     byte[] strBytes = new byte[len];
                     buffer.readBytes(strBytes, true);
-                    jsonString = new String(strBytes);
+                    jsonString = new String(strBytes, StandardCharsets.UTF_8);
                     JSONObject json = new JSONObject(jsonString);
 
                     if (ApplicationLoader.applicationLoaderInstance != null && ApplicationLoader.applicationLoaderInstance.consumePush(currentAccount, json)) {
-                        countDownLatch.countDown();
                         return;
                     }
 
-                    if (json.has("loc_key")) {
-                        loc_key = json.getString("loc_key");
-                    } else {
-                        loc_key = "";
-                    }
+                    loc_key = json.optString("loc_key", "");
 
-
-
-                    JSONObject custom;
-                    Object object = json.get("custom");
-                    if (object instanceof JSONObject) {
-                        custom = json.getJSONObject("custom");
-                    } else {
+                    JSONObject custom = json.optJSONObject("custom");
+                    if (custom == null) {
                         custom = new JSONObject();
                     }
 
-                    Object userIdObject;
-                    if (json.has("user_id")) {
-                        userIdObject = json.get("user_id");
-                    } else {
-                        userIdObject = null;
-                    }
+                    Object userIdObject = json.opt("user_id");
                     long accountUserId;
-                    if (userIdObject == null) {
-                        accountUserId = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
+                    if (userIdObject instanceof Long) {
+                        accountUserId = (Long) userIdObject;
+                    } else if (userIdObject instanceof Integer) {
+                        accountUserId = (Integer) userIdObject;
+                    } else if (userIdObject instanceof String) {
+                        accountUserId = Utilities.parseLong((String) userIdObject);
                     } else {
-                        if (userIdObject instanceof Long) {
-                            accountUserId = (Long) userIdObject;
-                        } else if (userIdObject instanceof Integer) {
-                            accountUserId = (Integer) userIdObject;
-                        } else if (userIdObject instanceof String) {
-                            accountUserId = Utilities.parseInt((String) userIdObject);
-                        } else {
-                            accountUserId = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
-                        }
+                        accountUserId = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
                     }
                     int account = UserConfig.selectedAccount;
                     boolean foundAccount = false;
@@ -210,7 +213,6 @@ public class PushListenerController {
                         if (BuildVars.LOGS_ENABLED) {
                             FileLog.d(tag + " ACCOUNT NOT FOUND");
                         }
-                        countDownLatch.countDown();
                         return;
                     }
                     final int accountFinal = currentAccount = account;
@@ -218,7 +220,6 @@ public class PushListenerController {
                         if (BuildVars.LOGS_ENABLED) {
                             FileLog.d(tag + " ACCOUNT NOT ACTIVATED");
                         }
-                        countDownLatch.countDown();
                         return;
                     }
                     if (BuildVars.LOGS_ENABLED) {
@@ -233,22 +234,20 @@ public class PushListenerController {
                             NotificationsController.getInstance(currentAccount).showTonConnectNotification(dapp, time);
                             ConnectionsManager.onInternalPushReceived(currentAccount);
                             ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
-                            countDownLatch.countDown();
                             return;
                         }
                         case "DC_UPDATE": {
                             int dc = custom.getInt("dc");
                             String addr = custom.getString("addr");
-                            String[] parts = addr.split(":");
-                            if (parts.length != 2) {
-                                countDownLatch.countDown();
+                            int colonIndex = addr.indexOf(':');
+                            if (colonIndex <= 0 || colonIndex != addr.lastIndexOf(':') || colonIndex == addr.length() - 1) {
                                 return;
                             }
-                            String ip = parts[0];
-                            int port = Integer.parseInt(parts[1]);
-                            ConnectionsManager.getInstance(currentAccount).applyDatacenterAddress(dc, ip, port);
-                            ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
-                            countDownLatch.countDown();
+                            String ip = addr.substring(0, colonIndex);
+                            int port = Integer.parseInt(addr.substring(colonIndex + 1));
+                            ConnectionsManager connectionsManager = ConnectionsManager.getInstance(currentAccount);
+                            connectionsManager.applyDatacenterAddress(dc, ip, port);
+                            connectionsManager.resumeNetworkMaybe();
                             return;
                         }
                         case "MESSAGE_ANNOUNCEMENT": {
@@ -263,7 +262,6 @@ public class PushListenerController {
                             updates.updates.add(update);
                             Utilities.stageQueue.postRunnable(() -> MessagesController.getInstance(accountFinal).processUpdates(updates, false));
                             ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
-                            countDownLatch.countDown();
                             return;
                         }
                         case "SESSION_REVOKE": {
@@ -273,29 +271,22 @@ public class PushListenerController {
                                     MessagesController.getInstance(accountFinal).performLogout(0);
                                 }
                             });
-                            countDownLatch.countDown();
                             return;
                         }
                         case "GEO_LIVE_PENDING": {
                             Utilities.stageQueue.postRunnable(() -> LocationController.getInstance(accountFinal).setNewLocationEndWatchTime());
-                            countDownLatch.countDown();
                             return;
                         }
                         case "OAUTH_REQUEST": {
-                            String[] args;
-                            if (json.has("loc_args")) {
-                                JSONArray loc_args = json.getJSONArray("loc_args");
-                                args = new String[loc_args.length()];
-                                for (int a = 0; a < args.length; a++) {
-                                    args[a] = loc_args.getString(a);
-                                }
-                            } else {
+                            String[] args = parseLocArgs(json);
+                            if (args == null || args.length < 2) {
                                 return;
                             }
-                            if (args.length < 2) return;
 
                             final String data_url = custom.optString("url");
-                            if (TextUtils.isEmpty(data_url)) return;
+                            if (TextUtils.isEmpty(data_url)) {
+                                return;
+                            }
 
                             final long dialogId = UserObject.OAUTH; // UserConfig.getInstance(currentAccount).getClientUserId();
                             final String messageText = LocaleController.formatString(R.string.BotAuthNotification, args[0], args[1]);
@@ -310,73 +301,50 @@ public class PushListenerController {
                             messageOwner.peer_id.user_id = dialogId;
                             messageOwner.flags |= 256;
                             messageOwner.from_id = messageOwner.peer_id;
-                            messageOwner.silent = custom.has("silent") && custom.getInt("silent") != 0;
+                            messageOwner.silent = custom.optInt("silent", 0) != 0;
 
                             final MessageObject messageObject = new MessageObject(currentAccount, messageOwner, messageText, data_url, null, true, false, false, false);
                             messageObject.isOauthPush = true;
-                            ArrayList<MessageObject> arrayList = new ArrayList<>();
+                            ArrayList<MessageObject> arrayList = new ArrayList<>(1);
                             arrayList.add(messageObject);
-                            FileLog.d("PushListenerController push OAUTH notification to NotificationsController of " + messageOwner.dialog_id);
+                            if (BuildVars.LOGS_ENABLED) {
+                                FileLog.d("PushListenerController push OAUTH notification to NotificationsController of " + messageOwner.dialog_id);
+                            }
+                            canRelease = false;
                             NotificationsController.getInstance(currentAccount).processNewMessages(arrayList, true, true, countDownLatch);
                             return;
                         }
                     }
 
-                    long channel_id;
-                    long chat_id;
-                    long user_id;
+                    long channel_id = custom.optLong("channel_id", 0);
+                    long user_id = custom.optLong("from_id", 0);
+                    long chat_id = custom.optLong("chat_id", 0);
                     long dialogId = 0;
-
-                    int topicId = 0;
-                    boolean scheduled;
                     if (custom.has("channel_id")) {
-                        channel_id = custom.getLong("channel_id");
                         dialogId = -channel_id;
-                    } else {
-                        channel_id = 0;
                     }
                     if (custom.has("from_id")) {
-                        user_id = custom.getLong("from_id");
                         dialogId = user_id;
-                    } else {
-                        user_id = 0;
                     }
                     if (custom.has("chat_id")) {
-                        chat_id = custom.getLong("chat_id");
                         dialogId = -chat_id;
-                    } else {
-                        chat_id = 0;
                     }
-                    if (custom.has("topic_id")) {
-                        topicId = custom.getInt("topic_id");
+                    int topicId = custom.optInt("topic_id", 0);
+                    if (BuildVars.LOGS_ENABLED) {
+                        FileLog.d("received push notification {" + loc_key + "} chatId " + chat_id + " custom topicId " + topicId);
                     }
-                    FileLog.d( "recived push notification {"+ loc_key+ "} chatId " + chat_id + " custom topicId " + topicId);
                     if (custom.has("encryption_id")) {
                         dialogId = DialogObject.makeEncryptedDialogId(custom.getInt("encryption_id"));
                     }
-                    if (custom.has("schedule")) {
-                        scheduled = custom.getInt("schedule") == 1;
-                    } else {
-                        scheduled = false;
-                    }
+                    boolean scheduled = custom.optInt("schedule", 0) == 1;
                     if (dialogId == 0 && "ENCRYPTED_MESSAGE".equals(loc_key)) {
                         dialogId = NotificationsController.globalSecretChatId;
                     }
-                    boolean canRelease = true;
                     if (dialogId != 0) {
                         if ("CONF_CALL_REQUEST".equals(loc_key) || "CONF_VIDEOCALL_REQUEST".equals(loc_key)) {
                             final long call_id = custom.getLong("call_id");
                             final int msg_id = custom.getInt("msg_id");
-                            String[] args;
-                            if (json.has("loc_args")) {
-                                JSONArray loc_args = json.getJSONArray("loc_args");
-                                args = new String[loc_args.length()];
-                                for (int a = 0; a < args.length; a++) {
-                                    args[a] = loc_args.getString(a);
-                                }
-                            } else {
-                                args = null;
-                            }
+                            String[] args = parseLocArgs(json);
                             if ((System.currentTimeMillis() - time) < MessagesController.getInstance(account).callRingTimeout) {
                                 VoIPGroupNotification.request(ApplicationLoader.applicationContext, account, dialogId, args != null && args.length > 2 ? args[2] : null, call_id, msg_id, "CONF_VIDEOCALL_REQUEST".equals(loc_key));
                             } else {
@@ -384,7 +352,7 @@ public class PushListenerController {
                             }
                         } else if ("READ_HISTORY".equals(loc_key)) {
                             int max_id = custom.getInt("max_id");
-                            final ArrayList<TLRPC.Update> updates = new ArrayList<>();
+                            final ArrayList<TLRPC.Update> updates = new ArrayList<>(1);
                             if (BuildVars.LOGS_ENABLED) {
                                 FileLog.d(tag + " received read notification max_id = " + max_id + " for dialogId = " + dialogId);
                             }
@@ -413,36 +381,19 @@ public class PushListenerController {
                         } else if ("STORY_DELETED".equals(loc_key)) {
                             int storyId = custom.getInt("story_id");
                             NotificationsController.getInstance(currentAccount).processDeleteStory(dialogId, storyId);
-                        } else if ("MESSAGE_DELETED".equals(loc_key)) {
-                            String messages = custom.getString("messages");
-                            String[] messagesArgs = messages.split(",");
-                            LongSparseArray<ArrayList<Integer>> deletedMessages = new LongSparseArray<>();
-                            ArrayList<Integer> ids = new ArrayList<>();
-                            for (int a = 0; a < messagesArgs.length; a++) {
-                                ids.add(Utilities.parseInt(messagesArgs[a]));
-                            }
+                        } else if ("MESSAGE_DELETED".equals(loc_key) || "READ_REACTION".equals(loc_key)) {
+                            boolean isReaction = "READ_REACTION".equals(loc_key);
+                            String messages = custom.optString("messages");
+                            SparseBooleanArray sparseBooleanArray = isReaction ? new SparseBooleanArray() : null;
+                            ArrayList<Integer> ids = parseMessageIds(messages, sparseBooleanArray);
+                            LongSparseArray<ArrayList<Integer>> deletedMessages = new LongSparseArray<>(1);
                             deletedMessages.put(-channel_id, ids);
-                            NotificationsController.getInstance(currentAccount).removeDeletedMessagesFromNotifications(deletedMessages, false);
-
-                            MessagesController.getInstance(currentAccount).deleteMessagesByPush(dialogId, ids, channel_id);
-                            if (BuildVars.LOGS_ENABLED) {
-                                FileLog.d(tag + " received " + loc_key + " for dialogId = " + dialogId + " mids = " + TextUtils.join(",", ids));
+                            NotificationsController.getInstance(currentAccount).removeDeletedMessagesFromNotifications(deletedMessages, isReaction);
+                            if (isReaction) {
+                                MessagesController.getInstance(currentAccount).checkUnreadReactions(dialogId, topicId, sparseBooleanArray);
+                            } else {
+                                MessagesController.getInstance(currentAccount).deleteMessagesByPush(dialogId, ids, channel_id);
                             }
-                        } else if ("READ_REACTION".equals(loc_key)) {
-                            String messages = custom.getString("messages");
-                            String[] messagesArgs = messages.split(",");
-                            LongSparseArray<ArrayList<Integer>> deletedMessages = new LongSparseArray<>();
-                            ArrayList<Integer> ids = new ArrayList<>();
-                            SparseBooleanArray sparseBooleanArray = new SparseBooleanArray();
-                            for (int a = 0; a < messagesArgs.length; a++) {
-                                int messageId = Utilities.parseInt(messagesArgs[a]);
-                                ids.add(messageId);
-                                sparseBooleanArray.put(messageId, false);
-                            }
-                            deletedMessages.put(-channel_id, ids);
-                            NotificationsController.getInstance(currentAccount).removeDeletedMessagesFromNotifications(deletedMessages, true);
-
-                            MessagesController.getInstance(currentAccount).checkUnreadReactions(dialogId, topicId, sparseBooleanArray);
                             if (BuildVars.LOGS_ENABLED) {
                                 FileLog.d(tag + " received " + loc_key + " for dialogId = " + dialogId + " mids = " + TextUtils.join(",", ids));
                             }
@@ -456,12 +407,7 @@ public class PushListenerController {
                                 msg_id = 0;
                             }
 
-                            long random_id;
-                            if (custom.has("random_id")) {
-                                random_id = Utilities.parseLong(custom.getString("random_id"));
-                            } else {
-                                random_id = 0;
-                            }
+                            long random_id = custom.has("random_id") ? Utilities.parseLong(custom.optString("random_id")) : 0;
 
                             boolean processNotification = false;
                             if (msg_id != 0) {
@@ -497,19 +443,10 @@ public class PushListenerController {
                                 long chat_from_group_id = custom.optLong("chat_from_group_id", 0);
                                 boolean isGroup = chat_from_id != 0 || chat_from_group_id != 0;
 
-                                boolean mention = custom.has("mention") && custom.getInt("mention") != 0;
-                                boolean silent = custom.has("silent") && custom.getInt("silent") != 0;
+                                boolean mention = custom.optInt("mention", 0) != 0;
+                                boolean silent = custom.optInt("silent", 0) != 0;
 
-                                String[] args;
-                                if (json.has("loc_args")) {
-                                    JSONArray loc_args = json.getJSONArray("loc_args");
-                                    args = new String[loc_args.length()];
-                                    for (int a = 0; a < args.length; a++) {
-                                        args[a] = loc_args.getString(a);
-                                    }
-                                } else {
-                                    args = null;
-                                }
+                                String[] args = parseLocArgs(json);
                                 String messageText = null;
                                 String message1 = null;
                                 String name = args == null || args.length <= 0 ? null : args[0];
@@ -519,7 +456,7 @@ public class PushListenerController {
                                 boolean pinned = false;
                                 boolean channel = false;
                                 boolean edited = custom.has("edit_date");
-                                if (loc_key.startsWith("CHAT_") && args != null && args.length > 0) {
+                                if (loc_key.startsWith("CHAT_") && args != null && args.length > 1) {
                                     if (UserObject.isReplyUser(dialogId)) {
                                         name += " @ " + args[1];
                                     } else {
@@ -596,8 +533,9 @@ public class PushListenerController {
                                         }
                                         case "MESSAGE_STARGIFT": {
                                             userName = args[0];
-                                            messageText = LocaleController.formatPluralStringComma("NotificationMessageStarGift", Integer.parseInt(args[1]), args[0]);
-                                            message1 = LocaleController.formatPluralStringComma("Gift2Notification", Integer.parseInt(args[1]));
+                                            int stars = Integer.parseInt(args[1]);
+                                            messageText = LocaleController.formatPluralStringComma("NotificationMessageStarGift", stars, args[0]);
+                                            message1 = LocaleController.formatPluralStringComma("Gift2Notification", stars);
                                             break;
                                         }
                                         case "MESSAGE_UNIQUE_STARGIFT": {
@@ -1179,63 +1117,23 @@ public class PushListenerController {
                                             break;
                                         }
                                         case "PINNED_NOTEXT": {
-                                            if (dialogId > 0) {
-                                                messageText = LocaleController.formatString("NotificationActionPinnedNoTextUser", R.string.NotificationActionPinnedNoTextUser, args[0], args[1]);
-                                            } else {
-                                                if (isGroup) {
-                                                    messageText = LocaleController.formatString("NotificationActionPinnedNoText", R.string.NotificationActionPinnedNoText, args[0], args[1]);
-                                                } else {
-                                                    messageText = LocaleController.formatString("NotificationActionPinnedNoTextChannel", R.string.NotificationActionPinnedNoTextChannel, args[0]);
-                                                }
-                                            }
+                                            messageText = formatPinned(dialogId, isGroup, args, R.string.NotificationActionPinnedNoTextUser, R.string.NotificationActionPinnedNoText, R.string.NotificationActionPinnedNoTextChannel);
                                             break;
                                         }
                                         case "PINNED_PHOTO": {
-                                            if (dialogId > 0) {
-                                                messageText = LocaleController.formatString("NotificationActionPinnedPhotoUser", R.string.NotificationActionPinnedPhotoUser, args[0], args[1]);
-                                            } else {
-                                                if (isGroup) {
-                                                    messageText = LocaleController.formatString("NotificationActionPinnedPhoto", R.string.NotificationActionPinnedPhoto, args[0], args[1]);
-                                                } else {
-                                                    messageText = LocaleController.formatString("NotificationActionPinnedPhotoChannel", R.string.NotificationActionPinnedPhotoChannel, args[0]);
-                                                }
-                                            }
+                                            messageText = formatPinned(dialogId, isGroup, args, R.string.NotificationActionPinnedPhotoUser, R.string.NotificationActionPinnedPhoto, R.string.NotificationActionPinnedPhotoChannel);
                                             break;
                                         }
                                         case "PINNED_VIDEO": {
-                                            if (dialogId > 0) {
-                                                messageText = LocaleController.formatString("NotificationActionPinnedVideoUser", R.string.NotificationActionPinnedVideoUser, args[0], args[1]);
-                                            } else {
-                                                if (isGroup) {
-                                                    messageText = LocaleController.formatString("NotificationActionPinnedVideo", R.string.NotificationActionPinnedVideo, args[0], args[1]);
-                                                } else {
-                                                    messageText = LocaleController.formatString("NotificationActionPinnedVideoChannel", R.string.NotificationActionPinnedVideoChannel, args[0]);
-                                                }
-                                            }
+                                            messageText = formatPinned(dialogId, isGroup, args, R.string.NotificationActionPinnedVideoUser, R.string.NotificationActionPinnedVideo, R.string.NotificationActionPinnedVideoChannel);
                                             break;
                                         }
                                         case "PINNED_ROUND": {
-                                            if (dialogId > 0) {
-                                                messageText = LocaleController.formatString("NotificationActionPinnedRoundUser", R.string.NotificationActionPinnedRoundUser, args[0], args[1]);
-                                            } else {
-                                                if (isGroup) {
-                                                    messageText = LocaleController.formatString("NotificationActionPinnedRound", R.string.NotificationActionPinnedRound, args[0], args[1]);
-                                                } else {
-                                                    messageText = LocaleController.formatString("NotificationActionPinnedRoundChannel", R.string.NotificationActionPinnedRoundChannel, args[0]);
-                                                }
-                                            }
+                                            messageText = formatPinned(dialogId, isGroup, args, R.string.NotificationActionPinnedRoundUser, R.string.NotificationActionPinnedRound, R.string.NotificationActionPinnedRoundChannel);
                                             break;
                                         }
                                         case "PINNED_DOC": {
-                                            if (dialogId > 0) {
-                                                messageText = LocaleController.formatString("NotificationActionPinnedFileUser", R.string.NotificationActionPinnedFileUser, args[0], args[1]);
-                                            } else {
-                                                if (isGroup) {
-                                                    messageText = LocaleController.formatString("NotificationActionPinnedFile", R.string.NotificationActionPinnedFile, args[0], args[1]);
-                                                } else {
-                                                    messageText = LocaleController.formatString("NotificationActionPinnedFileChannel", R.string.NotificationActionPinnedFileChannel, args[0]);
-                                                }
-                                            }
+                                            messageText = formatPinned(dialogId, isGroup, args, R.string.NotificationActionPinnedFileUser, R.string.NotificationActionPinnedFile, R.string.NotificationActionPinnedFileChannel);
                                             break;
                                         }
                                         case "PINNED_STICKER": {
@@ -1263,27 +1161,11 @@ public class PushListenerController {
                                             break;
                                         }
                                         case "PINNED_AUDIO": {
-                                            if (dialogId > 0) {
-                                                messageText = LocaleController.formatString("NotificationActionPinnedVoiceUser", R.string.NotificationActionPinnedVoiceUser, args[0], args[1]);
-                                            } else {
-                                                if (isGroup) {
-                                                    messageText = LocaleController.formatString("NotificationActionPinnedVoice", R.string.NotificationActionPinnedVoice, args[0], args[1]);
-                                                } else {
-                                                    messageText = LocaleController.formatString("NotificationActionPinnedVoiceChannel", R.string.NotificationActionPinnedVoiceChannel, args[0]);
-                                                }
-                                            }
+                                            messageText = formatPinned(dialogId, isGroup, args, R.string.NotificationActionPinnedVoiceUser, R.string.NotificationActionPinnedVoice, R.string.NotificationActionPinnedVoiceChannel);
                                             break;
                                         }
                                         case "PINNED_CONTACT": {
-                                            if (dialogId > 0) {
-                                                messageText = LocaleController.formatString("NotificationActionPinnedContactUser", R.string.NotificationActionPinnedContactUser, args[0], args[1]);
-                                            } else {
-                                                if (isGroup) {
-                                                    messageText = LocaleController.formatString("NotificationActionPinnedContact2", R.string.NotificationActionPinnedContact2, args[0], args[2], args[1]);
-                                                } else {
-                                                    messageText = LocaleController.formatString("NotificationActionPinnedContactChannel2", R.string.NotificationActionPinnedContactChannel2, args[0], args[1]);
-                                                }
-                                            }
+                                            messageText = formatPinnedWithExtra(dialogId, isGroup, args, R.string.NotificationActionPinnedContactUser, R.string.NotificationActionPinnedContact2, R.string.NotificationActionPinnedContactChannel2);
                                             break;
                                         }
                                         case "PINNED_GIVEAWAY": {
@@ -1291,111 +1173,39 @@ public class PushListenerController {
                                             break;
                                         }
                                         case "PINNED_QUIZ": {
-                                            if (dialogId > 0) {
-                                                messageText = LocaleController.formatString(R.string.NotificationActionPinnedQuizUser, args[0], args[1]);
-                                            } else {
-                                                if (isGroup) {
-                                                    messageText = LocaleController.formatString(R.string.NotificationActionPinnedQuiz2, args[0], args[2], args[1]);
-                                                } else {
-                                                    messageText = LocaleController.formatString(R.string.NotificationActionPinnedQuizChannel2, args[0], args[1]);
-                                                }
-                                            }
+                                            messageText = formatPinnedWithExtra(dialogId, isGroup, args, R.string.NotificationActionPinnedQuizUser, R.string.NotificationActionPinnedQuiz2, R.string.NotificationActionPinnedQuizChannel2);
                                             break;
                                         }
                                         case "PINNED_POLL": {
-                                            if (dialogId > 0) {
-                                                messageText = LocaleController.formatString(R.string.NotificationActionPinnedPollUser, args[0], args[1]);
-                                            } else {
-                                                if (isGroup) {
-                                                    messageText = LocaleController.formatString(R.string.NotificationActionPinnedPoll2, args[0], args[2], args[1]);
-                                                } else {
-                                                    messageText = LocaleController.formatString(R.string.NotificationActionPinnedPollChannel2, args[0], args[1]);
-                                                }
-                                            }
+                                            messageText = formatPinnedWithExtra(dialogId, isGroup, args, R.string.NotificationActionPinnedPollUser, R.string.NotificationActionPinnedPoll2, R.string.NotificationActionPinnedPollChannel2);
                                             break;
                                         }
                                         case "PINNED_TODO": {
-                                            if (dialogId > 0) {
-                                                messageText = LocaleController.formatString(R.string.NotificationActionPinnedTodoUser, args[0], args[1]);
-                                            } else {
-                                                if (isGroup) {
-                                                    messageText = LocaleController.formatString(R.string.NotificationActionPinnedTodo2, args[0], args[2], args[1]);
-                                                } else {
-                                                    messageText = LocaleController.formatString(R.string.NotificationActionPinnedTodoChannel2, args[0], args[1]);
-                                                }
-                                            }
+                                            messageText = formatPinnedWithExtra(dialogId, isGroup, args, R.string.NotificationActionPinnedTodoUser, R.string.NotificationActionPinnedTodo2, R.string.NotificationActionPinnedTodoChannel2);
                                             break;
                                         }
                                         case "PINNED_GEO": {
-                                            if (dialogId > 0) {
-                                                messageText = LocaleController.formatString(R.string.NotificationActionPinnedGeoUser, args[0], args[1]);
-                                            } else {
-                                                if (isGroup) {
-                                                    messageText = LocaleController.formatString(R.string.NotificationActionPinnedGeo, args[0], args[1]);
-                                                } else {
-                                                    messageText = LocaleController.formatString(R.string.NotificationActionPinnedGeoChannel, args[0]);
-                                                }
-                                            }
+                                            messageText = formatPinned(dialogId, isGroup, args, R.string.NotificationActionPinnedGeoUser, R.string.NotificationActionPinnedGeo, R.string.NotificationActionPinnedGeoChannel);
                                             break;
                                         }
                                         case "PINNED_GEOLIVE": {
-                                            if (dialogId > 0) {
-                                                messageText = LocaleController.formatString(R.string.NotificationActionPinnedGeoLiveUser, args[0], args[1]);
-                                            } else {
-                                                if (isGroup) {
-                                                    messageText = LocaleController.formatString(R.string.NotificationActionPinnedGeoLive, args[0], args[1]);
-                                                } else {
-                                                    messageText = LocaleController.formatString(R.string.NotificationActionPinnedGeoLiveChannel, args[0]);
-                                                }
-                                            }
+                                            messageText = formatPinned(dialogId, isGroup, args, R.string.NotificationActionPinnedGeoLiveUser, R.string.NotificationActionPinnedGeoLive, R.string.NotificationActionPinnedGeoLiveChannel);
                                             break;
                                         }
                                         case "PINNED_GAME": {
-                                            if (dialogId > 0) {
-                                                messageText = LocaleController.formatString(R.string.NotificationActionPinnedGameUser, args[0], args[1]);
-                                            } else {
-                                                if (isGroup) {
-                                                    messageText = LocaleController.formatString(R.string.NotificationActionPinnedGame, args[0], args[1]);
-                                                } else {
-                                                    messageText = LocaleController.formatString(R.string.NotificationActionPinnedGameChannel, args[0]);
-                                                }
-                                            }
+                                            messageText = formatPinned(dialogId, isGroup, args, R.string.NotificationActionPinnedGameUser, R.string.NotificationActionPinnedGame, R.string.NotificationActionPinnedGameChannel);
                                             break;
                                         }
                                         case "PINNED_GAME_SCORE": {
-                                            if (dialogId > 0) {
-                                                messageText = LocaleController.formatString(R.string.NotificationActionPinnedGameScoreUser, args[0], args[1]);
-                                            } else {
-                                                if (isGroup) {
-                                                    messageText = LocaleController.formatString(R.string.NotificationActionPinnedGameScore, args[0], args[1]);
-                                                } else {
-                                                    messageText = LocaleController.formatString(R.string.NotificationActionPinnedGameScoreChannel, args[0]);
-                                                }
-                                            }
+                                            messageText = formatPinned(dialogId, isGroup, args, R.string.NotificationActionPinnedGameScoreUser, R.string.NotificationActionPinnedGameScore, R.string.NotificationActionPinnedGameScoreChannel);
                                             break;
                                         }
                                         case "PINNED_INVOICE": {
-                                            if (dialogId > 0) {
-                                                messageText = LocaleController.formatString(R.string.NotificationActionPinnedInvoiceUser, args[0], args[1]);
-                                            } else {
-                                                if (isGroup) {
-                                                    messageText = LocaleController.formatString(R.string.NotificationActionPinnedInvoice, args[0], args[1]);
-                                                } else {
-                                                    messageText = LocaleController.formatString(R.string.NotificationActionPinnedInvoiceChannel, args[0]);
-                                                }
-                                            }
+                                            messageText = formatPinned(dialogId, isGroup, args, R.string.NotificationActionPinnedInvoiceUser, R.string.NotificationActionPinnedInvoice, R.string.NotificationActionPinnedInvoiceChannel);
                                             break;
                                         }
                                         case "PINNED_GIF": {
-                                            if (dialogId > 0) {
-                                                messageText = LocaleController.formatString(R.string.NotificationActionPinnedGifUser, args[0], args[1]);
-                                            } else {
-                                                if (isGroup) {
-                                                    messageText = LocaleController.formatString(R.string.NotificationActionPinnedGif, args[0], args[1]);
-                                                } else {
-                                                    messageText = LocaleController.formatString(R.string.NotificationActionPinnedGifChannel, args[0]);
-                                                }
-                                            }
+                                            messageText = formatPinned(dialogId, isGroup, args, R.string.NotificationActionPinnedGifUser, R.string.NotificationActionPinnedGif, R.string.NotificationActionPinnedGifChannel);
                                             break;
                                         }
                                         case "ENCRYPTED_MESSAGE": {
@@ -1499,10 +1309,12 @@ public class PushListenerController {
                                     messageObject.isLiveStoryPush = loc_key.equals("STORY_LIVE");
                                     messageObject.isStoryMentionPush = loc_key.equals("MESSAGE_STORY_MENTION");
                                     messageObject.isStoryPushHidden = loc_key.equals("STORY_HIDDEN_AUTHOR");
-                                    ArrayList<MessageObject> arrayList = new ArrayList<>();
+                                    ArrayList<MessageObject> arrayList = new ArrayList<>(1);
                                     arrayList.add(messageObject);
                                     canRelease = false;
-                                    FileLog.d("PushListenerController push notification to NotificationsController of " + messageOwner.dialog_id);
+                                    if (BuildVars.LOGS_ENABLED) {
+                                        FileLog.d("PushListenerController push notification to NotificationsController of " + messageOwner.dialog_id);
+                                    }
                                     if (!messageObject.isStoryReactionPush && !messageObject.isReactionPush && !messageObject.isStoryMentionPush && !messageObject.isStoryPush && !messageObject.isStoryPushHidden && !mention && !pinned && msg_id > 0) {
                                         final long did = dialogId;
                                         final int mid = msg_id;
@@ -1516,9 +1328,6 @@ public class PushListenerController {
                             }
                         }
                     }
-                    if (canRelease) {
-                        countDownLatch.countDown();
-                    }
 
                     ConnectionsManager.onInternalPushReceived(currentAccount);
                     ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
@@ -1526,14 +1335,21 @@ public class PushListenerController {
                     if (currentAccount != -1) {
                         ConnectionsManager.onInternalPushReceived(currentAccount);
                         ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
-                        countDownLatch.countDown();
                     } else {
-                        onDecryptError();
+                        onDecryptError(countDownLatch);
+                        canRelease = false;
                     }
                     if (BuildVars.LOGS_ENABLED) {
                         FileLog.e("error in loc_key = " + loc_key + " json " + jsonString);
                     }
                     FileLog.e(e);
+                } finally {
+                    if (buffer != null) {
+                        buffer.reuse();
+                    }
+                    if (canRelease) {
+                        countDownLatch.countDown();
+                    }
                 }
             });
         });
@@ -1763,14 +1579,72 @@ public class PushListenerController {
         return null;
     }
 
-    private static void onDecryptError() {
+    private static String[] parseLocArgs(JSONObject json) {
+        JSONArray locArgs = json.optJSONArray("loc_args");
+        if (locArgs == null) {
+            return null;
+        }
+        int len = locArgs.length();
+        String[] args = new String[len];
+        for (int a = 0; a < len; a++) {
+            args[a] = locArgs.optString(a, "");
+        }
+        return args;
+    }
+
+    private static ArrayList<Integer> parseMessageIds(String messages, SparseBooleanArray unreadReactions) {
+        ArrayList<Integer> ids = new ArrayList<>();
+        if (TextUtils.isEmpty(messages)) {
+            return ids;
+        }
+        int start = 0;
+        int len = messages.length();
+        while (start <= len) {
+            int comma = messages.indexOf(',', start);
+            int end = comma == -1 ? len : comma;
+            int messageId = Utilities.parseInt(messages.substring(start, end));
+            ids.add(messageId);
+            if (unreadReactions != null) {
+                unreadReactions.put(messageId, false);
+            }
+            if (comma == -1) {
+                break;
+            }
+            start = comma + 1;
+        }
+        return ids;
+    }
+
+    private static String formatPinned(long dialogId, boolean isGroup, String[] args, int userRes, int groupRes, int channelRes) {
+        if (dialogId > 0) {
+            return LocaleController.formatString(userRes, args[0], args[1]);
+        } else if (isGroup) {
+            return LocaleController.formatString(groupRes, args[0], args[1]);
+        } else {
+            return LocaleController.formatString(channelRes, args[0]);
+        }
+    }
+
+    private static String formatPinnedWithExtra(long dialogId, boolean isGroup, String[] args, int userRes, int groupRes, int channelRes) {
+        if (dialogId > 0) {
+            return LocaleController.formatString(userRes, args[0], args[1]);
+        } else if (isGroup) {
+            return LocaleController.formatString(groupRes, args[0], args[2], args[1]);
+        } else {
+            return LocaleController.formatString(channelRes, args[0], args[1]);
+        }
+    }
+
+    private static void onDecryptError(CountDownLatch latch) {
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             if (UserConfig.getInstance(a).isClientActivated()) {
                 ConnectionsManager.onInternalPushReceived(a);
                 ConnectionsManager.getInstance(a).resumeNetworkMaybe();
             }
         }
-        countDownLatch.countDown();
+        if (latch != null) {
+            latch.countDown();
+        }
     }
 
     @Keep
@@ -1785,7 +1659,7 @@ public class PushListenerController {
     public final static class GooglePushListenerServiceProvider implements IPushListenerServiceProvider {
         public final static GooglePushListenerServiceProvider INSTANCE = new GooglePushListenerServiceProvider();
 
-        private Boolean hasServices;
+        private volatile Boolean hasServices;
 
         private GooglePushListenerServiceProvider() {}
 

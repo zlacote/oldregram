@@ -173,12 +173,14 @@ public class NotificationsController extends BaseController implements Notificat
     NotificationsSettingsFacade dialogsNotificationsFacade;
 
     static {
-        if (Build.VERSION.SDK_INT >= 26 && ApplicationLoader.applicationContext != null) {
-            notificationManager = NotificationManagerCompat.from(ApplicationLoader.applicationContext);
-            systemNotificationManager = (NotificationManager) ApplicationLoader.applicationContext.getSystemService(Context.NOTIFICATION_SERVICE);
-            checkOtherNotificationsChannel();
+        if (ApplicationLoader.applicationContext != null) {
+            if (Build.VERSION.SDK_INT >= 26) {
+                notificationManager = NotificationManagerCompat.from(ApplicationLoader.applicationContext);
+                systemNotificationManager = (NotificationManager) ApplicationLoader.applicationContext.getSystemService(Context.NOTIFICATION_SERVICE);
+                checkOtherNotificationsChannel();
+            }
+            audioManager = (AudioManager) ApplicationLoader.applicationContext.getSystemService(Context.AUDIO_SERVICE);
         }
-        audioManager = (AudioManager) ApplicationLoader.applicationContext.getSystemService(Context.AUDIO_SERVICE);
     }
 
     private static volatile NotificationsController[] Instance = new NotificationsController[UserConfig.MAX_ACCOUNT_COUNT];
@@ -228,8 +230,10 @@ public class NotificationsController extends BaseController implements Notificat
 
         try {
             PowerManager pm = (PowerManager) ApplicationLoader.applicationContext.getSystemService(Context.POWER_SERVICE);
-            notificationDelayWakelock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "telegram:notification_delay_lock");
-            notificationDelayWakelock.setReferenceCounted(false);
+            if (pm != null) {
+                notificationDelayWakelock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "telegram:notification_delay_lock");
+                notificationDelayWakelock.setReferenceCounted(false);
+            }
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -243,7 +247,7 @@ public class NotificationsController extends BaseController implements Notificat
                 delayedPushMessages.clear();
             }
             try {
-                if (notificationDelayWakelock.isHeld()) {
+                if (notificationDelayWakelock != null && notificationDelayWakelock.isHeld()) {
                     notificationDelayWakelock.release();
                 }
             } catch (Exception e) {
@@ -314,13 +318,7 @@ public class NotificationsController extends BaseController implements Notificat
 
     public static String getSharedPrefKey(long dialog_id, long topicId, boolean backgroundThread) {
         if (backgroundThread) {
-            String key;
-            if (topicId != 0) {
-                key = String.format(Locale.US, "%d_%d", dialog_id, topicId);
-            } else {
-                key = String.valueOf(dialog_id);
-            }
-            return key;
+            return topicId != 0 ? dialog_id + "_" + topicId : String.valueOf(dialog_id);
         }
 //        if (BuildVars.DEBUG_PRIVATE_VERSION) {
 //            if (Thread.currentThread() != Looper.getMainLooper().getThread()) {
@@ -332,12 +330,7 @@ public class NotificationsController extends BaseController implements Notificat
         if (index >= 0) {
             return sharedPrefCachedKeys.valueAt(index);
         }
-        String key;
-        if (topicId != 0) {
-            key = String.format(Locale.US, "%d_%d", dialog_id, topicId);
-        } else {
-            key = String.valueOf(dialog_id);
-        }
+        String key = topicId != 0 ? dialog_id + "_" + topicId : String.valueOf(dialog_id);
         sharedPrefCachedKeys.put(hash, key);
         return key;
     }
@@ -348,7 +341,7 @@ public class NotificationsController extends BaseController implements Notificat
             SharedPreferences.Editor editor = preferences.edit();
             long flags;
             boolean override = topicId != 0;
-            boolean defaultEnabled = NotificationsController.getInstance(currentAccount).isGlobalNotificationsEnabled(did, false, false);
+            boolean defaultEnabled = isGlobalNotificationsEnabled(did, false, false);
 
             String sharedPrefKey = NotificationsController.getSharedPrefKey(did, topicId);
             if (selectedTimeInSeconds == Integer.MAX_VALUE) {
@@ -366,7 +359,7 @@ public class NotificationsController extends BaseController implements Notificat
             }
             editor.apply();
             if (topicId == 0) {
-                NotificationsController.getInstance(currentAccount).removeNotificationsForDialog(did);
+                removeNotificationsForDialog(did);
                 MessagesStorage.getInstance(currentAccount).setDialogFlags(did, flags);
                 TLRPC.Dialog dialog = MessagesController.getInstance(currentAccount).dialogs_dict.get(did);
                 if (dialog != null) {
@@ -376,7 +369,7 @@ public class NotificationsController extends BaseController implements Notificat
                     }
                 }
             }
-            NotificationsController.getInstance(currentAccount).updateServerNotificationsSettings(did, topicId);
+            updateServerNotificationsSettings(did, topicId);
         }
     }
 
@@ -389,7 +382,7 @@ public class NotificationsController extends BaseController implements Notificat
             }
             try {
                 String channelId = "wallet_tonconnect_" + currentAccount;
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && systemNotificationManager != null) {
                     systemNotificationManager.createNotificationChannel(new NotificationChannel(
                             channelId, "TON Connect", NotificationManager.IMPORTANCE_DEFAULT));
                 }
@@ -415,7 +408,9 @@ public class NotificationsController extends BaseController implements Notificat
                         .setWhen(time)
                         .setAutoCancel(true)
                         .setContentIntent(contentIntent);
-                notificationManager.notify("wallet_tonconnect", currentAccount, builder.build());
+                if (notificationManager != null) {
+                    notificationManager.notify("wallet_tonconnect", currentAccount, builder.build());
+                }
             } catch (Exception e) {
                 FileLog.e(e);
             }
@@ -457,11 +452,25 @@ public class NotificationsController extends BaseController implements Notificat
             notifyCheck = false;
             lastBadgeCount = 0;
             try {
-                if (notificationDelayWakelock.isHeld()) {
+                if (notificationDelayWakelock != null && notificationDelayWakelock.isHeld()) {
                     notificationDelayWakelock.release();
                 }
             } catch (Exception e) {
                 FileLog.e(e);
+            }
+            if (soundPool != null) {
+                try {
+                    soundPool.release();
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+                soundPool = null;
+                soundIn = 0;
+                soundOut = 0;
+                soundRecord = 0;
+                soundInLoaded = false;
+                soundOutLoaded = false;
+                soundRecordLoaded = false;
             }
             dismissNotification();
             setBadge(getTotalAllUnreadCount());
@@ -470,7 +479,7 @@ public class NotificationsController extends BaseController implements Notificat
             editor.clear();
             editor.commit();
 
-            if (Build.VERSION.SDK_INT >= 26) {
+            if (Build.VERSION.SDK_INT >= 26 && systemNotificationManager != null) {
                 try {
                     systemNotificationManager.deleteNotificationChannelGroup("channels" + currentAccount);
                     systemNotificationManager.deleteNotificationChannelGroup("groups" + currentAccount);
@@ -1862,7 +1871,9 @@ public class NotificationsController extends BaseController implements Notificat
         if (lastBadgeCount == count) {
             return;
         }
-        FileLog.d("setBadge " + count);
+        if (BuildVars.LOGS_ENABLED) {
+            FileLog.d("setBadge " + count);
+        }
         lastBadgeCount = count;
         NotificationBadge.applyCount(count);
     }
@@ -3419,22 +3430,13 @@ public class NotificationsController extends BaseController implements Notificat
                 return;
             }
             notificationsQueue.postRunnable(() -> {
-                if (Math.abs(SystemClock.elapsedRealtime() - lastSoundPlay) <= 500) {
+                long now = SystemClock.elapsedRealtime();
+                if (Math.abs(now - lastSoundPlay) <= 500) {
                     return;
                 }
+                lastSoundPlay = now;
                 try {
-                    if (soundPool == null) {
-                        soundPool = new SoundPool(3, AudioManager.STREAM_SYSTEM, 0);
-                        soundPool.setOnLoadCompleteListener((soundPool, sampleId, status) -> {
-                            if (status == 0) {
-                                try {
-                                    soundPool.play(sampleId, 1.0f, 1.0f, 1, 0, 1.0f);
-                                } catch (Exception e) {
-                                    FileLog.e(e);
-                                }
-                            }
-                        });
-                    }
+                    ensureSoundPool();
                     if (soundIn == 0 && !soundInLoaded) {
                         soundInLoaded = true;
                         soundIn = soundPool.load(ApplicationLoader.applicationContext, R.raw.sound_in, 1);
@@ -3455,12 +3457,29 @@ public class NotificationsController extends BaseController implements Notificat
         }
     }
 
+    private void ensureSoundPool() {
+        if (soundPool == null) {
+            soundPool = new SoundPool(3, AudioManager.STREAM_SYSTEM, 0);
+            soundPool.setOnLoadCompleteListener((pool, sampleId, status) -> {
+                if (status == 0) {
+                    try {
+                        pool.play(sampleId, 1.0f, 1.0f, 1, 0, 1.0f);
+                    } catch (Exception e) {
+                        FileLog.e(e);
+                    }
+                }
+            });
+        }
+    }
+
     private void scheduleNotificationDelay(boolean onlineReason) {
         try {
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("delay notification start, onlineReason = " + onlineReason);
             }
-            notificationDelayWakelock.acquire(10000);
+            if (notificationDelayWakelock != null) {
+                notificationDelayWakelock.acquire(10000);
+            }
             notificationsQueue.cancelRunnable(notificationDelayRunnable);
             notificationsQueue.postRunnable(notificationDelayRunnable, (onlineReason ? 3 * 1000 : 1000));
         } catch (Exception e) {
@@ -3751,58 +3770,63 @@ public class NotificationsController extends BaseController implements Notificat
             groupsCreated = preferences.getBoolean("groupsCreated5", false);
         }
         if (!groupsCreated) {
-            try {
-                String keyStart = currentAccount + "channel";
-                List<NotificationChannel> list = systemNotificationManager.getNotificationChannels();
-                int count = list.size();
-                SharedPreferences.Editor editor = null;
-                for (int a = 0; a < count; a++) {
-                    NotificationChannel channel = list.get(a);
-                    String id = channel.getId();
-                    if (id.startsWith(keyStart)) {
-                        int importance = channel.getImportance();
-                        if (importance != NotificationManager.IMPORTANCE_HIGH && importance != NotificationManager.IMPORTANCE_MAX) { //TODO remove after some time, 7.3.0 bug fix
-                            if (id.contains("_ia_")) {
-                                //do nothing
-                            } else if (id.contains("_channels_")) {
-                                if (editor == null) {
-                                    editor = getAccountInstance().getNotificationsSettings().edit();
-                                }
-                                editor.remove("priority_channel").remove("vibrate_channel").remove("ChannelSoundPath").remove("ChannelSound");
-                            } else if (id.contains("_reactions_")) {
-                                if (editor == null) {
-                                    editor = getAccountInstance().getNotificationsSettings().edit();
-                                }
-                                editor.remove("priority_react").remove("vibrate_react").remove("ReactionSoundPath").remove("ReactionSound");
-                            }  else if (id.contains("_groups_")) {
-                                if (editor == null) {
-                                    editor = getAccountInstance().getNotificationsSettings().edit();
-                                }
-                                editor.remove("priority_group").remove("vibrate_group").remove("GroupSoundPath").remove("GroupSound");
-                            } else if (id.contains("_private_")) {
-                                if (editor == null) {
-                                    editor = getAccountInstance().getNotificationsSettings().edit();
-                                }
-                                editor.remove("priority_messages");
-                                editor.remove("priority_group").remove("vibrate_messages").remove("GlobalSoundPath").remove("GlobalSound");
-                            } else {
-                                long dialogId = Utilities.parseLong(id.substring(9, id.indexOf('_', 9)));
-                                if (dialogId != 0) {
+            if (systemNotificationManager != null) {
+                try {
+                    String keyStart = currentAccount + "channel";
+                    List<NotificationChannel> list = systemNotificationManager.getNotificationChannels();
+                    int count = list.size();
+                    SharedPreferences.Editor editor = null;
+                    for (int a = 0; a < count; a++) {
+                        NotificationChannel channel = list.get(a);
+                        String id = channel.getId();
+                        if (id.startsWith(keyStart)) {
+                            int importance = channel.getImportance();
+                            if (importance != NotificationManager.IMPORTANCE_HIGH && importance != NotificationManager.IMPORTANCE_MAX) { //TODO remove after some time, 7.3.0 bug fix
+                                if (id.contains("_ia_")) {
+                                    //do nothing
+                                } else if (id.contains("_channels_")) {
                                     if (editor == null) {
-                                        editor = getAccountInstance().getNotificationsSettings().edit();
+                                        editor = preferences.edit();
                                     }
-                                    editor.remove("priority_" + dialogId).remove("vibrate_" + dialogId).remove("sound_path_" + dialogId).remove("sound_" + dialogId);
+                                    editor.remove("priority_channel").remove("vibrate_channel").remove("ChannelSoundPath").remove("ChannelSound");
+                                } else if (id.contains("_reactions_")) {
+                                    if (editor == null) {
+                                        editor = preferences.edit();
+                                    }
+                                    editor.remove("priority_react").remove("vibrate_react").remove("ReactionSoundPath").remove("ReactionSound");
+                                } else if (id.contains("_groups_")) {
+                                    if (editor == null) {
+                                        editor = preferences.edit();
+                                    }
+                                    editor.remove("priority_group").remove("vibrate_group").remove("GroupSoundPath").remove("GroupSound");
+                                } else if (id.contains("_private_")) {
+                                    if (editor == null) {
+                                        editor = preferences.edit();
+                                    }
+                                    editor.remove("priority_messages");
+                                    editor.remove("priority_group").remove("vibrate_messages").remove("GlobalSoundPath").remove("GlobalSound");
+                                } else {
+                                    int underscoreIndex = id.indexOf('_', 9);
+                                    if (underscoreIndex > 9) {
+                                        long dialogId = Utilities.parseLong(id.substring(9, underscoreIndex));
+                                        if (dialogId != 0) {
+                                            if (editor == null) {
+                                                editor = preferences.edit();
+                                            }
+                                            editor.remove("priority_" + dialogId).remove("vibrate_" + dialogId).remove("sound_path_" + dialogId).remove("sound_" + dialogId);
+                                        }
+                                    }
                                 }
                             }
+                            systemNotificationManager.deleteNotificationChannel(id);
                         }
-                        systemNotificationManager.deleteNotificationChannel(id);
                     }
+                    if (editor != null) {
+                        editor.commit();
+                    }
+                } catch (Exception e) {
+                    FileLog.e(e);
                 }
-                if (editor != null) {
-                    editor.commit();
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
             }
             preferences.edit().putBoolean("groupsCreated5", true).commit();
             groupsCreated = true;
@@ -4699,24 +4723,9 @@ public class NotificationsController extends BaseController implements Notificat
             if (largeBitmap != null) {
                 mBuilder.setLargeIcon(largeBitmap);
             } else if (photoPath != null) {
-                BitmapDrawable img = ImageLoader.getInstance().getImageFromMemory(photoPath, null, "50_50");
-                if (img != null) {
-                    mBuilder.setLargeIcon(img.getBitmap());
-                } else {
-                    try {
-                        File file = getFileLoader().getPathToAttach(photoPath, true);
-                        if (file.exists()) {
-                            float scaleFactor = 160.0f / AndroidUtilities.dp(50);
-                            BitmapFactory.Options options = new BitmapFactory.Options();
-                            options.inSampleSize = scaleFactor < 1 ? 1 : (int) scaleFactor;
-                            Bitmap bitmap = BitmapFactory.decodeFile(file.getAbsolutePath(), options);
-                            if (bitmap != null) {
-                                mBuilder.setLargeIcon(bitmap);
-                            }
-                        }
-                    } catch (Throwable ignore) {
-
-                    }
+                Bitmap bitmap = loadSmallAvatarBitmap(photoPath, getFileLoader().getPathToAttach(photoPath, true));
+                if (bitmap != null) {
+                    mBuilder.setLargeIcon(bitmap);
                 }
             }
 
@@ -5189,21 +5198,7 @@ public class NotificationsController extends BaseController implements Notificat
             if (photoPath != null) {
                 avatarFile = getFileLoader().getPathToAttach(photoPath, true);
                 if (Build.VERSION.SDK_INT < 28) {
-                    BitmapDrawable img = ImageLoader.getInstance().getImageFromMemory(photoPath, null, "50_50");
-                    if (img != null) {
-                        avatarBitmap = img.getBitmap();
-                    } else {
-                        try {
-                            if (avatarFile.exists()) {
-                                float scaleFactor = 160.0f / AndroidUtilities.dp(50);
-                                BitmapFactory.Options options = new BitmapFactory.Options();
-                                options.inSampleSize = scaleFactor < 1 ? 1 : (int) scaleFactor;
-                                avatarBitmap = BitmapFactory.decodeFile(avatarFile.getAbsolutePath(), options);
-                            }
-                        } catch (Throwable ignore) {
-
-                        }
-                    }
+                    avatarBitmap = loadSmallAvatarBitmap(photoPath, avatarFile);
                 }
             }
 
@@ -5454,39 +5449,60 @@ public class NotificationsController extends BaseController implements Notificat
 
                     if (!DialogObject.isEncryptedDialog(dialogId)) {
                         boolean setPhoto = false;
-                        if (preview[0] && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !((ActivityManager) ApplicationLoader.applicationContext.getSystemService(Context.ACTIVITY_SERVICE)).isLowRamDevice()) {
+                        ActivityManager activityManager = (ActivityManager) ApplicationLoader.applicationContext.getSystemService(Context.ACTIVITY_SERVICE);
+                        if (preview[0] && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && (activityManager == null || !activityManager.isLowRamDevice())) {
                             if (!waitingForPasscode && !messageObject.isSecretMedia() && (messageObject.type == MessageObject.TYPE_PHOTO || messageObject.isSticker())) {
                                 File attach = getFileLoader().getPathToMessage(messageObject.messageOwner);
                                 File blurredAttach;
                                 if (attach.exists() && messageObject.hasMediaSpoilers()) {
                                     blurredAttach = new File(attach.getParentFile(), attach.getName() + ".blur.jpg");
                                     if (!blurredAttach.exists()) {
+                                        Bitmap bitmap = null;
+                                        Bitmap blurBitmap = null;
+                                        Bitmap scaledBitmap = null;
                                         try {
-                                            Bitmap bitmap = BitmapFactory.decodeFile(attach.getAbsolutePath());
+                                            bitmap = BitmapFactory.decodeFile(attach.getAbsolutePath());
+                                            if (bitmap != null && bitmap.getWidth() > 0 && bitmap.getHeight() > 0) {
+                                                int origWidth = bitmap.getWidth();
+                                                int origHeight = bitmap.getHeight();
+                                                blurBitmap = Utilities.stackBlurBitmapMax(bitmap);
+                                                bitmap.recycle();
+                                                bitmap = null;
 
-                                            Bitmap blurBitmap = Utilities.stackBlurBitmapMax(bitmap);
-                                            bitmap.recycle();
+                                                if (blurBitmap != null) {
+                                                    scaledBitmap = Bitmap.createScaledBitmap(blurBitmap, origWidth, origHeight, true);
+                                                    Utilities.stackBlurBitmap(scaledBitmap, 5);
+                                                    blurBitmap.recycle();
+                                                    blurBitmap = null;
 
-                                            Bitmap scaledBitmap = Bitmap.createScaledBitmap(blurBitmap, bitmap.getWidth(), bitmap.getHeight(), true);
-                                            Utilities.stackBlurBitmap(scaledBitmap, 5);
-                                            blurBitmap.recycle();
+                                                    Canvas canvas = new Canvas(scaledBitmap);
+                                                    int sColor = Color.WHITE;
+                                                    mediaSpoilerEffect.setColor(ColorUtils.setAlphaComponent(sColor, (int) (Color.alpha(sColor) * 0.325f)));
+                                                    mediaSpoilerEffect.setBounds(0, 0, scaledBitmap.getWidth(), scaledBitmap.getHeight());
+                                                    mediaSpoilerEffect.draw(canvas);
 
-                                            Canvas canvas = new Canvas(scaledBitmap);
-                                            int sColor = Color.WHITE;
-                                            mediaSpoilerEffect.setColor(ColorUtils.setAlphaComponent(sColor, (int) (Color.alpha(sColor) * 0.325f)));
-                                            mediaSpoilerEffect.setBounds(0, 0, scaledBitmap.getWidth(), scaledBitmap.getHeight());
-                                            mediaSpoilerEffect.draw(canvas);
+                                                    try (FileOutputStream fos = new FileOutputStream(blurredAttach)) {
+                                                        scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 100, fos);
+                                                    }
 
-                                            FileOutputStream fos = new FileOutputStream(blurredAttach);
-                                            scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 100, fos);
-                                            fos.close();
-
-                                            scaledBitmap.recycle();
-
-                                            attach = blurredAttach;
+                                                    attach = blurredAttach;
+                                                }
+                                            }
                                         } catch (Exception e) {
                                             FileLog.e(e);
+                                        } finally {
+                                            if (bitmap != null && !bitmap.isRecycled()) {
+                                                bitmap.recycle();
+                                            }
+                                            if (blurBitmap != null && !blurBitmap.isRecycled()) {
+                                                blurBitmap.recycle();
+                                            }
+                                            if (scaledBitmap != null && !scaledBitmap.isRecycled()) {
+                                                scaledBitmap.recycle();
+                                            }
                                         }
+                                    } else {
+                                        attach = blurredAttach;
                                     }
                                 } else {
                                     blurredAttach = null;
@@ -5897,12 +5913,32 @@ public class NotificationsController extends BaseController implements Notificat
         return new Pair<>(storiesCount, hidden);
     }
 
+    private static Bitmap loadSmallAvatarBitmap(TLRPC.FileLocation photoPath, File file) {
+        if (photoPath == null) {
+            return null;
+        }
+        BitmapDrawable img = ImageLoader.getInstance().getImageFromMemory(photoPath, null, "50_50");
+        if (img != null) {
+            return img.getBitmap();
+        }
+        if (file != null && file.exists()) {
+            try {
+                float scaleFactor = 160.0f / AndroidUtilities.dp(50);
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inSampleSize = scaleFactor < 1 ? 1 : (int) scaleFactor;
+                return BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+            } catch (Throwable ignore) {
+            }
+        }
+        return null;
+    }
+
     public static Person.Builder loadRoundAvatar(long dialogId, File avatar, Person.Builder personBuilder) {
         if (dialogId == UserObject.OAUTH) {
             personBuilder.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.ic_launcher_dr));
             return personBuilder;
         }
-        if (avatar != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        if (avatar != null && avatar.exists() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             try {
                 Bitmap bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(avatar), (decoder, info, src) -> {
                     decoder.setPostProcessor((canvas) -> {
@@ -5919,8 +5955,10 @@ public class NotificationsController extends BaseController implements Notificat
                         return PixelFormat.TRANSLUCENT;
                     });
                 });
-                IconCompat icon = IconCompat.createWithBitmap(bitmap);
-                personBuilder.setIcon(icon);
+                if (bitmap != null) {
+                    IconCompat icon = IconCompat.createWithBitmap(bitmap);
+                    personBuilder.setIcon(icon);
+                }
             } catch (Throwable ignore) {
 
             }
@@ -5953,7 +5991,7 @@ public class NotificationsController extends BaseController implements Notificat
                 Object obj = avatars.get(i);
 
                 if (obj instanceof File) {
-                    final String path = ((File) avatars.get(i)).getAbsolutePath();
+                    final String path = ((File) obj).getAbsolutePath();
                     BitmapFactory.Options opts = new BitmapFactory.Options();
                     opts.inJustDecodeBounds = true;
                     BitmapFactory.decodeFile(path, opts);
@@ -5961,16 +5999,22 @@ public class NotificationsController extends BaseController implements Notificat
                     opts.inJustDecodeBounds = false;
                     opts.inDither = true;
                     Bitmap avatarBitmap = BitmapFactory.decodeFile(path, opts);
-
-                    BitmapShader shader = new BitmapShader(avatarBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                    matrix.reset();
-                    matrix.postScale((sz * s) / avatarBitmap.getWidth(), (sz * s) / avatarBitmap.getHeight());
-                    matrix.postTranslate(x, y);
-                    shader.setLocalMatrix(matrix);
-                    paint.setShader(shader);
-                    canvas.drawCircle(x + sz * s / 2, y + sz * s / 2, sz * s / 2, paint);
-
-                    avatarBitmap.recycle();
+                    if (avatarBitmap != null) {
+                        try {
+                            if (avatarBitmap.getWidth() > 0 && avatarBitmap.getHeight() > 0) {
+                                BitmapShader shader = new BitmapShader(avatarBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+                                matrix.reset();
+                                matrix.postScale((sz * s) / avatarBitmap.getWidth(), (sz * s) / avatarBitmap.getHeight());
+                                matrix.postTranslate(x, y);
+                                shader.setLocalMatrix(matrix);
+                                paint.setShader(shader);
+                                canvas.drawCircle(x + sz * s / 2, y + sz * s / 2, sz * s / 2, paint);
+                            }
+                        } finally {
+                            paint.setShader(null);
+                            avatarBitmap.recycle();
+                        }
+                    }
                 } else if (obj instanceof TLRPC.User) {
                     TLRPC.User user = (TLRPC.User) obj;
                     int[] colors = new int[] {
@@ -6013,22 +6057,12 @@ public class NotificationsController extends BaseController implements Notificat
         }
         notificationsQueue.postRunnable(() -> {
             try {
-                if (Math.abs(SystemClock.elapsedRealtime() - lastSoundOutPlay) <= 100) {
+                long now = SystemClock.elapsedRealtime();
+                if (Math.abs(now - lastSoundOutPlay) <= 100) {
                     return;
                 }
-                lastSoundOutPlay = SystemClock.elapsedRealtime();
-                if (soundPool == null) {
-                    soundPool = new SoundPool(3, AudioManager.STREAM_SYSTEM, 0);
-                    soundPool.setOnLoadCompleteListener((soundPool, sampleId, status) -> {
-                        if (status == 0) {
-                            try {
-                                soundPool.play(sampleId, 1.0f, 1.0f, 1, 0, 1.0f);
-                            } catch (Exception e) {
-                                FileLog.e(e);
-                            }
-                        }
-                    });
-                }
+                lastSoundOutPlay = now;
+                ensureSoundPool();
                 if (soundOut == 0 && !soundOutLoaded) {
                     soundOutLoaded = true;
                     soundOut = soundPool.load(ApplicationLoader.applicationContext, R.raw.sound_out, 1);
@@ -6510,11 +6544,13 @@ public class NotificationsController extends BaseController implements Notificat
             if (dialogId != 0) {
                 Integer id = wearNotificationsIds.get(dialogId);
                 if (id != null) {
-                    notificationManager.cancel(id);
+                    if (notificationManager != null) {
+                        notificationManager.cancel(id);
+                    }
                     wearNotificationsIds.remove(dialogId);
                 }
             }
-            if (pushMessages.isEmpty()) {
+            if (pushMessages.isEmpty() && notificationManager != null) {
                 notificationManager.cancel(notificationId);
             }
         });
