@@ -86,7 +86,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -139,6 +138,8 @@ public class ImageLoader {
     private HashMap<String, Integer> forceLoadingImages = new HashMap<>();
     private static ThreadLocal<byte[]> bytesLocal = new ThreadLocal<>();
     private static ThreadLocal<byte[]> bytesThumbLocal = new ThreadLocal<>();
+    private static final ThreadLocal<byte[]> DOWNLOAD_BUFFER = ThreadLocal.withInitial(() -> new byte[1024 * 32]);
+    private static final byte[] EMPTY_BYTES = new byte[0];
     private static byte[] header = new byte[12];
     private static byte[] headerThumb = new byte[12];
     private int currentHttpTasksCount = 0;
@@ -166,11 +167,25 @@ public class ImageLoader {
         if (s == null) {
             return false;
         }
-        String[] words = s.split("_");
-        for (int i = 0; i < words.length; ++i) {
-            if (AUTOPLAY_FILTER.equals(words[i]) || AUTOPLAY_FILTER_NONLOOP.equals(words[i]) || "pframe".equals(words[i])) {
+        int len = s.length();
+        int start = 0;
+        while (start <= len) {
+            int end = s.indexOf('_', start);
+            if (end < 0) {
+                end = len;
+            }
+            int tokenLen = end - start;
+            if (tokenLen == 1 && s.charAt(start) == 'g') {
+                return true;
+            } else if (tokenLen == 2 && s.regionMatches(start, AUTOPLAY_FILTER_NONLOOP, 0, 2)) {
+                return true;
+            } else if (tokenLen == 6 && s.regionMatches(start, "pframe", 0, 6)) {
                 return true;
             }
+            if (end == len) {
+                break;
+            }
+            start = end + 1;
         }
         return false;
     }
@@ -260,141 +275,145 @@ public class ImageLoader {
 
             HttpURLConnection httpConnection = null;
             try {
-                URL downloadUrl = new URL(url);
-                String cookies = null;
-                int redirectCount = 0;
-                while (true) {
-                    if (!isSafeHttpUrl(downloadUrl)) {
-                        canRetry = false;
-                        return false;
-                    }
-                    URLConnection connection = downloadUrl.openConnection();
-                    if (!(connection instanceof HttpURLConnection)) {
-                        canRetry = false;
-                        return false;
-                    }
-                    httpConnection = (HttpURLConnection) connection;
-                    httpConnection.setInstanceFollowRedirects(false);
-                    httpConnection.addRequestProperty("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 10_0 like Mac OS X) AppleWebKit/602.1.38 (KHTML, like Gecko) Version/10.0 Mobile/14A5297c Safari/602.1");
-                    if (cookies != null) {
-                        httpConnection.setRequestProperty("Cookie", cookies);
-                    }
-                    httpConnection.setConnectTimeout(5000);
-                    httpConnection.setReadTimeout(5000);
-                    int status = httpConnection.getResponseCode();
-                    if (status == HttpURLConnection.HTTP_MOVED_TEMP
-                            || status == HttpURLConnection.HTTP_MOVED_PERM
-                            || status == HttpURLConnection.HTTP_SEE_OTHER
-                            || status == 307
-                            || status == 308) {
-                        if (++redirectCount > 5) {
-                            canRetry = false;
-                            httpConnection.disconnect();
-                            return false;
-                        }
-                        String newUrl = httpConnection.getHeaderField("Location");
-                        String newCookies = httpConnection.getHeaderField("Set-Cookie");
-                        httpConnection.disconnect();
-                        if (TextUtils.isEmpty(newUrl)) {
-                            canRetry = false;
-                            return false;
-                        }
-                        URL nextUrl = new URL(downloadUrl, newUrl);
-                        if (downloadUrl.getHost().equalsIgnoreCase(nextUrl.getHost())) {
-                            if (newCookies != null) {
-                                cookies = newCookies;
-                            }
-                        } else {
-                            cookies = null;
-                        }
-                        downloadUrl = nextUrl;
-                        continue;
-                    }
-                    break;
-                }
-                httpConnectionStream = httpConnection.getInputStream();
-
-                fileOutputStream = new RandomAccessFile(tempFile, "rws");
-            } catch (Throwable e) {
-                if (e instanceof SocketTimeoutException) {
-                    if (ApplicationLoader.isNetworkOnline()) {
-                        canRetry = false;
-                    }
-                } else if (e instanceof UnknownHostException) {
-                    canRetry = false;
-                } else if (e instanceof SocketException) {
-                    if (e.getMessage() != null && e.getMessage().contains("ECONNRESET")) {
-                        canRetry = false;
-                    }
-                } else if (e instanceof FileNotFoundException) {
-                    canRetry = false;
-                }
-                FileLog.e(e);
-            }
-
-            if (canRetry) {
                 try {
-                    if (httpConnection instanceof HttpURLConnection) {
-                        int code = ((HttpURLConnection) httpConnection).getResponseCode();
-                        if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_ACCEPTED && code != HttpURLConnection.HTTP_NOT_MODIFIED) {
+                    URL downloadUrl = new URL(url);
+                    String cookies = null;
+                    int redirectCount = 0;
+                    while (true) {
+                        if (!isSafeHttpUrl(downloadUrl)) {
+                            canRetry = false;
+                            return false;
+                        }
+                        URLConnection connection = downloadUrl.openConnection();
+                        if (!(connection instanceof HttpURLConnection)) {
+                            canRetry = false;
+                            return false;
+                        }
+                        httpConnection = (HttpURLConnection) connection;
+                        httpConnection.setInstanceFollowRedirects(false);
+                        httpConnection.addRequestProperty("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 10_0 like Mac OS X) AppleWebKit/602.1.38 (KHTML, like Gecko) Version/10.0 Mobile/14A5297c Safari/602.1");
+                        if (cookies != null) {
+                            httpConnection.setRequestProperty("Cookie", cookies);
+                        }
+                        httpConnection.setConnectTimeout(5000);
+                        httpConnection.setReadTimeout(5000);
+                        int status = httpConnection.getResponseCode();
+                        if (status == HttpURLConnection.HTTP_MOVED_TEMP
+                                || status == HttpURLConnection.HTTP_MOVED_PERM
+                                || status == HttpURLConnection.HTTP_SEE_OTHER
+                                || status == 307
+                                || status == 308) {
+                            if (++redirectCount > 5) {
+                                canRetry = false;
+                                httpConnection.disconnect();
+                                httpConnection = null;
+                                return false;
+                            }
+                            String newUrl = httpConnection.getHeaderField("Location");
+                            String newCookies = httpConnection.getHeaderField("Set-Cookie");
+                            httpConnection.disconnect();
+                            httpConnection = null;
+                            if (TextUtils.isEmpty(newUrl)) {
+                                canRetry = false;
+                                return false;
+                            }
+                            URL nextUrl = new URL(downloadUrl, newUrl);
+                            if (downloadUrl.getHost().equalsIgnoreCase(nextUrl.getHost())) {
+                                if (newCookies != null) {
+                                    cookies = newCookies;
+                                }
+                            } else {
+                                cookies = null;
+                            }
+                            downloadUrl = nextUrl;
+                            continue;
+                        }
+                        break;
+                    }
+                    httpConnectionStream = httpConnection.getInputStream();
+
+                    fileOutputStream = new RandomAccessFile(tempFile, "rws");
+                } catch (Throwable e) {
+                    if (e instanceof SocketTimeoutException) {
+                        if (ApplicationLoader.isNetworkOnline()) {
                             canRetry = false;
                         }
+                    } else if (e instanceof UnknownHostException) {
+                        canRetry = false;
+                    } else if (e instanceof SocketException) {
+                        if (e.getMessage() != null && e.getMessage().contains("ECONNRESET")) {
+                            canRetry = false;
+                        }
+                    } else if (e instanceof FileNotFoundException) {
+                        canRetry = false;
                     }
-                } catch (Exception e) {
                     FileLog.e(e);
                 }
-                if (httpConnection != null) {
+
+                if (canRetry) {
                     try {
-                        Map<String, List<String>> headerFields = httpConnection.getHeaderFields();
-                        if (headerFields != null) {
-                            List values = headerFields.get("content-Length");
-                            if (values != null && !values.isEmpty()) {
-                                String length = (String) values.get(0);
-                                if (length != null) {
-                                    fileSize = Utilities.parseInt(length);
-                                }
+                        if (httpConnection != null) {
+                            int code = httpConnection.getResponseCode();
+                            if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_ACCEPTED && code != HttpURLConnection.HTTP_NOT_MODIFIED) {
+                                canRetry = false;
                             }
                         }
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
-                }
-
-                if (httpConnectionStream != null) {
-                    try {
-                        byte[] data = new byte[1024 * 32];
-                        int totalLoaded = 0;
-                        while (true) {
-                            if (isCancelled()) {
-                                break;
+                    if (httpConnection != null) {
+                        try {
+                            Map<String, List<String>> headerFields = httpConnection.getHeaderFields();
+                            if (headerFields != null) {
+                                List values = headerFields.get("content-Length");
+                                if (values != null && !values.isEmpty()) {
+                                    String length = (String) values.get(0);
+                                    if (length != null) {
+                                        fileSize = Utilities.parseInt(length);
+                                    }
+                                }
                             }
-                            try {
-                                int read = httpConnectionStream.read(data);
-                                if (read > 0) {
-                                    fileOutputStream.write(data, 0, read);
-                                    totalLoaded += read;
-                                    if (fileSize > 0) {
-                                        reportProgress(totalLoaded, fileSize);
-                                    }
-                                } else if (read == -1) {
-                                    done = true;
-                                    if (fileSize != 0) {
-                                        reportProgress(fileSize, fileSize);
-                                    }
-                                    break;
-                                } else {
+                        } catch (Exception e) {
+                            FileLog.e(e);
+                        }
+                    }
+
+                    if (httpConnectionStream != null && fileOutputStream != null) {
+                        try {
+                            byte[] data = DOWNLOAD_BUFFER.get();
+                            int totalLoaded = 0;
+                            while (true) {
+                                if (isCancelled()) {
                                     break;
                                 }
-                            } catch (Exception e) {
-                                FileLog.e(e);
-                                break;
+                                try {
+                                    int read = httpConnectionStream.read(data);
+                                    if (read > 0) {
+                                        fileOutputStream.write(data, 0, read);
+                                        totalLoaded += read;
+                                        if (fileSize > 0) {
+                                            reportProgress(totalLoaded, fileSize);
+                                        }
+                                    } else if (read == -1) {
+                                        done = true;
+                                        if (fileSize != 0) {
+                                            reportProgress(fileSize, fileSize);
+                                        }
+                                        break;
+                                    } else {
+                                        break;
+                                    }
+                                } catch (Exception e) {
+                                    FileLog.e(e);
+                                    break;
+                                }
                             }
+                        } catch (Throwable e) {
+                            FileLog.e(e);
                         }
-                    } catch (Throwable e) {
-                        FileLog.e(e);
                     }
                 }
-
+            } finally {
                 try {
                     if (fileOutputStream != null) {
                         fileOutputStream.close();
@@ -410,6 +429,14 @@ public class ImageLoader {
                     }
                 } catch (Throwable e) {
                     FileLog.e(e);
+                }
+
+                try {
+                    if (httpConnection != null) {
+                        httpConnection.disconnect();
+                    }
+                } catch (Throwable ignore) {
+
                 }
             }
 
@@ -466,7 +493,7 @@ public class ImageLoader {
 
                 outbuf = new ByteArrayOutputStream();
 
-                byte[] data = new byte[1024 * 32];
+                byte[] data = DOWNLOAD_BUFFER.get();
                 while (true) {
                     if (isCancelled()) {
                         break;
@@ -509,18 +536,19 @@ public class ImageLoader {
                 FileLog.e(e, false);
             } finally {
                 try {
-                    if (httpConnection != null) {
-                        httpConnection.disconnect();
-                    }
-                } catch (Throwable ignore) {
-
-                }
-                try {
                     if (httpConnectionStream != null) {
                         httpConnectionStream.close();
                     }
                 } catch (Throwable e) {
                     FileLog.e(e);
+                }
+                try {
+                    if (httpConnection != null) {
+                        httpConnection.disconnect();
+                        httpConnection = null;
+                    }
+                } catch (Throwable ignore) {
+
                 }
                 try {
                     if (outbuf != null) {
@@ -589,146 +617,149 @@ public class ImageLoader {
             InputStream httpConnectionStream = null;
             boolean done = false;
 
-            if (!isCancelled()) {
-                try {
-                    String location = cacheImage.imageLocation.path;
-                    if (location.startsWith("https://static-maps") || location.startsWith("https://maps.googleapis")) {
-                        int provider = MessagesController.getInstance(cacheImage.currentAccount).mapProvider;
-                        if (provider == 3 || provider == 4) {
-                            WebFile webFile = testWebFile.get(location);
-                            if (webFile != null) {
-                                TLRPC.TL_upload_getWebFile req = new TLRPC.TL_upload_getWebFile();
-                                req.location = webFile.location;
-                                req.offset = 0;
-                                req.limit = 0;
-                                ConnectionsManager.getInstance(cacheImage.currentAccount).sendRequest(req, (response, error) -> {
+            try {
+                if (!isCancelled()) {
+                    try {
+                        String location = cacheImage.imageLocation.path;
+                        if (location.startsWith("https://static-maps") || location.startsWith("https://maps.googleapis")) {
+                            int provider = MessagesController.getInstance(cacheImage.currentAccount).mapProvider;
+                            if (provider == 3 || provider == 4) {
+                                WebFile webFile = testWebFile.get(location);
+                                if (webFile != null) {
+                                    TLRPC.TL_upload_getWebFile req = new TLRPC.TL_upload_getWebFile();
+                                    req.location = webFile.location;
+                                    req.offset = 0;
+                                    req.limit = 0;
+                                    ConnectionsManager.getInstance(cacheImage.currentAccount).sendRequest(req, (response, error) -> {
 
-                                });
+                                    });
+                                }
                             }
                         }
-                    }
 
-                    URL downloadUrl = new URL(overrideUrl != null ? overrideUrl : location);
-                    httpConnection = (HttpURLConnection) downloadUrl.openConnection();
-                    httpConnection.addRequestProperty("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 10_0 like Mac OS X) AppleWebKit/602.1.38 (KHTML, like Gecko) Version/10.0 Mobile/14A5297c Safari/602.1");
-                    httpConnection.setConnectTimeout(5000);
-                    httpConnection.setReadTimeout(5000);
-                    httpConnection.setInstanceFollowRedirects(true);
-                    if (!isCancelled()) {
-                        httpConnection.connect();
-                        httpConnectionStream = httpConnection.getInputStream();
-                        fileOutputStream = new RandomAccessFile(cacheImage.tempFilePath, "rws");
-                    }
-                } catch (Throwable e) {
-                    boolean sentLogs = true;
-                    if (e instanceof SocketTimeoutException) {
-                        if (ApplicationLoader.isNetworkOnline()) {
-                            canRetry = false;
+                        URL downloadUrl = new URL(overrideUrl != null ? overrideUrl : location);
+                        httpConnection = (HttpURLConnection) downloadUrl.openConnection();
+                        httpConnection.addRequestProperty("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 10_0 like Mac OS X) AppleWebKit/602.1.38 (KHTML, like Gecko) Version/10.0 Mobile/14A5297c Safari/602.1");
+                        httpConnection.setConnectTimeout(5000);
+                        httpConnection.setReadTimeout(5000);
+                        httpConnection.setInstanceFollowRedirects(true);
+                        if (!isCancelled()) {
+                            httpConnection.connect();
+                            httpConnectionStream = httpConnection.getInputStream();
+                            fileOutputStream = new RandomAccessFile(cacheImage.tempFilePath, "rws");
                         }
-                        sentLogs = false;
-                    } else if (e instanceof UnknownHostException) {
-                        canRetry = false;
-                        sentLogs = false;
-                    } else if (e instanceof SocketException) {
-                        if (e.getMessage() != null && e.getMessage().contains("ECONNRESET")) {
+                    } catch (Throwable e) {
+                        boolean sentLogs = true;
+                        if (e instanceof SocketTimeoutException) {
+                            if (ApplicationLoader.isNetworkOnline()) {
+                                canRetry = false;
+                            }
+                            sentLogs = false;
+                        } else if (e instanceof UnknownHostException) {
                             canRetry = false;
+                            sentLogs = false;
+                        } else if (e instanceof SocketException) {
+                            if (e.getMessage() != null && e.getMessage().contains("ECONNRESET")) {
+                                canRetry = false;
+                            }
+                            sentLogs = false;
+                        } else if (e instanceof FileNotFoundException) {
+                            canRetry = false;
+                            sentLogs = false;
+                        } else if (e instanceof InterruptedIOException) {
+                            sentLogs = false;
                         }
-                        sentLogs = false;
-                    } else if (e instanceof FileNotFoundException) {
-                        canRetry = false;
-                        sentLogs = false;
-                    } else if (e instanceof InterruptedIOException) {
-                        sentLogs = false;
+                        FileLog.e(e, sentLogs);
                     }
-                    FileLog.e(e, sentLogs);
                 }
-            }
 
-            if (!isCancelled()) {
-                try {
-                    if (httpConnection != null) {
-                        int code = httpConnection.getResponseCode();
-                        if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_ACCEPTED && code != HttpURLConnection.HTTP_NOT_MODIFIED) {
-                            canRetry = false;
-                        }
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e, false);
-                }
-                if (imageSize == 0 && httpConnection != null) {
+                if (!isCancelled()) {
                     try {
-                        Map<String, List<String>> headerFields = httpConnection.getHeaderFields();
-                        if (headerFields != null) {
-                            List values = headerFields.get("content-Length");
-                            if (values != null && !values.isEmpty()) {
-                                String length = (String) values.get(0);
-                                if (length != null) {
-                                    imageSize = Utilities.parseInt(length);
-                                }
+                        if (httpConnection != null) {
+                            int code = httpConnection.getResponseCode();
+                            if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_ACCEPTED && code != HttpURLConnection.HTTP_NOT_MODIFIED) {
+                                canRetry = false;
                             }
                         }
                     } catch (Exception e) {
-                        FileLog.e(e);
+                        FileLog.e(e, false);
                     }
-                }
-
-                if (httpConnectionStream != null) {
-                    try {
-                        byte[] data = new byte[1024 * 8];
-                        int totalLoaded = 0;
-                        while (true) {
-                            if (isCancelled()) {
-                                break;
+                    if (imageSize == 0 && httpConnection != null) {
+                        try {
+                            Map<String, List<String>> headerFields = httpConnection.getHeaderFields();
+                            if (headerFields != null) {
+                                List values = headerFields.get("content-Length");
+                                if (values != null && !values.isEmpty()) {
+                                    String length = (String) values.get(0);
+                                    if (length != null) {
+                                        imageSize = Utilities.parseInt(length);
+                                    }
+                                }
                             }
-                            try {
-                                int read = httpConnectionStream.read(data);
-                                if (read > 0) {
-                                    totalLoaded += read;
-                                    fileOutputStream.write(data, 0, read);
-                                    if (imageSize != 0) {
-                                        reportProgress(totalLoaded, imageSize);
-                                    }
-                                } else if (read == -1) {
-                                    done = true;
-                                    if (imageSize != 0) {
-                                        reportProgress(imageSize, imageSize);
-                                    }
-                                    break;
-                                } else {
+                        } catch (Exception e) {
+                            FileLog.e(e);
+                        }
+                    }
+
+                    if (httpConnectionStream != null && fileOutputStream != null) {
+                        try {
+                            byte[] data = DOWNLOAD_BUFFER.get();
+                            int totalLoaded = 0;
+                            while (true) {
+                                if (isCancelled()) {
                                     break;
                                 }
-                            } catch (Exception e) {
-                                FileLog.e(e);
-                                break;
+                                try {
+                                    int read = httpConnectionStream.read(data);
+                                    if (read > 0) {
+                                        totalLoaded += read;
+                                        fileOutputStream.write(data, 0, read);
+                                        if (imageSize != 0) {
+                                            reportProgress(totalLoaded, imageSize);
+                                        }
+                                    } else if (read == -1) {
+                                        done = true;
+                                        if (imageSize != 0) {
+                                            reportProgress(imageSize, imageSize);
+                                        }
+                                        break;
+                                    } else {
+                                        break;
+                                    }
+                                } catch (Exception e) {
+                                    FileLog.e(e);
+                                    break;
+                                }
                             }
+                        } catch (Throwable e) {
+                            FileLog.e(e);
                         }
-                    } catch (Throwable e) {
-                        FileLog.e(e);
                     }
                 }
-            }
+            } finally {
+                try {
+                    if (fileOutputStream != null) {
+                        fileOutputStream.close();
+                        fileOutputStream = null;
+                    }
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
+                try {
+                    if (httpConnectionStream != null) {
+                        httpConnectionStream.close();
+                    }
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
+                try {
+                    if (httpConnection != null) {
+                        httpConnection.disconnect();
+                        httpConnection = null;
+                    }
+                } catch (Throwable ignore) {
 
-            try {
-                if (fileOutputStream != null) {
-                    fileOutputStream.close();
-                    fileOutputStream = null;
                 }
-            } catch (Throwable e) {
-                FileLog.e(e);
-            }
-            try {
-                if (httpConnection != null) {
-                    httpConnection.disconnect();
-                }
-            } catch (Throwable ignore) {
-
-            }
-            try {
-                if (httpConnectionStream != null) {
-                    httpConnectionStream.close();
-                }
-            } catch (Throwable e) {
-                FileLog.e(e);
             }
 
             if (done) {
@@ -839,11 +870,14 @@ public class ImageLoader {
                     }
                 }
                 FileOutputStream stream = new FileOutputStream(thumbFile);
-                originalBitmap.compress(Bitmap.CompressFormat.JPEG, info.big ? 83 : 60, stream);
                 try {
-                    stream.close();
-                } catch (Exception e) {
-                    FileLog.e(e);
+                    originalBitmap.compress(Bitmap.CompressFormat.JPEG, info.big ? 83 : 60, stream);
+                } finally {
+                    try {
+                        stream.close();
+                    } catch (Exception e) {
+                        FileLog.e(e);
+                    }
                 }
                 final BitmapDrawable bitmapDrawable = new BitmapDrawable(originalBitmap);
                 final ArrayList<ImageReceiver> finalImageReceiverArray = new ArrayList<>(info.imageReceiverArray);
@@ -936,12 +970,17 @@ public class ImageLoader {
                 int w = AndroidUtilities.displaySize.x;
                 int h = AndroidUtilities.displaySize.y;
                 if (cacheImage.filter != null) {
-                    String[] args = cacheImage.filter.split("_");
-                    if (args.length >= 2) {
-                        float w_filter = Float.parseFloat(args[0]);
-                        float h_filter = Float.parseFloat(args[1]);
-                        w = (int) (w_filter * AndroidUtilities.density);
-                        h = (int) (h_filter * AndroidUtilities.density);
+                    String filter = cacheImage.filter;
+                    int firstSep = filter.indexOf('_');
+                    if (firstSep >= 0) {
+                        int secondSep = filter.indexOf('_', firstSep + 1);
+                        int secondEnd = secondSep >= 0 ? secondSep : filter.length();
+                        if (secondEnd > firstSep + 1) {
+                            float w_filter = Float.parseFloat(filter.substring(0, firstSep));
+                            float h_filter = Float.parseFloat(filter.substring(firstSep + 1, secondEnd));
+                            w = (int) (w_filter * AndroidUtilities.density);
+                            h = (int) (h_filter * AndroidUtilities.density);
+                        }
                     }
                 }
 
@@ -1103,27 +1142,40 @@ public class ImageLoader {
                 boolean notCreateStream = false;
                 boolean pframe = false;
                 if (cacheImage.filter != null) {
-                    String[] args = cacheImage.filter.split("_");
-                    if (args.length >= 2) {
-                        float w_filter = Float.parseFloat(args[0]);
-                        float h_filter = Float.parseFloat(args[1]);
-                        if (w_filter <= 90 && h_filter <= 90 && !cacheImage.filter.contains("nolimit")) {
-                            limitFps = true;
+                    String filter = cacheImage.filter;
+                    int firstSep = filter.indexOf('_');
+                    if (firstSep >= 0) {
+                        int secondSep = filter.indexOf('_', firstSep + 1);
+                        int secondEnd = secondSep >= 0 ? secondSep : filter.length();
+                        if (secondEnd > firstSep + 1) {
+                            float w_filter = Float.parseFloat(filter.substring(0, firstSep));
+                            float h_filter = Float.parseFloat(filter.substring(firstSep + 1, secondEnd));
+                            if (w_filter <= 90 && h_filter <= 90 && !filter.contains("nolimit")) {
+                                limitFps = true;
+                            }
                         }
                     }
-                    for (int i = 0; i < args.length; i++) {
-                        if ("pcache".equals(args[i])) {
+                    int len = filter.length();
+                    int start = 0;
+                    while (start <= len) {
+                        int end = filter.indexOf('_', start);
+                        if (end < 0) {
+                            end = len;
+                        }
+                        int tokenLen = end - start;
+                        if (tokenLen == 6 && filter.regionMatches(start, "pcache", 0, 6)) {
                             precache = true;
-                        }
-                        if ("firstframe".equals(args[i])) {
+                        } else if (tokenLen == 10 && filter.regionMatches(start, "firstframe", 0, 10)) {
                             fistFrame = true;
-                        }
-                        if ("nostream".equals(args[i])) {
+                        } else if (tokenLen == 8 && filter.regionMatches(start, "nostream", 0, 8)) {
                             notCreateStream = true;
-                        }
-                        if ("pframe".equals(args[i])) {
+                        } else if (tokenLen == 6 && filter.regionMatches(start, "pframe", 0, 6)) {
                             pframe = true;
                         }
+                        if (end == len) {
+                            break;
+                        }
+                        start = end + 1;
                     }
                     if (fistFrame) {
                         notCreateStream = true;
@@ -1131,13 +1183,21 @@ public class ImageLoader {
                 }
                 if (pframe) {
                     Bitmap bitmap = null;
+                    MediaMetadataRetriever mediaMetadataRetriever = null;
                     try {
-                        MediaMetadataRetriever mediaMetadataRetriever = new MediaMetadataRetriever();
+                        mediaMetadataRetriever = new MediaMetadataRetriever();
                         mediaMetadataRetriever.setDataSource(cacheImage.finalFilePath.getAbsolutePath());
                         bitmap = mediaMetadataRetriever.getFrameAtTime(MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
-                        mediaMetadataRetriever.release();
                     } catch (Exception e) {
                         e.printStackTrace();
+                    } finally {
+                        if (mediaMetadataRetriever != null) {
+                            try {
+                                mediaMetadataRetriever.release();
+                            } catch (Throwable ignore) {
+
+                            }
+                        }
                     }
                     Thread.interrupted();
                     if (bitmap == null) {
@@ -1168,12 +1228,17 @@ public class ImageLoader {
                     int w = 0;
                     int h = 0;
                     if (cacheImage.filter != null) {
-                        String[] args = cacheImage.filter.split("_");
-                        if (args.length >= 2) {
-                            float w_filter = Float.parseFloat(args[0]);
-                            float h_filter = Float.parseFloat(args[1]);
-                            w = (int) (w_filter * AndroidUtilities.density);
-                            h = (int) (h_filter * AndroidUtilities.density);
+                        String filter = cacheImage.filter;
+                        int firstSep = filter.indexOf('_');
+                        if (firstSep >= 0) {
+                            int secondSep = filter.indexOf('_', firstSep + 1);
+                            int secondEnd = secondSep >= 0 ? secondSep : filter.length();
+                            if (secondEnd > firstSep + 1) {
+                                float w_filter = Float.parseFloat(filter.substring(0, firstSep));
+                                float h_filter = Float.parseFloat(filter.substring(firstSep + 1, secondEnd));
+                                w = (int) (w_filter * AndroidUtilities.density);
+                                h = (int) (h_filter * AndroidUtilities.density);
+                            }
                         }
                     }
                     boolean createDecoder = fistFrame || (cacheImage.filter != null && ("d".equals(cacheImage.filter) || cacheImage.filter.contains("_d")));
@@ -1257,10 +1322,15 @@ public class ImageLoader {
                 boolean force8888 = canForce8888;
                 try {
                     if (cacheImage.filter != null) {
-                        String[] args = cacheImage.filter.split("_");
-                        if (args.length >= 2) {
-                            w_filter = Float.parseFloat(args[0]) * AndroidUtilities.density;
-                            h_filter = Float.parseFloat(args[1]) * AndroidUtilities.density;
+                        String filter = cacheImage.filter;
+                        int firstSep = filter.indexOf('_');
+                        if (firstSep >= 0) {
+                            int secondSep = filter.indexOf('_', firstSep + 1);
+                            int secondEnd = secondSep >= 0 ? secondSep : filter.length();
+                            if (secondEnd > firstSep + 1) {
+                                w_filter = Float.parseFloat(filter.substring(0, firstSep)) * AndroidUtilities.density;
+                                h_filter = Float.parseFloat(filter.substring(firstSep + 1, secondEnd)) * AndroidUtilities.density;
+                            }
                         }
                         if (cacheImage.filter.contains("b2r")) {
                             blurType = 4;
@@ -1290,16 +1360,18 @@ public class ImageLoader {
                                 }
                             } else {
                                 if (secureDocumentKey != null) {
-                                    RandomAccessFile f = new RandomAccessFile(cacheFileFinal, "r");
-                                    int len = (int) f.length();
-                                    byte[] bytes = bytesLocal.get();
-                                    byte[] data = bytes != null && bytes.length >= len ? bytes : null;
-                                    if (data == null) {
-                                        bytes = data = new byte[len];
-                                        bytesLocal.set(bytes);
+                                    int len;
+                                    byte[] data;
+                                    try (RandomAccessFile f = new RandomAccessFile(cacheFileFinal, "r")) {
+                                        len = (int) f.length();
+                                        byte[] bytes = bytesLocal.get();
+                                        data = bytes != null && bytes.length >= len ? bytes : null;
+                                        if (data == null) {
+                                            bytes = data = new byte[len];
+                                            bytesLocal.set(bytes);
+                                        }
+                                        f.readFully(data, 0, len);
                                     }
-                                    f.readFully(data, 0, len);
-                                    f.close();
                                     EncryptedFileInputStream.decryptBytesWithKeyFile(data, 0, len, secureDocumentKey);
                                     byte[] hash = Utilities.computeSHA256(data, 0, len);
                                     boolean error = false;
@@ -1312,14 +1384,11 @@ public class ImageLoader {
                                         BitmapFactory.decodeByteArray(data, offset, len, opts);
                                     }
                                 } else {
-                                    FileInputStream is;
-                                    if (inEncryptedFile) {
-                                        is = new EncryptedFileInputStream(cacheFileFinal, cacheImage.encryptionKeyPath);
-                                    } else {
-                                        is = new FileInputStream(cacheFileFinal);
+                                    try (FileInputStream is = inEncryptedFile
+                                            ? new EncryptedFileInputStream(cacheFileFinal, cacheImage.encryptionKeyPath)
+                                            : new FileInputStream(cacheFileFinal)) {
+                                        BitmapFactory.decodeStream(is, null, opts);
                                     }
-                                    BitmapFactory.decodeStream(is, null, opts);
-                                    is.close();
                                 }
                             }
 
@@ -1348,9 +1417,9 @@ public class ImageLoader {
                     } else if (mediaThumbPath != null) {
                         opts.inJustDecodeBounds = true;
                         opts.inPreferredConfig = force8888 ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
-                        FileInputStream is = new FileInputStream(cacheFileFinal);
-                        image = BitmapFactory.decodeStream(is, null, opts);
-                        is.close();
+                        try (FileInputStream is = new FileInputStream(cacheFileFinal)) {
+                            image = BitmapFactory.decodeStream(is, null, opts);
+                        }
                         int photoW2 = opts.outWidth;
                         int photoH2 = opts.outHeight;
                         opts.inJustDecodeBounds = false;
@@ -1387,17 +1456,19 @@ public class ImageLoader {
                         }
 
                         if (secureDocumentKey != null) {
-                            RandomAccessFile f = new RandomAccessFile(cacheFileFinal, "r");
-                            int len = (int) f.length();
+                            int len;
                             int offset = 0;
-                            byte[] bytesThumb = bytesThumbLocal.get();
-                            byte[] data = bytesThumb != null && bytesThumb.length >= len ? bytesThumb : null;
-                            if (data == null) {
-                                bytesThumb = data = new byte[len];
-                                bytesThumbLocal.set(bytesThumb);
+                            byte[] data;
+                            try (RandomAccessFile f = new RandomAccessFile(cacheFileFinal, "r")) {
+                                len = (int) f.length();
+                                byte[] bytesThumb = bytesThumbLocal.get();
+                                data = bytesThumb != null && bytesThumb.length >= len ? bytesThumb : null;
+                                if (data == null) {
+                                    bytesThumb = data = new byte[len];
+                                    bytesThumbLocal.set(bytesThumb);
+                                }
+                                f.readFully(data, 0, len);
                             }
-                            f.readFully(data, 0, len);
-                            f.close();
                             boolean error = false;
                             if (secureDocumentKey != null) {
                                 EncryptedFileInputStream.decryptBytesWithKeyFile(data, 0, len, secureDocumentKey);
@@ -1414,14 +1485,11 @@ public class ImageLoader {
                                 image = BitmapFactory.decodeByteArray(data, offset, len, opts);
                             }
                         } else {
-                            FileInputStream is;
-                            if (inEncryptedFile) {
-                                is = new EncryptedFileInputStream(cacheFileFinal, cacheImage.encryptionKeyPath);
-                            } else {
-                                is = new FileInputStream(cacheFileFinal);
+                            try (FileInputStream is = inEncryptedFile
+                                    ? new EncryptedFileInputStream(cacheFileFinal, cacheImage.encryptionKeyPath)
+                                    : new FileInputStream(cacheFileFinal)) {
+                                image = BitmapFactory.decodeStream(is, null, opts);
                             }
-                            image = BitmapFactory.decodeStream(is, null, opts);
-                            is.close();
                         }
 
                         if (image == null) {
@@ -1513,46 +1581,58 @@ public class ImageLoader {
                         }
                         if (image == null) {
                             if (image == null) {
-                                FileInputStream is;
-                                if (secureDocumentKey != null) {
-                                    is = new EncryptedFileInputStream(cacheFileFinal, secureDocumentKey);
-                                } else if (inEncryptedFile) {
-                                    is = new EncryptedFileInputStream(cacheFileFinal, cacheImage.encryptionKeyPath);
-                                } else {
-                                    is = new FileInputStream(cacheFileFinal);
-                                }
-                                if (cacheImage.imageLocation.document instanceof TLRPC.TL_document || cacheImage.filter != null && cacheImage.filter.contains("exif")) {
-                                    Pair<Integer, Integer> orientationValues = AndroidUtilities.getImageOrientation(is);
-                                    orientation = orientationValues.first;
-                                    invert = orientationValues.second;
-                                    if (secureDocumentKey != null || cacheImage.encryptionKeyPath != null) {
-                                        is.close();
-                                        if (secureDocumentKey != null) {
-                                            is = new EncryptedFileInputStream(cacheFileFinal, secureDocumentKey);
-                                        } else if (inEncryptedFile) {
-                                            is = new EncryptedFileInputStream(cacheFileFinal, cacheImage.encryptionKeyPath);
-                                        }
+                                FileInputStream is = null;
+                                try {
+                                    if (secureDocumentKey != null) {
+                                        is = new EncryptedFileInputStream(cacheFileFinal, secureDocumentKey);
+                                    } else if (inEncryptedFile) {
+                                        is = new EncryptedFileInputStream(cacheFileFinal, cacheImage.encryptionKeyPath);
                                     } else {
-                                        is.getChannel().position(0);
+                                        is = new FileInputStream(cacheFileFinal);
+                                    }
+                                    if (cacheImage.imageLocation.document instanceof TLRPC.TL_document || cacheImage.filter != null && cacheImage.filter.contains("exif")) {
+                                        Pair<Integer, Integer> orientationValues = AndroidUtilities.getImageOrientation(is);
+                                        orientation = orientationValues.first;
+                                        invert = orientationValues.second;
+                                        if (secureDocumentKey != null || cacheImage.encryptionKeyPath != null) {
+                                            is.close();
+                                            is = null;
+                                            if (secureDocumentKey != null) {
+                                                is = new EncryptedFileInputStream(cacheFileFinal, secureDocumentKey);
+                                            } else if (inEncryptedFile) {
+                                                is = new EncryptedFileInputStream(cacheFileFinal, cacheImage.encryptionKeyPath);
+                                            }
+                                        } else {
+                                            is.getChannel().position(0);
+                                        }
+                                    }
+                                    image = BitmapFactory.decodeStream(is, null, opts);
+                                } finally {
+                                    if (is != null) {
+                                        try {
+                                            is.close();
+                                        } catch (Throwable ignore) {
+
+                                        }
                                     }
                                 }
-                                image = BitmapFactory.decodeStream(is, null, opts);
-                                is.close();
                             }
 
                             if (image == null && (secureDocumentKey != null || inEncryptedFile)) {
                                 try {
-                                    RandomAccessFile f = new RandomAccessFile(cacheFileFinal, "r");
-                                    int len = (int) f.length();
+                                    int len;
                                     int offset = 0;
-                                    byte[] bytes = bytesLocal.get();
-                                    byte[] data = bytes != null && bytes.length >= len ? bytes : null;
-                                    if (data == null) {
-                                        bytes = data = new byte[len];
-                                        bytesLocal.set(bytes);
+                                    byte[] data;
+                                    try (RandomAccessFile f = new RandomAccessFile(cacheFileFinal, "r")) {
+                                        len = (int) f.length();
+                                        byte[] bytes = bytesLocal.get();
+                                        data = bytes != null && bytes.length >= len ? bytes : null;
+                                        if (data == null) {
+                                            bytes = data = new byte[len];
+                                            bytesLocal.set(bytes);
+                                        }
+                                        f.readFully(data, 0, len);
                                     }
-                                    f.readFully(data, 0, len);
-                                    f.close();
                                     boolean error = false;
                                     if (secureDocumentKey != null) {
                                         EncryptedFileInputStream.decryptBytesWithKeyFile(data, 0, len, secureDocumentKey);
@@ -2147,9 +2227,7 @@ public class ImageLoader {
                 if (count == null || count == 0) {
                     Bitmap b = oldValue.getBitmap();
                     if (!b.isRecycled()) {
-                        ArrayList<Bitmap> bitmapToRecycle = new ArrayList<>();
-                        bitmapToRecycle.add(b);
-                        AndroidUtilities.recycleBitmaps(bitmapToRecycle);
+                        AndroidUtilities.recycleBitmap(b);
                     }
                 }
             }
@@ -2169,9 +2247,7 @@ public class ImageLoader {
                 if (count == null || count == 0) {
                     Bitmap b = oldValue.getBitmap();
                     if (!b.isRecycled()) {
-                        ArrayList<Bitmap> bitmapToRecycle = new ArrayList<>();
-                        bitmapToRecycle.add(b);
-                        AndroidUtilities.recycleBitmaps(bitmapToRecycle);
+                        AndroidUtilities.recycleBitmap(b);
                     }
                 }
             }
@@ -4015,10 +4091,8 @@ public class ImageLoader {
             BitmapFactory.decodeFile(path, bmOptions);
         } else if (uri != null) {
             boolean error = false;
-            try {
-                InputStream inputStream = ApplicationLoader.applicationContext.getContentResolver().openInputStream(uri);
+            try (InputStream inputStream = ApplicationLoader.applicationContext.getContentResolver().openInputStream(uri)) {
                 BitmapFactory.decodeStream(inputStream, null, bmOptions);
-                inputStream.close();
             } catch (Throwable e) {
                 FileLog.e(e);
                 return false;
@@ -4054,9 +4128,19 @@ public class ImageLoader {
             try {
                 inputStream = ApplicationLoader.applicationContext.getContentResolver().openInputStream(uri);
                 BitmapFactory.decodeStream(inputStream, null, bmOptions);
-                inputStream.close();
+                if (inputStream != null) {
+                    inputStream.close();
+                    inputStream = null;
+                }
                 inputStream = ApplicationLoader.applicationContext.getContentResolver().openInputStream(uri);
             } catch (Throwable e) {
+                if (inputStream != null) {
+                    try {
+                        inputStream.close();
+                    } catch (Throwable ignore) {
+
+                    }
+                }
                 FileLog.e(e);
                 return null;
             }
@@ -4158,10 +4242,12 @@ public class ImageLoader {
             } catch (Throwable e) {
                 FileLog.e(e);
             } finally {
-                try {
-                    inputStream.close();
-                } catch (Throwable e) {
-                    FileLog.e(e);
+                if (inputStream != null) {
+                    try {
+                        inputStream.close();
+                    } catch (Throwable e) {
+                        FileLog.e(e);
+                    }
                 }
             }
         }
@@ -4174,11 +4260,10 @@ public class ImageLoader {
             return;
         }
         File file = FileLoader.getInstance(UserConfig.selectedAccount).getPathToAttach(photoSize, true);
-        try {
-            RandomAccessFile f = new RandomAccessFile(file, "r");
+        try (RandomAccessFile f = new RandomAccessFile(file, "r")) {
             int len = (int) f.length();
             if (len < 20000) {
-                photoSize.bytes = new byte[(int) f.length()];
+                photoSize.bytes = new byte[len];
                 f.readFully(photoSize.bytes, 0, photoSize.bytes.length);
             }
         } catch (Throwable e) {
@@ -4208,7 +4293,7 @@ public class ImageLoader {
         location.volume_id = Integer.MIN_VALUE;
         location.dc_id = Integer.MIN_VALUE;
         location.local_id = SharedConfig.getLastLocalId();
-        location.file_reference = new byte[0];
+        location.file_reference = EMPTY_BYTES;
 
         TLRPC.TL_photoSize_layer127 photoSize = new TLRPC.TL_photoSize_layer127();
         photoSize.location = location;
@@ -4270,7 +4355,7 @@ public class ImageLoader {
             location.volume_id = Integer.MIN_VALUE;
             location.dc_id = Integer.MIN_VALUE;
             location.local_id = SharedConfig.getLastLocalId();
-            location.file_reference = new byte[0];
+            location.file_reference = EMPTY_BYTES;
 
             photoSize = new TLRPC.TL_photoSize_layer127();
             photoSize.location = location;
@@ -4312,19 +4397,19 @@ public class ImageLoader {
 //        if (compressFormat == Bitmap.CompressFormat.JPEG && progressive && BuildVars.DEBUG_VERSION) {
 //            photoSize.size = Utilities.saveProgressiveJpeg(scaledBitmap, scaledBitmap.getWidth(), scaledBitmap.getHeight(), scaledBitmap.getRowBytes(), quality, cacheFile.getAbsolutePath());
 //        } else {
-        FileOutputStream stream = new FileOutputStream(cacheFile);
-        scaledBitmap.compress(compressFormat, quality, stream);
-        if (!cache) {
-            photoSize.size = (int) stream.getChannel().size();
+        try (FileOutputStream stream = new FileOutputStream(cacheFile)) {
+            scaledBitmap.compress(compressFormat, quality, stream);
+            if (!cache) {
+                photoSize.size = (int) stream.getChannel().size();
+            }
         }
-        stream.close();
         // }
         if (cache) {
-            ByteArrayOutputStream stream2 = new ByteArrayOutputStream();
-            scaledBitmap.compress(compressFormat, quality, stream2);
-            photoSize.bytes = stream2.toByteArray();
-            photoSize.size = photoSize.bytes.length;
-            stream2.close();
+            try (ByteArrayOutputStream stream2 = new ByteArrayOutputStream()) {
+                scaledBitmap.compress(compressFormat, quality, stream2);
+                photoSize.bytes = stream2.toByteArray();
+                photoSize.size = photoSize.bytes.length;
+            }
         }
         if (scaledBitmap != bitmap) {
             scaledBitmap.recycle();
@@ -4484,25 +4569,25 @@ public class ImageLoader {
                     try {
                         if (isEncrypted) {
                             File keyPath = new File(FileLoader.getInternalCacheDir(), file.getName() + ".key");
-                            RandomAccessFile keyFile = new RandomAccessFile(keyPath, "rws");
-                            long len = keyFile.length();
                             byte[] encryptKey = new byte[32];
                             byte[] encryptIv = new byte[16];
-                            if (len > 0 && len % 48 == 0) {
-                                keyFile.read(encryptKey, 0, 32);
-                                keyFile.read(encryptIv, 0, 16);
-                            } else {
-                                Utilities.random.nextBytes(encryptKey);
-                                Utilities.random.nextBytes(encryptIv);
-                                keyFile.write(encryptKey);
-                                keyFile.write(encryptIv);
+                            try (RandomAccessFile keyFile = new RandomAccessFile(keyPath, "rws")) {
+                                long len = keyFile.length();
+                                if (len > 0 && len % 48 == 0) {
+                                    keyFile.read(encryptKey, 0, 32);
+                                    keyFile.read(encryptIv, 0, 16);
+                                } else {
+                                    Utilities.random.nextBytes(encryptKey);
+                                    Utilities.random.nextBytes(encryptIv);
+                                    keyFile.write(encryptKey);
+                                    keyFile.write(encryptIv);
+                                }
                             }
-                            keyFile.close();
                             Utilities.aesCtrDecryptionByteArray(photoSize.bytes, encryptKey, encryptIv, 0, photoSize.bytes.length, 0);
                         }
-                        RandomAccessFile writeFile = new RandomAccessFile(file, "rws");
-                        writeFile.write(photoSize.bytes);
-                        writeFile.close();
+                        try (RandomAccessFile writeFile = new RandomAccessFile(file, "rws")) {
+                            writeFile.write(photoSize.bytes);
+                        }
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
@@ -4575,25 +4660,25 @@ public class ImageLoader {
                     try {
                         if (isEncrypted) {
                             File keyPath = new File(FileLoader.getInternalCacheDir(), file.getName() + ".key");
-                            RandomAccessFile keyFile = new RandomAccessFile(keyPath, "rws");
-                            long len = keyFile.length();
                             byte[] encryptKey = new byte[32];
                             byte[] encryptIv = new byte[16];
-                            if (len > 0 && len % 48 == 0) {
-                                keyFile.read(encryptKey, 0, 32);
-                                keyFile.read(encryptIv, 0, 16);
-                            } else {
-                                Utilities.random.nextBytes(encryptKey);
-                                Utilities.random.nextBytes(encryptIv);
-                                keyFile.write(encryptKey);
-                                keyFile.write(encryptIv);
+                            try (RandomAccessFile keyFile = new RandomAccessFile(keyPath, "rws")) {
+                                long len = keyFile.length();
+                                if (len > 0 && len % 48 == 0) {
+                                    keyFile.read(encryptKey, 0, 32);
+                                    keyFile.read(encryptIv, 0, 16);
+                                } else {
+                                    Utilities.random.nextBytes(encryptKey);
+                                    Utilities.random.nextBytes(encryptIv);
+                                    keyFile.write(encryptKey);
+                                    keyFile.write(encryptIv);
+                                }
                             }
-                            keyFile.close();
                             Utilities.aesCtrDecryptionByteArray(photoSize.bytes, encryptKey, encryptIv, 0, photoSize.bytes.length, 0);
                         }
-                        RandomAccessFile writeFile = new RandomAccessFile(file, "rws");
-                        writeFile.write(photoSize.bytes);
-                        writeFile.close();
+                        try (RandomAccessFile writeFile = new RandomAccessFile(file, "rws")) {
+                            writeFile.write(photoSize.bytes);
+                        }
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
@@ -4734,12 +4819,14 @@ public class ImageLoader {
                 int h = photoSize.h;
                 int w = photoSize.w;
                 PointF point = ChatMessageCell.getMessageSize(w, h);
-                String key = String.format(Locale.US, "%d_%d@%d_%d_b", photoSize.location.volume_id, photoSize.location.local_id, (int) (point.x / AndroidUtilities.density), (int) (point.y / AndroidUtilities.density));
+                int dstW = (int) (point.x / AndroidUtilities.density);
+                int dstH = (int) (point.y / AndroidUtilities.density);
+                String key = photoSize.location.volume_id + "_" + photoSize.location.local_id + "@" + dstW + "_" + dstH + "_b";
                 if (!getInstance().isInMemCache(key, false)) {
-                    Bitmap bitmap = ImageLoader.loadBitmap(file.getPath(), null, (int) (point.x / AndroidUtilities.density), (int) (point.y / AndroidUtilities.density), false);
+                    Bitmap bitmap = ImageLoader.loadBitmap(file.getPath(), null, dstW, dstH, false);
                     if (bitmap != null) {
                         Utilities.blurBitmap(bitmap, 3);
-                        Bitmap scaledBitmap = Bitmap.createScaledBitmap(bitmap, (int) (point.x / AndroidUtilities.density), (int) (point.y / AndroidUtilities.density), true);
+                        Bitmap scaledBitmap = Bitmap.createScaledBitmap(bitmap, dstW, dstH, true);
                         if (scaledBitmap != bitmap) {
                             bitmap.recycle();
                             bitmap = scaledBitmap;
@@ -4770,12 +4857,14 @@ public class ImageLoader {
                     }
 
                     PointF point = ChatMessageCell.getMessageSize(w, h);
-                    String key = String.format(Locale.US, "%s_false@%d_%d_b", ImageLocation.getStrippedKey(message, message, size), (int) (point.x / AndroidUtilities.density), (int) (point.y / AndroidUtilities.density));
+                    int dstW = (int) (point.x / AndroidUtilities.density);
+                    int dstH = (int) (point.y / AndroidUtilities.density);
+                    String key = ImageLocation.getStrippedKey(message, message, size) + "_false@" + dstW + "_" + dstH + "_b";
                     if (!getInstance().isInMemCache(key, false)) {
                         Bitmap b = getStrippedPhotoBitmap(size.bytes, null);
                         if (b != null) {
                             Utilities.blurBitmap(b, 3);
-                            Bitmap scaledBitmap = Bitmap.createScaledBitmap(b, (int) (point.x / AndroidUtilities.density), (int) (point.y / AndroidUtilities.density), true);
+                            Bitmap scaledBitmap = Bitmap.createScaledBitmap(b, dstW, dstH, true);
                             if (scaledBitmap != b) {
                                 b.recycle();
                                 b = scaledBitmap;

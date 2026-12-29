@@ -29,7 +29,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.Scanner;
 import java.util.concurrent.CountDownLatch;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipException;
@@ -41,6 +40,7 @@ public class FileLoadOperation {
     private final boolean FULL_LOGS = false;
     private final static int FINISH_CODE_DEFAULT = 0;
     private final static int FINISH_CODE_FILE_ALREADY_EXIST = 1;
+    private static final byte[] EMPTY_FILE_REFERENCE = new byte[0];
     public boolean preFinished;
 
     FileLoadOperationStream stream;
@@ -52,6 +52,7 @@ public class FileLoadOperation {
     private boolean forceSmallChunk;
     private boolean useDownloadByteBudget;
     private int downloadConnectionsCount = 2;
+    private final int[] waitingDownloadSize = new int[ConnectionsManager.DownloadConnectionsCount];
     private boolean paceDocumentRequests;
     private DownloadRequestPacer downloadRequestPacer;
     private final Runnable pacedDownloadRequest = () -> {
@@ -63,6 +64,35 @@ public class FileLoadOperation {
     private Runnable fileWriteRunnable;
     public boolean isStory;
     private boolean isVideoDocument;
+
+    private static boolean isMusicExtension(String ext) {
+        if (ext == null) {
+            return false;
+        }
+        int len = ext.length();
+        return len >= 3 && (ext.regionMatches(true, len - 3, "mp3", 0, 3) || ext.regionMatches(true, len - 3, "m4a", 0, 3));
+    }
+
+    private static void freeRequestResponse(RequestInfo requestInfo) {
+        if (requestInfo == null) {
+            return;
+        }
+        if (requestInfo.response != null) {
+            requestInfo.response.disableFree = false;
+            requestInfo.response.freeResources();
+            requestInfo.response = null;
+        }
+        if (requestInfo.responseWeb != null) {
+            requestInfo.responseWeb.disableFree = false;
+            requestInfo.responseWeb.freeResources();
+            requestInfo.responseWeb = null;
+        }
+        if (requestInfo.responseCdn != null) {
+            requestInfo.responseCdn.disableFree = false;
+            requestInfo.responseCdn.freeResources();
+            requestInfo.responseCdn = null;
+        }
+    }
 
     public volatile boolean caughtPremiumFloodWait;
     public void setStream(FileLoadOperationStream stream, boolean streamPriority, long streamOffset) {
@@ -377,7 +407,7 @@ public class FileLoadOperation {
                 location.thumb_size = imageLocation.thumbSize;
             }
             if (location.file_reference == null) {
-                location.file_reference = new byte[0];
+                location.file_reference = EMPTY_FILE_REFERENCE;
             }
         } else {
             location = new TLRPC.TL_inputFileLocation();
@@ -386,7 +416,7 @@ public class FileLoadOperation {
             location.secret = imageLocation.access_hash;
             location.file_reference = imageLocation.file_reference;
             if (location.file_reference == null) {
-                location.file_reference = new byte[0];
+                location.file_reference = EMPTY_FILE_REFERENCE;
             }
             allowDisordererFileSave = true;
         }
@@ -454,7 +484,7 @@ public class FileLoadOperation {
                 location.file_reference = documentLocation.file_reference;
                 location.thumb_size = "";
                 if (location.file_reference == null) {
-                    location.file_reference = new byte[0];
+                    location.file_reference = EMPTY_FILE_REFERENCE;
                 }
                 initialDatacenterId = datacenterId = documentLocation.dc_id;
                 allowDisordererFileSave = true;
@@ -691,20 +721,9 @@ public class FileLoadOperation {
                             filesQueueByteBuffer.writeLong(rangeFinal.end);
                         }
                         synchronized (FileLoadOperation.this) {
-                            if (filePartsStream == null) {
-                                return;
-                            }
-                            filePartsStream.seek(0);
-                            filePartsStream.write(filesQueueByteBuffer.buf, 0, bufferSize);
-                            writingToFilePartsStream = false;
-                            if (closeFilePartsStreamOnWriteEnd) {
-                                try {
-                                    filePartsStream.getChannel().close();
-                                } catch (Exception e) {
-                                    FileLog.e(e);
-                                }
-                                filePartsStream.close();
-                                filePartsStream = null;
+                            if (filePartsStream != null) {
+                                filePartsStream.seek(0);
+                                filePartsStream.write(filesQueueByteBuffer.buf, 0, bufferSize);
                             }
                         }
                     } catch (Exception e) {
@@ -713,6 +732,24 @@ public class FileLoadOperation {
                             LaunchActivity.checkFreeDiscSpaceStatic(1);
                         } else if (AndroidUtilities.isEROFS(e)) {
                             SharedConfig.checkSdCard(cacheFileFinal);
+                        }
+                    } finally {
+                        synchronized (FileLoadOperation.this) {
+                            writingToFilePartsStream = false;
+                            if (closeFilePartsStreamOnWriteEnd && filePartsStream != null) {
+                                try {
+                                    try {
+                                        filePartsStream.getChannel().close();
+                                    } catch (Exception e) {
+                                        FileLog.e(e);
+                                    }
+                                    filePartsStream.close();
+                                } catch (Exception e) {
+                                    FileLog.e(e);
+                                } finally {
+                                    filePartsStream = null;
+                                }
+                            }
                         }
                     }
                     totalTime += System.currentTimeMillis() - time;
@@ -1112,8 +1149,7 @@ public class FileLoadOperation {
 
             if (encryptFile) {
                 File keyFile = new File(FileLoader.getInternalCacheDir(), fileNameFinal + ".key");
-                try {
-                    RandomAccessFile file = new RandomAccessFile(keyFile, "rws");
+                try (RandomAccessFile file = new RandomAccessFile(keyFile, "rws")) {
                     long len = keyFile.length();
                     encryptKey = new byte[32];
                     encryptIv = new byte[16];
@@ -1132,7 +1168,6 @@ public class FileLoadOperation {
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
-                    file.close();
                 } catch (Exception e) {
                     if (AndroidUtilities.isENOSPC(e)) {
                         LaunchActivity.checkFreeDiscSpaceStatic(1);
@@ -1441,7 +1476,7 @@ public class FileLoadOperation {
     }
 
     private void cancelOnStage(boolean deleteFiles) {
-        if (state != stateFinished && state != stateFailed) {
+        if (state != stateFinished && state != stateFailed && state != stateCanceled && state != stateCancelling) {
             state = stateCancelling;
             cancelRequests(() -> {
                 if (state == stateCancelling) {
@@ -1502,7 +1537,7 @@ public class FileLoadOperation {
         FileLog.d("cancelRequests" + (fullyCancelled != null ? " with callback" : ""));
         if (requestInfos != null) {
             int[] waitingForCancelledCount = new int[1];
-            int[] waitingDownloadSize = new int[ConnectionsManager.DownloadConnectionsCount];
+            Arrays.fill(waitingDownloadSize, 0);
             for (int a = 0; a < requestInfos.size(); a++) {
                 RequestInfo requestInfo = requestInfos.get(a);
                 if (requestInfo.requestToken != 0) {
@@ -1539,60 +1574,71 @@ public class FileLoadOperation {
                     ConnectionsManager.getInstance(currentAccount).discardConnection(datacenterId, connectionType);
                 }
             }
+            if (fullyCancelled != null && waitingForCancelledCount[0] == 0) {
+                fullyCancelled.run();
+            }
+        } else if (fullyCancelled != null) {
+            fullyCancelled.run();
         }
     }
 
     private void cleanup() {
-        try {
-            if (fileOutputStream != null) {
+        if (fileOutputStream != null) {
+            try {
                 try {
                     fileOutputStream.getChannel().close();
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
                 fileOutputStream.close();
+            } catch (Exception e) {
+                FileLog.e(e);
+            } finally {
                 fileOutputStream = null;
             }
-        } catch (Exception e) {
-            FileLog.e(e);
         }
-        try {
-            if (preloadStream != null) {
+        if (preloadStream != null) {
+            try {
                 try {
                     preloadStream.getChannel().close();
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
                 preloadStream.close();
+            } catch (Exception e) {
+                FileLog.e(e);
+            } finally {
                 preloadStream = null;
             }
-        } catch (Exception e) {
-            FileLog.e(e);
         }
-        try {
-            if (fileReadStream != null) {
+        if (fileReadStream != null) {
+            try {
                 try {
                     fileReadStream.getChannel().close();
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
                 fileReadStream.close();
+            } catch (Exception e) {
+                FileLog.e(e);
+            } finally {
                 fileReadStream = null;
             }
-        } catch (Exception e) {
-            FileLog.e(e);
         }
         try {
             if (filePartsStream != null) {
                 synchronized (FileLoadOperation.this) {
                     if (!writingToFilePartsStream) {
                         try {
-                            filePartsStream.getChannel().close();
-                        } catch (Exception e) {
-                            FileLog.e(e);
+                            try {
+                                filePartsStream.getChannel().close();
+                            } catch (Exception e) {
+                                FileLog.e(e);
+                            }
+                            filePartsStream.close();
+                        } finally {
+                            filePartsStream = null;
                         }
-                        filePartsStream.close();
-                        filePartsStream = null;
                     } else {
                         closeFilePartsStreamOnWriteEnd = true;
                     }
@@ -1602,29 +1648,52 @@ public class FileLoadOperation {
             FileLog.e(e);
         }
 
-        try {
-            if (fiv != null) {
+        if (fiv != null) {
+            try {
+                try {
+                    fiv.getChannel().close();
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
                 fiv.close();
+            } catch (Exception e) {
+                FileLog.e(e);
+            } finally {
                 fiv = null;
             }
-        } catch (Exception e) {
-            FileLog.e(e);
         }
+        cdnCheckBytes = null;
         if (delayedRequestInfos != null) {
             for (int a = 0; a < delayedRequestInfos.size(); a++) {
-                RequestInfo requestInfo = delayedRequestInfos.get(a);
-                if (requestInfo.response != null) {
-                    requestInfo.response.disableFree = false;
-                    requestInfo.response.freeResources();
-                } else if (requestInfo.responseWeb != null) {
-                    requestInfo.responseWeb.disableFree = false;
-                    requestInfo.responseWeb.freeResources();
-                } else if (requestInfo.responseCdn != null) {
-                    requestInfo.responseCdn.disableFree = false;
-                    requestInfo.responseCdn.freeResources();
-                }
+                freeRequestResponse(delayedRequestInfos.get(a));
             }
             delayedRequestInfos.clear();
+        }
+        if (cancelledRequestInfos != null) {
+            for (int a = 0; a < cancelledRequestInfos.size(); a++) {
+                RequestInfo requestInfo = cancelledRequestInfos.get(a);
+                requestInfo.cancelled = true;
+                requestInfo.whenCancelled = null;
+                freeRequestResponse(requestInfo);
+            }
+            cancelledRequestInfos.clear();
+        }
+        if (requestInfos != null) {
+            for (int a = 0; a < requestInfos.size(); a++) {
+                RequestInfo requestInfo = requestInfos.get(a);
+                if (requestInfo.requestToken != 0 && !requestInfo.cancelled) {
+                    requestInfo.cancelling = true;
+                    requestInfo.cancelled = true;
+                    requestInfo.whenCancelled = null;
+                    ConnectionsManager.getInstance(currentAccount).cancelRequest(requestInfo.requestToken, true);
+                }
+                freeRequestResponse(requestInfo);
+            }
+            requestInfos.clear();
+        }
+        priorityRequestInfo = null;
+        if (started) {
+            AndroidUtilities.runOnUIThread(uiRequestTokens::clear);
         }
     }
 
@@ -1672,10 +1741,8 @@ public class FileLoadOperation {
                 File cacheFileTempLocal = cacheFileTempFinal;
                 if (cacheFileTempLocal != null) {
                     if (ungzip) {
-                        try {
-                            GZIPInputStream gzipInputStream = new GZIPInputStream(new FileInputStream(cacheFileTempLocal));
+                        try (GZIPInputStream gzipInputStream = new GZIPInputStream(new FileInputStream(cacheFileTempLocal))) {
                             FileLoader.copyFile(gzipInputStream, cacheFileGzipTemp, 1024 * 1024 * 2);
-                            gzipInputStream.close();
                             cacheFileTempLocal.delete();
                             cacheFileTempLocal = cacheFileGzipTemp;
                             ungzip = false;
@@ -1775,7 +1842,7 @@ public class FileLoadOperation {
                         } else if (currentType == ConnectionsManager.FileTypePhoto) {
                             StatsController.getInstance(currentAccount).incrementReceivedItemsCount(ApplicationLoader.getCurrentNetworkType(), StatsController.TYPE_PHOTOS, 1);
                         } else if (currentType == ConnectionsManager.FileTypeFile) {
-                            if (ext != null && (ext.toLowerCase().endsWith("mp3") || ext.toLowerCase().endsWith("m4a"))) {
+                            if (isMusicExtension(ext)) {
                                 StatsController.getInstance(currentAccount).incrementReceivedItemsCount(ApplicationLoader.getCurrentNetworkType(), StatsController.TYPE_MUSIC, 1);
                             } else {
                                 StatsController.getInstance(currentAccount).incrementReceivedItemsCount(ApplicationLoader.getCurrentNetworkType(), StatsController.TYPE_FILES, 1);
@@ -1879,16 +1946,7 @@ public class FileLoadOperation {
                     if (notLoadedBytesRanges != null || downloadedBytes == delayedRequestInfo.offset) {
                         delayedRequestInfos.remove(a);
                         if (!processRequestResult(delayedRequestInfo, null)) {
-                            if (delayedRequestInfo.response != null) {
-                                delayedRequestInfo.response.disableFree = false;
-                                delayedRequestInfo.response.freeResources();
-                            } else if (delayedRequestInfo.responseWeb != null) {
-                                delayedRequestInfo.responseWeb.disableFree = false;
-                                delayedRequestInfo.responseWeb.freeResources();
-                            } else if (delayedRequestInfo.responseCdn != null) {
-                                delayedRequestInfo.responseCdn.disableFree = false;
-                                delayedRequestInfo.responseCdn.freeResources();
-                            }
+                            freeRequestResponse(delayedRequestInfo);
                         }
                         break;
                     }
@@ -2111,16 +2169,7 @@ public class FileLoadOperation {
                     if (notLoadedBytesRanges != null || downloadedBytes == delayedRequestInfo.offset) {
                         delayedRequestInfos.remove(a);
                         if (!processRequestResult(delayedRequestInfo, null)) {
-                            if (delayedRequestInfo.response != null) {
-                                delayedRequestInfo.response.disableFree = false;
-                                delayedRequestInfo.response.freeResources();
-                            } else if (delayedRequestInfo.responseWeb != null) {
-                                delayedRequestInfo.responseWeb.disableFree = false;
-                                delayedRequestInfo.responseWeb.freeResources();
-                            } else if (delayedRequestInfo.responseCdn != null) {
-                                delayedRequestInfo.responseCdn.disableFree = false;
-                                delayedRequestInfo.responseCdn.freeResources();
-                            }
+                            freeRequestResponse(delayedRequestInfo);
                         }
                         break;
                     }
@@ -2155,19 +2204,27 @@ public class FileLoadOperation {
                 }
                 startDownloadRequest(requestInfo.connectionType);
             } else if (error.text.contains("FILE_MIGRATE_")) {
-                String errorMsg = error.text.replace("FILE_MIGRATE_", "");
-                Scanner scanner = new Scanner(errorMsg);
-                scanner.useDelimiter("");
-                Integer val;
-                try {
-                    val = scanner.nextInt();
-                } catch (Exception e) {
-                    val = null;
+                int migrateIdx = error.text.indexOf("FILE_MIGRATE_");
+                int digitStart = migrateIdx + "FILE_MIGRATE_".length();
+                int parsed = 0;
+                boolean hasDigit = false;
+                for (int i = digitStart; i < error.text.length(); i++) {
+                    char c = error.text.charAt(i);
+                    if (c < '0' || c > '9') {
+                        break;
+                    }
+                    hasDigit = true;
+                    int digit = c - '0';
+                    if (parsed > (Integer.MAX_VALUE - digit) / 10) {
+                        hasDigit = false;
+                        break;
+                    }
+                    parsed = parsed * 10 + digit;
                 }
-                if (val == null) {
+                if (!hasDigit) {
                     onFail(false, 0);
                 } else {
-                    datacenterId = val;
+                    datacenterId = parsed;
                     requestedBytesCount = downloadedBytes = 0;
                     startDownloadRequest(requestInfo.connectionType);
                 }
@@ -2207,8 +2264,8 @@ public class FileLoadOperation {
     }
 
     protected void onFail(boolean thread, final int reason) {
-        cleanup();
         state = reason == 1 ? stateCanceled : stateFailed;
+        cleanup();
         if (delegate != null) {
             if (BuildVars.LOGS_ENABLED) {
                 long time = startTime == 0 ? 0 : (System.currentTimeMillis() - startTime);
@@ -2236,7 +2293,7 @@ public class FileLoadOperation {
 
     private void clearOperation(RequestInfo currentInfo, boolean preloadChanged, boolean acceptChunksAfterCancel) {
         long minOffset = Long.MAX_VALUE;
-        int[] waitingDownloadSize = new int[ConnectionsManager.DownloadConnectionsCount];
+        Arrays.fill(waitingDownloadSize, 0);
         for (int a = 0; a < requestInfos.size(); a++) {
             RequestInfo info = requestInfos.get(a);
             minOffset = Math.min(info.offset, minOffset);
@@ -2265,12 +2322,18 @@ public class FileLoadOperation {
                 } else {
                     ConnectionsManager.getInstance(currentAccount).cancelRequest(info.requestToken, true);
                     info.cancelled = true;
+                    info.whenCancelled = null;
+                    freeRequestResponse(info);
                 }
                 // Counted to reconnect connections held up by cancelled responses, see getMaxCancelledBytesPerConnection().
                 // On a fast connection they arrive soon, and a paused preload still keeps them.
                 if (!DownloadSpeedEstimator.isFast()) {
                     waitingDownloadSize[info.connectionType >>> 16] += info.chunkSize;
                 }
+            } else if (!acceptChunksAfterCancel) {
+                info.cancelled = true;
+                info.whenCancelled = null;
+                freeRequestResponse(info);
             }
         }
         for (int i = 0; i < waitingDownloadSize.length; i++) {
@@ -2281,7 +2344,19 @@ public class FileLoadOperation {
             }
         }
         requestInfos.clear();
-        AndroidUtilities.runOnUIThread(() -> uiRequestTokens.clear());
+        if (priorityRequestInfo != currentInfo) {
+            priorityRequestInfo = null;
+        }
+        if (!acceptChunksAfterCancel && cancelledRequestInfos != null) {
+            for (int a = 0; a < cancelledRequestInfos.size(); a++) {
+                RequestInfo cancelledInfo = cancelledRequestInfos.get(a);
+                cancelledInfo.cancelled = true;
+                cancelledInfo.whenCancelled = null;
+                freeRequestResponse(cancelledInfo);
+            }
+            cancelledRequestInfos.clear();
+        }
+        AndroidUtilities.runOnUIThread(uiRequestTokens::clear);
         for (int a = 0; a < delayedRequestInfos.size(); a++) {
             RequestInfo info = delayedRequestInfos.get(a);
             if (isPreloadVideoOperation) {
@@ -2289,16 +2364,7 @@ public class FileLoadOperation {
             } else {
                 removePart(notRequestedBytesRanges, info.offset, info.offset + info.chunkSize);
             }
-            if (info.response != null) {
-                info.response.disableFree = false;
-                info.response.freeResources();
-            } else if (info.responseWeb != null) {
-                info.responseWeb.disableFree = false;
-                info.responseWeb.freeResources();
-            } else if (info.responseCdn != null) {
-                info.responseCdn.disableFree = false;
-                info.responseCdn.freeResources();
-            }
+            freeRequestResponse(info);
             minOffset = Math.min(info.offset, minOffset);
         }
         delayedRequestInfos.clear();
@@ -2544,23 +2610,30 @@ public class FileLoadOperation {
             if (!isPreloadVideoOperation && supportsPreloading && preloadStream != null && preloadedBytesRanges != null) {
                 PreloadRange range = preloadedBytesRanges.get(requestInfo.offset);
                 if (range != null) {
-                    requestInfo.response = new TLRPC.TL_upload_file();
+                    NativeByteBuffer buffer = null;
                     try {
                         if (BuildVars.DEBUG_VERSION && range.length > Integer.MAX_VALUE) {
                             throw new RuntimeException("cast long to integer");
                         }
-                        NativeByteBuffer buffer = new NativeByteBuffer((int) range.length);
+                        buffer = new NativeByteBuffer((int) range.length);
                         preloadStream.seek(range.fileOffset);
                         preloadStream.getChannel().read(buffer.buffer);
                         buffer.buffer.position(0);
+                        requestInfo.response = new TLRPC.TL_upload_file();
                         requestInfo.response.bytes = buffer;
+                        buffer = null;
                         Utilities.stageQueue.postRunnable(() -> {
                             processRequestResult(requestInfo, null);
-                            requestInfo.response.freeResources();
+                            if (requestInfo.response != null) {
+                                requestInfo.response.freeResources();
+                            }
                         });
                         continue;
                     } catch (Exception ignore) {
-
+                        if (buffer != null) {
+                            buffer.reuse();
+                        }
+                        requestInfo.response = null;
                     }
                 }
             }
@@ -2637,6 +2710,7 @@ public class FileLoadOperation {
                     }
                     if (error.code == -2000) {
                         requestInfos.remove(requestInfo);
+                        AndroidUtilities.runOnUIThread(() -> uiRequestTokens.remove((Integer) requestInfo.requestToken));
                         requestedBytesCount -= requestInfo.chunkSize;
                         removePart(notRequestedBytesRanges, requestInfo.offset, requestInfo.offset + requestInfo.chunkSize);
                         return;
@@ -2736,7 +2810,7 @@ public class FileLoadOperation {
                         } else if (currentType == ConnectionsManager.FileTypePhoto) {
                             StatsController.getInstance(currentAccount).incrementReceivedBytesCount(response.networkType, StatsController.TYPE_PHOTOS, response.getObjectSize() + 4);
                         } else if (currentType == ConnectionsManager.FileTypeFile) {
-                            if (ext != null && (ext.toLowerCase().endsWith("mp3") || ext.toLowerCase().endsWith("m4a"))) {
+                            if (isMusicExtension(ext)) {
                                 StatsController.getInstance(currentAccount).incrementReceivedBytesCount(response.networkType, StatsController.TYPE_MUSIC, response.getObjectSize() + 4);
                             } else {
                                 StatsController.getInstance(currentAccount).incrementReceivedBytesCount(response.networkType, StatsController.TYPE_FILES, response.getObjectSize() + 4);

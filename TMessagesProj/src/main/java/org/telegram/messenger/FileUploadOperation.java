@@ -50,6 +50,8 @@ public class FileUploadOperation {
     private static final int maxUploadingKBytes = 1024 * 8;
     private static final int maxUploadingSlowNetworkKBytes = 32;
 
+    private static Method getIntMethod;
+
     private int maxRequestsCount;
     private int uploadConnectionsCount = 4;
     private final int[] uploadRequestsPerConnection = new int[ConnectionsManager.UploadConnectionsCountPremium];
@@ -58,7 +60,8 @@ public class FileUploadOperation {
     private ArrayList<byte[]> freeRequestIvs;
     private int requestNum;
     private String uploadingFilePath;
-    private int state;
+    private final boolean isMusicFile;
+    private volatile int state;
     private byte[] readBuffer;
     private FileUploadOperationDelegate delegate;
     public final SparseIntArray requestTokens = new SparseIntArray();
@@ -78,6 +81,13 @@ public class FileUploadOperation {
     private boolean isBigFile;
     private boolean forceSmallFile;
     private String fileKey;
+    private String fileKeyTime;
+    private String fileKeySize;
+    private String fileKeyUploaded;
+    private String fileKeyId;
+    private String fileKeyIv;
+    private String fileKeyKey;
+    private String fileKeyIvc;
     private long estimatedSize;
     private int uploadStartTime;
     private RandomAccessFile stream;
@@ -89,7 +99,9 @@ public class FileUploadOperation {
     private long availableSize;
     private boolean uploadFirstPartLater;
     private SparseArray<UploadCachedResult> cachedResults = new SparseArray<>();
-    private boolean[] recalculatedEstimatedSize = {false, false};
+    private final ArrayList<UploadCachedResult> freeCachedResults = new ArrayList<>();
+    private boolean recalculatedEstimatedSize75;
+    private boolean recalculatedEstimatedSize95;
     protected long lastProgressUpdateTime;
 
     public volatile boolean caughtPremiumFloodWait;
@@ -103,6 +115,8 @@ public class FileUploadOperation {
     public FileUploadOperation(int instance, String location, boolean encrypted, long estimated, int type) {
         currentAccount = instance;
         uploadingFilePath = location;
+        int len = location != null ? location.length() : 0;
+        isMusicFile = len >= 3 && (location.regionMatches(true, len - 3, "mp3", 0, 3) || location.regionMatches(true, len - 3, "m4a", 0, 3));
         isEncrypted = encrypted;
         estimatedSize = estimated;
         currentType = type;
@@ -158,10 +172,7 @@ public class FileUploadOperation {
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d("network changed to slow = " + slowNetwork);
                 }
-                for (int a = 0; a < requestTokens.size(); a++) {
-                    ConnectionsManager.getInstance(currentAccount).cancelRequest(requestTokens.valueAt(a), true);
-                }
-                requestTokens.clear();
+                cancelRequests();
                 cleanup();
                 isLastPart = false;
                 nextPartFirst = false;
@@ -185,43 +196,79 @@ public class FileUploadOperation {
                 }
             }
         });
-        AndroidUtilities.runOnUIThread(() -> uiRequestTokens.clear());
+        AndroidUtilities.runOnUIThread(uiRequestTokens::clear);
+    }
+
+    private void cancelRequests() {
+        ConnectionsManager connectionsManager = ConnectionsManager.getInstance(currentAccount);
+        for (int a = 0; a < requestTokens.size(); a++) {
+            connectionsManager.cancelRequest(requestTokens.valueAt(a), true);
+        }
+        requestTokens.clear();
+        AndroidUtilities.runOnUIThread(uiRequestTokens::clear);
     }
 
     public void cancel() {
-        if (state == 3) {
+        if (state == 3 || state == 2 || state == 4) {
             return;
         }
         state = 2;
         Utilities.stageQueue.postRunnable(() -> {
-            for (int a = 0; a < requestTokens.size(); a++) {
-                ConnectionsManager.getInstance(currentAccount).cancelRequest(requestTokens.valueAt(a), true);
-            }
+            cancelRequests();
+            cleanup();
         });
         AutoDeleteMediaTask.unlockFile(uploadingFilePath);
-        delegate.didFailedUploadingFile(this);
+        if (delegate != null) {
+            delegate.didFailedUploadingFile(this);
+        }
+    }
+
+    private void onFail() {
+        if (state == 3 || state == 4 || state == 2) {
+            return;
+        }
+        state = 4;
+        cancelRequests();
+        if (delegate != null) {
+            delegate.didFailedUploadingFile(this);
+        }
         cleanup();
     }
 
     private void cleanup() {
-        if (preferences == null) {
-            preferences = ApplicationLoader.applicationContext.getSharedPreferences("uploadinfo", Activity.MODE_PRIVATE);
+        if (fileKey != null) {
+            if (preferences == null) {
+                preferences = ApplicationLoader.applicationContext.getSharedPreferences("uploadinfo", Activity.MODE_PRIVATE);
+            }
+            preferences.edit().remove(fileKeyTime).
+                    remove(fileKeySize).
+                    remove(fileKeyUploaded).
+                    remove(fileKeyId).
+                    remove(fileKeyIv).
+                    remove(fileKeyKey).
+                    remove(fileKeyIvc).apply();
         }
-        preferences.edit().remove(fileKey + "_time").
-                remove(fileKey + "_size").
-                remove(fileKey + "_uploaded").
-                remove(fileKey + "_id").
-                remove(fileKey + "_iv").
-                remove(fileKey + "_key").
-                remove(fileKey + "_ivc").commit();
-        try {
-            if (stream != null) {
+        if (stream != null) {
+            try {
+                try {
+                    stream.getChannel().close();
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
                 stream.close();
+            } catch (Exception e) {
+                FileLog.e(e);
+            } finally {
                 stream = null;
             }
-        } catch (Exception e) {
-            FileLog.e(e);
         }
+        readBuffer = null;
+        cachedResults.clear();
+        if (freeRequestIvs != null) {
+            freeRequestIvs.clear();
+        }
+        freeCachedResults.clear();
+        AndroidUtilities.runOnUIThread(uiRequestTokens::clear);
         AutoDeleteMediaTask.unlockFile(uploadingFilePath);
     }
 
@@ -229,12 +276,12 @@ public class FileUploadOperation {
         Utilities.stageQueue.postRunnable(() -> {
             if (progress != null && estimatedSize != 0 && finalSize == 0) {
                 boolean needRecalculation = false;
-                if (progress > 0.75f && !recalculatedEstimatedSize[0]) {
-                    recalculatedEstimatedSize[0] = true;
+                if (progress > 0.75f && !recalculatedEstimatedSize75) {
+                    recalculatedEstimatedSize75 = true;
                     needRecalculation = true;
                 }
-                if (progress > 0.95f && !recalculatedEstimatedSize[1]) {
-                    recalculatedEstimatedSize[1] = true;
+                if (progress > 0.95f && !recalculatedEstimatedSize95) {
+                    recalculatedEstimatedSize95 = true;
                     needRecalculation = true;
                 }
                 if (needRecalculation) {
@@ -259,16 +306,16 @@ public class FileUploadOperation {
 
     private void storeFileUploadInfo() {
         SharedPreferences.Editor editor = preferences.edit();
-        editor.putInt(fileKey + "_time", uploadStartTime);
-        editor.putLong(fileKey + "_size", totalFileSize);
-        editor.putLong(fileKey + "_id", currentFileId);
-        editor.remove(fileKey + "_uploaded");
+        editor.putInt(fileKeyTime, uploadStartTime);
+        editor.putLong(fileKeySize, totalFileSize);
+        editor.putLong(fileKeyId, currentFileId);
+        editor.remove(fileKeyUploaded);
         if (isEncrypted) {
-            editor.putString(fileKey + "_iv", Utilities.bytesToHex(iv));
-            editor.putString(fileKey + "_ivc", Utilities.bytesToHex(ivChange));
-            editor.putString(fileKey + "_key", Utilities.bytesToHex(key));
+            editor.putString(fileKeyIv, Utilities.bytesToHex(iv));
+            editor.putString(fileKeyIvc, Utilities.bytesToHex(ivChange));
+            editor.putString(fileKeyKey, Utilities.bytesToHex(key));
         }
-        editor.commit();
+        editor.apply();
     }
 
     private void calcTotalPartsCount() {
@@ -297,6 +344,7 @@ public class FileUploadOperation {
 
         final int currentRequestBytes;
         final byte[] currentRequestIv;
+        NativeByteBuffer sendBuffer = null;
         try {
             started = true;
             if (stream == null) {
@@ -307,8 +355,11 @@ public class FileUploadOperation {
                 stream = new RandomAccessFile(cacheFile, "r");
                 boolean isInternalFile = false;
                 try {
-                    @SuppressLint("DiscouragedPrivateApi") Method getInt = FileDescriptor.class.getDeclaredMethod("getInt$");
-                    int fdint = (Integer) getInt.invoke(stream.getFD());
+                    if (getIntMethod == null) {
+                        @SuppressLint("DiscouragedPrivateApi") Method m = FileDescriptor.class.getDeclaredMethod("getInt$");
+                        getIntMethod = m;
+                    }
+                    int fdint = (Integer) getIntMethod.invoke(stream.getFD());
                     if (AndroidUtilities.isInternalUri(fdint)) {
                         isInternalFile = true;
                     }
@@ -355,16 +406,23 @@ public class FileUploadOperation {
                 readBuffer = new byte[uploadChunkSize];
 
                 fileKey = Utilities.MD5(uploadingFilePath + (isEncrypted ? "enc" : ""));
-                long fileSize = preferences.getLong(fileKey + "_size", 0);
+                fileKeyTime = fileKey + "_time";
+                fileKeySize = fileKey + "_size";
+                fileKeyUploaded = fileKey + "_uploaded";
+                fileKeyId = fileKey + "_id";
+                fileKeyIv = fileKey + "_iv";
+                fileKeyKey = fileKey + "_key";
+                fileKeyIvc = fileKey + "_ivc";
+                long fileSize = preferences.getLong(fileKeySize, 0);
                 uploadStartTime = (int)(System.currentTimeMillis() / 1000);
                 boolean rewrite = false;
                 if (!uploadFirstPartLater && !nextPartFirst && estimatedSize == 0 && fileSize == totalFileSize) {
-                    currentFileId = preferences.getLong(fileKey + "_id", 0);
-                    int date = preferences.getInt(fileKey + "_time", 0);
-                    long uploadedSize = preferences.getLong(fileKey + "_uploaded", 0);
+                    currentFileId = preferences.getLong(fileKeyId, 0);
+                    int date = preferences.getInt(fileKeyTime, 0);
+                    long uploadedSize = preferences.getLong(fileKeyUploaded, 0);
                     if (isEncrypted) {
-                        String ivString = preferences.getString(fileKey + "_iv", null);
-                        String keyString = preferences.getString(fileKey + "_key", null);
+                        String ivString = preferences.getString(fileKeyIv, null);
+                        String keyString = preferences.getString(fileKeyKey, null);
                         if (ivString != null && keyString != null) {
                             key = Utilities.hexToBytes(keyString);
                             iv = Utilities.hexToBytes(ivString);
@@ -389,29 +447,45 @@ public class FileUploadOperation {
                                 readBytesCount = uploadedSize;
                                 currentPartNum = (int) (uploadedSize / uploadChunkSize);
                                 if (!isBigFile) {
-                                    for (int b = 0; b < readBytesCount / uploadChunkSize; b++) {
-                                        int bytesRead = stream.read(readBuffer);
-                                        int toAdd = 0;
-                                        if (isEncrypted && bytesRead % 16 != 0) {
-                                            toAdd += 16 - bytesRead % 16;
+                                    long chunksToSkip = readBytesCount / uploadChunkSize;
+                                    if (isEncrypted) {
+                                        if (chunksToSkip > 0) {
+                                            NativeByteBuffer skipBuffer = new NativeByteBuffer(uploadChunkSize);
+                                            try {
+                                                for (long b = 0; b < chunksToSkip; b++) {
+                                                    int bytesRead = stream.read(readBuffer);
+                                                    if (bytesRead <= 0) {
+                                                        break;
+                                                    }
+                                                    int toAdd = 0;
+                                                    if (bytesRead % 16 != 0) {
+                                                        toAdd = 16 - bytesRead % 16;
+                                                    }
+                                                    if (bytesRead != uploadChunkSize || totalPartsCount == currentPartNum + 1) {
+                                                        isLastPart = true;
+                                                    }
+                                                    skipBuffer.limit(bytesRead + toAdd);
+                                                    skipBuffer.position(0);
+                                                    skipBuffer.writeBytes(readBuffer, 0, bytesRead);
+                                                    for (int a = 0; a < toAdd; a++) {
+                                                        skipBuffer.writeByte(0);
+                                                    }
+                                                    Utilities.aesIgeEncryption(skipBuffer.buffer, key, ivChange, true, true, 0, bytesRead + toAdd);
+                                                }
+                                            } finally {
+                                                skipBuffer.reuse();
+                                            }
                                         }
-                                        NativeByteBuffer sendBuffer = new NativeByteBuffer(bytesRead + toAdd);
-                                        if (bytesRead != uploadChunkSize || totalPartsCount == currentPartNum + 1) {
+                                    } else if (chunksToSkip > 0) {
+                                        stream.seek(chunksToSkip * (long) uploadChunkSize);
+                                        if (totalPartsCount == currentPartNum + 1) {
                                             isLastPart = true;
                                         }
-                                        sendBuffer.writeBytes(readBuffer, 0, bytesRead);
-                                        if (isEncrypted) {
-                                            for (int a = 0; a < toAdd; a++) {
-                                                sendBuffer.writeByte(0);
-                                            }
-                                            Utilities.aesIgeEncryption(sendBuffer.buffer, key, ivChange, true, true, 0, bytesRead + toAdd);
-                                        }
-                                        sendBuffer.reuse();
                                     }
                                 } else {
                                     stream.seek(uploadedSize);
                                     if (isEncrypted) {
-                                        String ivcString = preferences.getString(fileKey + "_ivc", null);
+                                        String ivcString = preferences.getString(fileKeyIvc, null);
                                         if (ivcString != null) {
                                             ivChange = Utilities.hexToBytes(ivcString);
                                             if (ivChange == null || ivChange.length != 32) {
@@ -504,7 +578,7 @@ public class FileUploadOperation {
             if (isEncrypted && currentRequestBytes % 16 != 0) {
                 toAdd += 16 - currentRequestBytes % 16;
             }
-            NativeByteBuffer sendBuffer = new NativeByteBuffer(currentRequestBytes + toAdd);
+            sendBuffer = new NativeByteBuffer(currentRequestBytes + toAdd);
             if (nextPartFirst || currentRequestBytes != uploadChunkSize || estimatedSize == 0 && totalPartsCount == currentPartNum + 1) {
                 if (uploadFirstPartLater) {
                     nextPartFirst = true;
@@ -519,9 +593,8 @@ public class FileUploadOperation {
                     sendBuffer.writeByte(0);
                 }
                 Utilities.aesIgeEncryption(sendBuffer.buffer, key, ivChange, true, true, 0, currentRequestBytes + toAdd);
-                currentRequestIv = freeRequestIvs.get(0);
+                currentRequestIv = freeRequestIvs.isEmpty() ? new byte[32] : freeRequestIvs.remove(freeRequestIvs.size() - 1);
                 System.arraycopy(ivChange, 0, currentRequestIv, 0, 32);
-                freeRequestIvs.remove(0);
             } else {
                 currentRequestIv = null;
             }
@@ -551,9 +624,10 @@ public class FileUploadOperation {
             readBytesCount += currentRequestBytes;
         } catch (Exception e) {
             FileLog.e(e);
-            state = 4;
-            delegate.didFailedUploadingFile(this);
-            cleanup();
+            if (sendBuffer != null) {
+                sendBuffer.reuse();
+            }
+            onFail();
             return;
         }
         currentPartNum++;
@@ -580,15 +654,16 @@ public class FileUploadOperation {
         }
         final int requestConnectionNum = connectionType >> 16;
         uploadRequestsPerConnection[requestConnectionNum]++;
-        long time = System.currentTimeMillis();
-        int[] requestToken = new int[1];
-        requestToken[0] = ConnectionsManager.getInstance(currentAccount).sendRequest(finalRequest, (response, error) -> {
+        final int requestToken = ConnectionsManager.getInstance(currentAccount).sendRequest(finalRequest, (response, error) -> {
             if (currentOperationGuid != operationGuid) {
                 return;
             }
+            final int reqToken = requestTokens.get(requestNumFinal);
+            requestTokens.delete(requestNumFinal);
+            AndroidUtilities.runOnUIThread(() -> uiRequestTokens.remove(Integer.valueOf(reqToken)));
             uploadRequestsPerConnection[requestConnectionNum]--;
             if (BuildVars.LOGS_ENABLED) {
-                FileLog.d("debug_uploading: " + " response reqId " + requestToken[0] + " time" + uploadingFilePath);
+                FileLog.d("debug_uploading: " + " response reqId " + reqToken + " time" + uploadingFilePath);
             }
             int networkType = response != null ? response.networkType : ApplicationLoader.getCurrentNetworkType();
             if (currentType == ConnectionsManager.FileTypeAudio) {
@@ -598,17 +673,15 @@ public class FileUploadOperation {
             } else if (currentType == ConnectionsManager.FileTypePhoto) {
                 StatsController.getInstance(currentAccount).incrementSentBytesCount(networkType, StatsController.TYPE_PHOTOS, requestSize);
             } else if (currentType == ConnectionsManager.FileTypeFile) {
-                if (uploadingFilePath != null && (uploadingFilePath.toLowerCase().endsWith("mp3") || uploadingFilePath.toLowerCase().endsWith("m4a"))) {
+                if (isMusicFile) {
                     StatsController.getInstance(currentAccount).incrementSentBytesCount(networkType, StatsController.TYPE_MUSIC, requestSize);
                 } else {
                     StatsController.getInstance(currentAccount).incrementSentBytesCount(networkType, StatsController.TYPE_FILES, requestSize);
                 }
             }
-            if (currentRequestIv != null) {
+            if (currentRequestIv != null && freeRequestIvs != null) {
                 freeRequestIvs.add(currentRequestIv);
             }
-            requestTokens.delete(requestNumFinal);
-            AndroidUtilities.runOnUIThread(() -> uiRequestTokens.remove((Integer) requestToken[0]));
             if (response instanceof TLRPC.TL_boolTrue) {
                 if (state != 1) {
                     return;
@@ -658,7 +731,7 @@ public class FileUploadOperation {
                     } else if (currentType == ConnectionsManager.FileTypePhoto) {
                         StatsController.getInstance(currentAccount).incrementSentItemsCount(ApplicationLoader.getCurrentNetworkType(), StatsController.TYPE_PHOTOS, 1);
                     } else if (currentType == ConnectionsManager.FileTypeFile) {
-                        if (uploadingFilePath != null && (uploadingFilePath.toLowerCase().endsWith("mp3") || uploadingFilePath.toLowerCase().endsWith("m4a"))) {
+                        if (isMusicFile) {
                             StatsController.getInstance(currentAccount).incrementSentItemsCount(ApplicationLoader.getCurrentNetworkType(), StatsController.TYPE_MUSIC, 1);
                         } else {
                             StatsController.getInstance(currentAccount).incrementSentItemsCount(ApplicationLoader.getCurrentNetworkType(), StatsController.TYPE_FILES, 1);
@@ -678,21 +751,24 @@ public class FileUploadOperation {
                                 offsetToSave = result.bytesOffset;
                                 ivToSave = result.iv;
                                 cachedResults.remove(lastSavedPartNum);
+                                freeCachedResults.add(result);
                                 lastSavedPartNum++;
                             }
                             if (isBigFile && offsetToSave % (1024 * 1024) == 0 || !isBigFile && saveInfoTimes == 0) {
                                 SharedPreferences.Editor editor = preferences.edit();
-                                editor.putLong(fileKey + "_uploaded", offsetToSave);
+                                editor.putLong(fileKeyUploaded, offsetToSave);
                                 if (isEncrypted) {
-                                    editor.putString(fileKey + "_ivc", Utilities.bytesToHex(ivToSave));
+                                    editor.putString(fileKeyIvc, Utilities.bytesToHex(ivToSave));
                                 }
-                                editor.commit();
+                                editor.apply();
                             }
                         } else {
-                            UploadCachedResult result = new UploadCachedResult();
+                            UploadCachedResult result = freeCachedResults.isEmpty() ? new UploadCachedResult() : freeCachedResults.remove(freeCachedResults.size() - 1);
                             result.bytesOffset = currentRequestBytesOffset;
                             if (currentRequestIv != null) {
-                                result.iv = new byte[32];
+                                if (result.iv == null) {
+                                    result.iv = new byte[32];
+                                }
                                 System.arraycopy(currentRequestIv, 0, result.iv, 0, 32);
                             }
                             cachedResults.put(currentRequestPartNum, result);
@@ -702,17 +778,15 @@ public class FileUploadOperation {
                     startUploadRequests();
                 }
             } else {
-                state = 4;
-                delegate.didFailedUploadingFile(FileUploadOperation.this);
-                cleanup();
+                onFail();
             }
         }, null, () -> Utilities.stageQueue.postRunnable(() -> {
             startUploadRequests();
         }), forceSmallFile ? ConnectionsManager.RequestFlagCanCompress : 0, ConnectionsManager.DEFAULT_DATACENTER_ID, connectionType, true);
         if (BuildVars.LOGS_ENABLED) {
-            FileLog.d("debug_uploading: " + " send reqId " + requestToken[0] + " " + uploadingFilePath + " file_part=" + currentRequestPartNum + " isBig=" + isBigFile + " file_id=" + currentFileId);
+            FileLog.d("debug_uploading: " + " send reqId " + requestToken + " " + uploadingFilePath + " file_part=" + currentRequestPartNum + " isBig=" + isBigFile + " file_id=" + currentFileId);
         }
-        requestTokens.put(requestNumFinal, requestToken[0]);
-        AndroidUtilities.runOnUIThread(() -> uiRequestTokens.add(requestToken[0]));
+        requestTokens.put(requestNumFinal, requestToken);
+        AndroidUtilities.runOnUIThread(() -> uiRequestTokens.add(requestToken));
     }
 }
