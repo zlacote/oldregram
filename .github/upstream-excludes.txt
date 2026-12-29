@@ -27,6 +27,7 @@
 /TMessagesProj/src/main/java/com/exteragram/messenger/camera/CameraXView.java
 /TMessagesProj/src/main/java/com/exteragram/messenger/preferences/MainPreferencesActivity.java
 /TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/DoubleTapCell.java
+/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/components/FoldersPreviewCell.java
 /TMessagesProj/src/main/java/com/exteragram/messenger/preferences/updater/UpdaterBottomSheet2.java
 /TMessagesProj/src/main/java/com/exteragram/messenger/utils/ChatUtils.java
 /TMessagesProj/src/main/java/com/exteragram/messenger/utils/LocaleUtils.java
@@ -230,6 +231,9 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiPackButton.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiPacksAlert.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiView.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/ExteraChatEditAvatarViews.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/ExteraChatEditEmojiFrameLayout.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/ExteraFabOutlineProvider.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/FillLastGridLayoutManager.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/FillLastLayoutHelper.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/FillLastLinearLayoutManager.java
@@ -294,6 +298,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SeekBarView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SeekbarTimestamps.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SendingFileDrawable.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/ShareAlert.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SharedLinkCellDelegateHelper.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ShutterButton.java
@@ -349,6 +354,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/DialogOrContactPickerActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/EditWidgetActivity.java
+/TMessagesProj/src/main/java/org/telegram/ui/ExteraChatEditFragmentArgs.java
 /TMessagesProj/src/main/java/org/telegram/ui/ExternalActionActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/FeaturedStickersActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/FeedWidgetConfigActivity.java

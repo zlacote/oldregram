@@ -186,7 +186,6 @@ public class LPhotoPaintView extends SizeNotifierFrameLayoutPhoto implements IPh
     private Paint colorSwatchPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Paint colorSwatchOutlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Swatch colorSwatch = new Swatch(Color.WHITE, 1f, 0.016773745f);
-    private boolean fillShapes = false;
 
     private boolean isColorListShown;
     private SpringAnimation toolsTransformAnimation;
@@ -1920,6 +1919,21 @@ public class LPhotoPaintView extends SizeNotifierFrameLayoutPhoto implements IPh
         invalidate();
     }
 
+    private static ArrayList<TLRPC.InputDocument> addInputDocument(ArrayList<TLRPC.InputDocument> result, TLRPC.Document document) {
+        if (result == null) {
+            result = new ArrayList<>();
+        }
+        TLRPC.TL_inputDocument inputDocument = new TLRPC.TL_inputDocument();
+        inputDocument.id = document.id;
+        inputDocument.access_hash = document.access_hash;
+        inputDocument.file_reference = document.file_reference;
+        if (inputDocument.file_reference == null) {
+            inputDocument.file_reference = new byte[0];
+        }
+        result.add(inputDocument);
+        return result;
+    }
+
     @Override
     public List<TLRPC.InputDocument> getMasks() {
         ArrayList<TLRPC.InputDocument> result = null;
@@ -1927,18 +1941,7 @@ public class LPhotoPaintView extends SizeNotifierFrameLayoutPhoto implements IPh
         for (int a = 0; a < count; a++) {
             View child = entitiesView.getChildAt(a);
             if (child instanceof StickerView) {
-                TLRPC.Document document = ((StickerView) child).getSticker();
-                if (result == null) {
-                    result = new ArrayList<>();
-                }
-                TLRPC.TL_inputDocument inputDocument = new TLRPC.TL_inputDocument();
-                inputDocument.id = document.id;
-                inputDocument.access_hash = document.access_hash;
-                inputDocument.file_reference = document.file_reference;
-                if (inputDocument.file_reference == null) {
-                    inputDocument.file_reference = new byte[0];
-                }
-                result.add(inputDocument);
+                result = addInputDocument(result, ((StickerView) child).getSticker());
             } else if (child instanceof TextPaintView) {
                 TextPaintView textPaintView = (TextPaintView) child;
                 CharSequence text = textPaintView.getText();
@@ -1956,17 +1959,7 @@ public class LPhotoPaintView extends SizeNotifierFrameLayoutPhoto implements IPh
                                 }
 
                                 if (document != null) {
-                                    if (result == null) {
-                                        result = new ArrayList<>();
-                                    }
-                                    TLRPC.TL_inputDocument inputDocument = new TLRPC.TL_inputDocument();
-                                    inputDocument.id = document.id;
-                                    inputDocument.access_hash = document.access_hash;
-                                    inputDocument.file_reference = document.file_reference;
-                                    if (inputDocument.file_reference == null) {
-                                        inputDocument.file_reference = new byte[0];
-                                    }
-                                    result.add(inputDocument);
+                                    result = addInputDocument(result, document);
                                 }
                             }
                         }

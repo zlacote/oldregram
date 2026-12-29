@@ -13,12 +13,10 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.StateListAnimator;
-import android.annotation.SuppressLint;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Canvas;
-import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
@@ -31,7 +29,6 @@ import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -63,7 +60,7 @@ import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.AutoDeletePopupWrapper;
 import org.telegram.ui.Components.AvatarDrawable;
-import org.telegram.ui.Components.BackupImageView;
+import org.telegram.ui.Components.ExteraChatEditAvatarViews;
 import org.telegram.ui.Components.CombinedDrawable;
 import org.telegram.ui.Components.ContextProgressView;
 import org.telegram.ui.Components.EditTextEmoji;
@@ -75,7 +72,8 @@ import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.RLottieImageView;
 import org.telegram.ui.Components.RadialProgressView;
 import org.telegram.ui.Components.RecyclerListView;
-import org.telegram.ui.Components.SizeNotifierFrameLayout;
+import org.telegram.ui.Components.ExteraChatEditEmojiFrameLayout;
+import org.telegram.ui.Components.ExteraFabOutlineProvider;
 import org.telegram.ui.Components.VerticalPositionAutoAnimator;
 
 import java.util.ArrayList;
@@ -90,7 +88,7 @@ public class GroupCreateFinalActivity extends BaseChatEditActivity {
     private GroupCreateAdapter adapter;
     private RecyclerListView listView;
     private EditTextEmoji editText;
-    private BackupImageView avatarImage;
+    private ExteraChatEditAvatarViews.ImageView avatarImage;
     private View avatarOverlay;
     private RLottieImageView avatarEditor;
     private ContextProgressView progressView;
@@ -126,7 +124,6 @@ public class GroupCreateFinalActivity extends BaseChatEditActivity {
     private int reqId;
     private int ttlPeriod;
 
-    private final static int done_button = 1;
     private FillLastLinearLayoutManager linearLayoutManager;
 
     public interface GroupCreateFinalActivityDelegate {
@@ -268,125 +265,7 @@ public class GroupCreateFinalActivity extends BaseChatEditActivity {
             }
         });
 
-        SizeNotifierFrameLayout sizeNotifierFrameLayout = new SizeNotifierFrameLayout(context) {
-
-            private boolean ignoreLayout;
-
-            @Override
-            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                int widthSize = MeasureSpec.getSize(widthMeasureSpec);
-                int heightSize = MeasureSpec.getSize(heightMeasureSpec);
-
-                setMeasuredDimension(widthSize, heightSize);
-                heightSize -= getPaddingTop();
-
-                measureChildWithMargins(actionBar, widthMeasureSpec, 0, heightMeasureSpec, 0);
-
-                int keyboardSize = measureKeyboardHeight();
-                if (keyboardSize > AndroidUtilities.dp(20) && !editText.isPopupShowing()) {
-                    ignoreLayout = true;
-                    editText.hideEmojiView();
-                    ignoreLayout = false;
-                }
-
-                int childCount = getChildCount();
-                for (int i = 0; i < childCount; i++) {
-                    View child = getChildAt(i);
-                    if (child == null || child.getVisibility() == GONE || child == actionBar) {
-                        continue;
-                    }
-                    if (editText != null && editText.isPopupView(child)) {
-                        if (AndroidUtilities.isInMultiwindow || AndroidUtilities.isTablet()) {
-                            if (AndroidUtilities.isTablet()) {
-                                child.measure(MeasureSpec.makeMeasureSpec(widthSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(Math.min(AndroidUtilities.dp(AndroidUtilities.isTablet() ? 200 : 320), heightSize - AndroidUtilities.statusBarHeight + getPaddingTop()), MeasureSpec.EXACTLY));
-                            } else {
-                                child.measure(MeasureSpec.makeMeasureSpec(widthSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(heightSize - AndroidUtilities.statusBarHeight + getPaddingTop(), MeasureSpec.EXACTLY));
-                            }
-                        } else {
-                            child.measure(MeasureSpec.makeMeasureSpec(widthSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(child.getLayoutParams().height, MeasureSpec.EXACTLY));
-                        }
-                    } else {
-                        measureChildWithMargins(child, widthMeasureSpec, 0, heightMeasureSpec, 0);
-                    }
-                }
-            }
-
-            @Override
-            protected void onLayout(boolean changed, int l, int t, int r, int b) {
-                final int count = getChildCount();
-
-                int keyboardSize = measureKeyboardHeight();
-                int paddingBottom = keyboardSize <= AndroidUtilities.dp(20) && !AndroidUtilities.isInMultiwindow && !AndroidUtilities.isTablet() ? editText.getEmojiPadding() : 0;
-                setBottomClip(paddingBottom);
-
-                for (int i = 0; i < count; i++) {
-                    final View child = getChildAt(i);
-                    if (child.getVisibility() == GONE) {
-                        continue;
-                    }
-                    final LayoutParams lp = (LayoutParams) child.getLayoutParams();
-
-                    final int width = child.getMeasuredWidth();
-                    final int height = child.getMeasuredHeight();
-
-                    int childLeft;
-                    int childTop;
-
-                    int gravity = lp.gravity;
-                    if (gravity == -1) {
-                        gravity = Gravity.TOP | Gravity.LEFT;
-                    }
-
-                    final int absoluteGravity = gravity & Gravity.HORIZONTAL_GRAVITY_MASK;
-                    final int verticalGravity = gravity & Gravity.VERTICAL_GRAVITY_MASK;
-
-                    switch (absoluteGravity & Gravity.HORIZONTAL_GRAVITY_MASK) {
-                        case Gravity.CENTER_HORIZONTAL:
-                            childLeft = (r - l - width) / 2 + lp.leftMargin - lp.rightMargin;
-                            break;
-                        case Gravity.RIGHT:
-                            childLeft = r - width - lp.rightMargin;
-                            break;
-                        case Gravity.LEFT:
-                        default:
-                            childLeft = lp.leftMargin;
-                    }
-
-                    switch (verticalGravity) {
-                        case Gravity.TOP:
-                            childTop = lp.topMargin + getPaddingTop();
-                            break;
-                        case Gravity.CENTER_VERTICAL:
-                            childTop = ((b - paddingBottom) - t - height) / 2 + lp.topMargin - lp.bottomMargin;
-                            break;
-                        case Gravity.BOTTOM:
-                            childTop = ((b - paddingBottom) - t) - height - lp.bottomMargin;
-                            break;
-                        default:
-                            childTop = lp.topMargin;
-                    }
-
-                    if (editText != null && editText.isPopupView(child)) {
-                        if (AndroidUtilities.isTablet()) {
-                            childTop = getMeasuredHeight() - child.getMeasuredHeight();
-                        } else {
-                            childTop = getMeasuredHeight() + keyboardSize - child.getMeasuredHeight();
-                        }
-                    }
-                    child.layout(childLeft, childTop, childLeft + width, childTop + height);
-                }
-
-                notifyHeightChanged();
-            }
-
-            @Override
-            public void requestLayout() {
-                if (ignoreLayout) {
-                    return;
-                }
-                super.requestLayout();
-            }
-        };
+        ExteraChatEditEmojiFrameLayout sizeNotifierFrameLayout = new ExteraChatEditEmojiFrameLayout(context, actionBar, true);
         fragmentView = sizeNotifierFrameLayout;
         fragmentView.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         fragmentView.setOnTouchListener((v, event) -> true);
@@ -411,23 +290,7 @@ public class GroupCreateFinalActivity extends BaseChatEditActivity {
         editTextContainer = new FrameLayout(context);
         linearLayout.addView(editTextContainer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-        avatarImage = new BackupImageView(context) {
-            @Override
-            public void invalidate() {
-                if (avatarOverlay != null) {
-                    avatarOverlay.invalidate();
-                }
-                super.invalidate();
-            }
-
-            @Override
-            public void invalidate(int l, int t, int r, int b) {
-                if (avatarOverlay != null) {
-                    avatarOverlay.invalidate();
-                }
-                super.invalidate(l, t, r, b);
-            }
-        };
+        avatarImage = new ExteraChatEditAvatarViews.ImageView(context);
         avatarImage.setRoundRadius(ExteraConfig.getAvatarCorners(chatType == ChatObject.CHAT_TYPE_FORUM ? 56 * 0.65f : 56));
         avatarDrawable.setInfo(5, null, null);
         avatarImage.setImageDrawable(avatarDrawable);
@@ -437,15 +300,9 @@ public class GroupCreateFinalActivity extends BaseChatEditActivity {
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setColor(0x55000000);
 
-        avatarOverlay = new View(context) {
-            @Override
-            protected void onDraw(Canvas canvas) {
-                if (avatarImage != null && avatarProgressView.getVisibility() == VISIBLE && avatarImage.getImageReceiver().hasNotThumb()) {
-                    paint.setAlpha((int) (0x55 * avatarImage.getImageReceiver().getCurrentAlpha() * avatarProgressView.getAlpha()));
-                    canvas.drawRoundRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), ExteraConfig.getAvatarCorners(getMeasuredWidth(), true), ExteraConfig.getAvatarCorners(getMeasuredWidth(), true), paint);
-                }
-            }
-        };
+        ExteraChatEditAvatarViews.OverlayView avatarOverlayView = new ExteraChatEditAvatarViews.OverlayView(context, avatarImage, paint);
+        avatarOverlay = avatarOverlayView;
+        avatarImage.setOverlayView(avatarOverlay);
         editTextContainer.addView(avatarOverlay, LayoutHelper.createFrame(56, 56, Gravity.TOP | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), LocaleController.isRTL ? 0 : 24, 20, LocaleController.isRTL ? 24 : 0, 12));
         avatarOverlay.setOnClickListener(view -> {
             imageUpdater.openMenu(avatar != null, () -> {
@@ -502,6 +359,7 @@ public class GroupCreateFinalActivity extends BaseChatEditActivity {
                 avatarOverlay.invalidate();
             }
         };
+        avatarOverlayView.setProgressView(avatarProgressView);
         avatarProgressView.setSize(AndroidUtilities.dp(30));
         avatarProgressView.setProgressColor(0xffffffff);
         avatarProgressView.setNoProgress(false);
@@ -511,6 +369,7 @@ public class GroupCreateFinalActivity extends BaseChatEditActivity {
         showAvatarProgress(false, false);
 
         editText = new EditTextEmoji(context, sizeNotifierFrameLayout, this, EditTextEmoji.STYLE_FRAGMENT, false);
+        sizeNotifierFrameLayout.setEditText(editText);
         editText.setHint(chatType == ChatObject.CHAT_TYPE_CHAT || chatType == ChatObject.CHAT_TYPE_MEGAGROUP || chatType == ChatObject.CHAT_TYPE_FORUM ? LocaleController.getString("EnterGroupNamePlaceholder", R.string.EnterGroupNamePlaceholder) : LocaleController.getString("EnterListName", R.string.EnterListName));
         if (nameToSet != null) {
             editText.setText(nameToSet);
@@ -595,17 +454,7 @@ public class GroupCreateFinalActivity extends BaseChatEditActivity {
         animator.addState(new int[]{android.R.attr.state_pressed}, ObjectAnimator.ofFloat(floatingButtonIcon, "translationZ", AndroidUtilities.dp(2), AndroidUtilities.dp(4)).setDuration(200));
         animator.addState(new int[]{}, ObjectAnimator.ofFloat(floatingButtonIcon, "translationZ", AndroidUtilities.dp(4), AndroidUtilities.dp(2)).setDuration(200));
         floatingButtonContainer.setStateListAnimator(animator);
-        floatingButtonContainer.setOutlineProvider(new ViewOutlineProvider() {
-            @SuppressLint("NewApi")
-            @Override
-            public void getOutline(View view, Outline outline) {
-                if (ExteraConfig.squareFab) {
-                    outline.setRoundRect(0, 0, AndroidUtilities.dp(56), AndroidUtilities.dp(56), AndroidUtilities.dp(16));
-                } else {
-                    outline.setOval(0, 0, AndroidUtilities.dp(56), AndroidUtilities.dp(56));
-                }
-            }
-        });
+        floatingButtonContainer.setOutlineProvider(new ExteraFabOutlineProvider());
         VerticalPositionAutoAnimator.attach(floatingButtonContainer);
         sizeNotifierFrameLayout.addView(floatingButtonContainer, LayoutHelper.createFrame(56, 56, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.BOTTOM, LocaleController.isRTL ? 14 : 0, 0, LocaleController.isRTL ? 0 : 14, 14));
         floatingButtonContainer.setOnClickListener(view -> {
@@ -684,22 +533,12 @@ public class GroupCreateFinalActivity extends BaseChatEditActivity {
 
     @Override
     public void saveSelfArgs(Bundle args) {
-        if (imageUpdater != null && imageUpdater.currentPicturePath != null) {
-            args.putString("path", imageUpdater.currentPicturePath);
-        }
-        if (editText != null) {
-            String text = editText.getText().toString();
-            if (text.length() != 0) {
-                args.putString("nameTextView", text);
-            }
-        }
+        ExteraChatEditFragmentArgs.saveSelfArgs(args, imageUpdater, editText);
     }
 
     @Override
     public void restoreSelfArgs(Bundle args) {
-        if (imageUpdater != null) {
-            imageUpdater.currentPicturePath = args.getString("path");
-        }
+        ExteraChatEditFragmentArgs.restoreImagePath(args, imageUpdater);
         String text = args.getString("nameTextView");
         if (text != null) {
             if (editText != null) {

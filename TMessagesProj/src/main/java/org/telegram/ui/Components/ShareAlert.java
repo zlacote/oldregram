@@ -18,7 +18,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
-import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
@@ -39,7 +38,6 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.DecelerateInterpolator;
@@ -209,7 +207,6 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         private SimpleTextView leftTab;
         private View slidingView;
         private int currentTab;
-        private float tabSwitchProgress;
         private AnimatorSet animator;
         private LinearGradient linearGradient;
         private Paint paint;
@@ -328,7 +325,6 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         private ImageView clearSearchImageView;
         private CloseProgressDrawable2 progressDrawable;
         private EditTextBoldCursor searchEditText;
-        private View backgroundView;
 
         public SearchField(Context context) {
             super(context);
@@ -988,15 +984,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                 return 1;
             }
         });
-        topicsGridView.setOnScrollListener(new RecyclerView.OnScrollListener() {
-            @Override
-            public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
-                if (dy != 0) {
-                    updateLayout();
-                    previousScrollOffsetY = scrollOffsetY;
-                }
-            }
-        });
+        topicsGridView.setOnScrollListener(shareGridScrollListener);
         topicsGridView.setAdapter(shareTopicsAdapter = new ShareTopicsAdapter(context));
         topicsGridView.setGlowColor(getThemedColor(darkTheme ? Theme.key_voipgroup_inviteMembersBackground : Theme.key_dialogScrollGlow));
         topicsGridView.setVerticalScrollBarEnabled(false);
@@ -1005,20 +993,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         topicsGridView.setSelectorDrawableColor(0);
         topicsGridView.setPadding(0, 0, 0, AndroidUtilities.dp(48));
         topicsGridView.setClipToPadding(false);
-        topicsGridView.addItemDecoration(new RecyclerView.ItemDecoration() {
-            @Override
-            public void getItemOffsets(@NonNull android.graphics.Rect outRect, @NonNull View view, @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
-                RecyclerListView.Holder holder = (RecyclerListView.Holder) parent.getChildViewHolder(view);
-                if (holder != null) {
-                    int pos = holder.getAdapterPosition();
-                    outRect.left = pos % 4 == 0 ? 0 : AndroidUtilities.dp(4);
-                    outRect.right = pos % 4 == 3 ? 0 : AndroidUtilities.dp(4);
-                } else {
-                    outRect.left = AndroidUtilities.dp(4);
-                    outRect.right = AndroidUtilities.dp(4);
-                }
-            }
-        });
+        topicsGridView.addItemDecoration(shareGridItemDecoration);
         topicsGridView.setOnItemClickListener((view, position) -> {
             TLRPC.TL_forumTopic topic = shareTopicsAdapter.getItem(position);
             if (topic == null || selectedTopicDialog == null) {
@@ -1060,25 +1035,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         topicsGridView.setVisibility(View.GONE);
         containerView.addView(topicsGridView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
 
-        gridView = new RecyclerListView(context, resourcesProvider) {
-
-            @Override
-            protected boolean allowSelectChildAtPosition(float x, float y) {
-                return y >= AndroidUtilities.dp(darkTheme && linkToCopy[1] != null ? 111 : 58) + AndroidUtilities.statusBarHeight;
-            }
-
-            @Override
-            public void draw(Canvas canvas) {
-                if (topicsGridView.getVisibility() != View.GONE) {
-                    canvas.save();
-                    canvas.clipRect(0, scrollOffsetY + AndroidUtilities.dp(darkTheme && linkToCopy[1] != null ? 111 : 58), getWidth(), getHeight());
-                }
-                super.draw(canvas);
-                if (topicsGridView.getVisibility() != View.GONE) {
-                    canvas.restore();
-                }
-            }
-        };
+        gridView = new ShareRecyclerGridView(context, resourcesProvider);
         gridView.setSelectorDrawableColor(0);
         gridView.setPadding(0, 0, 0, AndroidUtilities.dp(48));
         gridView.setClipToPadding(false);
@@ -1095,20 +1052,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         gridView.setHorizontalScrollBarEnabled(false);
         gridView.setVerticalScrollBarEnabled(false);
         gridView.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        gridView.addItemDecoration(new RecyclerView.ItemDecoration() {
-            @Override
-            public void getItemOffsets(android.graphics.Rect outRect, View view, RecyclerView parent, RecyclerView.State state) {
-                RecyclerListView.Holder holder = (RecyclerListView.Holder) parent.getChildViewHolder(view);
-                if (holder != null) {
-                    int pos = holder.getAdapterPosition();
-                    outRect.left = pos % 4 == 0 ? 0 : AndroidUtilities.dp(4);
-                    outRect.right = pos % 4 == 3 ? 0 : AndroidUtilities.dp(4);
-                } else {
-                    outRect.left = AndroidUtilities.dp(4);
-                    outRect.right = AndroidUtilities.dp(4);
-                }
-            }
-        });
+        gridView.addItemDecoration(shareGridItemDecoration);
         containerView.addView(gridView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT, 0, 0, 0, 0));
         gridView.setAdapter(listAdapter = new ShareDialogsAdapter(context));
         gridView.setGlowColor(getThemedColor(darkTheme ? Theme.key_voipgroup_inviteMembersBackground : Theme.key_dialogScrollGlow));
@@ -1122,35 +1066,9 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             }
             selectDialog((ShareDialogCell) view, dialog);
         });
-        gridView.setOnScrollListener(new RecyclerView.OnScrollListener() {
-            @Override
-            public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
-                if (dy != 0) {
-                    updateLayout();
-                    previousScrollOffsetY = scrollOffsetY;
-                }
-            }
-        });
+        gridView.setOnScrollListener(shareGridScrollListener);
 
-        searchGridView = new RecyclerListView(context, resourcesProvider) {
-
-            @Override
-            protected boolean allowSelectChildAtPosition(float x, float y) {
-                return y >= AndroidUtilities.dp(darkTheme && linkToCopy[1] != null ? 111 : 58) + AndroidUtilities.statusBarHeight;
-            }
-
-            @Override
-            public void draw(Canvas canvas) {
-                if (topicsGridView.getVisibility() != View.GONE) {
-                    canvas.save();
-                    canvas.clipRect(0, scrollOffsetY + AndroidUtilities.dp(darkTheme && linkToCopy[1] != null ? 111 : 58), getWidth(), getHeight());
-                }
-                super.draw(canvas);
-                if (topicsGridView.getVisibility() != View.GONE) {
-                    canvas.restore();
-                }
-            }
-        };
+        searchGridView = new ShareRecyclerGridView(context, resourcesProvider);
         searchGridView.setSelectorDrawableColor(0);
         searchGridView.setPadding(0, 0, 0, AndroidUtilities.dp(48));
         searchGridView.setClipToPadding(false);
@@ -1175,29 +1093,8 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         searchGridView.setItemAnimator(null);
         searchGridView.setHorizontalScrollBarEnabled(false);
         searchGridView.setVerticalScrollBarEnabled(false);
-        searchGridView.setOnScrollListener(new RecyclerView.OnScrollListener() {
-            @Override
-            public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
-                if (dy != 0) {
-                    updateLayout();
-                    previousScrollOffsetY = scrollOffsetY;
-                }
-            }
-        });
-        searchGridView.addItemDecoration(new RecyclerView.ItemDecoration() {
-            @Override
-            public void getItemOffsets(android.graphics.Rect outRect, View view, RecyclerView parent, RecyclerView.State state) {
-                RecyclerListView.Holder holder = (RecyclerListView.Holder) parent.getChildViewHolder(view);
-                if (holder != null) {
-                    int pos = holder.getAdapterPosition();
-                    outRect.left = pos % 4 == 0 ? 0 : AndroidUtilities.dp(4);
-                    outRect.right = pos % 4 == 3 ? 0 : AndroidUtilities.dp(4);
-                } else {
-                    outRect.left = AndroidUtilities.dp(4);
-                    outRect.right = AndroidUtilities.dp(4);
-                }
-            }
-        });
+        searchGridView.setOnScrollListener(shareGridScrollListener);
+        searchGridView.addItemDecoration(shareGridItemDecoration);
         searchGridView.setAdapter(searchAdapter);
         searchGridView.setGlowColor(getThemedColor(darkTheme ? Theme.key_voipgroup_inviteMembersBackground : Theme.key_dialogScrollGlow));
 
@@ -1400,23 +1297,13 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             @Override
             protected void showPopup(int show) {
                 super.showPopup(show);
-                if (darkTheme) {
-                    navBarColorKey = -1;
-                    AndroidUtilities.setNavigationBarColor(ShareAlert.this.getWindow(), ShareAlert.this.getThemedColor(Theme.key_windowBackgroundGray), true, color -> {
-                        ShareAlert.this.setOverlayNavBarColor(navBarColor = color);
-                    });
-                }
+                applyDarkCommentNavBarColor(Theme.key_windowBackgroundGray);
             }
 
             @Override
             public void hidePopup(boolean byBackButton) {
                 super.hidePopup(byBackButton);
-                if (darkTheme) {
-                    navBarColorKey = -1;
-                    AndroidUtilities.setNavigationBarColor(ShareAlert.this.getWindow(), ShareAlert.this.getThemedColor(Theme.key_voipgroup_inviteMembersBackground), true, color -> {
-                        ShareAlert.this.setOverlayNavBarColor(navBarColor = color);
-                    });
-                }
+                applyDarkCommentNavBarColor(Theme.key_voipgroup_inviteMembersBackground);
             }
         };
         if (darkTheme) {
@@ -1457,17 +1344,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         writeButton.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         writeButton.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_dialogFloatingIcon), PorterDuff.Mode.MULTIPLY));
         writeButton.setScaleType(ImageView.ScaleType.CENTER);
-        writeButton.setOutlineProvider(new ViewOutlineProvider() {
-            @SuppressLint("NewApi")
-            @Override
-            public void getOutline(View view, Outline outline) {
-                if (ExteraConfig.squareFab) {
-                    outline.setRoundRect(0, 0, AndroidUtilities.dp(56), AndroidUtilities.dp(56), AndroidUtilities.dp(16));
-                } else {
-                    outline.setOval(0, 0, AndroidUtilities.dp(56), AndroidUtilities.dp(56));
-                }
-            }
-        });
+        writeButton.setOutlineProvider(new ExteraFabOutlineProvider());
         writeButtonContainer.addView(writeButton, LayoutHelper.createFrame(56, 56, Gravity.LEFT | Gravity.TOP, 2, 0, 0, 0));
         writeButton.setOnClickListener(v -> sendInternal(true));
         writeButton.setOnLongClickListener(v -> onSendLongClick(writeButton));
@@ -1795,6 +1672,30 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
 
     private boolean showSendersName = true;
     private ActionBarPopupWindow sendPopupWindow;
+    private void attachSendPopupDismiss(final ActionBarPopupWindow.ActionBarPopupWindowLayout layout) {
+        layout.setOnTouchListener(new View.OnTouchListener() {
+            private final android.graphics.Rect popupRect = new android.graphics.Rect();
+
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    if (sendPopupWindow != null && sendPopupWindow.isShowing()) {
+                        v.getHitRect(popupRect);
+                        if (!popupRect.contains((int) event.getX(), (int) event.getY())) {
+                            sendPopupWindow.dismiss();
+                        }
+                    }
+                }
+                return false;
+            }
+        });
+        layout.setDispatchKeyEventListener(keyEvent -> {
+            if (keyEvent.getKeyCode() == KeyEvent.KEYCODE_BACK && keyEvent.getRepeatCount() == 0 && sendPopupWindow != null && sendPopupWindow.isShowing()) {
+                sendPopupWindow.dismiss();
+            }
+        });
+    }
+
     private boolean onSendLongClick(View view) {
         if (parentActivity == null) {
             return false;
@@ -1807,27 +1708,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                 sendPopupLayout1.setBackgroundColor(getThemedColor(Theme.key_voipgroup_inviteMembersBackground));
             }
             sendPopupLayout1.setAnimationEnabled(false);
-            sendPopupLayout1.setOnTouchListener(new View.OnTouchListener() {
-                private android.graphics.Rect popupRect = new android.graphics.Rect();
-
-                @Override
-                public boolean onTouch(View v, MotionEvent event) {
-                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                        if (sendPopupWindow != null && sendPopupWindow.isShowing()) {
-                            v.getHitRect(popupRect);
-                            if (!popupRect.contains((int) event.getX(), (int) event.getY())) {
-                                sendPopupWindow.dismiss();
-                            }
-                        }
-                    }
-                    return false;
-                }
-            });
-            sendPopupLayout1.setDispatchKeyEventListener(keyEvent -> {
-                if (keyEvent.getKeyCode() == KeyEvent.KEYCODE_BACK && keyEvent.getRepeatCount() == 0 && sendPopupWindow != null && sendPopupWindow.isShowing()) {
-                    sendPopupWindow.dismiss();
-                }
-            });
+            attachSendPopupDismiss(sendPopupLayout1);
             sendPopupLayout1.setShownFromBottom(false);
 
             ActionBarMenuSubItem showSendersNameView = new ActionBarMenuSubItem(getContext(), true, true, false, resourcesProvider);
@@ -1863,27 +1744,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             sendPopupLayout2.setBackgroundColor(Theme.getColor(Theme.key_voipgroup_inviteMembersBackground));
         }
         sendPopupLayout2.setAnimationEnabled(false);
-        sendPopupLayout2.setOnTouchListener(new View.OnTouchListener() {
-            private android.graphics.Rect popupRect = new android.graphics.Rect();
-
-            @Override
-            public boolean onTouch(View v, MotionEvent event) {
-                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    if (sendPopupWindow != null && sendPopupWindow.isShowing()) {
-                        v.getHitRect(popupRect);
-                        if (!popupRect.contains((int) event.getX(), (int) event.getY())) {
-                            sendPopupWindow.dismiss();
-                        }
-                    }
-                }
-                return false;
-            }
-        });
-        sendPopupLayout2.setDispatchKeyEventListener(keyEvent -> {
-            if (keyEvent.getKeyCode() == KeyEvent.KEYCODE_BACK && keyEvent.getRepeatCount() == 0 && sendPopupWindow != null && sendPopupWindow.isShowing()) {
-                sendPopupWindow.dismiss();
-            }
-        });
+        attachSendPopupDismiss(sendPopupLayout2);
         sendPopupLayout2.setShownFromBottom(false);
 
         if (commentTextView.getText() != null && commentTextView.getText().toString().trim().length() != 0) {
@@ -2034,10 +1895,6 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
 
     }
 
-    protected boolean doSend(LongSparseArray<TLRPC.Dialog> dids, TLRPC.TL_forumTopic topic) {
-        return false;
-    }
-
     private int getCurrentTop() {
         if (gridView.getChildCount() != 0) {
             View child = gridView.getChildAt(0);
@@ -2092,6 +1949,31 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
     protected boolean canDismissWithSwipe() {
         return false;
     }
+
+    private final RecyclerView.ItemDecoration shareGridItemDecoration = new RecyclerView.ItemDecoration() {
+        @Override
+        public void getItemOffsets(android.graphics.Rect outRect, View view, RecyclerView parent, RecyclerView.State state) {
+            RecyclerListView.Holder holder = (RecyclerListView.Holder) parent.getChildViewHolder(view);
+            if (holder != null) {
+                int pos = holder.getAdapterPosition();
+                outRect.left = pos % 4 == 0 ? 0 : AndroidUtilities.dp(4);
+                outRect.right = pos % 4 == 3 ? 0 : AndroidUtilities.dp(4);
+            } else {
+                outRect.left = AndroidUtilities.dp(4);
+                outRect.right = AndroidUtilities.dp(4);
+            }
+        }
+    };
+
+    private final RecyclerView.OnScrollListener shareGridScrollListener = new RecyclerView.OnScrollListener() {
+        @Override
+        public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
+            if (dy != 0) {
+                updateLayout();
+                previousScrollOffsetY = scrollOffsetY;
+            }
+        }
+    };
 
     int lastOffset = Integer.MAX_VALUE;
 
@@ -2161,6 +2043,15 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             frameLayout.setTranslationY(scrollOffsetY + currentPanTranslationY);
             searchEmptyView.setTranslationY(scrollOffsetY + currentPanTranslationY);
             containerView.invalidate();
+        }
+    }
+
+    private void applyDarkCommentNavBarColor(int colorKey) {
+        if (darkTheme) {
+            navBarColorKey = -1;
+            AndroidUtilities.setNavigationBarColor(getWindow(), getThemedColor(colorKey), true, color -> {
+                setOverlayNavBarColor(navBarColor = color);
+            });
         }
     }
 
@@ -2316,10 +2207,44 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.dialogsNeedReload);
     }
 
+    private class ShareRecyclerGridView extends RecyclerListView {
+        public ShareRecyclerGridView(Context context, Theme.ResourcesProvider resourcesProvider) {
+            super(context, resourcesProvider);
+        }
+
+        @Override
+        protected boolean allowSelectChildAtPosition(float x, float y) {
+            return y >= AndroidUtilities.dp(darkTheme && linkToCopy[1] != null ? 111 : 58) + AndroidUtilities.statusBarHeight;
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            if (topicsGridView.getVisibility() != View.GONE) {
+                canvas.save();
+                canvas.clipRect(0, scrollOffsetY + AndroidUtilities.dp(darkTheme && linkToCopy[1] != null ? 111 : 58), getWidth(), getHeight());
+            }
+            super.draw(canvas);
+            if (topicsGridView.getVisibility() != View.GONE) {
+                canvas.restore();
+            }
+        }
+    }
+
+    private RecyclerView.ViewHolder createShareDialogHolder(Context context, int viewType) {
+        View view;
+        if (viewType == 0) {
+            view = new ShareDialogCell(context, darkTheme ? ShareDialogCell.TYPE_CALL : ShareDialogCell.TYPE_SHARE, resourcesProvider);
+            view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(100)));
+        } else {
+            view = new View(context);
+            view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(darkTheme && linkToCopy[1] != null ? 109 : 56)));
+        }
+        return new RecyclerListView.Holder(view);
+    }
+
     private class ShareDialogsAdapter extends RecyclerListView.SelectionAdapter {
 
         private Context context;
-        private int currentCount;
         private ArrayList<TLRPC.Dialog> dialogs = new ArrayList<>();
         private LongSparseArray<TLRPC.Dialog> dialogsMap = new LongSparseArray<>();
 
@@ -2413,21 +2338,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
 
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-            View view;
-            switch (viewType) {
-                case 0: {
-                    view = new ShareDialogCell(context, darkTheme ? ShareDialogCell.TYPE_CALL : ShareDialogCell.TYPE_SHARE, resourcesProvider);
-                    view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(100)));
-                    break;
-                }
-                case 1:
-                default: {
-                    view = new View(context);
-                    view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(darkTheme && linkToCopy[1] != null ? 109 : 56)));
-                    break;
-                }
-            }
-            return new RecyclerListView.Holder(view);
+            return createShareDialogHolder(context, viewType);
         }
 
         @Override
@@ -2525,8 +2436,6 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         private Runnable searchRunnable;
         private Runnable searchRunnable2;
         private String lastSearchText;
-        private int reqId;
-        private int lastReqId;
         private int lastSearchId;
 
         private int lastGlobalSearchId;
@@ -2934,19 +2843,13 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
 
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-            View view;
+            if (viewType == 0 || viewType == 1) {
+                return createShareDialogHolder(context, viewType);
+            }
+            View view = null;
             switch (viewType) {
-                case 0: {
-                    view = new ShareDialogCell(context, darkTheme ? ShareDialogCell.TYPE_CALL : ShareDialogCell.TYPE_SHARE, resourcesProvider);
-                    view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(100)));
-                    break;
-                }
                 default:
-                case 1: {
-                    view = new View(context);
-                    view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(darkTheme && linkToCopy[1] != null ? 109 : 56)));
-                    break;
-                }
+                    return createShareDialogHolder(context, 1);
                 case 2: {
                     RecyclerListView horizontalListView = new RecyclerListView(context, resourcesProvider) {
                         @Override
@@ -3044,6 +2947,19 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             return new RecyclerListView.Holder(view);
         }
 
+        private CharSequence highlightFoundUserName(CharSequence name) {
+            String foundUserName = searchAdapterHelper.getLastFoundUsername();
+            if (!TextUtils.isEmpty(foundUserName)) {
+                int index;
+                if (name != null && (index = AndroidUtilities.indexOfIgnoreCase(name.toString(), foundUserName)) != -1) {
+                    SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder(name);
+                    spannableStringBuilder.setSpan(new ForegroundColorSpanThemable(Theme.key_windowBackgroundWhiteBlueText4, resourcesProvider), index, index + foundUserName.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    return spannableStringBuilder;
+                }
+            }
+            return name;
+        }
+
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             if (holder.getItemViewType() == 0) {
@@ -3072,15 +2988,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                                 name = ContactsController.formatName(user.first_name, user.last_name);
                             }
                         }
-                        String foundUserName = searchAdapterHelper.getLastFoundUsername();
-                        if (!TextUtils.isEmpty(foundUserName)) {
-                            int index;
-                            if (name != null && (index = AndroidUtilities.indexOfIgnoreCase(name.toString(), foundUserName)) != -1) {
-                                SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder(name);
-                                spannableStringBuilder.setSpan(new ForegroundColorSpanThemable(Theme.key_windowBackgroundWhiteBlueText4, resourcesProvider), index, index + foundUserName.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                                name = spannableStringBuilder;
-                            }
-                        }
+                        name = highlightFoundUserName(name);
 
                     }
                     cell.setDialog((int) id, selectedDialogs.indexOfKey(id) >= 0, name);
@@ -3104,15 +3012,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                         id = -chat.id;
                         name = chat.title;
                     }
-                    String foundUserName = searchAdapterHelper.getLastFoundUsername();
-                    if (!TextUtils.isEmpty(foundUserName)) {
-                        int index;
-                        if (name != null && (index = AndroidUtilities.indexOfIgnoreCase(name.toString(), foundUserName)) != -1) {
-                            SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder(name);
-                            spannableStringBuilder.setSpan(new ForegroundColorSpanThemable(Theme.key_windowBackgroundWhiteBlueText4, resourcesProvider), index, index + foundUserName.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                            name = spannableStringBuilder;
-                        }
-                    }
+                    name = highlightFoundUserName(name);
                 }
                 cell.setDialog(id, selectedDialogs.indexOfKey(id) >= 0, name);
             } else if (holder.getItemViewType() == 2) {

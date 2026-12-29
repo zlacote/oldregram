@@ -91,7 +91,6 @@ public class LocaleController {
 
     private String currentSystemLocale;
 
-    private HashMap<String, String> currencyValues;
     private HashMap<String, String> translitChars;
     private HashMap<String, String> ruTranslitChars;
 
@@ -122,7 +121,6 @@ public class LocaleController {
 
         public String getSaveString() {
             String langCode = baseLangCode == null ? "" : baseLangCode;
-            String pluralCode = TextUtils.isEmpty(pluralLangCode) ? shortName : pluralLangCode;
             return name + "|" + nameEnglish + "|" + shortName + "|" + pathToFile + "|" + version + "|" + langCode + "|" + pluralLangCode + "|" + (isRtl ? 1 : 0) + "|" + baseVersion + "|" + serverIndex;
         }
 
@@ -200,10 +198,6 @@ public class LocaleController {
 
         public boolean isLocal() {
             return !TextUtils.isEmpty(pathToFile) && !isRemote() && !isUnofficial();
-        }
-
-        public boolean isBuiltIn() {
-            return builtIn;
         }
 
         public String getLangCode() {
@@ -572,7 +566,7 @@ public class LocaleController {
         }
     }
 
-    private String getLocaleString(Locale locale) {
+    private static String formatLocaleCode(Locale locale, char countrySeparator) {
         if (locale == null) {
             return "en";
         }
@@ -585,7 +579,7 @@ public class LocaleController {
         StringBuilder result = new StringBuilder(11);
         result.append(languageCode);
         if (countryCode.length() > 0 || variantCode.length() > 0) {
-            result.append('_');
+            result.append(countrySeparator);
         }
         result.append(countryCode);
         if (variantCode.length() > 0) {
@@ -595,28 +589,12 @@ public class LocaleController {
         return result.toString();
     }
 
+    private String getLocaleString(Locale locale) {
+        return formatLocaleCode(locale, '_');
+    }
+
     public static String getSystemLocaleStringIso639() {
-        Locale locale = getInstance().getSystemDefaultLocale();
-        if (locale == null) {
-            return "en";
-        }
-        String languageCode = locale.getLanguage();
-        String countryCode = locale.getCountry();
-        String variantCode = locale.getVariant();
-        if (languageCode.length() == 0 && countryCode.length() == 0) {
-            return "en";
-        }
-        StringBuilder result = new StringBuilder(11);
-        result.append(languageCode);
-        if (countryCode.length() > 0 || variantCode.length() > 0) {
-            result.append('-');
-        }
-        result.append(countryCode);
-        if (variantCode.length() > 0) {
-            result.append('_');
-        }
-        result.append(variantCode);
-        return result.toString();
+        return formatLocaleCode(getInstance().getSystemDefaultLocale(), '-');
     }
 
     public static String getLocaleStringIso639() {
@@ -624,27 +602,20 @@ public class LocaleController {
         if (info != null) {
             return info.getLangCode();
         }
-        Locale locale = getInstance().currentLocale;
-        if (locale == null) {
-            return "en";
+        return formatLocaleCode(getInstance().currentLocale, '-');
+    }
+
+    private static String[] getLocaleArgs(LocaleInfo localeInfo) {
+        if (!TextUtils.isEmpty(localeInfo.pluralLangCode)) {
+            return localeInfo.pluralLangCode.split("_");
+        } else if (!TextUtils.isEmpty(localeInfo.baseLangCode)) {
+            return localeInfo.baseLangCode.split("_");
         }
-        String languageCode = locale.getLanguage();
-        String countryCode = locale.getCountry();
-        String variantCode = locale.getVariant();
-        if (languageCode.length() == 0 && countryCode.length() == 0) {
-            return "en";
-        }
-        StringBuilder result = new StringBuilder(11);
-        result.append(languageCode);
-        if (countryCode.length() > 0 || variantCode.length() > 0) {
-            result.append('-');
-        }
-        result.append(countryCode);
-        if (variantCode.length() > 0) {
-            result.append('_');
-        }
-        result.append(variantCode);
-        return result.toString();
+        return localeInfo.shortName.split("_");
+    }
+
+    private static Locale createLocaleFromArgs(String[] args) {
+        return args.length == 1 ? new Locale(args[0]) : new Locale(args[0], args[1]);
     }
 
     public static String getLocaleAlias(String code) {
@@ -962,20 +933,8 @@ public class LocaleController {
             }
         }
         try {
-            Locale newLocale;
-            String[] args;
-            if (!TextUtils.isEmpty(localeInfo.pluralLangCode)) {
-                args = localeInfo.pluralLangCode.split("_");
-            } else if (!TextUtils.isEmpty(localeInfo.baseLangCode)) {
-                args = localeInfo.baseLangCode.split("_");
-            } else {
-                args = localeInfo.shortName.split("_");
-            }
-            if (args.length == 1) {
-                newLocale = new Locale(args[0]);
-            } else {
-                newLocale = new Locale(args[0], args[1]);
-            }
+            String[] args = getLocaleArgs(localeInfo);
+            Locale newLocale = createLocaleFromArgs(args);
             if (override) {
                 languageOverride = localeInfo.shortName;
 
@@ -1530,7 +1489,15 @@ public class LocaleController {
         return "LOC_ERR: formatDate";
     }
 
-    public static String formatDateAudio(long date, boolean shortFormat) {
+    private static final int TODAY_MODE_PLAIN = 0;
+    private static final int TODAY_MODE_SHORT = 1;
+    private static final int TODAY_MODE_FULL = 2;
+
+    private static String formatDateAtTime(long date, FastDateFormat dateFormatter) {
+        return LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, dateFormatter.format(new Date(date)), getInstance().formatterDay.format(new Date(date)));
+    }
+
+    private static String formatRelativeDateInternal(long date, int todayMode, boolean yearByAbsDiff, boolean chatFormatters) {
         try {
             date *= 1000;
             Calendar rightNow = Calendar.getInstance();
@@ -1541,75 +1508,37 @@ public class LocaleController {
             int dateYear = rightNow.get(Calendar.YEAR);
 
             if (dateDay == day && year == dateYear) {
-                if (shortFormat) {
-                    return LocaleController.formatString("TodayAtFormatted", R.string.TodayAtFormatted, getInstance().formatterDay.format(new Date(date)));
-                } else {
-                    return LocaleController.formatString("TodayAtFormattedWithToday", R.string.TodayAtFormattedWithToday, getInstance().formatterDay.format(new Date(date)));
+                String dayString = getInstance().formatterDay.format(new Date(date));
+                if (todayMode == TODAY_MODE_PLAIN) {
+                    return dayString;
                 }
+                if (todayMode == TODAY_MODE_SHORT) {
+                    return LocaleController.formatString("TodayAtFormatted", R.string.TodayAtFormatted, dayString);
+                }
+                return LocaleController.formatString("TodayAtFormattedWithToday", R.string.TodayAtFormattedWithToday, dayString);
             } else if (dateDay + 1 == day && year == dateYear) {
                 return LocaleController.formatString("YesterdayAtFormatted", R.string.YesterdayAtFormatted, getInstance().formatterDay.format(new Date(date)));
-            } else if (dateYear == year) {
-                return LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, getInstance().formatterDayMonth.format(new Date(date)), getInstance().formatterDay.format(new Date(date)));
+            } else if (yearByAbsDiff ? Math.abs(System.currentTimeMillis() - date) < 31536000000L : dateYear == year) {
+                return formatDateAtTime(date, chatFormatters ? getInstance().chatDate : getInstance().formatterDayMonth);
             } else {
-                return LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, getInstance().formatterYear.format(new Date(date)), getInstance().formatterDay.format(new Date(date)));
+                return formatDateAtTime(date, chatFormatters ? getInstance().chatFullDate : getInstance().formatterYear);
             }
         } catch (Exception e) {
             FileLog.e(e);
         }
         return "LOC_ERR";
+    }
+
+    public static String formatDateAudio(long date, boolean shortFormat) {
+        return formatRelativeDateInternal(date, shortFormat ? TODAY_MODE_SHORT : TODAY_MODE_FULL, false, false);
     }
 
     public static String formatSeenDate(long date) {
-        try {
-            date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
-            int day = rightNow.get(Calendar.DAY_OF_YEAR);
-            int year = rightNow.get(Calendar.YEAR);
-            rightNow.setTimeInMillis(date);
-            int dateDay = rightNow.get(Calendar.DAY_OF_YEAR);
-            int dateYear = rightNow.get(Calendar.YEAR);
-
-            if (dateDay == day && year == dateYear) {
-                return LocaleController.formatString("TodayAtFormattedWithToday", R.string.TodayAtFormattedWithToday, getInstance().formatterDay.format(new Date(date)));
-            } else if (dateDay + 1 == day && year == dateYear) {
-                return LocaleController.formatString("YesterdayAtFormatted", R.string.YesterdayAtFormatted, getInstance().formatterDay.format(new Date(date)));
-            } else if (Math.abs(System.currentTimeMillis() - date) < 31536000000L) {
-                return LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, getInstance().formatterDayMonth.format(new Date(date)), getInstance().formatterDay.format(new Date(date)));
-            } else {
-                return LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, getInstance().formatterYear.format(new Date(date)), getInstance().formatterDay.format(new Date(date)));
-            }
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
-        return "LOC_ERR";
+        return formatRelativeDateInternal(date, TODAY_MODE_FULL, true, false);
     }
 
     private static String formatDateTimeInternal(long date, boolean plainToday) {
-        try {
-            date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
-            int day = rightNow.get(Calendar.DAY_OF_YEAR);
-            int year = rightNow.get(Calendar.YEAR);
-            rightNow.setTimeInMillis(date);
-            int dateDay = rightNow.get(Calendar.DAY_OF_YEAR);
-            int dateYear = rightNow.get(Calendar.YEAR);
-
-            if (dateDay == day && year == dateYear) {
-                if (plainToday) {
-                    return getInstance().formatterDay.format(new Date(date));
-                }
-                return LocaleController.formatString("TodayAtFormattedWithToday", R.string.TodayAtFormattedWithToday, getInstance().formatterDay.format(new Date(date)));
-            } else if (dateDay + 1 == day && year == dateYear) {
-                return LocaleController.formatString("YesterdayAtFormatted", R.string.YesterdayAtFormatted, getInstance().formatterDay.format(new Date(date)));
-            } else if (dateYear == year) {
-                return LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, getInstance().chatDate.format(new Date(date)), getInstance().formatterDay.format(new Date(date)));
-            } else {
-                return LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, getInstance().chatFullDate.format(new Date(date)), getInstance().formatterDay.format(new Date(date)));
-            }
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
-        return "LOC_ERR";
+        return formatRelativeDateInternal(date, plainToday ? TODAY_MODE_PLAIN : TODAY_MODE_FULL, false, true);
     }
 
     public static String formatDateCallLog(long date) {
@@ -1664,11 +1593,9 @@ public class LocaleController {
             } else if (dateDay + 1 == day && year == dateYear) {
                 return LocaleController.formatString("LocationUpdatedFormatted", R.string.LocationUpdatedFormatted, LocaleController.formatString("YesterdayAtFormatted", R.string.YesterdayAtFormatted, getInstance().formatterDay.format(new Date(date))));
             } else if (dateYear == year) {
-                String format = LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, getInstance().formatterDayMonth.format(new Date(date)), getInstance().formatterDay.format(new Date(date)));
-                return LocaleController.formatString("LocationUpdatedFormatted", R.string.LocationUpdatedFormatted, format);
+                return LocaleController.formatString("LocationUpdatedFormatted", R.string.LocationUpdatedFormatted, formatDateAtTime(date, getInstance().formatterDayMonth));
             } else {
-                String format = LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, getInstance().formatterYear.format(new Date(date)), getInstance().formatterDay.format(new Date(date)));
-                return LocaleController.formatString("LocationUpdatedFormatted", R.string.LocationUpdatedFormatted, format);
+                return LocaleController.formatString("LocationUpdatedFormatted", R.string.LocationUpdatedFormatted, formatDateAtTime(date, getInstance().formatterYear));
             }
         } catch (Exception e) {
             FileLog.e(e);
@@ -1725,11 +1652,9 @@ public class LocaleController {
                     return LocaleController.formatString("LastSeenFormatted", R.string.LastSeenFormatted, LocaleController.formatString("YesterdayAtFormatted", R.string.YesterdayAtFormatted, getInstance().formatterDay.format(new Date(date))));
                 }
             } else if (Math.abs(System.currentTimeMillis() - date) < 31536000000L) {
-                String format = LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, getInstance().formatterDayMonth.format(new Date(date)), getInstance().formatterDay.format(new Date(date)));
-                return LocaleController.formatString("LastSeenDateFormatted", R.string.LastSeenDateFormatted, format);
+                return LocaleController.formatString("LastSeenDateFormatted", R.string.LastSeenDateFormatted, formatDateAtTime(date, getInstance().formatterDayMonth));
             } else {
-                String format = LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, getInstance().formatterYear.format(new Date(date)), getInstance().formatterDay.format(new Date(date)));
-                return LocaleController.formatString("LastSeenDateFormatted", R.string.LastSeenDateFormatted, format);
+                return LocaleController.formatString("LastSeenDateFormatted", R.string.LastSeenDateFormatted, formatDateAtTime(date, getInstance().formatterYear));
             }
         } catch (Exception e) {
             FileLog.e(e);
@@ -1796,10 +1721,6 @@ public class LocaleController {
         formatterScheduleSend[12] = createFormatter(locale, getStringInternal("StartsTodayAt", R.string.StartsTodayAt), "'Starts today at' HH:mm");
         formatterScheduleSend[13] = createFormatter(locale, getStringInternal("StartsDayAt", R.string.StartsDayAt), "'Starts on' MMM d 'at' HH:mm");
         formatterScheduleSend[14] = createFormatter(locale, getStringInternal("StartsDayYearAt", R.string.StartsDayYearAt), "'Starts on' MMM d yyyy 'at' HH:mm");
-    }
-
-    public static boolean isRTLCharacter(char ch) {
-        return Character.getDirectionality(ch) == Character.DIRECTIONALITY_RIGHT_TO_LEFT || Character.getDirectionality(ch) == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC || Character.getDirectionality(ch) == Character.DIRECTIONALITY_RIGHT_TO_LEFT_EMBEDDING || Character.getDirectionality(ch) == Character.DIRECTIONALITY_RIGHT_TO_LEFT_OVERRIDE;
     }
 
     public static String formatStartsTime(long date, int type) {
@@ -1934,7 +1855,6 @@ public class LocaleController {
         }
         StringBuilder K = new StringBuilder();
         int lastDec = 0;
-        int KCount = 0;
         while (number / 1000 > 0) {
             K.append("K");
             lastDec = (number % 1000) / 100;
@@ -1970,9 +1890,9 @@ public class LocaleController {
             date *= 1000;
             String format;
             if (Math.abs(System.currentTimeMillis() - date) < 31536000000L) {
-                format = LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, getInstance().formatterDayMonth.format(new Date(date)), getInstance().formatterDay.format(new Date(date)));
+                format = formatDateAtTime(date, getInstance().formatterDayMonth);
             } else {
-                format = LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, getInstance().formatterYear.format(new Date(date)), getInstance().formatterDay.format(new Date(date)));
+                format = formatDateAtTime(date, getInstance().formatterYear);
             }
             return formatString("ChannelOtherSubscriberJoined", R.string.ChannelOtherSubscriberJoined, format);
         } catch (Exception e) {
@@ -2134,20 +2054,8 @@ public class LocaleController {
                 saveOtherLanguages();
                 try {
                     if (currentLocaleInfo == localeInfo) {
-                        Locale newLocale;
-                        String[] args;
-                        if (!TextUtils.isEmpty(localeInfo.pluralLangCode)) {
-                            args = localeInfo.pluralLangCode.split("_");
-                        } else if (!TextUtils.isEmpty(localeInfo.baseLangCode)) {
-                            args = localeInfo.baseLangCode.split("_");
-                        } else {
-                            args = localeInfo.shortName.split("_");
-                        }
-                        if (args.length == 1) {
-                            newLocale = new Locale(args[0]);
-                        } else {
-                            newLocale = new Locale(args[0], args[1]);
-                        }
+                        String[] args = getLocaleArgs(localeInfo);
+                        Locale newLocale = createLocaleFromArgs(args);
                         languageOverride = localeInfo.shortName;
 
                         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
@@ -3127,22 +3035,7 @@ public class LocaleController {
         }
     }
 
-    public static class PluralRules_Breton extends PluralRules {
-        public int quantityForNumber(int count) {
-            if (count == 0) {
-                return QUANTITY_ZERO;
-            } else if (count == 1) {
-                return QUANTITY_ONE;
-            } else if (count == 2) {
-                return QUANTITY_TWO;
-            } else if (count == 3) {
-                return QUANTITY_FEW;
-            } else if (count == 6) {
-                return QUANTITY_MANY;
-            } else {
-                return QUANTITY_OTHER;
-            }
-        }
+    public static class PluralRules_Breton extends PluralRules_Welsh {
     }
 
     public static class PluralRules_Balkan extends PluralRules {

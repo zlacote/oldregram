@@ -368,35 +368,38 @@ public class ContactsController extends BaseController {
         }
     }
 
+    private void removeUnknownAccounts(AccountManager am, Account[] accounts, boolean updateSystemAccount) {
+        for (int a = 0; a < accounts.length; a++) {
+            Account acc = accounts[a];
+            boolean found = false;
+            for (int b = 0; b < UserConfig.MAX_ACCOUNT_COUNT; b++) {
+                TLRPC.User user = UserConfig.getInstance(b).getCurrentUser();
+                if (user != null) {
+                    if (acc.name.equals("" + user.id)) {
+                        if (updateSystemAccount && b == currentAccount) {
+                            systemAccount = acc;
+                        }
+                        found = true;
+                        break;
+                    }
+                }
+            }
+            if (!found) {
+                try {
+                    am.removeAccount(accounts[a], null, null);
+                } catch (Exception ignore) {
+
+                }
+            }
+        }
+    }
+
     public void checkAppAccount() {
         AccountManager am = AccountManager.get(ApplicationLoader.applicationContext);
         try {
             Account[] accounts = am.getAccountsByType(AyuConstants.BUILD_ORIGINAL_PACKAGE);
             systemAccount = null;
-            for (int a = 0; a < accounts.length; a++) {
-                Account acc = accounts[a];
-                boolean found = false;
-                for (int b = 0; b < UserConfig.MAX_ACCOUNT_COUNT; b++) {
-                    TLRPC.User user = UserConfig.getInstance(b).getCurrentUser();
-                    if (user != null) {
-                        if (acc.name.equals("" + user.id)) {
-                            if (b == currentAccount) {
-                                systemAccount = acc;
-                            }
-                            found = true;
-                            break;
-                        }
-                    }
-                }
-                if (!found) {
-                    try {
-                        am.removeAccount(accounts[a], null, null);
-                    } catch (Exception ignore) {
-
-                    }
-                }
-
-            }
+            removeUnknownAccounts(am, accounts, true);
         } catch (Throwable ignore) {
 
         }
@@ -418,26 +421,7 @@ public class ContactsController extends BaseController {
             systemAccount = null;
             AccountManager am = AccountManager.get(ApplicationLoader.applicationContext);
             Account[] accounts = am.getAccountsByType(AyuConstants.BUILD_ORIGINAL_PACKAGE);
-            for (int a = 0; a < accounts.length; a++) {
-                Account acc = accounts[a];
-                boolean found = false;
-                for (int b = 0; b < UserConfig.MAX_ACCOUNT_COUNT; b++) {
-                    TLRPC.User user = UserConfig.getInstance(b).getCurrentUser();
-                    if (user != null) {
-                        if (acc.name.equals("" + user.id)) {
-                            found = true;
-                            break;
-                        }
-                    }
-                }
-                if (!found) {
-                    try {
-                        am.removeAccount(accounts[a], null, null);
-                    } catch (Exception ignore) {
-
-                    }
-                }
-            }
+            removeUnknownAccounts(am, accounts, false);
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -978,6 +962,16 @@ public class ContactsController extends BaseController {
         });
     }
 
+    private static void addContactToImport(ArrayList<TLRPC.TL_inputPhoneContact> toImport, Contact value, int index) {
+        TLRPC.TL_inputPhoneContact imp = new TLRPC.TL_inputPhoneContact();
+        imp.client_id = value.contact_id;
+        imp.client_id |= ((long) index) << 32;
+        imp.first_name = value.first_name;
+        imp.last_name = value.last_name;
+        imp.phone = value.phones.get(index);
+        toImport.add(imp);
+    }
+
     protected void performSyncPhoneBook(final HashMap<String, Contact> contactHashMap, final boolean request, final boolean first, final boolean schedule, final boolean force, final boolean checkCount, final boolean canceled) {
         if (!first && !contactsBookLoaded) {
             return;
@@ -990,7 +984,6 @@ public class ContactsController extends BaseController {
                 try {
                     AccountManager am = AccountManager.get(ApplicationLoader.applicationContext);
                     Account[] accounts = am.getAccountsByType("org.telegram.account");
-                    boolean recreateAccount = false;
                     if (getUserConfig().isClientActivated()) {
                         if (accounts.length != 1) {
                             FileLog.e("detected account deletion!");
@@ -1093,13 +1086,7 @@ public class ContactsController extends BaseController {
                                     newPhonebookContacts++;
                                 }
 
-                                TLRPC.TL_inputPhoneContact imp = new TLRPC.TL_inputPhoneContact();
-                                imp.client_id = value.contact_id;
-                                imp.client_id |= ((long) a) << 32;
-                                imp.first_name = value.first_name;
-                                imp.last_name = value.last_name;
-                                imp.phone = value.phones.get(a);
-                                toImport.add(imp);
+                                addContactToImport(toImport, value, a);
                             }
                         }
                         if (existing != null) {
@@ -1148,13 +1135,7 @@ public class ContactsController extends BaseController {
                                         }
                                     }
 
-                                    TLRPC.TL_inputPhoneContact imp = new TLRPC.TL_inputPhoneContact();
-                                    imp.client_id = value.contact_id;
-                                    imp.client_id |= ((long) a) << 32;
-                                    imp.first_name = value.first_name;
-                                    imp.last_name = value.last_name;
-                                    imp.phone = value.phones.get(a);
-                                    toImport.add(imp);
+                                    addContactToImport(toImport, value, a);
                                 }
                             } else {
                                 value.phoneDeleted.set(a, existing.phoneDeleted.get(index));
@@ -1257,13 +1238,7 @@ public class ContactsController extends BaseController {
                                 serverContactsInPhonebook++;
                             }
                         }
-                        TLRPC.TL_inputPhoneContact imp = new TLRPC.TL_inputPhoneContact();
-                        imp.client_id = value.contact_id;
-                        imp.client_id |= ((long) a) << 32;
-                        imp.first_name = value.first_name;
-                        imp.last_name = value.last_name;
-                        imp.phone = value.phones.get(a);
-                        toImport.add(imp);
+                        addContactToImport(toImport, value, a);
                     }
                 }
             }

@@ -282,58 +282,37 @@ public class FoldersPreviewCell extends FrameLayout {
 
     }
 
-    public void updateTabTitle(boolean animate) {
-        float to = ExteraConfig.tabIcons != 2 ? 1 : 0;
-        if (to == titleProgress && animate)
+    private interface ProgressSetter {
+        void set(float value);
+    }
+
+    private void updateTabProgress(boolean animate, float current, float target, ProgressSetter setter) {
+        if (target == current && animate)
             return;
         if (animate) {
-            animator = ValueAnimator.ofFloat(titleProgress, to).setDuration(250);
+            animator = ValueAnimator.ofFloat(current, target).setDuration(250);
             animator.setInterpolator(Easings.easeInOutQuad);
             animator.addUpdateListener(animation -> {
-                titleProgress = (Float) animation.getAnimatedValue();
+                setter.set((Float) animation.getAnimatedValue());
                 invalidate();
             });
             animator.start();
         } else {
-            titleProgress = to;
+            setter.set(target);
             invalidate();
         }
+    }
+
+    public void updateTabTitle(boolean animate) {
+        updateTabProgress(animate, titleProgress, ExteraConfig.tabIcons != 2 ? 1 : 0, value -> titleProgress = value);
     }
 
     public void updateTabIcons(boolean animate) {
-        float to = ExteraConfig.tabIcons != 1 ? 1 : 0;
-        if (to == iconProgress && animate)
-            return;
-        if (animate) {
-            animator = ValueAnimator.ofFloat(iconProgress, to).setDuration(250);
-            animator.setInterpolator(Easings.easeInOutQuad);
-            animator.addUpdateListener(animation -> {
-                iconProgress = (Float) animation.getAnimatedValue();
-                invalidate();
-            });
-            animator.start();
-        } else {
-            iconProgress = to;
-            invalidate();
-        }
+        updateTabProgress(animate, iconProgress, ExteraConfig.tabIcons != 1 ? 1 : 0, value -> iconProgress = value);
     }
 
     public void updateTabCounter(boolean animate) {
-        float to = ExteraConfig.tabCounter ? 1 : 0;
-        if (to == counterProgress && animate)
-            return;
-        if (animate) {
-            animator = ValueAnimator.ofFloat(counterProgress, to).setDuration(250);
-            animator.setInterpolator(Easings.easeInOutQuad);
-            animator.addUpdateListener(animation -> {
-                counterProgress = (Float) animation.getAnimatedValue();
-                invalidate();
-            });
-            animator.start();
-        } else {
-            counterProgress = to;
-            invalidate();
-        }
+        updateTabProgress(animate, counterProgress, ExteraConfig.tabCounter ? 1 : 0, value -> counterProgress = value);
     }
 
     private String getAllChatsTabName() {

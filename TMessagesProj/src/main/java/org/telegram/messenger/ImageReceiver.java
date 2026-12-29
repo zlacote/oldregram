@@ -76,8 +76,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         public Drawable drawable;
         public int orientation;
 
-        public BitmapHolder(Bitmap b, String k, int o) {
-            bitmap = b;
+        private BitmapHolder(String k, int o) {
             key = k;
             orientation = o;
             if (key != null) {
@@ -85,13 +84,14 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             }
         }
 
+        public BitmapHolder(Bitmap b, String k, int o) {
+            this(k, o);
+            bitmap = b;
+        }
+
         public BitmapHolder(Drawable d, String k, int o) {
+            this(k, o);
             drawable = d;
-            key = k;
-            orientation = o;
-            if (key != null) {
-                ImageLoader.getInstance().incrementUseCount(key);
-            }
         }
 
         public BitmapHolder(Bitmap b) {
@@ -198,7 +198,6 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     private int currentLayerNum;
     public boolean ignoreNotifications;
     private int currentOpenedLayerFlags;
-    private int isLastFrame;
 
     private SetImageBackup setImageBackup;
 
@@ -282,7 +281,6 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
 
     private Paint roundPaint;
     private RectF roundRect = new RectF();
-    private RectF bitmapRect = new RectF();
     private Matrix shaderMatrix = new Matrix();
     private Path roundPath = new Path();
     private static float[] radii = new float[8];
@@ -1451,25 +1449,24 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                     }
                 } else {
                     if (canvas != null) {
-                        if (Math.abs(scaleW - scaleH) > 0.00001f) {
-                            canvas.save();
-                            if (clip) {
-                                canvas.clipRect(imageX, imageY, imageX + imageW, imageY + imageH);
+                        boolean differentScale = Math.abs(scaleW - scaleH) > 0.00001f;
+                        canvas.save();
+                        if (differentScale && clip) {
+                            canvas.clipRect(imageX, imageY, imageX + imageW, imageY + imageH);
+                        }
+                        if (invert == 1) {
+                            canvas.scale(-1, 1, imageW / 2, imageH / 2);
+                        } else if (invert == 2) {
+                            canvas.scale(1, -1, imageW / 2, imageH / 2);
+                        }
+                        if (orient != 0) {
+                            if (centerRotation) {
+                                canvas.rotate(orientation, imageW / 2, imageH / 2);
+                            } else {
+                                canvas.rotate(orientation, 0, 0);
                             }
-
-                            if (invert == 1) {
-                                canvas.scale(-1, 1, imageW / 2, imageH / 2);
-                            } else if (invert == 2) {
-                                canvas.scale(1, -1, imageW / 2, imageH / 2);
-                            }
-                            if (orient != 0) {
-                                if (centerRotation) {
-                                    canvas.rotate(orientation, imageW / 2, imageH / 2);
-                                } else {
-                                    canvas.rotate(orientation, 0, 0);
-                                }
-                            }
-
+                        }
+                        if (differentScale) {
                             if (bitmapW / scaleH > imageW) {
                                 bitmapW /= scaleH;
                                 drawRegion.set(imageX - (bitmapW - imageW) / 2.0f, imageY, imageX + (bitmapW + imageW) / 2.0f, imageY + imageH);
@@ -1477,81 +1474,40 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                                 bitmapH /= scaleW;
                                 drawRegion.set(imageX, imageY - (bitmapH - imageH) / 2.0f, imageX + imageW, imageY + (bitmapH + imageH) / 2.0f);
                             }
-                            if (bitmapDrawable instanceof AnimatedFileDrawable) {
-                                ((AnimatedFileDrawable) bitmapDrawable).setActualDrawRect(imageX, imageY, imageW, imageH);
-                            }
-                            if (backgroundThreadDrawHolder == null) {
-                                if (rotated) {
-                                    float width = drawRegion.width() / 2;
-                                    float height = drawRegion.height() / 2;
-                                    float centerX = drawRegion.centerX();
-                                    float centerY = drawRegion.centerY();
-                                    bitmapDrawable.setBounds((int) (centerX - height), (int) (centerY - width), (int) (centerX + height), (int) (centerY + width));
-                                } else {
-                                    bitmapDrawable.setBounds((int) drawRegion.left, (int) drawRegion.top, (int) drawRegion.right, (int) drawRegion.bottom);
-                                }
-                            }
-                            if (isVisible) {
-                                try {
-                                    if (Build.VERSION.SDK_INT >= 29 && gradientShader != null && blendMode != null) {
-                                        paint.setBlendMode((BlendMode) blendMode);
-                                    }
-                                    drawBitmapDrawable(canvas, bitmapDrawable, backgroundThreadDrawHolder, alpha);
-                                } catch (Exception e) {
-                                    if (backgroundThreadDrawHolder == null) {
-                                        onBitmapException(bitmapDrawable);
-                                    }
-                                    FileLog.e(e);
-                                }
-                            }
-
-                            canvas.restore();
                         } else {
-                            canvas.save();
-                            if (invert == 1) {
-                                canvas.scale(-1, 1, imageW / 2, imageH / 2);
-                            } else if (invert == 2) {
-                                canvas.scale(1, -1, imageW / 2, imageH / 2);
-                            }
-                            if (orient != 0) {
-                                if (centerRotation) {
-                                    canvas.rotate(orientation, imageW / 2, imageH / 2);
-                                } else {
-                                    canvas.rotate(orientation, 0, 0);
-                                }
-                            }
                             drawRegion.set(imageX, imageY, imageX + imageW, imageY + imageH);
                             if (isRoundVideo) {
                                 drawRegion.inset(-AndroidUtilities.roundMessageInset, -AndroidUtilities.roundMessageInset);
                             }
-                            if (bitmapDrawable instanceof AnimatedFileDrawable) {
-                                ((AnimatedFileDrawable) bitmapDrawable).setActualDrawRect(imageX, imageY, imageW, imageH);
-                            }
-                            if (backgroundThreadDrawHolder == null) {
-                                if (rotated) {
-                                    float width = drawRegion.width() / 2;
-                                    float height = drawRegion.height() / 2;
-                                    float centerX = drawRegion.centerX();
-                                    float centerY = drawRegion.centerY();
-                                    bitmapDrawable.setBounds((int) (centerX - height), (int) (centerY - width), (int) (centerX + height), (int) (centerY + width));
-                                } else {
-                                    bitmapDrawable.setBounds((int) drawRegion.left, (int) drawRegion.top, (int) drawRegion.right, (int) drawRegion.bottom);
-                                }
-                            }
-                            if (isVisible) {
-                                try {
-                                    if (Build.VERSION.SDK_INT >= 29 && gradientShader != null && blendMode != null) {
-                                        paint.setBlendMode((BlendMode) blendMode);
-                                    }
-
-                                    drawBitmapDrawable(canvas, bitmapDrawable, backgroundThreadDrawHolder, alpha);
-                                } catch (Exception e) {
-                                    onBitmapException(bitmapDrawable);
-                                    FileLog.e(e);
-                                }
-                            }
-                            canvas.restore();
                         }
+                        if (bitmapDrawable instanceof AnimatedFileDrawable) {
+                            ((AnimatedFileDrawable) bitmapDrawable).setActualDrawRect(imageX, imageY, imageW, imageH);
+                        }
+                        if (backgroundThreadDrawHolder == null) {
+                            if (rotated) {
+                                float width = drawRegion.width() / 2;
+                                float height = drawRegion.height() / 2;
+                                float centerX = drawRegion.centerX();
+                                float centerY = drawRegion.centerY();
+                                bitmapDrawable.setBounds((int) (centerX - height), (int) (centerY - width), (int) (centerX + height), (int) (centerY + width));
+                            } else {
+                                bitmapDrawable.setBounds((int) drawRegion.left, (int) drawRegion.top, (int) drawRegion.right, (int) drawRegion.bottom);
+                            }
+                        }
+                        if (isVisible) {
+                            try {
+                                if (Build.VERSION.SDK_INT >= 29 && gradientShader != null && blendMode != null) {
+                                    paint.setBlendMode((BlendMode) blendMode);
+                                }
+                                drawBitmapDrawable(canvas, bitmapDrawable, backgroundThreadDrawHolder, alpha);
+                            } catch (Exception e) {
+                                if (backgroundThreadDrawHolder == null || !differentScale) {
+                                    onBitmapException(bitmapDrawable);
+                                }
+                                FileLog.e(e);
+                            }
+                        }
+                        canvas.restore();
                     }
                 }
             }
@@ -2294,10 +2250,6 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         return imageH;
     }
 
-    public float getImageAspectRatio() {
-        return imageOrientation % 180 != 0 ? drawRegion.height() / drawRegion.width() : drawRegion.width() / drawRegion.height();
-    }
-
     public String getExt() {
         return currentExt;
     }
@@ -2545,30 +2497,26 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         return animation != null && animation.isRunning();
     }
 
-    public AnimatedFileDrawable getAnimation() {
-        if (currentMediaDrawable instanceof AnimatedFileDrawable) {
-            return (AnimatedFileDrawable) currentMediaDrawable;
-        } else if (currentImageDrawable instanceof AnimatedFileDrawable) {
-            return (AnimatedFileDrawable) currentImageDrawable;
-        } else if (currentThumbDrawable instanceof AnimatedFileDrawable) {
-            return (AnimatedFileDrawable) currentThumbDrawable;
-        } else if (staticThumbDrawable instanceof AnimatedFileDrawable) {
-            return (AnimatedFileDrawable) staticThumbDrawable;
+    @SuppressWarnings("unchecked")
+    private <T extends Drawable> T findDrawable(Class<T> type) {
+        if (type.isInstance(currentMediaDrawable)) {
+            return (T) currentMediaDrawable;
+        } else if (type.isInstance(currentImageDrawable)) {
+            return (T) currentImageDrawable;
+        } else if (type.isInstance(currentThumbDrawable)) {
+            return (T) currentThumbDrawable;
+        } else if (type.isInstance(staticThumbDrawable)) {
+            return (T) staticThumbDrawable;
         }
         return null;
     }
 
+    public AnimatedFileDrawable getAnimation() {
+        return findDrawable(AnimatedFileDrawable.class);
+    }
+
     public RLottieDrawable getLottieAnimation() {
-        if (currentMediaDrawable instanceof RLottieDrawable) {
-            return (RLottieDrawable) currentMediaDrawable;
-        } else if (currentImageDrawable instanceof RLottieDrawable) {
-            return (RLottieDrawable) currentImageDrawable;
-        } else if (currentThumbDrawable instanceof RLottieDrawable) {
-            return (RLottieDrawable) currentThumbDrawable;
-        } else if (staticThumbDrawable instanceof RLottieDrawable) {
-            return (RLottieDrawable) staticThumbDrawable;
-        }
-        return null;
+        return findDrawable(RLottieDrawable.class);
     }
 
     protected int getTag(int type) {
@@ -2973,24 +2921,6 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         ImageLoader.getInstance().moveToFront(currentThumbKey);
     }
 
-
-    public void moveLottieToFront() {
-        BitmapDrawable drawable = null;
-        String key = null;
-        if (currentMediaDrawable instanceof RLottieDrawable) {
-            drawable = (BitmapDrawable) currentMediaDrawable;
-            key = currentMediaKey;
-        } else if (currentImageDrawable instanceof RLottieDrawable) {
-            drawable = (BitmapDrawable) currentImageDrawable;
-            key = currentImageKey;
-        }
-        if (key != null && drawable != null) {
-            ImageLoader.getInstance().moveToFront(key);
-            if (!ImageLoader.getInstance().isInMemCache(key, true)) {
-                ImageLoader.getInstance().getLottieMemCahce().put(key, drawable);
-            }
-        }
-    }
 
     public View getParentView() {
         return parentView;
