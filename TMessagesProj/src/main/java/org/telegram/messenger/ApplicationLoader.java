@@ -250,7 +250,11 @@ public class ApplicationLoader extends Application {
         }
 
         SharedConfig.loadConfig();
-        CameraXUtils.loadCameraXSizes();
+        try {
+            CameraXUtils.loadCameraXSizes();
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
         SharedPrefsHelper.init(applicationContext);
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) { //TODO improve account
             UserConfig.getInstance(a).loadConfig();
@@ -433,7 +437,11 @@ public class ApplicationLoader extends Application {
 
         LauncherIconController.tryFixLauncherIconIfNeeded();
         ProxyRotationController.init();
-        AyuSyncController.create();
+        try {
+            AyuSyncController.create();
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
 
         //if (BuildConfig.DEBUG_PRIVATE_VERSION) {
         //    Choreographer60FpsContent.getInstance().addFrameCallback(debugEverySecondChecks, 1);

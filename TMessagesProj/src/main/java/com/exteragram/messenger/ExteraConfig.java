@@ -338,6 +338,9 @@ public class ExteraConfig {
     }
 
     public static boolean getLogging() {
+        if (ApplicationLoader.applicationContext == null) {
+            return false;
+        }
         return ApplicationLoader.applicationContext.getSharedPreferences("systemConfig", Activity.MODE_PRIVATE).getBoolean("logsEnabled", false); //BuildVars.DEBUG_VERSION);
     }
 
