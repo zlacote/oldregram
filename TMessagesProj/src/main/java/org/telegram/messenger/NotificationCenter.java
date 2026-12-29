@@ -399,11 +399,14 @@ public class NotificationCenter {
     private final SparseArray<ArrayList<NotificationCenterDelegate>> observers = new SparseArray<>();
     private final SparseArray<ArrayList<NotificationCenterDelegate>> removeAfterBroadcast = new SparseArray<>();
     private final SparseArray<ArrayList<NotificationCenterDelegate>> addAfterBroadcast = new SparseArray<>();
+    private final ArrayList<ArrayList<NotificationCenterDelegate>> afterBroadcastListPool = new ArrayList<>();
     private final ArrayList<DelayedPost> delayedPosts = new ArrayList<>(10);
+    private final ArrayList<DelayedPost> delayedPostsPool = new ArrayList<>(10);
     private final ArrayList<Runnable> delayedRunnables  = new ArrayList<>(10);
     private final ArrayList<Runnable> delayedRunnablesTmp  = new ArrayList<>(10);
     private final ArrayList<DelayedPost> delayedPostsTmp = new ArrayList<>(10);
     private final ArrayList<PostponeNotificationCallback> postponeCallbackList = new ArrayList<>(10);
+    private final WeakProbe weakProbe = new WeakProbe();
 
     private Runnable checkForExpiredNotifications;
 
@@ -429,6 +432,39 @@ public class NotificationCenter {
 
         private int id;
         private Object[] args;
+    }
+
+    private DelayedPost obtainDelayedPost(int id, Object[] args) {
+        int size = delayedPostsPool.size();
+        if (size > 0) {
+            DelayedPost post = delayedPostsPool.remove(size - 1);
+            post.id = id;
+            post.args = args;
+            return post;
+        }
+        return new DelayedPost(id, args);
+    }
+
+    private void recycleDelayedPost(DelayedPost post) {
+        post.args = null;
+        if (delayedPostsPool.size() < 64) {
+            delayedPostsPool.add(post);
+        }
+    }
+
+    private ArrayList<NotificationCenterDelegate> obtainDelegateList() {
+        int size = afterBroadcastListPool.size();
+        if (size > 0) {
+            return afterBroadcastListPool.remove(size - 1);
+        }
+        return new ArrayList<>();
+    }
+
+    private void recycleDelegateList(ArrayList<NotificationCenterDelegate> list) {
+        list.clear();
+        if (afterBroadcastListPool.size() < 16) {
+            afterBroadcastListPool.add(list);
+        }
     }
 
     private int currentAccount;
@@ -518,9 +554,9 @@ public class NotificationCenter {
                 onAnimationFinish(expiredIndices.get(i));
             }
         }
-        if (minTime != Long.MAX_VALUE) {
+        if (minTime != Long.MAX_VALUE && allowedNotifications.size() > 0 && checkForExpiredNotifications == null) {
             long time = EXPIRE_NOTIFICATIONS_TIME - (currentTime - minTime);
-            AndroidUtilities.runOnUIThread(() -> checkForExpiredNotifications = this::checkForExpiredNotifications, Math.max(17, time));
+            AndroidUtilities.runOnUIThread(checkForExpiredNotifications = this::checkForExpiredNotifications, Math.max(17, time));
         }
     }
 
@@ -532,9 +568,9 @@ public class NotificationCenter {
     }
 
     public void onAnimationFinish(int index) {
-        AllowedNotifications allowed = allowedNotifications.get(index);
-        allowedNotifications.delete(index);
-        if (allowed != null) {
+        int idx = allowedNotifications.indexOfKey(index);
+        if (idx >= 0) {
+            allowedNotifications.removeAt(idx);
             animationInProgressCount--;
             if (!heavyOperationsCounter.isEmpty()) {
                 heavyOperationsCounter.remove(index);
@@ -554,24 +590,27 @@ public class NotificationCenter {
 
     public void runDelayedNotifications() {
         if (!delayedPosts.isEmpty()) {
-            delayedPostsTmp.clear();
-            delayedPostsTmp.addAll(delayedPosts);
+            final ArrayList<DelayedPost> posts = delayedPostsTmp.isEmpty() ? delayedPostsTmp : new ArrayList<>(delayedPosts.size());
+            posts.addAll(delayedPosts);
             delayedPosts.clear();
-            for (int a = 0; a < delayedPostsTmp.size(); a++) {
-                DelayedPost delayedPost = delayedPostsTmp.get(a);
-                postNotificationNameInternal(delayedPost.id, true, delayedPost.args);
+            for (int a = 0; a < posts.size(); a++) {
+                DelayedPost delayedPost = posts.get(a);
+                int postId = delayedPost.id;
+                Object[] postArgs = delayedPost.args;
+                recycleDelayedPost(delayedPost);
+                postNotificationNameInternal(postId, true, postArgs);
             }
-            delayedPostsTmp.clear();
+            posts.clear();
         }
 
         if (!delayedRunnables.isEmpty()) {
-            delayedRunnablesTmp.clear();
-            delayedRunnablesTmp.addAll(delayedRunnables);
+            final ArrayList<Runnable> runnables = delayedRunnablesTmp.isEmpty() ? delayedRunnablesTmp : new ArrayList<>(delayedRunnables.size());
+            runnables.addAll(delayedRunnables);
             delayedRunnables.clear();
-            for (int a = 0; a < delayedRunnablesTmp.size(); a++) {
-                AndroidUtilities.runOnUIThread(delayedRunnablesTmp.get(a));
+            for (int a = 0; a < runnables.size(); a++) {
+                AndroidUtilities.runOnUIThread(runnables.get(a));
             }
-            delayedRunnablesTmp.clear();
+            runnables.clear();
         }
     }
 
@@ -586,7 +625,7 @@ public class NotificationCenter {
     /** Snapshot of the observers for this id, weakly registered ones unwrapped (collected ones skipped) */
     public ArrayList<NotificationCenterDelegate> getObservers(int id) {
         final ArrayList<NotificationCenterDelegate> objects = observers.get(id);
-        if (objects == null) {
+        if (objects == null || objects.isEmpty()) {
             return null;
         }
         final ArrayList<NotificationCenterDelegate> result = new ArrayList<>(objects.size());
@@ -610,7 +649,7 @@ public class NotificationCenter {
             int size = allowedNotifications.size();
             int allowedCount = 0;
             long currentTime = SystemClock.elapsedRealtime();
-            for (int i = 0; i < allowedNotifications.size(); i++) {
+            for (int i = 0; i < size; i++) {
                 AllowedNotifications allowedNotification = allowedNotifications.valueAt(i);
                 if (currentTime - allowedNotification.time > EXPIRE_NOTIFICATIONS_TIME) {
                     if (expiredIndices == null) {
@@ -639,7 +678,7 @@ public class NotificationCenter {
             Integer flags = (Integer) args[0];
             currentHeavyOperationFlags |= flags;
         }
-        if (shouldDebounce(id, args) && BuildVars.DEBUG_VERSION) {
+        if (BuildVars.DEBUG_VERSION && shouldDebounce(id, args)) {
             postNotificationDebounced(id, args);
         } else {
             postNotificationNameInternal(id, allowDuringAnimation, args);
@@ -680,45 +719,47 @@ public class NotificationCenter {
             }
         }
         if (!allowDuringAnimation && isAnimationInProgress()) {
-            DelayedPost delayedPost = new DelayedPost(id, args);
-            delayedPosts.add(delayedPost);
+            delayedPosts.add(obtainDelayedPost(id, args));
             return;
         }
         if (!postponeCallbackList.isEmpty()) {
             for (int i = 0; i < postponeCallbackList.size(); i++) {
                 if (postponeCallbackList.get(i).needPostpone(id, currentAccount, args)) {
-                    delayedPosts.add(new DelayedPost(id, args));
+                    delayedPosts.add(obtainDelayedPost(id, args));
                     return;
                 }
             }
         }
-        broadcasting++;
         ArrayList<NotificationCenterDelegate> objects = observers.get(id);
-        if (objects != null && !objects.isEmpty()) {
-            for (int a = 0; a < objects.size(); a++) {
-                NotificationCenterDelegate obj = objects.get(a);
-                obj.didReceivedNotification(id, currentAccount, args);
-            }
+        if (objects == null || objects.isEmpty()) {
+            return;
+        }
+        broadcasting++;
+        for (int a = 0; a < objects.size(); a++) {
+            NotificationCenterDelegate obj = objects.get(a);
+            obj.didReceivedNotification(id, currentAccount, args);
         }
         broadcasting--;
         if (broadcasting == 0) {
             if (removeAfterBroadcast.size() != 0) {
                 for (int a = 0; a < removeAfterBroadcast.size(); a++) {
                     int key = removeAfterBroadcast.keyAt(a);
-                    ArrayList<NotificationCenterDelegate> arrayList = removeAfterBroadcast.get(key);
+                    ArrayList<NotificationCenterDelegate> arrayList = removeAfterBroadcast.valueAt(a);
                     for (int b = 0; b < arrayList.size(); b++) {
                         removeObserver(arrayList.get(b), key);
                     }
+                    recycleDelegateList(arrayList);
                 }
                 removeAfterBroadcast.clear();
             }
             if (addAfterBroadcast.size() != 0) {
                 for (int a = 0; a < addAfterBroadcast.size(); a++) {
                     int key = addAfterBroadcast.keyAt(a);
-                    ArrayList<NotificationCenterDelegate> arrayList = addAfterBroadcast.get(key);
+                    ArrayList<NotificationCenterDelegate> arrayList = addAfterBroadcast.valueAt(a);
                     for (int b = 0; b < arrayList.size(); b++) {
                         addObserverInternal(arrayList.get(b), key);
                     }
+                    recycleDelegateList(arrayList);
                 }
                 addAfterBroadcast.clear();
             }
@@ -859,6 +900,38 @@ public class NotificationCenter {
         addObserverInternal(new WeakDelegate(this, observer), id);
     }
 
+    /** Lightweight reusable lookup key matching WeakDelegate entries in HashSet/ArrayList without allocation */
+    private static final class WeakProbe {
+        private NotificationCenterDelegate target;
+        private int hash;
+
+        void set(NotificationCenterDelegate target) {
+            this.target = target;
+            this.hash = System.identityHashCode(target);
+        }
+
+        void clear() {
+            this.target = null;
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
+
+        @Override
+        public boolean equals(@Nullable Object o) {
+            if (this == o) return true;
+            if (o instanceof WeakDelegate) {
+                return target != null && target == ((WeakDelegate) o).reference.get();
+            }
+            if (o instanceof WeakProbe) {
+                return target != null && target == ((WeakProbe) o).target;
+            }
+            return false;
+        }
+    }
+
     /** NotificationCenter-owned wrapper of a weakly registered observer; equal to any wrapper of the same observer */
     private static final class WeakDelegate implements NotificationCenterDelegate {
         private final NotificationCenter center;
@@ -884,9 +957,15 @@ public class NotificationCenter {
         @Override
         public boolean equals(@Nullable Object o) {
             if (this == o) return true;
-            if (!(o instanceof WeakDelegate)) return false;
-            final NotificationCenterDelegate delegate = reference.get();
-            return delegate != null && delegate == ((WeakDelegate) o).reference.get();
+            if (o instanceof WeakDelegate) {
+                final NotificationCenterDelegate delegate = reference.get();
+                return delegate != null && delegate == ((WeakDelegate) o).reference.get();
+            }
+            if (o instanceof WeakProbe) {
+                final NotificationCenterDelegate delegate = reference.get();
+                return delegate != null && delegate == ((WeakProbe) o).target;
+            }
+            return false;
         }
 
         @Override
@@ -900,14 +979,22 @@ public class NotificationCenter {
     }
 
     /** Whether the list already holds this observer, registered either strongly or weakly */
-    private static boolean containsObserver(ArrayList<NotificationCenterDelegate> objects, NotificationCenterDelegate observer) {
+    private boolean containsObserver(ArrayList<NotificationCenterDelegate> objects, NotificationCenterDelegate observer) {
         final NotificationCenterDelegate target = unwrap(observer);
         if (target == null) {
             return false;
         }
         if (objects instanceof UniqArrayList) {
-            // hash lookups: a WeakDelegate is equal to any other wrapper of the same observer
-            return objects.contains(target) || objects.contains(new WeakDelegate(null, target));
+            // hash lookups: a WeakDelegate is equal to WeakProbe of the same observer
+            if (objects.contains(target)) {
+                return true;
+            }
+            weakProbe.set(target);
+            try {
+                return objects.contains(weakProbe);
+            } finally {
+                weakProbe.clear();
+            }
         }
         for (int a = 0, N = objects.size(); a < N; a++) {
             final NotificationCenterDelegate o = objects.get(a);
@@ -918,19 +1005,26 @@ public class NotificationCenter {
         return false;
     }
 
+    private void queuePendingObserver(SparseArray<ArrayList<NotificationCenterDelegate>> map, int id, NotificationCenterDelegate observer) {
+        ArrayList<NotificationCenterDelegate> arrayList = map.get(id);
+        if (arrayList == null) {
+            arrayList = obtainDelegateList();
+            map.put(id, arrayList);
+        }
+        arrayList.add(observer);
+    }
+
     private void addObserverInternal(NotificationCenterDelegate observer, int id) {
         if (BuildVars.DEBUG_VERSION) {
             if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) {
                 throw new RuntimeException("addObserver allowed only from MAIN thread");
             }
         }
+        if (observer == null) {
+            return;
+        }
         if (broadcasting != 0) {
-            ArrayList<NotificationCenterDelegate> arrayList = addAfterBroadcast.get(id);
-            if (arrayList == null) {
-                arrayList = new ArrayList<>();
-                addAfterBroadcast.put(id, arrayList);
-            }
-            arrayList.add(observer);
+            queuePendingObserver(addAfterBroadcast, id, observer);
             return;
         }
         ArrayList<NotificationCenterDelegate> objects = observers.get(id);
@@ -968,24 +1062,33 @@ public class NotificationCenter {
                 throw new RuntimeException("removeObserver allowed only from MAIN thread");
             }
         }
-        if (broadcasting != 0) {
-            ArrayList<NotificationCenterDelegate> arrayList = removeAfterBroadcast.get(id);
-            if (arrayList == null) {
-                arrayList = new ArrayList<>();
-                removeAfterBroadcast.put(id, arrayList);
-            }
-            arrayList.add(observer);
+        if (observer == null) {
             return;
         }
-        ArrayList<NotificationCenterDelegate> objects = observers.get(id);
-        if (objects != null) {
+        if (broadcasting != 0) {
+            queuePendingObserver(removeAfterBroadcast, id, observer);
+            return;
+        }
+        int idx = observers.indexOfKey(id);
+        if (idx >= 0) {
+            ArrayList<NotificationCenterDelegate> objects = observers.valueAt(idx);
             // the observer may be registered strongly or through its WeakDelegate wrapper
             final NotificationCenterDelegate target = unwrap(observer);
             if (objects instanceof UniqArrayList) {
                 objects.remove(observer);
                 if (target != null) {
-                    objects.remove(target);
-                    objects.remove(new WeakDelegate(null, target));
+                    if (target != observer) {
+                        objects.remove(target);
+                    }
+                    weakProbe.set(target);
+                    try {
+                        objects.remove(weakProbe);
+                    } finally {
+                        weakProbe.clear();
+                    }
+                }
+                if (objects.isEmpty()) {
+                    observers.removeAt(idx);
                 }
                 return;
             }
@@ -1000,11 +1103,15 @@ public class NotificationCenter {
                     }
                 }
             }
+            if (objects.isEmpty()) {
+                observers.removeAt(idx);
+            }
         }
     }
 
     public boolean hasObservers(int id) {
-        return observers.indexOfKey(id) >= 0;
+        ArrayList<NotificationCenterDelegate> objects = observers.get(id);
+        return objects != null && !objects.isEmpty();
     }
 
     public void addPostponeNotificationsCallback(PostponeNotificationCallback callback) {
@@ -1075,6 +1182,9 @@ public class NotificationCenter {
             }
         };
         view.addOnAttachStateChangeListener(viewListener);
+        if (view.isAttachedToWindow()) {
+            addObserverInternal(delegate, id);
+        }
 
         return () -> {
             view.removeOnAttachStateChangeListener(viewListener);
@@ -1086,7 +1196,7 @@ public class NotificationCenter {
         getGlobalInstance().listen(view, NotificationCenter.emojiLoaded, args -> view.invalidate());
     }
 
-    private class UniqArrayList<T> extends ArrayList<T> {
+    private static class UniqArrayList<T> extends ArrayList<T> {
         HashSet<T> set = new HashSet<>();
 
         @Override
@@ -1167,7 +1277,7 @@ public class NotificationCenter {
         }
 
         int unknownObservers = 0;
-        for (int i = 0; i < notificationCenter.observers.size(); i++) {
+        for (int i = notificationCenter.observers.size() - 1; i >= 0; i--) {
             final int observerId = notificationCenter.observers.keyAt(i);
             final ArrayList<NotificationCenterDelegate> list = notificationCenter.observers.valueAt(i);
 
@@ -1214,6 +1324,9 @@ public class NotificationCenter {
                 } else {
                     unknownObservers++;
                 }
+            }
+            if (list.isEmpty()) {
+                notificationCenter.observers.removeAt(i);
             }
         }
         if (unknownObservers > 0) {
