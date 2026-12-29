@@ -29,11 +29,22 @@ import javax.crypto.Mac;
 public final class FingerprintManagerCompatApi23 {
 
     public static boolean hasEnrolledFingerprints(Context context) {
-        return false;
+        if (context == null) {
+            return false;
+        }
+        int status = androidx.biometric.BiometricManager.from(context)
+                .canAuthenticate(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK);
+        return status == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS;
     }
 
     public static boolean isHardwareDetected(Context context) {
-        return false;
+        if (context == null) {
+            return false;
+        }
+        int status = androidx.biometric.BiometricManager.from(context)
+                .canAuthenticate(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK);
+        return status != androidx.biometric.BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE
+                && status != androidx.biometric.BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE;
     }
 
     public static void authenticate(Context context, CryptoObject crypto, int flags, Object cancel,

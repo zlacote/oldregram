@@ -105,6 +105,7 @@ public final class GramWalletStorageAuth {
         int credentialCode;
         CancellationSignal cancellation;
         AlertDialog fingerprintDialog;
+        androidx.biometric.BiometricPrompt compatBiometricPrompt;
 
         void finish(String error) {
             if (latch.getCount() == 0) return;
@@ -139,9 +140,59 @@ public final class GramWalletStorageAuth {
                             });
         }
 
-        // FingerprintManager was removed in compileSdk 37; use device credentials on pre-API 30.
         private void fingerprints() {
-            credentials();
+            if (Build.VERSION.SDK_INT >= 28) {
+                cancellation = new CancellationSignal();
+                new android.hardware.biometrics.BiometricPrompt.Builder(activity)
+                        .setTitle(LocaleController.getString(R.string.WalletUnlock))
+                        .setNegativeButton(LocaleController.getString(R.string.WalletUseDevicePasscode),
+                                activity.getMainExecutor(), (dialog, which) -> credentials())
+                        .build().authenticate(cancellation, activity.getMainExecutor(),
+                                new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                                    @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult result) {
+                                        if (!credentialStarted) finish(null);
+                                    }
+                                    @Override public void onAuthenticationError(int code, CharSequence message) {
+                                        if (!waiting() || credentialStarted) return;
+                                        if (code == android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
+                                                || code == android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_CANCELED) {
+                                            finish("AUTH_CANCELED");
+                                        } else {
+                                            credentials();
+                                        }
+                                    }
+                                });
+                return;
+            }
+            int canAuth = androidx.biometric.BiometricManager.from(activity)
+                    .canAuthenticate(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK);
+            if (canAuth != androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) {
+                credentials();
+                return;
+            }
+            compatBiometricPrompt = new androidx.biometric.BiometricPrompt(activity,
+                    androidx.core.content.ContextCompat.getMainExecutor(activity),
+                    new androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+                        @Override public void onAuthenticationSucceeded(@androidx.annotation.NonNull androidx.biometric.BiometricPrompt.AuthenticationResult result) {
+                            if (!credentialStarted) finish(null);
+                        }
+                        @Override public void onAuthenticationError(int code, @androidx.annotation.NonNull CharSequence message) {
+                            if (!waiting() || credentialStarted) return;
+                            if (code == androidx.biometric.BiometricPrompt.ERROR_NEGATIVE_BUTTON) {
+                                credentials();
+                            } else if (code == androidx.biometric.BiometricPrompt.ERROR_USER_CANCELED
+                                    || code == androidx.biometric.BiometricPrompt.ERROR_CANCELED) {
+                                finish("AUTH_CANCELED");
+                            } else {
+                                credentials();
+                            }
+                        }
+                    });
+            androidx.biometric.BiometricPrompt.PromptInfo promptInfo = new androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(LocaleController.getString(R.string.WalletUnlock))
+                    .setNegativeButtonText(LocaleController.getString(R.string.WalletUseDevicePasscode))
+                    .build();
+            compatBiometricPrompt.authenticate(promptInfo);
         }
 
         private boolean waiting() { return !expired && latch.getCount() != 0; }
@@ -164,6 +215,8 @@ public final class GramWalletStorageAuth {
 
         private void stopBiometrics() {
             try { if (cancellation != null) cancellation.cancel(); } catch (Exception e) { FileLog.e(e); }
+            try { if (compatBiometricPrompt != null) compatBiometricPrompt.cancelAuthentication(); } catch (Exception e) { FileLog.e(e); }
+            compatBiometricPrompt = null;
             try { if (fingerprintDialog != null) fingerprintDialog.dismiss(); } catch (Exception e) { FileLog.e(e); }
             fingerprintDialog = null;
         }
