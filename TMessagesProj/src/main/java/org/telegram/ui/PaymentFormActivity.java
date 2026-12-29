@@ -4505,7 +4505,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         }
     }
 
-    private void addInputDivider(Context context, FrameLayout container) {
+    private void addInputDivider(Context context, ViewGroup container) {
         View divider = new View(context) {
             @Override
             protected void onDraw(Canvas canvas) {

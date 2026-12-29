@@ -3707,7 +3707,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                 @Override
                 public void onAnimationEnd(Animator animation) {
                     patternViewAnimation = null;
-                    finishPatternViewAnimation(num, otherNum, show);
+                    finishPatternViewAnimation(num, otherNum, show, showMotion);
                 }
             });
             patternViewAnimation.setInterpolator(CubicBezierInterpolator.EASE_OUT);
@@ -3757,7 +3757,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                 backgroundImage.setAlpha(1.0f);
             }
 
-            finishPatternViewAnimation(num, otherNum, show);
+            finishPatternViewAnimation(num, otherNum, show, showMotion);
         }
     }
 
@@ -4172,7 +4172,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
         }
     }
 
-    private void finishPatternViewAnimation(int num, int otherNum, boolean show) {
+    private void finishPatternViewAnimation(int num, int otherNum, boolean show, boolean showMotion) {
         if (show && patternLayout[otherNum].getVisibility() == View.VISIBLE) {
             patternLayout[otherNum].setAlpha(1.0f);
             patternLayout[otherNum].setVisibility(View.INVISIBLE);
