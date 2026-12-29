@@ -50,6 +50,7 @@ import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.Looper;
 import android.telephony.PhoneNumberUtils;
 import android.telephony.SignalStrength;
@@ -99,20 +100,25 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
+import androidx.credentials.Credential;
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.CustomCredential;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.exceptions.GetCredentialException;
 
 import com.android.billingclient.api.BillingClient;
 import com.android.billingclient.api.BillingFlowParams;
 import com.android.billingclient.api.ProductDetails;
 import com.android.billingclient.api.Purchase;
 import com.android.billingclient.api.QueryProductDetailsParams;
-import com.google.android.gms.auth.api.signin.GoogleSignIn;
-import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
-import com.google.android.gms.auth.api.signin.GoogleSignInClient;
-import com.google.android.gms.auth.api.signin.GoogleSignInOptions;
-import com.google.android.gms.common.api.ApiException;
 import com.google.android.gms.safetynet.SafetyNet;
 import com.google.android.gms.tasks.CancellationTokenSource;
 import com.google.android.gms.tasks.Task;
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException;
 import com.google.android.play.core.integrity.IntegrityManager;
 import com.google.android.play.core.integrity.IntegrityManagerFactory;
 import com.google.android.play.core.integrity.IntegrityTokenRequest;
@@ -1811,35 +1817,43 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         return view;
     }
 
-    private void startGoogleSignIn(Context context, boolean checkFinishing, Utilities.Callback<GoogleSignInAccount> onSuccess) {
-        NotificationCenter.getGlobalInstance().addObserver(new NotificationCenter.NotificationCenterDelegate() {
-            @Override
-            public void didReceivedNotification(int id, int account, Object... args) {
-                int request = (int) args[0];
-                int result = (int) args[1];
-                Intent data = (Intent) args[2];
-                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.onActivityResultReceived);
+    private void startGoogleSignIn(Context context, boolean checkFinishing, Utilities.Callback<GoogleIdTokenCredential> onSuccess) {
+        Activity activity = getParentActivity();
+        if (activity == null || (checkFinishing && activity.isFinishing())) {
+            return;
+        }
+        GetSignInWithGoogleOption googleIdOption = new GetSignInWithGoogleOption.Builder(BuildVars.GOOGLE_AUTH_CLIENT_ID).build();
+        GetCredentialRequest request = new GetCredentialRequest.Builder()
+                .addCredentialOption(googleIdOption)
+                .build();
+        CredentialManager.create(activity).getCredentialAsync(
+                activity,
+                request,
+                new CancellationSignal(),
+                ContextCompat.getMainExecutor(activity),
+                new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                    @Override
+                    public void onResult(GetCredentialResponse result) {
+                        if (getParentActivity() == null || (checkFinishing && getParentActivity().isFinishing())) {
+                            return;
+                        }
+                        Credential credential = result.getCredential();
+                        if (credential instanceof CustomCredential && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(credential.getType())) {
+                            try {
+                                GoogleIdTokenCredential googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.getData());
+                                onSuccess.run(googleIdTokenCredential);
+                            } catch (GoogleIdTokenParsingException e) {
+                                FileLog.e(e);
+                            }
+                        }
+                    }
 
-                if (request == BasePermissionsActivity.REQUEST_CODE_SIGN_IN_WITH_GOOGLE) {
-                    try {
-                        onSuccess.run(GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class));
-                    } catch (ApiException e) {
+                    @Override
+                    public void onError(@NonNull GetCredentialException e) {
                         FileLog.e(e);
                     }
                 }
-            }
-        }, NotificationCenter.onActivityResultReceived);
-
-        GoogleSignInClient googleClient = GoogleSignIn.getClient(context, new GoogleSignInOptions.Builder()
-                .requestIdToken(BuildVars.GOOGLE_AUTH_CLIENT_ID)
-                .requestEmail()
-                .build());
-        googleClient.signOut().addOnCompleteListener(command -> {
-            if (getParentActivity() == null || (checkFinishing && getParentActivity().isFinishing())) {
-                return;
-            }
-            getParentActivity().startActivityForResult(googleClient.getSignInIntent(), BasePermissionsActivity.REQUEST_CODE_SIGN_IN_WITH_GOOGLE);
-        });
+        );
     }
 
     private void setupCodeFields(CodeFieldContainer container, Runnable onBeforeTextChanged) {
@@ -6116,7 +6130,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         private String phone, emailPhone;
         private String requestPhone, phoneHash;
 
-        private GoogleSignInAccount googleAccount;
+        private GoogleIdTokenCredential googleAccount;
 
         public LoginActivitySetupEmail(Context context) {
             super(context);
@@ -6251,7 +6265,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 return;
             }
 
-            String email = googleAccount != null ? googleAccount.getEmail() : emailField.getText().toString();
+            String email = googleAccount != null ? googleAccount.getId() : emailField.getText().toString();
             Bundle params = new Bundle();
             params.putString("phone", phone);
             params.putString("ephone", emailPhone);
@@ -6398,7 +6412,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         private boolean resetRequestPending;
         private Bundle currentParams;
         private boolean nextPressed;
-        private GoogleSignInAccount googleAccount;
+        private GoogleIdTokenCredential googleAccount;
 
         private int resetAvailablePeriod, resetPendingDate;
         private String phone, emailPhone, email;

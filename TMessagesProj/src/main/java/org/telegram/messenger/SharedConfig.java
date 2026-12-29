@@ -511,6 +511,14 @@ public class SharedConfig {
         return value;
     }
 
+    public static void toggleUseSystemEmoji() {
+        useSystemEmoji = !useSystemEmoji;
+        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
+        SharedPreferences.Editor editor = preferences.edit();
+        editor.putBoolean("useSystemEmoji", useSystemEmoji);
+        editor.apply();
+    }
+
     public static void loadConfig() {
         synchronized (sync) {
             if (configLoaded || ApplicationLoader.applicationContext == null) {
@@ -1379,6 +1387,10 @@ public class SharedConfig {
         SharedPreferences.Editor editor = preferences.edit();
         editor.putBoolean("pauseMusicOnMedia", pauseMusicOnMedia);
         editor.apply();
+    }
+
+    public static void toggleChatBlur() {
+        LiteMode.toggleFlag(LiteMode.FLAG_CHAT_BLUR);
     }
 
     /** Compact mode of a dialog: the app's setting, and agent bot chats are always compact. */

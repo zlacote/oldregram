@@ -40,6 +40,8 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.MessageDrawable;
+import org.telegram.ui.Components.DoubleTapReactionCell;
+import org.telegram.ui.Components.DoubleTapReactionDialog;
 import org.telegram.ui.Components.Easings;
 import org.telegram.ui.Components.LayoutHelper;
 
@@ -235,13 +237,16 @@ public class DoubleTapCell extends LinearLayout {
         super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(170), MeasureSpec.EXACTLY));
     }
 
-    public static class SetReactionCell extends android.widget.FrameLayout {
+    public static class SetReactionCell extends DoubleTapReactionCell {
+
+        private static final DoubleTapReactionDialog dialog = new DoubleTapReactionDialog();
 
         public SetReactionCell(Context context) {
-            super(context);
+            super(context, UserConfig.selectedAccount, null);
         }
 
         public static void showSelectStatusDialog(SetReactionCell cell, BaseFragment fragment) {
+            dialog.show(fragment, UserConfig.selectedAccount, cell);
         }
     }
 }

@@ -93,11 +93,13 @@ public class MessageDetailsPopupWrapper {
 
         // --- AyuGram hook
 
-        var userId = AccountInstance.getInstance(UserConfig.selectedAccount).getUserConfig().clientUserId;
-        var deleted = AyuMessagesController.getInstance().getMessage(userId, messageObject.messageOwner.dialog_id, messageObject.messageOwner.id);
+        if (messageObject.messageOwner.ayuDeleted) {
+            var userId = AccountInstance.getInstance(UserConfig.selectedAccount).getUserConfig().clientUserId;
+            var deleted = AyuMessagesController.getInstance().getMessage(userId, messageObject.messageOwner.dialog_id, messageObject.messageOwner.id);
 
-        if (deleted != null && deleted.message != null) {
-            items.add(new Item(R.drawable.msg_calendar2, LocaleController.getString(R.string.DeleteDateMenuText), formatTime(deleted.message.entityCreateDate, true)));
+            if (deleted != null && deleted.message != null) {
+                items.add(new Item(R.drawable.msg_calendar2, LocaleController.getString(R.string.DeleteDateMenuText), formatTime(deleted.message.entityCreateDate, true)));
+            }
         }
 
         // --- AyuGram hook
@@ -155,7 +157,7 @@ public class MessageDetailsPopupWrapper {
             if (messageObject.isPhoto() || messageObject.isSticker() || messageObject.isVideoSticker() || messageObject.isVideo() || messageObject.isGif()) {
                 try {
                     Dimension resolution = messageObject.isVideo() || messageObject.isVideoSticker() || messageObject.isGif() ? getVideoResolution(filePath) : getPhotoResolution(filePath);
-                    items.add(new Item(R.drawable.media_crop, LocaleController.getString(R.string.Resolution), resolution.toString()));
+                    items.add(new Item(R.drawable.msg_photo_crop, LocaleController.getString(R.string.Resolution), resolution.toString()));
                 } catch (Exception ignored) {}
             }
             if (messageObject.isMusic() || messageObject.isVoice() || messageObject.isRoundVideo() || messageObject.isVideo() || messageObject.isGif()) {

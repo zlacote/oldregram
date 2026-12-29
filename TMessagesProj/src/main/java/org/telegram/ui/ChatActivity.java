@@ -1319,6 +1319,7 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_SEND_MONEY = 117;
     public final static int OPTION_STOP_LIVE_LOCATION = 118;
     public final static int OPTION_GIFT_ONCHAIN_OFFER_DECLINE = 119;
+    private final static int OPTION_DETAILS = 204;
 
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
             AyuConstants.MESSAGES_DELETED_NOTIFICATION,
@@ -25701,6 +25702,7 @@ public class ChatActivity extends BaseFragment implements
                 int mid = messageIds.get(a);
                 MessageObject currentMessage = messagesDict[0].get(mid);
                 if (currentMessage != null) {
+                    currentMessage.messageOwner.ayuDeleted = true;
                     chatAdapter.updateRowWithMessageObject(currentMessage, false, false);
                 }
             }
@@ -32368,8 +32370,7 @@ public class ChatActivity extends BaseFragment implements
         boolean isAyuDeleted =
                 message != null &&
                 message.messageOwner != null &&
-                AyuConfig.saveDeletedMessages &&
-                AyuMessagesController.getInstance().getMessage(getAccountInstance().getUserConfig().getClientUserId(), message.getDialogId(), message.getId()) != null;
+                message.messageOwner.ayuDeleted;
         // --- AyuGram hack
 
         boolean allowChatActions = true;
@@ -32467,6 +32468,11 @@ public class ChatActivity extends BaseFragment implements
                 selectedObject = message;
                 selectedObjectGroup = groupedMessages;
                 fillMessageMenu(primaryMessage, icons, items, options);
+                if (selectedObject != null && !selectedObject.isSponsored() && ExteraConfig.showDetailsButton) {
+                    items.add(LocaleController.getString(R.string.Details));
+                    options.add(OPTION_DETAILS);
+                    icons.add(R.drawable.msg_info);
+                }
             }
 
             if (selectedObject != null && selectedObject.isHiddenSensitive() && !selectedObject.isMediaSpoilersRevealed) {
@@ -32516,12 +32522,18 @@ public class ChatActivity extends BaseFragment implements
                     && AyuMessagesController.getInstance().hasAnyRevisions(getAccountInstance().getUserConfig().getClientUserId(), dialog_id, message.messageOwner.id)
             ) {
                 int idx = Math.max(0, options.size() - 1);
+                if (options.contains(OPTION_DETAILS)) {
+                    idx = options.indexOf(OPTION_DETAILS);
+                }
                 items.add(idx, LocaleController.getString(R.string.EditsHistoryMenuText));
                 options.add(idx, AyuConstants.OPTION_HISTORY);
                 icons.add(idx, R.drawable.msg_log);
             }
             if (message != null && message.messageOwner != null && message.messageOwner.ttl > 0 && !isAyuDeleted) {
                 int idx = Math.max(0, options.size() - 1);
+                if (options.contains(OPTION_DETAILS)) {
+                    idx = options.indexOf(OPTION_DETAILS);
+                }
                 items.add(idx, "TTL: " + LocaleController.formatTTLString(message.messageOwner.ttl));
                 options.add(idx, AyuConstants.OPTION_TTL);
                 icons.add(idx, R.drawable.msg_autodelete);
@@ -32600,7 +32612,7 @@ public class ChatActivity extends BaseFragment implements
             final boolean isReactionsAvailableFinal = !suggestEdit && isReactionsAvailable;
 
             int flags = 0;
-            if (isReactionsViewAvailable || showMessageSeen || showSponsorInfo) {
+            if (isReactionsViewAvailable || showMessageSeen || showSponsorInfo || options.contains(OPTION_DETAILS)) {
                 flags |= ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK;
             }
 
@@ -33508,6 +33520,26 @@ public class ChatActivity extends BaseFragment implements
                         } else {
                             cell.setVisibility(View.GONE);
                         }
+                    } else if (option == OPTION_DETAILS) {
+                        if (selectedObject == null) {
+                            continue;
+                        }
+                        MessageDetailsPopupWrapper messageDetailsPopup = new MessageDetailsPopupWrapper(this, popupLayout.getSwipeBack(), selectedObject, getResourceProvider()) {
+                            @Override
+                            protected void copy(String text) {
+                                if (AndroidUtilities.addToClipboard(text)) {
+                                    BulletinFactory.of(Bulletin.BulletinWindow.make(getParentActivity()), themeDelegate).createCopyBulletin(LocaleController.getString(R.string.TextCopied)).show();
+                                }
+                            }
+                        };
+                        int foregroundIndex = popupLayout.addViewToSwipeBack(messageDetailsPopup.windowLayout);
+                        cell.setRightIcon(R.drawable.msg_arrowright);
+                        cell.setOnClickListener(view -> {
+                            if (selectedObject == null || i >= options.size() || getParentActivity() == null) {
+                                return;
+                            }
+                            popupLayout.getSwipeBack().openForeground(foregroundIndex);
+                        });
                     }
                 }
                 if (selectedObject != null && selectedObject.messageOwner != null && selectedObject.messageOwner.video_processing_pending) {

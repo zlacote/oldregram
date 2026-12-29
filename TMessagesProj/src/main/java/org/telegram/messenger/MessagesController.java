@@ -18989,9 +18989,9 @@ public class MessagesController extends BaseController implements NotificationCe
                 for (var dialogId : dialogIds) {
                     for (var msgId : messageIds) {
                         var msg = messagesStorage.getMessage(dialogId, msgId);
-                        var topicId = msg != null ? (int) MessageObject.getTopicId(currentAccount, msg, isForum(dialogId)) : 0;
+                        var topicId = msg != null ? MessageObject.getTopicId(currentAccount, msg, isForum(dialogId)) : 0;
 
-                        // TLRPC.Message msg, int accountId, long dialogId, int topicId, int messageId, int requestCatchTime
+                        // TLRPC.Message msg, int accountId, long dialogId, long topicId, int messageId, int requestCatchTime
                         var prefs = new AyuSavePreferences(msg, currentAccount, dialogId, topicId, msgId, currentTimeS);
                         ayuMessagesController.onMessageDeleted(prefs);
                     }

@@ -82,14 +82,15 @@ import com.google.android.gms.wallet.PaymentDataRequest;
 import com.google.android.gms.wallet.PaymentsClient;
 import com.google.android.gms.wallet.Wallet;
 import com.google.android.gms.wallet.WalletConstants;
+import com.stripe.android.ApiResultCallback;
 import com.stripe.android.Stripe;
-import com.stripe.android.TokenCallback;
-import com.stripe.android.exception.APIConnectionException;
-import com.stripe.android.exception.APIException;
+import com.stripe.android.core.exception.APIConnectionException;
+import com.stripe.android.core.exception.APIException;
+import com.stripe.android.model.Address;
 import com.stripe.android.model.Card;
+import com.stripe.android.model.CardBrand;
+import com.stripe.android.model.CardParams;
 import com.stripe.android.model.Token;
-import com.stripe.android.net.StripeApiHandler;
-import com.stripe.android.net.TokenParser;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -2736,7 +2737,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                             put("parameters", new JSONObject() {{
                                 put("gateway", "stripe");
                                 put("stripe:publishableKey", providerApiKey);
-                                put("stripe:version", StripeApiHandler.VERSION);
+                                put("stripe:version", "2026-10-28.endive");
                             }});
                         }
                     }});
@@ -3171,10 +3172,12 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                                 cardName = "Android Pay";
                             }
                         } else {
-                            Token t = TokenParser.parseToken(token);
-                            paymentJson = String.format(Locale.US, "{\"type\":\"%1$s\", \"id\":\"%2$s\"}", t.getType(), t.getId());
-                            Card card = t.getCard();
-                            cardName = card.getBrand() + " *" + card.getLast4();
+                            Token t = Token.fromJson(new JSONObject(token));
+                            if (t != null) {
+                                paymentJson = String.format(Locale.US, "{\"type\":\"%1$s\", \"id\":\"%2$s\"}", getStripeTokenType(t.getType()), t.getId());
+                                Card card = t.getCard();
+                                cardName = card != null ? card.getBrand().getDisplayName() + " *" + card.getLast4() : "Android Pay";
+                            }
                         }
                         goToNextStep();
                     } catch (JSONException e) {
@@ -3631,17 +3634,23 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             month = null;
             year = null;
         }
-        Card card = new Card(
-                inputFields[FIELD_CARD].getText().toString(),
-                month,
-                year,
-                inputFields[FIELD_CVV].getText().toString(),
-                inputFields[FIELD_CARDNAME].getText().toString(),
-                null, null, null, null,
-                inputFields[FIELD_CARD_POSTCODE].getText().toString(),
-                inputFields[FIELD_CARD_COUNTRY].getText().toString(),
-                null);
-        cardName = card.getBrand() + " *" + card.getLast4();
+        String cardNumber = inputFields[FIELD_CARD].getText().toString().replaceAll("[^0-9]", "");
+        String cvc = inputFields[FIELD_CVV].getText().toString().trim();
+        String holderName = inputFields[FIELD_CARDNAME].getText().toString().trim();
+        String postcode = inputFields[FIELD_CARD_POSTCODE].getText().toString().trim();
+        String country = inputFields[FIELD_CARD_COUNTRY].getText().toString().trim();
+        Address address = (!TextUtils.isEmpty(postcode) || !TextUtils.isEmpty(country))
+                ? new Address(null, TextUtils.isEmpty(country) ? null : country, null, null, TextUtils.isEmpty(postcode) ? null : postcode, null)
+                : null;
+        CardParams cardParams = new CardParams(
+                cardNumber,
+                month != null ? month : 0,
+                year != null ? year : 0,
+                cvc,
+                TextUtils.isEmpty(holderName) ? null : holderName,
+                address);
+        CardBrand brand = cardParams.getBrand();
+        cardName = brand.getDisplayName() + " *" + cardParams.getLast4();
 
         boolean skipDateCheck = false;
         if (month != null && year != null) {
@@ -3654,16 +3663,16 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             }
         }
 
-        if (!card.validateNumber()) {
+        if (!isValidCardNumber(cardNumber, brand)) {
             shakeField(FIELD_CARD);
             return false;
-        } else if (!skipDateCheck && (!card.validateExpMonth() || !card.validateExpYear() || !card.validateExpiryDate())) {
+        } else if (!skipDateCheck && !isValidExpiryDate(month, year)) {
             shakeField(FIELD_EXPIRE_DATE);
             return false;
         } else if (need_card_name && inputFields[FIELD_CARDNAME].length() == 0) {
             shakeField(FIELD_CARDNAME);
             return false;
-        } else if (!card.validateCVC()) {
+        } else if (!isValidCvc(cvc, brand)) {
             shakeField(FIELD_CVV);
             return false;
         } else if (need_card_country && inputFields[FIELD_CARD_COUNTRY].length() == 0) {
@@ -3676,34 +3685,37 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         showEditDoneProgress(true, true);
         try {
             if ("stripe".equals(paymentForm.native_provider)) {
-                Stripe stripe = new Stripe(providerApiKey);
-                stripe.createToken(card, new TokenCallback() {
-                            public void onSuccess(Token token) {
-                                if (canceled) {
-                                    return;
-                                }
-                                paymentJson = String.format(Locale.US, "{\"type\":\"%1$s\", \"id\":\"%2$s\"}", token.getType(), token.getId());
-                                AndroidUtilities.runOnUIThread(() -> {
-                                    goToNextStep();
-                                    showEditDoneProgress(true, false);
-                                    setDonePressed(false);
-                                });
-                            }
-
-                            public void onError(Exception error) {
-                                if (canceled) {
-                                    return;
-                                }
-                                showEditDoneProgress(true, false);
-                                setDonePressed(false);
-                                if (error instanceof APIConnectionException || error instanceof APIException) {
-                                    AlertsCreator.showSimpleToast(PaymentFormActivity.this, LocaleController.getString(R.string.PaymentConnectionFailed));
-                                } else {
-                                    AlertsCreator.showSimpleToast(PaymentFormActivity.this, error.getMessage());
-                                }
-                            }
+                Stripe stripe = new Stripe(ApplicationLoader.applicationContext, providerApiKey);
+                stripe.createCardToken(cardParams, new ApiResultCallback<Token>() {
+                    @Override
+                    public void onSuccess(@NonNull Token token) {
+                        if (canceled) {
+                            return;
                         }
-                );
+                        paymentJson = String.format(Locale.US, "{\"type\":\"%1$s\", \"id\":\"%2$s\"}", getStripeTokenType(token.getType()), token.getId());
+                        AndroidUtilities.runOnUIThread(() -> {
+                            goToNextStep();
+                            showEditDoneProgress(true, false);
+                            setDonePressed(false);
+                        });
+                    }
+
+                    @Override
+                    public void onError(@NonNull Exception error) {
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (canceled) {
+                                return;
+                            }
+                            showEditDoneProgress(true, false);
+                            setDonePressed(false);
+                            if (error instanceof APIConnectionException || error instanceof APIException) {
+                                AlertsCreator.showSimpleToast(PaymentFormActivity.this, LocaleController.getString(R.string.PaymentConnectionFailed));
+                            } else {
+                                AlertsCreator.showSimpleToast(PaymentFormActivity.this, error.getMessage());
+                            }
+                        });
+                    }
+                });
             } else if ("smartglocal".equals(paymentForm.native_provider)) {
                 AsyncTask<Object, Object, String> task = new AsyncTask<Object, Object, String>() {
                     @Override
@@ -3712,10 +3724,10 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                         try {
                             JSONObject jsonObject = new JSONObject();
                             JSONObject cardObject = new JSONObject();
-                            cardObject.put("number", card.getNumber());
-                            cardObject.put("expiration_month", String.format(Locale.US, "%02d", card.getExpMonth()));
-                            cardObject.put("expiration_year", "" + card.getExpYear());
-                            cardObject.put("security_code", "" + card.getCVC());
+                            cardObject.put("number", cardNumber);
+                            cardObject.put("expiration_month", String.format(Locale.US, "%02d", month));
+                            cardObject.put("expiration_year", "" + year);
+                            cardObject.put("security_code", "" + cvc);
                             jsonObject.put("card", cardObject);
 
                             String overrideSmartGlocalConnectionUrl = null;
@@ -4575,6 +4587,92 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                 invalidate();
             }
         }
+    }
+
+    private static String getStripeTokenType(Token.Type type) {
+        if (type == null) {
+            return "";
+        }
+        switch (type) {
+            case Card:
+                return "card";
+            case BankAccount:
+                return "bank_account";
+            case Pii:
+                return "pii";
+            case Account:
+                return "account";
+            case CvcUpdate:
+                return "cvc_update";
+            case Person:
+                return "person";
+            default:
+                return "";
+        }
+    }
+
+    private static boolean isDigitsOnly(String value) {
+        if (TextUtils.isEmpty(value)) {
+            return false;
+        }
+        for (int i = 0; i < value.length(); i++) {
+            if (!Character.isDigit(value.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isValidLuhnNumber(String number) {
+        boolean isOdd = true;
+        int sum = 0;
+        for (int index = number.length() - 1; index >= 0; index--) {
+            char c = number.charAt(index);
+            if (!Character.isDigit(c)) {
+                return false;
+            }
+            int digit = c - '0';
+            isOdd = !isOdd;
+            if (isOdd) {
+                digit *= 2;
+            }
+            if (digit > 9) {
+                digit -= 9;
+            }
+            sum += digit;
+        }
+        return sum % 10 == 0;
+    }
+
+    private static boolean isValidCardNumber(String number, CardBrand brand) {
+        if (!isDigitsOnly(number)) {
+            return false;
+        }
+        boolean validLength = brand != null && brand != CardBrand.Unknown
+                ? brand.isValidCardNumberLength(number)
+                : (number.length() >= 12 && number.length() <= 19);
+        return validLength && isValidLuhnNumber(number);
+    }
+
+    private static boolean isValidExpiryDate(Integer month, Integer year) {
+        if (month == null || year == null || month < 1 || month > 12 || year < 0) {
+            return false;
+        }
+        int normalizedYear = year < 100 ? 2000 + year : year;
+        Calendar rightNow = Calendar.getInstance();
+        int currentYear = rightNow.get(Calendar.YEAR);
+        int currentMonth = rightNow.get(Calendar.MONTH) + 1;
+        return normalizedYear > currentYear || (normalizedYear == currentYear && month >= currentMonth);
+    }
+
+    private static boolean isValidCvc(String cvc, CardBrand brand) {
+        if (!isDigitsOnly(cvc)) {
+            return false;
+        }
+        if (brand != null && brand != CardBrand.Unknown) {
+            return brand.isValidCvc(cvc);
+        }
+        return cvc.length() >= 3 && cvc.length() <= 4;
     }
 
     /** theme editor: colors this page shows (former ThemeDescription keys) */

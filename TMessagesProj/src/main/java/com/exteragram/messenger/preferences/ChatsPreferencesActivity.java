@@ -66,7 +66,7 @@ public class ChatsPreferencesActivity extends BasePreferencesActivity implements
     }, bottomButton = new CharSequence[]{
             LocaleController.getString("Hide", R.string.Hide),
             LocaleUtils.capitalize(LocaleController.getString("ChannelMute", R.string.ChannelMute)),
-            LocaleUtils.capitalize(LocaleController.getString("ChannelDiscuss", R.string.ChannelDiscuss))
+            LocaleUtils.capitalize(LocaleController.getString("ProfileActionsDiscuss", R.string.ProfileActionsDiscuss))
     }, videoMessagesCamera = new CharSequence[]{
             LocaleController.getString("VideoMessagesCameraFront", R.string.VideoMessagesCameraFront),
             LocaleController.getString("VideoMessagesCameraRear", R.string.VideoMessagesCameraRear),

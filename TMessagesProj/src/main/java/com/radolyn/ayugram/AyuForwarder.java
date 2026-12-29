@@ -14,7 +14,6 @@ import android.util.LongSparseArray;
 import com.exteragram.messenger.utils.ChatUtils;
 import androidx.media3.common.util.Log;
 import com.radolyn.ayugram.easy.AyuEasyUtils;
-import com.radolyn.ayugram.messages.AyuMessagesController;
 import org.telegram.messenger.*;
 import org.telegram.tgnet.TLRPC;
 
@@ -40,18 +39,11 @@ public class AyuForwarder {
     }
 
     private static boolean isAyuDeleted(MessageObject message) {
-        if (message == null || message.messageOwner == null) {
-            return false;
-        }
-        return AyuMessagesController.getInstance().getMessage(
-                UserConfig.getInstance(message.currentAccount).getClientUserId(),
-                message.getDialogId(),
-                message.getId()
-        ) != null;
+        return message != null && message.messageOwner != null && message.messageOwner.ayuDeleted;
     }
 
     private static boolean isAyuForwardNeeded(MessageObject message) {
-        return message.messageOwner != null && (isAyuDeleted(message) || message.messageOwner.noforwards);
+        return message.messageOwner != null && (isAyuDeleted(message) || message.messageOwner.noforwards || message.messageOwner.ayuNoforwards);
     }
 
     public static void intelligentForward(int currentAccount, ArrayList<MessageObject> messages, long peer, boolean forwardFromMyName, boolean hideCaption, boolean notify, int scheduleDate, MessageObject replyToTopMsg) {
@@ -94,7 +86,7 @@ public class AyuForwarder {
         var fullNoforwards = isFullAyuForwardsNeeded(currentAccount, messages);
 
         for (var message : messages) {
-            if (fullNoforwards || message.messageOwner.noforwards || isAyuDeleted(message)) {
+            if (fullNoforwards || message.messageOwner.noforwards || message.messageOwner.ayuNoforwards || isAyuDeleted(message)) {
                 if (AyuUtils.isMediaDownloadable(message, false)) {
                     toBeDownloaded.add(message);
                 }

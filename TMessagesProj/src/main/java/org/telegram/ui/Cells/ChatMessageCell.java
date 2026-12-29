@@ -102,7 +102,6 @@ import androidx.core.graphics.ColorUtils;
 import androidx.core.math.MathUtils;
 
 import com.radolyn.ayugram.AyuConfig;
-import com.radolyn.ayugram.messages.AyuMessagesController;
 
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.AccountInstance;
@@ -15180,14 +15179,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
 
     private static boolean isAyuDeleted(MessageObject message) {
-        if (message == null || message.messageOwner == null || !AyuConfig.saveDeletedMessages) {
-            return false;
-        }
-        return AyuMessagesController.getInstance().getMessage(
-                UserConfig.getInstance(message.currentAccount).getClientUserId(),
-                message.getDialogId(),
-                message.getId()
-        ) != null;
+        return message != null && message.messageOwner != null && message.messageOwner.ayuDeleted;
     }
 
     /**
@@ -16754,6 +16746,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     nameStatusSlug = ((TLRPC.TL_emojiStatusCollectible) currentUser.emoji_status).slug;
                 }
                 return emojiStatusId;
+            } else if (ExteraConfig.isExteraDev(currentUser)) {
+                return ContextCompat.getDrawable(ApplicationLoader.applicationContext, R.drawable.ic_status_arrow).mutate();
             } else if (currentUser.premium) {
                 return ContextCompat.getDrawable(ApplicationLoader.applicationContext, R.drawable.msg_premium_liststar).mutate();
             }

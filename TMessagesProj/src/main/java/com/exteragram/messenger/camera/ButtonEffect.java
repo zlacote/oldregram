@@ -76,16 +76,16 @@ public class ButtonEffect extends RelativeLayout {
     private int getIconRes(int icon) {
         switch (icon) {
             case CameraXController.CAMERA_HDR:
-                return R.drawable.menu_quality_hd;
+                return R.drawable.round_hdr_on_black;
             case CameraXController.CAMERA_NIGHT:
-                return R.drawable.menu_night_mode_24;
+                return R.drawable.round_bedtime_black;
             case CameraXController.CAMERA_AUTO:
-                return R.drawable.media_magic_cut;
+                return R.drawable.round_auto_fix_high_black;
             case CameraXController.CAMERA_WIDE:
-                return R.drawable.msg_zoomout;
+                return R.drawable.round_landscape_black;
             case CameraXController.CAMERA_NONE:
             default:
-                return R.drawable.msg_camera;
+                return R.drawable.round_photo_camera_black;
         }
     }
 

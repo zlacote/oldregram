@@ -340,7 +340,7 @@ public class AppearancePreferencesActivity extends BasePreferencesActivity {
 
     @Override
     protected String getTitle() {
-        return LocaleController.getString("Appearance", R.string.Appearance);
+        return LocaleController.getString("Appearance", R.string.ChangeChannelNameColor2);
     }
 
     @Override
@@ -409,7 +409,7 @@ public class AppearancePreferencesActivity extends BasePreferencesActivity {
                 case 3:
                     HeaderCell headerCell = (HeaderCell) holder.itemView;
                     if (position == appearanceHeaderRow) {
-                        headerCell.setText(LocaleController.getString("Appearance", R.string.Appearance));
+                        headerCell.setText(LocaleController.getString("Appearance", R.string.ChangeChannelNameColor2));
                     } else if (position == drawerHeaderRow) {
                         headerCell.setText(LocaleController.getString("DrawerElements", R.string.DrawerElements));
                     } else if (position == drawerOptionsHeaderRow) {
@@ -470,7 +470,8 @@ public class AppearancePreferencesActivity extends BasePreferencesActivity {
                     } else if (position == callsRow) {
                         textCell.setTextAndCheckAndIcon(LocaleController.getString("Calls", R.string.Calls), ExteraConfig.calls, icons[4], true);
                     } else if (position == peopleNearbyRow) {
-                        textCell.setTextAndCheckAndIcon(LocaleController.getString("PeopleNearby", R.string.PeopleNearby), ExteraConfig.peopleNearby, icons[6], true);
+                        String peopleNearbyTitle = LocaleController.nullable(LocaleController.getString("PeopleNearby"));
+                        textCell.setTextAndCheckAndIcon(peopleNearbyTitle != null ? peopleNearbyTitle : "People Nearby", ExteraConfig.peopleNearby, icons[6], true);
                     } else if (position == archivedChatsRow) {
                         textCell.setTextAndCheckAndIcon(LocaleController.getString("ArchivedChats", R.string.ArchivedChats), ExteraConfig.archivedChats, R.drawable.msg_archive, true);
                     } else if (position == savedMessagesRow) {

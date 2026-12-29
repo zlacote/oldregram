@@ -90,7 +90,10 @@ import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 
+import android.content.res.Resources;
+
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.ExteraResources;
 import com.exteragram.messenger.utils.MonetUtils;
 import com.exteragram.messenger.utils.UpdaterUtils;
 import com.google.android.gms.common.api.Status;
@@ -271,6 +274,19 @@ import java.util.zip.ZipInputStream;
 import java.util.HashSet;
 
 public class LaunchActivity extends BasePermissionsActivity implements INavigationLayout.INavigationLayoutDelegate, NotificationCenter.NotificationCenterDelegate, DialogsActivity.DialogsActivityDelegate {
+    private ExteraResources res = null;
+
+    @Override
+    public Resources getResources() {
+        return res == null ? res = new ExteraResources(super.getResources()) : res;
+    }
+
+    public void reloadIcons() {
+        if (res != null) {
+            res.getActiveIconPack();
+        }
+    }
+
     public final static String EXTRA_FORCE_NOT_INTERNAL_APPS = "force_not_internal_apps";
     public final static String EXTRA_VOIP_ANSWER_TOKEN = "voip_answer_token";
     // only our own call notifications know it, so other apps can't answer calls via the exported activity

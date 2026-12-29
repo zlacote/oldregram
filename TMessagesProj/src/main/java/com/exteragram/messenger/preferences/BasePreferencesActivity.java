@@ -170,8 +170,9 @@ public abstract class BasePreferencesActivity extends BaseFragment {
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position, boolean payload) {
         }
 
+        @SuppressWarnings("rawtypes")
         @Override
-        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position, @NonNull List<Object> payloads) {
+        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position, @NonNull List payloads) {
             onBindViewHolder(holder, position, payloads.contains(payload));
         }
 

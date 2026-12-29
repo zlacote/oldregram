@@ -8534,17 +8534,31 @@ public class MediaDataController extends BaseController {
         }
     }
 
-    private void saveBotInfoToDatabase(long dialogId, TL_bots.BotInfo botInfo) throws SQLiteException {
-        SQLitePreparedStatement state = getMessagesStorage().getDatabase().executeFast("REPLACE INTO bot_info_v2 VALUES(?, ?, ?)");
-        state.requery();
-        NativeByteBuffer data = new NativeByteBuffer(botInfo.getObjectSize());
-        botInfo.serializeToStream(data);
-        state.bindLong(1, botInfo.user_id);
-        state.bindLong(2, dialogId);
-        state.bindByteBuffer(3, data);
-        state.step();
-        data.reuse();
-        state.dispose();
+    private void saveBotInfoToDatabase(long dialogId, TL_bots.BotInfo botInfo) {
+        if (botInfo == null) {
+            return;
+        }
+        SQLitePreparedStatement state = null;
+        NativeByteBuffer data = null;
+        try {
+            state = getMessagesStorage().getDatabase().executeFast("REPLACE INTO bot_info_v2 VALUES(?, ?, ?)");
+            state.requery();
+            data = new NativeByteBuffer(botInfo.getObjectSize());
+            botInfo.serializeToStream(data);
+            state.bindLong(1, botInfo.user_id);
+            state.bindLong(2, dialogId);
+            state.bindByteBuffer(3, data);
+            state.step();
+        } catch (Exception e) {
+            FileLog.e(e);
+        } finally {
+            if (data != null) {
+                data.reuse();
+            }
+            if (state != null) {
+                state.dispose();
+            }
+        }
     }
 
     public void putBotInfo(long dialogId, TL_bots.BotInfo botInfo) {

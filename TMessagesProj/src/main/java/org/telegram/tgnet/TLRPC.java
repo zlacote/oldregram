@@ -40047,6 +40047,7 @@ public class TLRPC {
         public boolean fake;
         public boolean gigagroup;
         public boolean noforwards;
+        public boolean ayuNoforwards;
         public boolean forum;
         public boolean collapsed_in_dialogs;
         public ArrayList<RestrictionReason> restriction_reason = new ArrayList<>();
@@ -40278,6 +40279,7 @@ public class TLRPC {
             call_active = hasFlag(flags, FLAG_23);
             call_not_empty = hasFlag(flags, FLAG_24);
             noforwards = hasFlag(flags, FLAG_25);
+            ayuNoforwards = noforwards;
             id = stream.readInt64(exception);
             title = stream.readString(exception);
             photo = ChatPhoto.TLdeserialize(stream, stream.readInt32(exception), exception, allowStrippedThumb);
@@ -40555,6 +40557,7 @@ public class TLRPC {
             fake = hasFlag(flags, FLAG_25);
             gigagroup = hasFlag(flags, FLAG_26);
             noforwards = hasFlag(flags, FLAG_27);
+            ayuNoforwards = noforwards;
             join_to_send = hasFlag(flags, FLAG_28);
             join_request = hasFlag(flags, FLAG_29);
             forum = hasFlag(flags, FLAG_30);
@@ -40752,6 +40755,7 @@ public class TLRPC {
             fake = hasFlag(flags, FLAG_25);
             gigagroup = hasFlag(flags, FLAG_26);
             noforwards = hasFlag(flags, FLAG_27);
+            ayuNoforwards = noforwards;
             join_to_send = hasFlag(flags, FLAG_28);
             join_request = hasFlag(flags, FLAG_29);
             forum = hasFlag(flags, FLAG_30);
@@ -40941,6 +40945,7 @@ public class TLRPC {
             fake = hasFlag(flags, FLAG_25);
             gigagroup = hasFlag(flags, FLAG_26);
             noforwards = hasFlag(flags, FLAG_27);
+            ayuNoforwards = noforwards;
             join_to_send = hasFlag(flags, FLAG_28);
             join_request = hasFlag(flags, FLAG_29);
             forum = hasFlag(flags, FLAG_30);
@@ -41196,6 +41201,7 @@ public class TLRPC {
             fake = hasFlag(flags, FLAG_25);
             gigagroup = hasFlag(flags, FLAG_26);
             noforwards = hasFlag(flags, FLAG_27);
+            ayuNoforwards = noforwards;
             join_to_send = hasFlag(flags, FLAG_28);
             join_request = hasFlag(flags, FLAG_29);
             forum = hasFlag(flags, FLAG_30);
@@ -41379,6 +41385,7 @@ public class TLRPC {
             fake = hasFlag(flags, FLAG_25);
             gigagroup = hasFlag(flags, FLAG_26);
             noforwards = hasFlag(flags, FLAG_27);
+            ayuNoforwards = noforwards;
             join_to_send = hasFlag(flags, FLAG_28);
             join_request = hasFlag(flags, FLAG_29);
             forum = hasFlag(flags, FLAG_30);
@@ -41550,6 +41557,7 @@ public class TLRPC {
             fake = hasFlag(flags, FLAG_25);
             gigagroup = hasFlag(flags, FLAG_26);
             noforwards = hasFlag(flags, FLAG_27);
+            ayuNoforwards = noforwards;
             join_to_send = hasFlag(flags, FLAG_28);
             join_request = hasFlag(flags, FLAG_29);
             forum = hasFlag(flags, FLAG_30);
@@ -41713,6 +41721,7 @@ public class TLRPC {
             fake = hasFlag(flags, FLAG_25);
             gigagroup = hasFlag(flags, FLAG_26);
             noforwards = hasFlag(flags, FLAG_27);
+            ayuNoforwards = noforwards;
             join_to_send = hasFlag(flags, FLAG_28);
             join_request = hasFlag(flags, FLAG_29);
             forum = hasFlag(flags, FLAG_30);
@@ -41870,6 +41879,7 @@ public class TLRPC {
             fake = hasFlag(flags, FLAG_25);
             gigagroup = hasFlag(flags, FLAG_26);
             noforwards = hasFlag(flags, FLAG_27);
+            ayuNoforwards = noforwards;
             join_to_send = hasFlag(flags, FLAG_28);
             join_request = hasFlag(flags, FLAG_29);
             forum = hasFlag(flags, FLAG_30);
@@ -42019,6 +42029,7 @@ public class TLRPC {
             fake = hasFlag(flags, FLAG_25);
             gigagroup = hasFlag(flags, FLAG_26);
             noforwards = hasFlag(flags, FLAG_27);
+            ayuNoforwards = noforwards;
             join_to_send = hasFlag(flags, FLAG_28);
             join_request = hasFlag(flags, FLAG_29);
             forum = hasFlag(flags, FLAG_30);
@@ -42150,6 +42161,7 @@ public class TLRPC {
             fake = hasFlag(flags, FLAG_25);
             gigagroup = hasFlag(flags, FLAG_26);
             noforwards = hasFlag(flags, FLAG_27);
+            ayuNoforwards = noforwards;
             join_to_send = hasFlag(flags, FLAG_28);
             join_request = hasFlag(flags, FLAG_29);
             forum = hasFlag(flags, FLAG_30);
@@ -42292,6 +42304,7 @@ public class TLRPC {
             fake = hasFlag(flags, FLAG_25);
             gigagroup = hasFlag(flags, FLAG_26);
             noforwards = hasFlag(flags, FLAG_27);
+            ayuNoforwards = noforwards;
             join_to_send = hasFlag(flags, FLAG_28);
             join_request = hasFlag(flags, FLAG_29);
             forum = hasFlag(flags, FLAG_30);
@@ -42430,6 +42443,7 @@ public class TLRPC {
             fake = hasFlag(flags, FLAG_25);
             gigagroup = hasFlag(flags, FLAG_26);
             noforwards = hasFlag(flags, FLAG_27);
+            ayuNoforwards = noforwards;
             join_to_send = hasFlag(flags, FLAG_28);
             join_request = hasFlag(flags, FLAG_29);
             forum = hasFlag(flags, FLAG_30);
@@ -42545,6 +42559,7 @@ public class TLRPC {
             fake = hasFlag(flags, FLAG_25);
             gigagroup = hasFlag(flags, FLAG_26);
             noforwards = hasFlag(flags, FLAG_27);
+            ayuNoforwards = noforwards;
             join_to_send = hasFlag(flags, FLAG_28);
             join_request = hasFlag(flags, FLAG_29);
             forum = hasFlag(flags, FLAG_30);
@@ -59887,6 +59902,7 @@ public class TLRPC {
         public boolean silent;
         public boolean post;
         public boolean from_scheduled;
+        public boolean ayuDeleted;
         public boolean legacy;
         public boolean reactions_are_possible;
         public boolean edit_hide;
@@ -59903,6 +59919,7 @@ public class TLRPC {
         public int quick_reply_shortcut_id;
         public long effect;
         public boolean noforwards;
+        public boolean ayuNoforwards;
         public boolean invert_media;
         public boolean offline;
         public boolean video_processing_pending;
@@ -60716,6 +60733,7 @@ public class TLRPC {
             edit_hide = hasFlag(flags, FLAG_21);
             pinned = hasFlag(flags, FLAG_24);
             noforwards = hasFlag(flags, FLAG_26);
+            ayuNoforwards = noforwards;
             invert_media = hasFlag(flags, FLAG_27);
             flags2 = stream.readInt32(exception);
             offline = hasFlag(flags2, FLAG_1);
