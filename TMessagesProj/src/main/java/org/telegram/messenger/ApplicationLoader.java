@@ -321,6 +321,37 @@ public class ApplicationLoader extends Application {
 
         }
 
+        final Thread.UncaughtExceptionHandler previousCrashHandler = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+            try {
+                String trace = "Regram crash on thread " + thread.getName() + ":\n" + android.util.Log.getStackTraceString(throwable);
+                Context ctx = applicationContext != null ? applicationContext : ApplicationLoader.this;
+                try {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Regram Crash", trace));
+                    }
+                } catch (Throwable ignore) {
+                }
+                try {
+                    File dir = ctx.getExternalFilesDir(null);
+                    if (dir == null) {
+                        dir = ctx.getFilesDir();
+                    }
+                    if (dir != null) {
+                        try (java.io.FileOutputStream fos = new java.io.FileOutputStream(new File(dir, "last_crash.txt"))) {
+                            fos.write(trace.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        }
+                    }
+                } catch (Throwable ignore) {
+                }
+            } catch (Throwable ignore) {
+            }
+            if (previousCrashHandler != null) {
+                previousCrashHandler.uncaughtException(thread, throwable);
+            }
+        });
+
         super.onCreate();
 
         // The widget engine's isolated process has no files, network or accounts: none of the client starts there.

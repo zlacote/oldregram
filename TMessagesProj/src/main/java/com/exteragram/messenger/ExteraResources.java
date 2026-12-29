@@ -36,7 +36,7 @@ public class ExteraResources extends Resources {
     @Nullable
     @Override
     public Drawable getDrawableForDensity(int id, int density, @Nullable Theme theme) {
-        return mResources.getDrawableForDensity(current.getIcon(id), density, theme);
+        return mResources.getDrawableForDensity(current != null ? current.getIcon(id) : id, density, theme);
     }
 
 }

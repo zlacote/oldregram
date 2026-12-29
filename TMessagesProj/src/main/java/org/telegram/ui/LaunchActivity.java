@@ -278,7 +278,18 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     public Resources getResources() {
-        return res == null ? res = new ExteraResources(super.getResources()) : res;
+        Resources superRes = super.getResources();
+        if (superRes == null) {
+            return null;
+        }
+        if (res == null) {
+            try {
+                res = new ExteraResources(superRes);
+            } catch (Throwable e) {
+                return superRes;
+            }
+        }
+        return res;
     }
 
     public void reloadIcons() {
