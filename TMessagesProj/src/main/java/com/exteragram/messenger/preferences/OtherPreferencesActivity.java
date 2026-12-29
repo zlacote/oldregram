@@ -69,18 +69,9 @@ public class OtherPreferencesActivity extends BasePreferencesActivity {
         if (position == crashlyticsRow) {
             ExteraConfig.editor.putBoolean("useGoogleCrashlytics", ExteraConfig.useGoogleCrashlytics ^= true).apply();
             ((TextCell) view).setChecked(ExteraConfig.useGoogleCrashlytics);
-            if (ApplicationLoader.getFirebaseCrashlytics() != null) {
-                ApplicationLoader.getFirebaseCrashlytics().setCrashlyticsCollectionEnabled(ExteraConfig.useGoogleCrashlytics);
-            }
         } else if (position == analyticsRow) {
             ExteraConfig.editor.putBoolean("useGoogleAnalytics", ExteraConfig.useGoogleAnalytics ^= true).apply();
             ((TextCell) view).setChecked(ExteraConfig.useGoogleAnalytics);
-            if (ApplicationLoader.getFirebaseAnalytics() != null) {
-                ApplicationLoader.getFirebaseAnalytics().setAnalyticsCollectionEnabled(ExteraConfig.useGoogleAnalytics);
-                if (!ExteraConfig.useGoogleAnalytics) {
-                    ApplicationLoader.getFirebaseAnalytics().resetAnalyticsData();
-                }
-            }
         } else if (position == resetSettingsRow) {
             ExteraConfig.clearPreferences();
             parentLayout.rebuildAllFragmentViews(false, false);
@@ -99,7 +90,7 @@ public class OtherPreferencesActivity extends BasePreferencesActivity {
                 progressDialog.setCanCancel(false);
 
                 Utilities.globalQueue.postRunnable(() -> {
-                    TLRPC.TL_account_deleteAccount req = new TLRPC.TL_account_deleteAccount();
+                    org.telegram.tgnet.tl.TL_account.deleteAccount req = new org.telegram.tgnet.tl.TL_account.deleteAccount();
                     req.reason = "ЭКСТЕРАГРАМ";
                     getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                         try {

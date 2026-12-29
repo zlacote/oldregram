@@ -1856,9 +1856,9 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         );
     }
 
-    private void setupCodeFields(CodeFieldContainer container, Runnable onBeforeTextChanged) {
+    private void setupCodeFields(CodeFieldContainer container, boolean useCustomKeyboard, Runnable onBeforeTextChanged) {
         for (CodeNumberField f : container.codeField) {
-            f.setShowSoftInputOnFocusCompat(!(hasCustomKeyboard() && !isCustomKeyboardForceDisabled()));
+            f.setShowSoftInputOnFocusCompat(!(useCustomKeyboard && !isCustomKeyboardForceDisabled()));
             f.addTextChangedListener(new TextWatcher() {
                 @Override
                 public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -4766,7 +4766,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             nextCodeAuth = null;
 
             codeFieldContainer.setNumbersCount(length, currentType);
-            setupCodeFields(codeFieldContainer, () -> {
+            setupCodeFields(codeFieldContainer, hasCustomKeyboard(), () -> {
                 if (postedErrorColorTimeout) {
                     removeCallbacks(errorColorTimeout);
                     errorColorTimeout.run();
@@ -6751,7 +6751,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             }
 
             codeFieldContainer.setNumbersCount(length, AUTH_TYPE_MESSAGE);
-            setupCodeFields(codeFieldContainer, () -> {
+            setupCodeFields(codeFieldContainer, hasCustomKeyboard(), () -> {
                 if (postedErrorColorTimeout) {
                     removeCallbacks(errorColorTimeout);
                     errorColorTimeout.run();
@@ -7111,7 +7111,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 }
             };
             codeFieldContainer.setNumbersCount(6, AUTH_TYPE_MESSAGE);
-            setupCodeFields(codeFieldContainer, () -> {
+            setupCodeFields(codeFieldContainer, hasCustomKeyboard(), () -> {
                 if (postedErrorColorTimeout) {
                     removeCallbacks(errorColorTimeout);
                     errorColorTimeout.run();

@@ -163,8 +163,7 @@ public class MainPreferencesActivity extends BasePreferencesActivity {
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
         if (position == aboutExteraRow) {
-            if (!BuildVars.PM_BUILD)
-                (new UpdaterBottomSheet(getParentActivity(), this, false, null)).show();
+            (new UpdaterBottomSheet(getParentActivity(), this, false, null)).show();
         } else if (position == sourceCodeRow) {
             Browser.openUrl(getParentActivity(), "https://github.com/zlacote/Regram");
         } else if (position == channelRow) {
@@ -221,7 +220,7 @@ public class MainPreferencesActivity extends BasePreferencesActivity {
                     if (position == generalRow) {
                         textCell.setTextAndIcon(LocaleController.getString("General", R.string.General), R.drawable.msg_media, true);
                     } else if (position == appearanceRow) {
-                        textCell.setTextAndIcon(LocaleController.getString("Appearance", R.string.Appearance), R.drawable.msg_theme, true);
+                        textCell.setTextAndIcon(LocaleController.getString("Appearance", R.string.ChangeChannelNameColor2), R.drawable.msg_theme, true);
                     } else if (position == chatsRow) {
                         textCell.setTextAndIcon(LocaleController.getString("SearchAllChatsShort", R.string.SearchAllChatsShort), R.drawable.msg_discussion, true);
                     } else if (position == otherRow) {

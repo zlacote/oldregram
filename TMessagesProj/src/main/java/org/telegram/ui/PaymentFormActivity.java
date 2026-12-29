@@ -73,6 +73,9 @@ import androidx.dynamicanimation.animation.FloatValueHolder;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 
+import android.content.IntentSender;
+
+import com.google.android.gms.common.api.ResolvableApiException;
 import com.google.android.gms.common.api.Status;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.wallet.AutoResolveHelper;
@@ -2772,7 +2775,31 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
 
                 PaymentDataRequest request = PaymentDataRequest.fromJson(paymentDataRequest.toString());
                 if (request != null) {
-                    AutoResolveHelper.resolveTask(paymentsClient.loadPaymentData(request), getParentActivity(), LOAD_PAYMENT_DATA_REQUEST_CODE);
+                    paymentsClient.loadPaymentData(request).addOnCompleteListener(task -> {
+                        if (task.isSuccessful()) {
+                            PaymentData paymentData = task.getResult();
+                            AndroidUtilities.runOnUIThread(() -> {
+                                handleGooglePayPaymentData(paymentData);
+                                resetGooglePayButtonState();
+                            });
+                            return;
+                        }
+                        Exception exception = task.getException();
+                        if (exception instanceof ResolvableApiException) {
+                            Activity parent = getParentActivity();
+                            if (parent != null) {
+                                try {
+                                    ((ResolvableApiException) exception).startResolutionForResult(parent, LOAD_PAYMENT_DATA_REQUEST_CODE);
+                                    return;
+                                } catch (IntentSender.SendIntentException e) {
+                                    FileLog.e(e);
+                                }
+                            }
+                        } else if (exception != null) {
+                            FileLog.e(exception);
+                        }
+                        AndroidUtilities.runOnUIThread(this::resetGooglePayButtonState);
+                    });
                 }
             } catch (JSONException e) {
                 FileLog.e(e);
@@ -3142,58 +3169,65 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         }
     }
 
+    private void handleGooglePayPaymentData(PaymentData paymentData) {
+        if (paymentData == null) {
+            return;
+        }
+        final String paymentInfo = paymentData.toJson();
+        if (paymentInfo == null) {
+            return;
+        }
+        try {
+            JSONObject paymentMethodData = new JSONObject(paymentInfo).getJSONObject("paymentMethodData");
+            final JSONObject tokenizationData = paymentMethodData.getJSONObject("tokenizationData");
+            final String tokenizationType = tokenizationData.getString("type");
+            final String token = tokenizationData.getString("token");
+
+            if (googlePayPublicKey != null || googlePayParameters != null) {
+                googlePayCredentials = new TLRPC.TL_inputPaymentCredentialsGooglePay();
+                googlePayCredentials.payment_token = new TLRPC.TL_dataJSON();
+                googlePayCredentials.payment_token.data = tokenizationData.toString();
+                String descriptions = paymentMethodData.optString("description");
+                if (!TextUtils.isEmpty(descriptions)) {
+                    cardName = descriptions;
+                } else {
+                    cardName = "Android Pay";
+                }
+            } else {
+                Token t = Token.fromJson(new JSONObject(token));
+                if (t != null) {
+                    paymentJson = String.format(Locale.US, "{\"type\":\"%1$s\", \"id\":\"%2$s\"}", getStripeTokenType(t.getType()), t.getId());
+                    Card card = t.getCard();
+                    cardName = card != null ? card.getBrand().getDisplayName() + " *" + card.getLast4() : "Android Pay";
+                }
+            }
+            goToNextStep();
+        } catch (JSONException e) {
+            FileLog.e(e);
+        }
+    }
+
+    private void resetGooglePayButtonState() {
+        showEditDoneProgress(true, false);
+        setDonePressed(false);
+        if (googlePayButton != null) {
+            googlePayButton.setClickable(true);
+        }
+    }
+
     @Override
     public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
         if (requestCode == LOAD_PAYMENT_DATA_REQUEST_CODE) {
             AndroidUtilities.runOnUIThread(() -> {
                 if (resultCode == Activity.RESULT_OK) {
-                    PaymentData paymentData = PaymentData.getFromIntent(data);
-                    if (paymentData == null) {
-                        return;
-                    }
-                    final String paymentInfo = paymentData.toJson();
-                    if (paymentInfo == null) {
-                        return;
-                    }
-                    try {
-                        JSONObject paymentMethodData = new JSONObject(paymentInfo).getJSONObject("paymentMethodData");
-                        final JSONObject tokenizationData = paymentMethodData.getJSONObject("tokenizationData");
-                        final String tokenizationType = tokenizationData.getString("type");
-                        final String token = tokenizationData.getString("token");
-
-                        if (googlePayPublicKey != null || googlePayParameters != null) {
-                            googlePayCredentials = new TLRPC.TL_inputPaymentCredentialsGooglePay();
-                            googlePayCredentials.payment_token = new TLRPC.TL_dataJSON();
-                            googlePayCredentials.payment_token.data = tokenizationData.toString();
-                            String descriptions = paymentMethodData.optString("description");
-                            if (!TextUtils.isEmpty(descriptions)) {
-                                cardName = descriptions;
-                            } else {
-                                cardName = "Android Pay";
-                            }
-                        } else {
-                            Token t = Token.fromJson(new JSONObject(token));
-                            if (t != null) {
-                                paymentJson = String.format(Locale.US, "{\"type\":\"%1$s\", \"id\":\"%2$s\"}", getStripeTokenType(t.getType()), t.getId());
-                                Card card = t.getCard();
-                                cardName = card != null ? card.getBrand().getDisplayName() + " *" + card.getLast4() : "Android Pay";
-                            }
-                        }
-                        goToNextStep();
-                    } catch (JSONException e) {
-                        FileLog.e(e);
-                    }
+                    handleGooglePayPaymentData(PaymentData.getFromIntent(data));
                 } else {
                     if (resultCode == AutoResolveHelper.RESULT_ERROR) {
                         Status status = AutoResolveHelper.getStatusFromIntent(data);
                         FileLog.e("android pay error " + (status != null ? status.getStatusMessage() : ""));
                     }
                 }
-                showEditDoneProgress(true, false);
-                setDonePressed(false);
-                if (googlePayButton != null) {
-                    googlePayButton.setClickable(true);
-                }
+                resetGooglePayButtonState();
             });
         }
     }

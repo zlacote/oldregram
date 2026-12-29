@@ -389,8 +389,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     private Runnable lockRunnable;
 
-    private List<Runnable> onUserLeaveHintListeners = new ArrayList<>();
-
     private static final int PLAY_SERVICES_REQUEST_CHECK_SETTINGS = 140;
     public static final int SCREEN_CAPTURE_REQUEST_CODE = 520;
     public static final int WEBVIEW_SHARE_API_REQUEST_CODE = 521;
@@ -1122,14 +1120,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (parent != null) {
             parent.removeView(actionBarLayout.getView());
         }
-    }
-
-    public void addOnUserLeaveHintListener(Runnable callback) {
-        onUserLeaveHintListeners.add(callback);
-    }
-
-    public void removeOnUserLeaveHintListener(Runnable callback) {
-        onUserLeaveHintListeners.remove(callback);
     }
 
     private BaseFragment getClientNotActivatedFragment() {
@@ -7038,10 +7028,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
         PipCoordinator.getInstance().onUserLeaveHint();
-        for (Runnable callback : onUserLeaveHintListeners) {
-            callback.run();
-        }
         if (actionBarLayout != null) {
             actionBarLayout.onUserLeaveHint();
         }
