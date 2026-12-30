@@ -100,7 +100,7 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
 
     protected boolean waitingForNextTask;
 
-    private CountDownLatch frameWaitSync;
+    private volatile CountDownLatch frameWaitSync;
 
     protected boolean destroyWhenDone;
     private boolean decodeSingleFrame;
@@ -155,6 +155,9 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
     @UiThread
     private void uiRunnableImpl() {
         singleFrameDecoded = true;
+        if (destroyWhenDone || isRecycled) {
+            loadFrameTask = null;
+        }
         // Static frame: Choreographer won't tick when !isRunning, invalidate manually.
         if (!isRunning && decodeSingleFrame || renderingBitmap == null && nextRenderingBitmap != null) {
             invalidateInternal();
@@ -222,12 +225,19 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
         }
     }
 
-    protected final void checkRunningTasks() {
+    private void cancelCacheGenerateTask() {
         if (cacheGenerateTask != null) {
-            lottieCacheGenerateQueue.cancelRunnable(cacheGenerateTask);
+            if (lottieCacheGenerateQueue != null) {
+                lottieCacheGenerateQueue.cancelRunnable(cacheGenerateTask);
+            }
             BitmapsCache.decrementTaskCounter();
             cacheGenerateTask = null;
+            generatingCache = false;
         }
+    }
+
+    protected final void checkRunningTasks() {
+        cancelCacheGenerateTask();
         if (!hasParentView() && nextRenderingBitmap != null && loadFrameTask != null) {
             loadFrameTask = null;
             nextRenderingBitmap = null;
@@ -237,9 +247,15 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
     protected void decodeFrameFinishedInternal() {
         if (destroyWhenDone) {
             checkRunningTasks();
-            if (loadFrameTask == null && cacheGenerateTask == null && nativePtr != null) {
+            if (loadFrameTask == null && cacheGenerateTask == null && !generatingCache) {
                 recycleNativePtr(true);
+                if (bitmapsCache != null) {
+                    bitmapsCache.recycle();
+                    bitmapsCache = null;
+                }
+                recycleResources();
             }
+            return;
         }
         if ((nativePtr == null || fallbackCache) && bitmapsCache == null) {
             recycleResources();
@@ -268,18 +284,27 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
     }
 
     protected final void recycleResources() {
-        ArrayList<Bitmap> bitmapToRecycle = new ArrayList<>();
-        bitmapToRecycle.add(renderingBitmap);
-        bitmapToRecycle.add(backgroundBitmap);
-        bitmapToRecycle.add(nextRenderingBitmap);
+        final Bitmap rendering = renderingBitmap;
+        final Bitmap background = backgroundBitmap;
+        final Bitmap next = nextRenderingBitmap;
         nextRenderingBitmap = null;
         renderingBitmap = null;
         backgroundBitmap = null;
-        AndroidUtilities.recycleBitmaps(bitmapToRecycle);
-
-        if (onAnimationEndListener != null) {
-            onAnimationEndListener = null;
+        if (rendering != null || background != null || next != null) {
+            ArrayList<Bitmap> bitmapToRecycle = new ArrayList<>(3);
+            if (rendering != null) {
+                bitmapToRecycle.add(rendering);
+            }
+            if (background != null && background != rendering) {
+                bitmapToRecycle.add(background);
+            }
+            if (next != null && next != rendering && next != background) {
+                bitmapToRecycle.add(next);
+            }
+            AndroidUtilities.recycleBitmaps(bitmapToRecycle);
         }
+
+        onAnimationEndListener = null;
     }
 
     public final void setOnFinishCallback(Runnable callback, int frame) {
@@ -317,8 +342,9 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
             AndroidUtilities.runOnUIThread(uiRunnableNoFrame);
         }
 
-        if (frameWaitSync != null) {
-            frameWaitSync.countDown();
+        final CountDownLatch sync = frameWaitSync;
+        if (sync != null) {
+            sync.countDown();
         }
     }
 
@@ -332,11 +358,15 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
 
             final boolean needClearBitmap;
             final Bitmap bitmap;
+            final Bitmap bg = backgroundBitmap;
 
-            if (backgroundBitmap != null) {
-                bitmap = backgroundBitmap;
+            if (bg != null && !bg.isRecycled()) {
+                bitmap = bg;
                 needClearBitmap = true;
             } else {
+                if (width <= 0 || height <= 0) {
+                    return LOAD_FRAME_RESULT_ERROR;
+                }
                 final Bitmap.Config config = isSingleChannel ? Bitmap.Config.ALPHA_8 : Bitmap.Config.ARGB_8888;
                 bitmap = backgroundBitmap = Bitmap.createBitmap(width, height, config);
                 needClearBitmap = false;
@@ -364,6 +394,10 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
         }
 
         if (nativePtr == null && pendingNativeInit) {
+            if (args == null) {
+                pendingNativeInit = false;
+                return LOAD_FRAME_RESULT_ERROR;
+            }
             final String jsonString = AndroidUtilities.readRes(args.resId);
             if (TextUtils.isEmpty(jsonString)) {
                 return LOAD_FRAME_RESULT_ERROR;
@@ -383,26 +417,32 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
         final RLottieNative ptrToUse = nativePtr;
         int result = 0;
         int framesPerUpdates = shouldLimitFps ? 2 : 1;
-        if (precache && bitmapsCache != null) {
+        final BitmapsCache cache = bitmapsCache;
+        if (precache && cache != null) {
             try {
-                result = bitmapsCache.getFrame(currentFrame / framesPerUpdates, bitmap);
-                if (!bitmapsCache.needGenCache() && allowDrawFramesWhileCacheGenerating && nativePtr != null) {
-                    nativePtr.recycle();
+                result = cache.getFrame(currentFrame / framesPerUpdates, bitmap);
+                if (!cache.needGenCache() && allowDrawFramesWhileCacheGenerating) {
+                    final RLottieNative toRecycle = nativePtr;
                     nativePtr = null;
+                    if (toRecycle != null) {
+                        toRecycle.recycle();
+                    }
                 }
             } catch (Exception e) {
                 FileLog.e(e);
             }
-        } else {
+        } else if (ptrToUse != null) {
             result = ptrToUse.getFrame(currentFrame, bitmap, needClearBitmap);
+        } else {
+            result = -1;
         }
-        if (bitmapsCache != null && bitmapsCache.needGenCache()) {
+        if (cache != null && cache.needGenCache()) {
             if (!genCacheSend) {
                 genCacheSend = true;
                 AndroidUtilities.runOnUIThread(uiRunnableGenerateCache);
             }
             if (allowDrawFramesWhileCacheGenerating) {
-                if (nativePtr == null) {
+                if (nativePtr == null && args != null && args.file != null) {
                     nativePtr = RLottieNative.createFromFile(
                         args.file.toString(),
                         args.json,
@@ -412,7 +452,8 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
                         layerColors
                     );
                 }
-                result = nativePtr != null ? nativePtr.getFrame(currentFrame, bitmap, needClearBitmap) : -1;
+                final RLottieNative activePtr = nativePtr;
+                result = activePtr != null ? activePtr.getFrame(currentFrame, bitmap, needClearBitmap) : -1;
             } else {
                 result = -1;
             }
@@ -693,7 +734,7 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
     }
 
     public final float getProgress() {
-        return (float) currentFrame / metaData[0];
+        return metaData[0] == 0 ? 0f : (float) currentFrame / metaData[0];
     }
 
     public final int getCustomEndFrame() {
@@ -701,7 +742,7 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
     }
 
     public final long getDuration() {
-        return (long) (metaData[0] / (float) metaData[1] * 1000);
+        return metaData[1] == 0 ? 0L : (long) (metaData[0] / (float) metaData[1] * 1000);
     }
 
     public final void setPlayInDirectionOfCustomEndFrame(boolean value) {
@@ -745,12 +786,7 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
             && (parent == null || !parent.isAttachedToWindow());
 
         if (mustCancel) {
-            if (cacheGenerateTask != null) {
-                lottieCacheGenerateQueue.cancelRunnable(cacheGenerateTask);
-                BitmapsCache.decrementTaskCounter();
-                cacheGenerateTask = null;
-            }
-            generatingCache = false;
+            cancelCacheGenerateTask();
             genCacheSend = false;
         }
     }
@@ -881,17 +917,7 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
             return;
         }
         applyingLayerColors = false;
-        if (!isRunning && decodeSingleFrame) {
-            if (currentFrame <= 2) {
-                currentFrame = 0;
-            }
-            nextFrameIsLast = false;
-            singleFrameDecoded = false;
-            if (!scheduleNextGetFrame()) {
-                forceFrameRedraw = true;
-            }
-        }
-        invalidateInternal();
+        requestRedrawColors();
     }
 
     public final void replaceColors(int[] colors) {
@@ -1000,14 +1026,18 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
         }
         if (scheduleNextGetFrame()) {
             if (!async) {
-                try {
-                    frameWaitSync.await();
-                } catch (Exception e) {
-                    FileLog.e(e);
+                final CountDownLatch sync = frameWaitSync;
+                if (sync != null) {
+                    try {
+                        sync.await();
+                    } catch (Exception e) {
+                        FileLog.e(e);
+                    }
+                    frameWaitSync = null;
                 }
-                frameWaitSync = null;
             }
         } else {
+            frameWaitSync = null;
             forceFrameRedraw = true;
         }
         invalidateSelf();
@@ -1144,42 +1174,32 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
             return;
         }
 
-        if (isInvalid || renderingBitmap == null) {
+        final Bitmap bitmap = renderingBitmap;
+        if (isInvalid || bitmap == null || bitmap.isRecycled()) {
             return;
         }
 
-        float scaleX, scaleY;
         boolean needScale;
         if (!drawInBackground) {
             rect.set(getBounds());
             if (applyTransformation) {
-                this.scaleX = rect.width() / width;
-                this.scaleY = rect.height() / height;
+                final float dp1 = AndroidUtilities.dp(1);
+                this.scaleX = width > 0 ? rect.width() / width : 1f;
+                this.scaleY = height > 0 ? rect.height() / height : 1f;
                 applyTransformation = false;
-                this.needScale = !(Math.abs(rect.width() - width) < AndroidUtilities.dp(1) && Math.abs(rect.height() - height) < AndroidUtilities.dp(1));
+                this.needScale = !(Math.abs(rect.width() - width) < dp1 && Math.abs(rect.height() - height) < dp1);
             }
-            scaleX = this.scaleX;
-            scaleY = this.scaleY;
             needScale = this.needScale;
         } else {
-            scaleX = rect.width() / width;
-            scaleY = rect.height() / height;
-            needScale = !(Math.abs(rect.width() - width) < AndroidUtilities.dp(1) && Math.abs(rect.height() - height) < AndroidUtilities.dp(1));
+            final float dp1 = AndroidUtilities.dp(1);
+            needScale = !(Math.abs(rect.width() - width) < dp1 && Math.abs(rect.height() - height) < dp1);
         }
 
         if (!needScale) {
-            canvas.drawBitmap(renderingBitmap, rect.left, rect.top, paint);
+            canvas.drawBitmap(bitmap, rect.left, rect.top, paint);
         } else {
-            canvas.save();
-            canvas.translate(rect.left, rect.top);
-            canvas.scale(scaleX, scaleY);
-            canvas.drawBitmap(renderingBitmap, 0, 0, paint);
-            canvas.restore();
+            canvas.drawBitmap(bitmap, null, rect, paint);
         }
-
-        //if (isRunning && !drawInBackground) {
-        //    invalidateInternal();
-        //}
     }
 
     @UiThread
@@ -1213,7 +1233,9 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
                 try {
                     Activity activity = LaunchActivity.instance;
                     if (activity == null) activity = BubbleActivity.instance;
-                    activity.getWindow().getDecorView().performHapticFeedback(force == 1 ? HapticFeedbackConstants.LONG_PRESS : HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                    if (activity != null && activity.getWindow() != null) {
+                        activity.getWindow().getDecorView().performHapticFeedback(force == 1 ? HapticFeedbackConstants.LONG_PRESS : HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                    }
                 } catch (Exception ignored) {}
             }
         }
@@ -1267,6 +1289,10 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
     @Override
     @AnyThread
     public final void prepareForGenerateCache() {
+        releaseForGenerateCache();
+        if (args == null) {
+            return;
+        }
         generateCacheNative = RLottieNative.createFromFile(
             args.file != null ? args.file.toString() : null,
             args.json,
@@ -1313,7 +1339,7 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
     }
 
     public final void setMasterParent(View parent) {
-        masterParent = new WeakReference<>(parent);
+        masterParent = parent != null ? new WeakReference<>(parent) : null;
     }
 
     private boolean canLoadFrames() {
@@ -1376,6 +1402,7 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
     }
 
     private final Choreographer60FpsContent.FrameCallback mUiThreadChoreographerCallback = this::onChoreographerFrame;
+    private final Runnable checkChoreographerRunnable = this::checkChoreographerInternal;
     private boolean swapBuffersAllowedByChoreographer;
 
     @UiThread
@@ -1389,7 +1416,7 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
 
     @AnyThread
     protected final void checkChoreographer() {
-        AndroidUtilities.executeOnUIThread(this::checkChoreographerInternal);
+        AndroidUtilities.executeOnUIThread(checkChoreographerRunnable);
     }
 
     private static int activeChoreographersCount;
