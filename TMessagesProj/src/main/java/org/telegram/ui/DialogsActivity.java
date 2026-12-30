@@ -3175,7 +3175,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
         createChatResourcesRunnable = () -> {
             createChatResourcesRunnable = null;
-            if (!isFinishing) {
+            if (!isFinished) {
                 Theme.createChatResources(context, false);
             }
         };
@@ -3194,7 +3194,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             showSearch(true, false, true);
             fragmentSearchFieldWatcher.toggleSearch(true);
             AndroidUtilities.runOnUIThread(() -> {
-                if (isFinishing || fragmentSearchField == null) {
+                if (isFinished || fragmentSearchField == null) {
                     return;
                 }
                 fragmentSearchField.editText.requestFocus();
