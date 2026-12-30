@@ -70,6 +70,7 @@ import org.telegram.ui.Cells.RadioButtonCell;
 import org.telegram.ui.Cells.ShadowSectionCell;
 import org.telegram.ui.Cells.TextBlockCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
+import org.telegram.ui.Components.AdminedPublicChannelsHelper;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.CircularProgressDrawable;
@@ -1081,56 +1082,31 @@ public class ChannelCreateActivity extends BaseChatEditActivity {
         }
         loadingAdminedChannels = true;
         updatePrivatePublic();
-        TLRPC.TL_channels_getAdminedPublicChannels req = new TLRPC.TL_channels_getAdminedPublicChannels();
-        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            loadingAdminedChannels = false;
-            if (response != null) {
-                if (getParentActivity() == null) {
-                    return;
-                }
-                for (int a = 0; a < adminedChannelCells.size(); a++) {
-                    linearLayout.removeView(adminedChannelCells.get(a));
-                }
-                adminedChannelCells.clear();
-                TLRPC.TL_messages_chats res = (TLRPC.TL_messages_chats) response;
+        AdminedPublicChannelsHelper.load(this, currentAccount, adminedChannelCells, linearLayout, adminnedChannelsLayout, new AdminedPublicChannelsHelper.Callback() {
+            @Override
+            public void onLoadingFinished() {
+                loadingAdminedChannels = false;
+            }
 
-                for (int a = 0; a < res.chats.size(); a++) {
-                    AdminedChannelCell adminedChannelCell = new AdminedChannelCell(getParentActivity(), view -> {
-                        AdminedChannelCell cell = (AdminedChannelCell) view.getParent();
-                        final TLRPC.Chat channel = cell.getCurrentChannel();
-                        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-                        builder.setTitle(LocaleController.getString("AppName", R.string.AppName));
-                        if (channel.megagroup) {
-                            builder.setMessage(AndroidUtilities.replaceTags(LocaleController.formatString("RevokeLinkAlert", R.string.RevokeLinkAlert, MessagesController.getInstance(currentAccount).linkPrefix + "/" + ChatObject.getPublicUsername(channel), channel.title)));
-                        } else {
-                            builder.setMessage(AndroidUtilities.replaceTags(LocaleController.formatString("RevokeLinkAlertChannel", R.string.RevokeLinkAlertChannel, MessagesController.getInstance(currentAccount).linkPrefix  + "/" + ChatObject.getPublicUsername(channel), channel.title)));
-                        }
-                        builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
-                        builder.setPositiveButton(LocaleController.getString("RevokeButton", R.string.RevokeButton), (dialogInterface, i) -> {
-                            TLRPC.TL_channels_updateUsername req1 = new TLRPC.TL_channels_updateUsername();
-                            req1.channel = MessagesController.getInputChannel(channel);
-                            req1.username = "";
-                            ConnectionsManager.getInstance(currentAccount).sendRequest(req1, (response1, error1) -> {
-                                if (response1 instanceof TLRPC.TL_boolTrue) {
-                                    AndroidUtilities.runOnUIThread(() -> {
-                                        canCreatePublic = true;
-                                        if (descriptionTextView.length() > 0) {
-                                            checkUserName(descriptionTextView.getText().toString());
-                                        }
-                                        updatePrivatePublic();
-                                    });
-                                }
-                            }, ConnectionsManager.RequestFlagInvokeAfter);
-                        });
-                        showDialog(builder.create());
-                    }, false, 0);
-                    adminedChannelCell.setChannel(res.chats.get(a), a == res.chats.size() - 1);
-                    adminedChannelCells.add(adminedChannelCell);
-                    adminnedChannelsLayout.addView(adminedChannelCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 72));
+            @Override
+            public void onChannelRevoked() {
+                canCreatePublic = true;
+                if (descriptionTextView.length() > 0) {
+                    checkUserName(descriptionTextView.getText().toString());
                 }
                 updatePrivatePublic();
             }
-        }));
+
+            @Override
+            public void onChannelsUpdated() {
+                updatePrivatePublic();
+            }
+
+            @Override
+            public boolean isChannelForRevoke(TLRPC.Chat channel) {
+                return !channel.megagroup;
+            }
+        });
     }
 
     private boolean checkUserName(final String name) {

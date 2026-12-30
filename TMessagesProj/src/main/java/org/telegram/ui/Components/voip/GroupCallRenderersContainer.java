@@ -1281,17 +1281,6 @@ public class GroupCallRenderersContainer extends FrameLayout {
         return AndroidUtilities.checkPointerIds(ev, pointerId1, pointerId2);
     }
 
-    public void hideUi() {
-        if (canHideUI()) {
-            if (hideUiRunnableIsScheduled) {
-                AndroidUtilities.cancelRunOnUIThread(hideUiRunnable);
-                hideUiRunnableIsScheduled = false;
-            }
-
-            setUiVisible(false);
-        }
-    }
-
     public void delayHideUi() {
         if (hideUiRunnableIsScheduled) {
             AndroidUtilities.cancelRunOnUIThread(hideUiRunnable);

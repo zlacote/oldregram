@@ -1025,10 +1025,6 @@ public class NotificationsController extends BaseController {
         pushMessages.add(0, messageObject);
     }
 
-    public int getTotalUnreadCount() {
-        return total_unread_count;
-    }
-
     public void processDialogsUpdateRead(LongSparseIntArray dialogsToUpdate) {
         ArrayList<MessageObject> popupArrayToRemove = new ArrayList<>();
         notificationsQueue.postRunnable(() -> {
@@ -1585,18 +1581,7 @@ public class NotificationsController extends BaseController {
                                 }
                             }
                         } else {
-                            StringBuilder names = new StringBuilder();
-                            for (int a = 0; a < messageObject.messageOwner.action.users.size(); a++) {
-                                TLRPC.User user = getMessagesController().getUser(messageObject.messageOwner.action.users.get(a));
-                                if (user != null) {
-                                    String name2 = UserObject.getUserName(user);
-                                    if (names.length() != 0) {
-                                        names.append(", ");
-                                    }
-                                    names.append(name2);
-                                }
-                            }
-                            return LocaleController.formatString("NotificationGroupAddMember", R.string.NotificationGroupAddMember, name, chat.title, names.toString());
+                            return LocaleController.formatString("NotificationGroupAddMember", R.string.NotificationGroupAddMember, name, chat.title, joinActionUsers(messageObject.messageOwner.action.users));
                         }
                     } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionGroupCall) {
                         return LocaleController.formatString("NotificationGroupCreatedCall", R.string.NotificationGroupCreatedCall, name, chat.title);
@@ -1618,18 +1603,7 @@ public class NotificationsController extends BaseController {
                                 return LocaleController.formatString("NotificationGroupInvitedToCall", R.string.NotificationGroupInvitedToCall, name, chat.title, UserObject.getUserName(u2));
                             }
                         } else {
-                            StringBuilder names = new StringBuilder();
-                            for (int a = 0; a < messageObject.messageOwner.action.users.size(); a++) {
-                                TLRPC.User user = getMessagesController().getUser(messageObject.messageOwner.action.users.get(a));
-                                if (user != null) {
-                                    String name2 = UserObject.getUserName(user);
-                                    if (names.length() != 0) {
-                                        names.append(", ");
-                                    }
-                                    names.append(name2);
-                                }
-                            }
-                            return LocaleController.formatString("NotificationGroupInvitedToCall", R.string.NotificationGroupInvitedToCall, name, chat.title, names.toString());
+                            return LocaleController.formatString("NotificationGroupInvitedToCall", R.string.NotificationGroupInvitedToCall, name, chat.title, joinActionUsers(messageObject.messageOwner.action.users));
                         }
                     } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionChatJoinedByLink) {
                         return LocaleController.formatString("NotificationInvitedToGroupByLink", R.string.NotificationInvitedToGroupByLink, name, chat.title);
@@ -1672,223 +1646,7 @@ public class NotificationsController extends BaseController {
                     } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionScreenshotTaken) {
                         return messageObject.messageText.toString();
                     } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionPinMessage) {
-                        if (chat != null && (!ChatObject.isChannel(chat) || chat.megagroup)) {
-                            if (messageObject.replyMessageObject == null) {
-                                return LocaleController.formatString("NotificationActionPinnedNoText", R.string.NotificationActionPinnedNoText, name, chat.title);
-                            } else {
-                                MessageObject object = messageObject.replyMessageObject;
-                                if (object.isMusic()) {
-                                    return LocaleController.formatString("NotificationActionPinnedMusic", R.string.NotificationActionPinnedMusic, name, chat.title);
-                                } else if (object.isVideo()) {
-                                    if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                        String message = "\uD83D\uDCF9 " + object.messageOwner.message;
-                                        return LocaleController.formatString("NotificationActionPinnedText", R.string.NotificationActionPinnedText, name, message, chat.title);
-                                    } else {
-                                        return LocaleController.formatString("NotificationActionPinnedVideo", R.string.NotificationActionPinnedVideo, name, chat.title);
-                                    }
-                                } else if (object.isGif()) {
-                                    if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                        String message = "\uD83C\uDFAC " + object.messageOwner.message;
-                                        return LocaleController.formatString("NotificationActionPinnedText", R.string.NotificationActionPinnedText, name, message, chat.title);
-                                    } else {
-                                        return LocaleController.formatString("NotificationActionPinnedGif", R.string.NotificationActionPinnedGif, name, chat.title);
-                                    }
-                                } else if (object.isVoice()) {
-                                    return LocaleController.formatString("NotificationActionPinnedVoice", R.string.NotificationActionPinnedVoice, name, chat.title);
-                                } else if (object.isRoundVideo()) {
-                                    return LocaleController.formatString("NotificationActionPinnedRound", R.string.NotificationActionPinnedRound, name, chat.title);
-                                } else if (object.isSticker() || object.isAnimatedSticker()) {
-                                    String emoji = object.getStickerEmoji();
-                                    if (emoji != null) {
-                                        return LocaleController.formatString("NotificationActionPinnedStickerEmoji", R.string.NotificationActionPinnedStickerEmoji, name, chat.title, emoji);
-                                    } else {
-                                        return LocaleController.formatString("NotificationActionPinnedSticker", R.string.NotificationActionPinnedSticker, name, chat.title);
-                                    }
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaDocument) {
-                                    if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                        String message = "\uD83D\uDCCE " + object.messageOwner.message;
-                                        return LocaleController.formatString("NotificationActionPinnedText", R.string.NotificationActionPinnedText, name, message, chat.title);
-                                    } else {
-                                        return LocaleController.formatString("NotificationActionPinnedFile", R.string.NotificationActionPinnedFile, name, chat.title);
-                                    }
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaGeo || object.messageOwner.media instanceof TLRPC.TL_messageMediaVenue) {
-                                    return LocaleController.formatString("NotificationActionPinnedGeo", R.string.NotificationActionPinnedGeo, name, chat.title);
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaGeoLive) {
-                                    return LocaleController.formatString("NotificationActionPinnedGeoLive", R.string.NotificationActionPinnedGeoLive, name, chat.title);
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaContact) {
-                                    TLRPC.TL_messageMediaContact mediaContact = (TLRPC.TL_messageMediaContact) object.messageOwner.media;
-                                    return LocaleController.formatString("NotificationActionPinnedContact2", R.string.NotificationActionPinnedContact2, name, chat.title, ContactsController.formatName(mediaContact.first_name, mediaContact.last_name));
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaPoll) {
-                                    TLRPC.TL_messageMediaPoll mediaPoll = (TLRPC.TL_messageMediaPoll) object.messageOwner.media;
-                                    if (mediaPoll.poll.quiz) {
-                                        return LocaleController.formatString("NotificationActionPinnedQuiz2", R.string.NotificationActionPinnedQuiz2, name, chat.title, mediaPoll.poll.question);
-                                    } else {
-                                        return LocaleController.formatString("NotificationActionPinnedPoll2", R.string.NotificationActionPinnedPoll2, name, chat.title, mediaPoll.poll.question);
-                                    }
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaPhoto) {
-                                    if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                        String message = "\uD83D\uDDBC " + object.messageOwner.message;
-                                        return LocaleController.formatString("NotificationActionPinnedText", R.string.NotificationActionPinnedText, name, message, chat.title);
-                                    } else {
-                                        return LocaleController.formatString("NotificationActionPinnedPhoto", R.string.NotificationActionPinnedPhoto, name, chat.title);
-                                    }
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaGame) {
-                                    return LocaleController.formatString("NotificationActionPinnedGame", R.string.NotificationActionPinnedGame, name, chat.title);
-                                } else if (object.messageText != null && object.messageText.length() > 0) {
-                                    CharSequence message = object.messageText;
-                                    if (message.length() > 20) {
-                                        message = message.subSequence(0, 20) + "...";
-                                    }
-                                    return LocaleController.formatString("NotificationActionPinnedText", R.string.NotificationActionPinnedText, name, message, chat.title);
-                                } else {
-                                    return LocaleController.formatString("NotificationActionPinnedNoText", R.string.NotificationActionPinnedNoText, name, chat.title);
-                                }
-                            }
-                        } else if (chat != null) {
-                            if (messageObject.replyMessageObject == null) {
-                                return LocaleController.formatString("NotificationActionPinnedNoTextChannel", R.string.NotificationActionPinnedNoTextChannel, chat.title);
-                            } else {
-                                MessageObject object = messageObject.replyMessageObject;
-                                if (object.isMusic()) {
-                                    return LocaleController.formatString("NotificationActionPinnedMusicChannel", R.string.NotificationActionPinnedMusicChannel, chat.title);
-                                } else if (object.isVideo()) {
-                                    if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                        String message = "\uD83D\uDCF9 " + object.messageOwner.message;
-                                        return LocaleController.formatString("NotificationActionPinnedTextChannel", R.string.NotificationActionPinnedTextChannel, chat.title, message);
-                                    } else {
-                                        return LocaleController.formatString("NotificationActionPinnedVideoChannel", R.string.NotificationActionPinnedVideoChannel, chat.title);
-                                    }
-                                } else if (object.isGif()) {
-                                    if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                        String message = "\uD83C\uDFAC " + object.messageOwner.message;
-                                        return LocaleController.formatString("NotificationActionPinnedTextChannel", R.string.NotificationActionPinnedTextChannel, chat.title, message);
-                                    } else {
-                                        return LocaleController.formatString("NotificationActionPinnedGifChannel", R.string.NotificationActionPinnedGifChannel, chat.title);
-                                    }
-                                } else if (object.isVoice()) {
-                                    return LocaleController.formatString("NotificationActionPinnedVoiceChannel", R.string.NotificationActionPinnedVoiceChannel, chat.title);
-                                } else if (object.isRoundVideo()) {
-                                    return LocaleController.formatString("NotificationActionPinnedRoundChannel", R.string.NotificationActionPinnedRoundChannel, chat.title);
-                                } else if (object.isSticker() || object.isAnimatedSticker()) {
-                                    String emoji = object.getStickerEmoji();
-                                    if (emoji != null) {
-                                        return LocaleController.formatString("NotificationActionPinnedStickerEmojiChannel", R.string.NotificationActionPinnedStickerEmojiChannel, chat.title, emoji);
-                                    } else {
-                                        return LocaleController.formatString("NotificationActionPinnedStickerChannel", R.string.NotificationActionPinnedStickerChannel, chat.title);
-                                    }
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaDocument) {
-                                    if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                        String message = "\uD83D\uDCCE " + object.messageOwner.message;
-                                        return LocaleController.formatString("NotificationActionPinnedTextChannel", R.string.NotificationActionPinnedTextChannel, chat.title, message);
-                                    } else {
-                                        return LocaleController.formatString("NotificationActionPinnedFileChannel", R.string.NotificationActionPinnedFileChannel, chat.title);
-                                    }
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaGeo || object.messageOwner.media instanceof TLRPC.TL_messageMediaVenue) {
-                                    return LocaleController.formatString("NotificationActionPinnedGeoChannel", R.string.NotificationActionPinnedGeoChannel, chat.title);
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaGeoLive) {
-                                    return LocaleController.formatString("NotificationActionPinnedGeoLiveChannel", R.string.NotificationActionPinnedGeoLiveChannel, chat.title);
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaContact) {
-                                    TLRPC.TL_messageMediaContact mediaContact = (TLRPC.TL_messageMediaContact) object.messageOwner.media;
-                                    return LocaleController.formatString("NotificationActionPinnedContactChannel2", R.string.NotificationActionPinnedContactChannel2, chat.title, ContactsController.formatName(mediaContact.first_name, mediaContact.last_name));
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaPoll) {
-                                    TLRPC.TL_messageMediaPoll mediaPoll = (TLRPC.TL_messageMediaPoll) object.messageOwner.media;
-                                    if (mediaPoll.poll.quiz) {
-                                        return LocaleController.formatString("NotificationActionPinnedQuizChannel2", R.string.NotificationActionPinnedQuizChannel2, chat.title, mediaPoll.poll.question);
-                                    } else {
-                                        return LocaleController.formatString("NotificationActionPinnedPollChannel2", R.string.NotificationActionPinnedPollChannel2, chat.title, mediaPoll.poll.question);
-                                    }
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaPhoto) {
-                                    if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                        String message = "\uD83D\uDDBC " + object.messageOwner.message;
-                                        return LocaleController.formatString("NotificationActionPinnedTextChannel", R.string.NotificationActionPinnedTextChannel, chat.title, message);
-                                    } else {
-                                        return LocaleController.formatString("NotificationActionPinnedPhotoChannel", R.string.NotificationActionPinnedPhotoChannel, chat.title);
-                                    }
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaGame) {
-                                    return LocaleController.formatString("NotificationActionPinnedGameChannel", R.string.NotificationActionPinnedGameChannel, chat.title);
-                                } else if (object.messageText != null && object.messageText.length() > 0) {
-                                    CharSequence message = object.messageText;
-                                    if (message.length() > 20) {
-                                        message = message.subSequence(0, 20) + "...";
-                                    }
-                                    return LocaleController.formatString("NotificationActionPinnedTextChannel", R.string.NotificationActionPinnedTextChannel, chat.title, message);
-                                } else {
-                                    return LocaleController.formatString("NotificationActionPinnedNoTextChannel", R.string.NotificationActionPinnedNoTextChannel, chat.title);
-                                }
-                            }
-                        } else {
-                            if (messageObject.replyMessageObject == null) {
-                                return LocaleController.formatString("NotificationActionPinnedNoTextUser", R.string.NotificationActionPinnedNoTextUser, name);
-                            } else {
-                                MessageObject object = messageObject.replyMessageObject;
-                                if (object.isMusic()) {
-                                    return LocaleController.formatString("NotificationActionPinnedMusicUser", R.string.NotificationActionPinnedMusicUser, name);
-                                } else if (object.isVideo()) {
-                                    if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                        String message = "\uD83D\uDCF9 " + object.messageOwner.message;
-                                        return LocaleController.formatString("NotificationActionPinnedTextUser", R.string.NotificationActionPinnedTextUser, name, message);
-                                    } else {
-                                        return LocaleController.formatString("NotificationActionPinnedVideoUser", R.string.NotificationActionPinnedVideoUser, name);
-                                    }
-                                } else if (object.isGif()) {
-                                    if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                        String message = "\uD83C\uDFAC " + object.messageOwner.message;
-                                        return LocaleController.formatString("NotificationActionPinnedTextUser", R.string.NotificationActionPinnedTextUser, name, message);
-                                    } else {
-                                        return LocaleController.formatString("NotificationActionPinnedGifUser", R.string.NotificationActionPinnedGifUser, name);
-                                    }
-                                } else if (object.isVoice()) {
-                                    return LocaleController.formatString("NotificationActionPinnedVoiceUser", R.string.NotificationActionPinnedVoiceUser, name);
-                                } else if (object.isRoundVideo()) {
-                                    return LocaleController.formatString("NotificationActionPinnedRoundUser", R.string.NotificationActionPinnedRoundUser, name);
-                                } else if (object.isSticker() || object.isAnimatedSticker()) {
-                                    String emoji = object.getStickerEmoji();
-                                    if (emoji != null) {
-                                        return LocaleController.formatString("NotificationActionPinnedStickerEmojiUser", R.string.NotificationActionPinnedStickerEmojiUser, name, emoji);
-                                    } else {
-                                        return LocaleController.formatString("NotificationActionPinnedStickerUser", R.string.NotificationActionPinnedStickerUser, name);
-                                    }
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaDocument) {
-                                    if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                        String message = "\uD83D\uDCCE " + object.messageOwner.message;
-                                        return LocaleController.formatString("NotificationActionPinnedTextUser", R.string.NotificationActionPinnedTextUser, name, message);
-                                    } else {
-                                        return LocaleController.formatString("NotificationActionPinnedFileUser", R.string.NotificationActionPinnedFileUser, name);
-                                    }
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaGeo || object.messageOwner.media instanceof TLRPC.TL_messageMediaVenue) {
-                                    return LocaleController.formatString("NotificationActionPinnedGeoUser", R.string.NotificationActionPinnedGeoUser, name);
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaGeoLive) {
-                                    return LocaleController.formatString("NotificationActionPinnedGeoLiveUser", R.string.NotificationActionPinnedGeoLiveUser, name);
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaContact) {
-                                    TLRPC.TL_messageMediaContact mediaContact = (TLRPC.TL_messageMediaContact) object.messageOwner.media;
-                                    return LocaleController.formatString("NotificationActionPinnedContactUser", R.string.NotificationActionPinnedContactUser, name, ContactsController.formatName(mediaContact.first_name, mediaContact.last_name));
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaPoll) {
-                                    TLRPC.TL_messageMediaPoll mediaPoll = (TLRPC.TL_messageMediaPoll) object.messageOwner.media;
-                                    if (mediaPoll.poll.quiz) {
-                                        return LocaleController.formatString("NotificationActionPinnedQuizUser", R.string.NotificationActionPinnedQuizUser, name, mediaPoll.poll.question);
-                                    } else {
-                                        return LocaleController.formatString("NotificationActionPinnedPollUser", R.string.NotificationActionPinnedPollUser, name, mediaPoll.poll.question);
-                                    }
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaPhoto) {
-                                    if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                        String message = "\uD83D\uDDBC " + object.messageOwner.message;
-                                        return LocaleController.formatString("NotificationActionPinnedTextUser", R.string.NotificationActionPinnedTextUser, name, message);
-                                    } else {
-                                        return LocaleController.formatString("NotificationActionPinnedPhotoUser", R.string.NotificationActionPinnedPhotoUser, name);
-                                    }
-                                } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaGame) {
-                                    return LocaleController.formatString("NotificationActionPinnedGameUser", R.string.NotificationActionPinnedGameUser, name);
-                                } else if (object.messageText != null && object.messageText.length() > 0) {
-                                    CharSequence message = object.messageText;
-                                    if (message.length() > 20) {
-                                        message = message.subSequence(0, 20) + "...";
-                                    }
-                                    return LocaleController.formatString("NotificationActionPinnedTextUser", R.string.NotificationActionPinnedTextUser, name, message);
-                                } else {
-                                    return LocaleController.formatString("NotificationActionPinnedNoTextUser", R.string.NotificationActionPinnedNoTextUser, name);
-                                }
-                            }
-                        }
+                        return formatPinnedAction(chat == null ? PINNED_TYPE_USER : (!ChatObject.isChannel(chat) || chat.megagroup ? PINNED_TYPE_GROUP : PINNED_TYPE_CHANNEL), name, chat, messageObject, false);
                     } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionSetChatTheme) {
                         String emoticon = ((TLRPC.TL_messageActionSetChatTheme) messageObject.messageOwner.action).emoticon;
                         if (TextUtils.isEmpty(emoticon)) {
@@ -2006,6 +1764,125 @@ public class NotificationsController extends BaseController {
             }
         }
         return stringBuilder.toString();
+    }
+
+    private static final int PINNED_TYPE_GROUP = 0;
+    private static final int PINNED_TYPE_CHANNEL = 1;
+    private static final int PINNED_TYPE_USER = 2;
+
+    private String formatPinnedNoExtra(int type, String name, TLRPC.Chat chat, int groupRes, int channelRes, int userRes) {
+        if (type == PINNED_TYPE_CHANNEL) {
+            return LocaleController.formatString(channelRes, chat.title);
+        } else if (type == PINNED_TYPE_USER) {
+            return LocaleController.formatString(userRes, name);
+        }
+        return LocaleController.formatString(groupRes, name, chat.title);
+    }
+
+    private String formatPinnedExtraLast(int type, String name, TLRPC.Chat chat, int groupRes, int channelRes, int userRes, Object extra) {
+        if (type == PINNED_TYPE_CHANNEL) {
+            return LocaleController.formatString(channelRes, chat.title, extra);
+        } else if (type == PINNED_TYPE_USER) {
+            return LocaleController.formatString(userRes, name, extra);
+        }
+        return LocaleController.formatString(groupRes, name, chat.title, extra);
+    }
+
+    private String formatPinnedText(int type, String name, TLRPC.Chat chat, int groupRes, int channelRes, int userRes, CharSequence text) {
+        if (type == PINNED_TYPE_CHANNEL) {
+            return LocaleController.formatString(channelRes, chat.title, text);
+        } else if (type == PINNED_TYPE_USER) {
+            return LocaleController.formatString(userRes, name, text);
+        }
+        return LocaleController.formatString(groupRes, name, text, chat.title);
+    }
+
+    private String formatPinnedAction(int type, String name, TLRPC.Chat chat, MessageObject messageObject, boolean contactFromMessage) {
+        MessageObject object = messageObject.replyMessageObject;
+        if (object == null) {
+            return formatPinnedNoExtra(type, name, chat, R.string.NotificationActionPinnedNoText, R.string.NotificationActionPinnedNoTextChannel, R.string.NotificationActionPinnedNoTextUser);
+        }
+        if (object.isMusic()) {
+            return formatPinnedNoExtra(type, name, chat, R.string.NotificationActionPinnedMusic, R.string.NotificationActionPinnedMusicChannel, R.string.NotificationActionPinnedMusicUser);
+        } else if (object.isVideo()) {
+            if (!TextUtils.isEmpty(object.messageOwner.message)) {
+                String message = "\uD83D\uDCF9 " + object.messageOwner.message;
+                return formatPinnedText(type, name, chat, R.string.NotificationActionPinnedText, R.string.NotificationActionPinnedTextChannel, R.string.NotificationActionPinnedTextUser, message);
+            } else {
+                return formatPinnedNoExtra(type, name, chat, R.string.NotificationActionPinnedVideo, R.string.NotificationActionPinnedVideoChannel, R.string.NotificationActionPinnedVideoUser);
+            }
+        } else if (object.isGif()) {
+            if (!TextUtils.isEmpty(object.messageOwner.message)) {
+                String message = "\uD83C\uDFAC " + object.messageOwner.message;
+                return formatPinnedText(type, name, chat, R.string.NotificationActionPinnedText, R.string.NotificationActionPinnedTextChannel, R.string.NotificationActionPinnedTextUser, message);
+            } else {
+                return formatPinnedNoExtra(type, name, chat, R.string.NotificationActionPinnedGif, R.string.NotificationActionPinnedGifChannel, R.string.NotificationActionPinnedGifUser);
+            }
+        } else if (object.isVoice()) {
+            return formatPinnedNoExtra(type, name, chat, R.string.NotificationActionPinnedVoice, R.string.NotificationActionPinnedVoiceChannel, R.string.NotificationActionPinnedVoiceUser);
+        } else if (object.isRoundVideo()) {
+            return formatPinnedNoExtra(type, name, chat, R.string.NotificationActionPinnedRound, R.string.NotificationActionPinnedRoundChannel, R.string.NotificationActionPinnedRoundUser);
+        } else if (object.isSticker() || object.isAnimatedSticker()) {
+            String emoji = object.getStickerEmoji();
+            if (emoji != null) {
+                return formatPinnedExtraLast(type, name, chat, R.string.NotificationActionPinnedStickerEmoji, R.string.NotificationActionPinnedStickerEmojiChannel, R.string.NotificationActionPinnedStickerEmojiUser, emoji);
+            } else {
+                return formatPinnedNoExtra(type, name, chat, R.string.NotificationActionPinnedSticker, R.string.NotificationActionPinnedStickerChannel, R.string.NotificationActionPinnedStickerUser);
+            }
+        } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaDocument) {
+            if (!TextUtils.isEmpty(object.messageOwner.message)) {
+                String message = "\uD83D\uDCCE " + object.messageOwner.message;
+                return formatPinnedText(type, name, chat, R.string.NotificationActionPinnedText, R.string.NotificationActionPinnedTextChannel, R.string.NotificationActionPinnedTextUser, message);
+            } else {
+                return formatPinnedNoExtra(type, name, chat, R.string.NotificationActionPinnedFile, R.string.NotificationActionPinnedFileChannel, R.string.NotificationActionPinnedFileUser);
+            }
+        } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaGeo || object.messageOwner.media instanceof TLRPC.TL_messageMediaVenue) {
+            return formatPinnedNoExtra(type, name, chat, R.string.NotificationActionPinnedGeo, R.string.NotificationActionPinnedGeoChannel, R.string.NotificationActionPinnedGeoUser);
+        } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaGeoLive) {
+            return formatPinnedNoExtra(type, name, chat, R.string.NotificationActionPinnedGeoLive, R.string.NotificationActionPinnedGeoLiveChannel, R.string.NotificationActionPinnedGeoLiveUser);
+        } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaContact) {
+            TLRPC.TL_messageMediaContact mediaContact = (TLRPC.TL_messageMediaContact) (contactFromMessage ? messageObject.messageOwner.media : object.messageOwner.media);
+            return formatPinnedExtraLast(type, name, chat, R.string.NotificationActionPinnedContact2, R.string.NotificationActionPinnedContactChannel2, R.string.NotificationActionPinnedContactUser, ContactsController.formatName(mediaContact.first_name, mediaContact.last_name));
+        } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaPoll) {
+            TLRPC.TL_messageMediaPoll mediaPoll = (TLRPC.TL_messageMediaPoll) object.messageOwner.media;
+            if (mediaPoll.poll.quiz) {
+                return formatPinnedExtraLast(type, name, chat, R.string.NotificationActionPinnedQuiz2, R.string.NotificationActionPinnedQuizChannel2, R.string.NotificationActionPinnedQuizUser, mediaPoll.poll.question);
+            } else {
+                return formatPinnedExtraLast(type, name, chat, R.string.NotificationActionPinnedPoll2, R.string.NotificationActionPinnedPollChannel2, R.string.NotificationActionPinnedPollUser, mediaPoll.poll.question);
+            }
+        } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaPhoto) {
+            if (!TextUtils.isEmpty(object.messageOwner.message)) {
+                String message = "\uD83D\uDDBC " + object.messageOwner.message;
+                return formatPinnedText(type, name, chat, R.string.NotificationActionPinnedText, R.string.NotificationActionPinnedTextChannel, R.string.NotificationActionPinnedTextUser, message);
+            } else {
+                return formatPinnedNoExtra(type, name, chat, R.string.NotificationActionPinnedPhoto, R.string.NotificationActionPinnedPhotoChannel, R.string.NotificationActionPinnedPhotoUser);
+            }
+        } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaGame) {
+            return formatPinnedNoExtra(type, name, chat, R.string.NotificationActionPinnedGame, R.string.NotificationActionPinnedGameChannel, R.string.NotificationActionPinnedGameUser);
+        } else if (object.messageText != null && object.messageText.length() > 0) {
+            CharSequence message = object.messageText;
+            if (message.length() > 20) {
+                message = message.subSequence(0, 20) + "...";
+            }
+            return formatPinnedText(type, name, chat, R.string.NotificationActionPinnedText, R.string.NotificationActionPinnedTextChannel, R.string.NotificationActionPinnedTextUser, message);
+        } else {
+            return formatPinnedNoExtra(type, name, chat, R.string.NotificationActionPinnedNoText, R.string.NotificationActionPinnedNoTextChannel, R.string.NotificationActionPinnedNoTextUser);
+        }
+    }
+
+    private String joinActionUsers(List<Long> users) {
+        StringBuilder names = new StringBuilder();
+        for (int a = 0; a < users.size(); a++) {
+            TLRPC.User user = getMessagesController().getUser(users.get(a));
+            if (user != null) {
+                String name2 = UserObject.getUserName(user);
+                if (names.length() != 0) {
+                    names.append(", ");
+                }
+                names.append(name2);
+            }
+        }
+        return names.toString();
     }
 
     private String getStringForMessage(MessageObject messageObject, boolean shortMessage, boolean[] text, boolean[] preview) {
@@ -2260,18 +2137,7 @@ public class NotificationsController extends BaseController {
                                     }
                                 }
                             } else {
-                                StringBuilder names = new StringBuilder();
-                                for (int a = 0; a < messageObject.messageOwner.action.users.size(); a++) {
-                                    TLRPC.User user = getMessagesController().getUser(messageObject.messageOwner.action.users.get(a));
-                                    if (user != null) {
-                                        String name2 = UserObject.getUserName(user);
-                                        if (names.length() != 0) {
-                                            names.append(", ");
-                                        }
-                                        names.append(name2);
-                                    }
-                                }
-                                msg = LocaleController.formatString("NotificationGroupAddMember", R.string.NotificationGroupAddMember, name, chat.title, names.toString());
+                                msg = LocaleController.formatString("NotificationGroupAddMember", R.string.NotificationGroupAddMember, name, chat.title, joinActionUsers(messageObject.messageOwner.action.users));
                             }
                         } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionGroupCall) {
                             msg = LocaleController.formatString("NotificationGroupCreatedCall", R.string.NotificationGroupCreatedCall, name, chat.title);
@@ -2293,18 +2159,7 @@ public class NotificationsController extends BaseController {
                                     msg = LocaleController.formatString("NotificationGroupInvitedToCall", R.string.NotificationGroupInvitedToCall, name, chat.title, UserObject.getUserName(u2));
                                 }
                             } else {
-                                StringBuilder names = new StringBuilder();
-                                for (int a = 0; a < messageObject.messageOwner.action.users.size(); a++) {
-                                    TLRPC.User user = getMessagesController().getUser(messageObject.messageOwner.action.users.get(a));
-                                    if (user != null) {
-                                        String name2 = UserObject.getUserName(user);
-                                        if (names.length() != 0) {
-                                            names.append(", ");
-                                        }
-                                        names.append(name2);
-                                    }
-                                }
-                                msg = LocaleController.formatString("NotificationGroupInvitedToCall", R.string.NotificationGroupInvitedToCall, name, chat.title, names.toString());
+                                msg = LocaleController.formatString("NotificationGroupInvitedToCall", R.string.NotificationGroupInvitedToCall, name, chat.title, joinActionUsers(messageObject.messageOwner.action.users));
                             }
                         } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionChatJoinedByLink) {
                             msg = LocaleController.formatString("NotificationInvitedToGroupByLink", R.string.NotificationInvitedToGroupByLink, name, chat.title);
@@ -2347,151 +2202,7 @@ public class NotificationsController extends BaseController {
                         } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionScreenshotTaken) {
                             msg = messageObject.messageText.toString();
                         } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionPinMessage) {
-                            if (!ChatObject.isChannel(chat) || chat.megagroup) {
-                                if (messageObject.replyMessageObject == null) {
-                                    msg = LocaleController.formatString("NotificationActionPinnedNoText", R.string.NotificationActionPinnedNoText, name, chat.title);
-                                } else {
-                                    MessageObject object = messageObject.replyMessageObject;
-                                    if (object.isMusic()) {
-                                        msg = LocaleController.formatString("NotificationActionPinnedMusic", R.string.NotificationActionPinnedMusic, name, chat.title);
-                                    } else if (object.isVideo()) {
-                                        if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                            String message = "\uD83D\uDCF9 " + object.messageOwner.message;
-                                            msg = LocaleController.formatString("NotificationActionPinnedText", R.string.NotificationActionPinnedText, name, message, chat.title);
-                                        } else {
-                                            msg = LocaleController.formatString("NotificationActionPinnedVideo", R.string.NotificationActionPinnedVideo, name, chat.title);
-                                        }
-                                    } else if (object.isGif()) {
-                                        if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                            String message = "\uD83C\uDFAC " + object.messageOwner.message;
-                                            msg = LocaleController.formatString("NotificationActionPinnedText", R.string.NotificationActionPinnedText, name, message, chat.title);
-                                        } else {
-                                            msg = LocaleController.formatString("NotificationActionPinnedGif", R.string.NotificationActionPinnedGif, name, chat.title);
-                                        }
-                                    } else if (object.isVoice()) {
-                                        msg = LocaleController.formatString("NotificationActionPinnedVoice", R.string.NotificationActionPinnedVoice, name, chat.title);
-                                    } else if (object.isRoundVideo()) {
-                                        msg = LocaleController.formatString("NotificationActionPinnedRound", R.string.NotificationActionPinnedRound, name, chat.title);
-                                    } else if (object.isSticker() || object.isAnimatedSticker()) {
-                                        String emoji = object.getStickerEmoji();
-                                        if (emoji != null) {
-                                            msg = LocaleController.formatString("NotificationActionPinnedStickerEmoji", R.string.NotificationActionPinnedStickerEmoji, name, chat.title, emoji);
-                                        } else {
-                                            msg = LocaleController.formatString("NotificationActionPinnedSticker", R.string.NotificationActionPinnedSticker, name, chat.title);
-                                        }
-                                    } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaDocument) {
-                                        if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                            String message = "\uD83D\uDCCE " + object.messageOwner.message;
-                                            msg = LocaleController.formatString("NotificationActionPinnedText", R.string.NotificationActionPinnedText, name, message, chat.title);
-                                        } else {
-                                            msg = LocaleController.formatString("NotificationActionPinnedFile", R.string.NotificationActionPinnedFile, name, chat.title);
-                                        }
-                                    } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaGeo || object.messageOwner.media instanceof TLRPC.TL_messageMediaVenue) {
-                                        msg = LocaleController.formatString("NotificationActionPinnedGeo", R.string.NotificationActionPinnedGeo, name, chat.title);
-                                    } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaGeoLive) {
-                                        msg = LocaleController.formatString("NotificationActionPinnedGeoLive", R.string.NotificationActionPinnedGeoLive, name, chat.title);
-                                    } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaContact) {
-                                        TLRPC.TL_messageMediaContact mediaContact = (TLRPC.TL_messageMediaContact) messageObject.messageOwner.media;
-                                        msg = LocaleController.formatString("NotificationActionPinnedContact2", R.string.NotificationActionPinnedContact2, name, chat.title, ContactsController.formatName(mediaContact.first_name, mediaContact.last_name));
-                                    } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaPoll) {
-                                        TLRPC.TL_messageMediaPoll mediaPoll = (TLRPC.TL_messageMediaPoll) object.messageOwner.media;
-                                        if (mediaPoll.poll.quiz) {
-                                            msg = LocaleController.formatString("NotificationActionPinnedQuiz2", R.string.NotificationActionPinnedQuiz2, name, chat.title, mediaPoll.poll.question);
-                                        } else {
-                                            msg = LocaleController.formatString("NotificationActionPinnedPoll2", R.string.NotificationActionPinnedPoll2, name, chat.title, mediaPoll.poll.question);
-                                        }
-                                    } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaPhoto) {
-                                        if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                            String message = "\uD83D\uDDBC " + object.messageOwner.message;
-                                            msg = LocaleController.formatString("NotificationActionPinnedText", R.string.NotificationActionPinnedText, name, message, chat.title);
-                                        } else {
-                                            msg = LocaleController.formatString("NotificationActionPinnedPhoto", R.string.NotificationActionPinnedPhoto, name, chat.title);
-                                        }
-                                    } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaGame) {
-                                        msg = LocaleController.formatString("NotificationActionPinnedGame", R.string.NotificationActionPinnedGame, name, chat.title);
-                                    } else if (object.messageText != null && object.messageText.length() > 0) {
-                                        CharSequence message = object.messageText;
-                                        if (message.length() > 20) {
-                                            message = message.subSequence(0, 20) + "...";
-                                        }
-                                        msg = LocaleController.formatString("NotificationActionPinnedText", R.string.NotificationActionPinnedText, name, message, chat.title);
-                                    } else {
-                                        msg = LocaleController.formatString("NotificationActionPinnedNoText", R.string.NotificationActionPinnedNoText, name, chat.title);
-                                    }
-                                }
-                            } else {
-                                if (messageObject.replyMessageObject == null) {
-                                    msg = LocaleController.formatString("NotificationActionPinnedNoTextChannel", R.string.NotificationActionPinnedNoTextChannel, chat.title);
-                                } else {
-                                    MessageObject object = messageObject.replyMessageObject;
-                                    if (object.isMusic()) {
-                                        msg = LocaleController.formatString("NotificationActionPinnedMusicChannel", R.string.NotificationActionPinnedMusicChannel, chat.title);
-                                    } else if (object.isVideo()) {
-                                        if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                            String message = "\uD83D\uDCF9 " + object.messageOwner.message;
-                                            msg = LocaleController.formatString("NotificationActionPinnedTextChannel", R.string.NotificationActionPinnedTextChannel, chat.title, message);
-                                        } else {
-                                            msg = LocaleController.formatString("NotificationActionPinnedVideoChannel", R.string.NotificationActionPinnedVideoChannel, chat.title);
-                                        }
-                                    } else if (object.isGif()) {
-                                        if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                            String message = "\uD83C\uDFAC " + object.messageOwner.message;
-                                            msg = LocaleController.formatString("NotificationActionPinnedTextChannel", R.string.NotificationActionPinnedTextChannel, chat.title, message);
-                                        } else {
-                                            msg = LocaleController.formatString("NotificationActionPinnedGifChannel", R.string.NotificationActionPinnedGifChannel, chat.title);
-                                        }
-                                    } else if (object.isVoice()) {
-                                        msg = LocaleController.formatString("NotificationActionPinnedVoiceChannel", R.string.NotificationActionPinnedVoiceChannel, chat.title);
-                                    } else if (object.isRoundVideo()) {
-                                        msg = LocaleController.formatString("NotificationActionPinnedRoundChannel", R.string.NotificationActionPinnedRoundChannel, chat.title);
-                                    } else if (object.isSticker() || object.isAnimatedSticker()) {
-                                        String emoji = object.getStickerEmoji();
-                                        if (emoji != null) {
-                                            msg = LocaleController.formatString("NotificationActionPinnedStickerEmojiChannel", R.string.NotificationActionPinnedStickerEmojiChannel, chat.title, emoji);
-                                        } else {
-                                            msg = LocaleController.formatString("NotificationActionPinnedStickerChannel", R.string.NotificationActionPinnedStickerChannel, chat.title);
-                                        }
-                                    } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaDocument) {
-                                        if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                            String message = "\uD83D\uDCCE " + object.messageOwner.message;
-                                            msg = LocaleController.formatString("NotificationActionPinnedTextChannel", R.string.NotificationActionPinnedTextChannel, chat.title, message);
-                                        } else {
-                                            msg = LocaleController.formatString("NotificationActionPinnedFileChannel", R.string.NotificationActionPinnedFileChannel, chat.title);
-                                        }
-                                    } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaGeo || object.messageOwner.media instanceof TLRPC.TL_messageMediaVenue) {
-                                        msg = LocaleController.formatString("NotificationActionPinnedGeoChannel", R.string.NotificationActionPinnedGeoChannel, chat.title);
-                                    } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaGeoLive) {
-                                        msg = LocaleController.formatString("NotificationActionPinnedGeoLiveChannel", R.string.NotificationActionPinnedGeoLiveChannel, chat.title);
-                                    } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaContact) {
-                                        TLRPC.TL_messageMediaContact mediaContact = (TLRPC.TL_messageMediaContact) messageObject.messageOwner.media;
-                                        msg = LocaleController.formatString("NotificationActionPinnedContactChannel2", R.string.NotificationActionPinnedContactChannel2, chat.title, ContactsController.formatName(mediaContact.first_name, mediaContact.last_name));
-                                    } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaPoll) {
-                                        TLRPC.TL_messageMediaPoll mediaPoll = (TLRPC.TL_messageMediaPoll) object.messageOwner.media;
-                                        if (mediaPoll.poll.quiz) {
-                                            msg = LocaleController.formatString("NotificationActionPinnedQuizChannel2", R.string.NotificationActionPinnedQuizChannel2, chat.title, mediaPoll.poll.question);
-                                        } else {
-                                            msg = LocaleController.formatString("NotificationActionPinnedPollChannel2", R.string.NotificationActionPinnedPollChannel2, chat.title, mediaPoll.poll.question);
-                                        }
-                                    } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaPhoto) {
-                                        if (!TextUtils.isEmpty(object.messageOwner.message)) {
-                                            String message = "\uD83D\uDDBC " + object.messageOwner.message;
-                                            msg = LocaleController.formatString("NotificationActionPinnedTextChannel", R.string.NotificationActionPinnedTextChannel, chat.title, message);
-                                        } else {
-                                            msg = LocaleController.formatString("NotificationActionPinnedPhotoChannel", R.string.NotificationActionPinnedPhotoChannel, chat.title);
-                                        }
-                                    } else if (object.messageOwner.media instanceof TLRPC.TL_messageMediaGame) {
-                                        msg = LocaleController.formatString("NotificationActionPinnedGameChannel", R.string.NotificationActionPinnedGameChannel, chat.title);
-                                    } else if (object.messageText != null && object.messageText.length() > 0) {
-                                        CharSequence message = object.messageText;
-                                        if (message.length() > 20) {
-                                            message = message.subSequence(0, 20) + "...";
-                                        }
-                                        msg = LocaleController.formatString("NotificationActionPinnedTextChannel", R.string.NotificationActionPinnedTextChannel, chat.title, message);
-                                    } else {
-                                        msg = LocaleController.formatString("NotificationActionPinnedNoTextChannel", R.string.NotificationActionPinnedNoTextChannel, chat.title);
-                                    }
-                                }
-                            }
+                            msg = formatPinnedAction(!ChatObject.isChannel(chat) || chat.megagroup ? PINNED_TYPE_GROUP : PINNED_TYPE_CHANNEL, name, chat, messageObject, true);
                         } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionGameScore) {
                             msg = messageObject.messageText.toString();
                         } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionSetChatTheme) {

@@ -183,6 +183,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/ChatUsersActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/ChatsWidgetConfigActivity.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ActionBarScrollHelper.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/AdminedPublicChannelsHelper.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/AlertsCreator.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/AnimatedFileDrawable.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java
@@ -217,6 +218,7 @@
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ChevronView.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ClearHistoryAlert.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/ClipRoundedDrawable.java
+/TMessagesProj/src/main/java/org/telegram/ui/Components/ClipboardLinkSpan.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/CloseProgressDrawable.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/CountryHintHelper.java
 /TMessagesProj/src/main/java/org/telegram/ui/Components/Crop/CropTransform.java

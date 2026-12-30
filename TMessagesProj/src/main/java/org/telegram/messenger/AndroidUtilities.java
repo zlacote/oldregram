@@ -44,7 +44,6 @@ import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
-import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.Vibrator;
 import android.provider.CallLog;
@@ -151,7 +150,6 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.MotionBackgroundDrawable;
 import org.telegram.ui.Components.PickerBottomLayout;
 import org.telegram.ui.Components.RecyclerListView;
-import org.telegram.ui.Components.ShareAlert;
 import org.telegram.ui.Components.TypefaceSpan;
 import org.telegram.ui.Components.URLSpanReplacement;
 import org.telegram.ui.Components.UndoView;
@@ -162,10 +160,8 @@ import org.telegram.ui.WallpapersListActivity;
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.EOFException;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
@@ -217,7 +213,6 @@ public class AndroidUtilities {
     public static float touchSlop;
     private static int prevOrientation = -10;
     private static boolean waitingForSms = false;
-    private static boolean waitingForCall = false;
     private static final Object smsLock = new Object();
     private static final Object callLock = new Object();
 
@@ -526,40 +521,6 @@ public class AndroidUtilities {
         }
     }
 
-    public static void googleVoiceClientService_performAction(Intent intent, boolean isVerified) {
-        if (!isVerified) {
-            return;
-        }
-        AndroidUtilities.runOnUIThread(() -> {
-            try {
-                int currentAccount = UserConfig.selectedAccount;
-                ApplicationLoader.postInitApplication();
-                if (AndroidUtilities.needShowPasscode() || SharedConfig.isWaitingForPasscodeEnter) {
-                    return;
-                }
-                String text = intent.getStringExtra("android.intent.extra.TEXT");
-                if (!TextUtils.isEmpty(text)) {
-                    String contactUri = intent.getStringExtra("com.google.android.voicesearch.extra.RECIPIENT_CONTACT_URI");
-                    String id = intent.getStringExtra("com.google.android.voicesearch.extra.RECIPIENT_CONTACT_CHAT_ID");
-                    long uid = Long.parseLong(id);
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(uid);
-                    if (user == null) {
-                        user = MessagesStorage.getInstance(currentAccount).getUserSync(uid);
-                        if (user != null) {
-                            MessagesController.getInstance(currentAccount).putUser(user, true);
-                        }
-                    }
-                    if (user != null) {
-                        ContactsController.getInstance(currentAccount).markAsContacted(contactUri);
-                        SendMessagesHelper.getInstance(currentAccount).sendMessage(text, user.id, null, null, null, true, null, null, null, true, 0, null, false);
-                    }
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        });
-    }
-
     public static void recycleBitmap(Bitmap image) {
         recycleBitmaps(Collections.singletonList(image));
     }
@@ -585,10 +546,6 @@ public class AndroidUtilities {
         }
     }
 
-    public static boolean isFilNotFoundException(Throwable e) {
-        return e instanceof FileNotFoundException || e instanceof EOFException;
-    }
-
     public static File getLogsDir() {
         try {
             if (Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState())) {
@@ -612,22 +569,6 @@ public class AndroidUtilities {
         } catch (Exception e) {
         }
         return null;
-    }
-
-    public static String formatVideoDurationFast(int minutes, int seconds) {
-        StringBuilder stringBuilder = new StringBuilder();
-        if (minutes >= 60) {
-            normalizeTimePart(stringBuilder, minutes / 60);
-            stringBuilder.append(":");
-            normalizeTimePart(stringBuilder, minutes % 60);
-            stringBuilder.append(":");
-            normalizeTimePart(stringBuilder,seconds);
-        } else {
-            normalizeTimePart(stringBuilder, minutes);
-            stringBuilder.append(":");
-            normalizeTimePart(stringBuilder, seconds);
-        }
-        return stringBuilder.toString();
     }
 
     public static String formatTimerDurationFast(long seconds, int ms) {
@@ -940,11 +881,6 @@ public class AndroidUtilities {
         return new double[]{h, s, max};
     }
 
-    public static int hsvToColor(double h, double s, double v) {
-        int[] rgb = hsvToRgb(h, s, v);
-        return Color.argb(0xff, rgb[0], rgb[1], rgb[2]);
-    }
-
     public static int[] hsvToRgb(double h, double s, double v) {
         double r = 0, g = 0, b = 0;
         double i = (int) Math.floor(h * 6);
@@ -1015,30 +951,6 @@ public class AndroidUtilities {
                 0, 0, 1, 0, brightness,
                 0, 0, 0, 1, 0
         }));
-    }
-
-    public static void adjustHueColorMatrix(ColorMatrix cm, float value) {
-        value = cleanValue(value, 180f) / 180f * (float) Math.PI;
-        if (value == 0) {
-            return;
-        }
-        float cosVal = (float) Math.cos(value);
-        float sinVal = (float) Math.sin(value);
-        float lumR = 0.213f;
-        float lumG = 0.715f;
-        float lumB = 0.072f;
-        float[] mat = new float[]
-                {
-                        lumR + cosVal * (1 - lumR) + sinVal * (-lumR), lumG + cosVal * (-lumG) + sinVal * (-lumG), lumB + cosVal * (-lumB) + sinVal * (1 - lumB), 0, 0,
-                        lumR + cosVal * (-lumR) + sinVal * (0.143f), lumG + cosVal * (1 - lumG) + sinVal * (0.140f), lumB + cosVal * (-lumB) + sinVal * (-0.283f), 0, 0,
-                        lumR + cosVal * (-lumR) + sinVal * (-(1 - lumR)), lumG + cosVal * (-lumG) + sinVal * (lumG), lumB + cosVal * (1 - lumB) + sinVal * (lumB), 0, 0,
-                        0f, 0f, 0f, 1f, 0f,
-                        0f, 0f, 0f, 0f, 1f};
-        cm.postConcat(new ColorMatrix(mat));
-    }
-
-    protected static float cleanValue(float p_val, float p_limit) {
-        return Math.min(p_limit, Math.max(-p_limit, p_val));
     }
 
     public static void multiplyBrightnessColorMatrix(ColorMatrix colorMatrix, float v) {
@@ -1761,14 +1673,6 @@ public class AndroidUtilities {
         }
     }
 
-    public static boolean isWaitingForCall() {
-        boolean value;
-        synchronized (callLock) {
-            value = waitingForCall;
-        }
-        return value;
-    }
-
     private static CallReceiver callReceiver;
 
     public static void setWaitingForCall(boolean value) {
@@ -1788,7 +1692,6 @@ public class AndroidUtilities {
             } catch (Exception ignore) {
 
             }
-            waitingForCall = value;
         }
     }
 
@@ -3069,28 +2972,6 @@ public class AndroidUtilities {
         }
     }
 
-    public static String formatVideoDuration(int progress, int duration) {
-        int h = duration / 3600;
-        int m = duration / 60 % 60;
-        int s = duration % 60;
-
-        int ph = progress / 3600;
-        int pm = progress / 60 % 60;
-        int ps = progress % 60;
-
-        if (ph == 0 && h == 0) {
-            return String.format(Locale.US, "%02d:%02d / %02d:%02d", pm, ps, m, s);
-        } else {
-            if (h == 0) {
-                return String.format(Locale.US, "%d:%02d:%02d / %02d:%02d", ph, pm, ps, m, s);
-            } else if (ph == 0) {
-                return String.format(Locale.US, "%02d:%02d / %d:%02d:%02d", pm, ps, h, m, s);
-            } else {
-                return String.format(Locale.US, "%d:%02d:%02d / %d:%02d:%02d", ph, pm, ps, h, m, s);
-            }
-        }
-    }
-
     public static String formatCount(int count) {
         if (count < 1000) return Integer.toString(count);
 
@@ -3568,18 +3449,6 @@ public class AndroidUtilities {
 
         }
         return false;
-    }
-
-    public static boolean shouldEnableAnimation() {
-        if (Build.VERSION.SDK_INT < 26 || Build.VERSION.SDK_INT >= 28) {
-            return true;
-        }
-        PowerManager powerManager = (PowerManager) ApplicationLoader.applicationContext.getSystemService(Context.POWER_SERVICE);
-        if (powerManager.isPowerSaveMode()) {
-            return false;
-        }
-        float scale = Settings.Global.getFloat(ApplicationLoader.applicationContext.getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1.0f);
-        return !(scale <= 0.0f);
     }
 
     public static void showProxyAlert(Activity activity, final String address, final String port, final String user, final String password, final String secret) {
@@ -4070,25 +3939,10 @@ public class AndroidUtilities {
         return ColorUtils.setAlphaComponent(color, (int) (Color.alpha(color) * k));
     }
 
-    public static float computeDampingRatio(float tension /* stiffness */, float friction /* damping */, float mass) {
-        return friction / (2f * (float) Math.sqrt(mass * tension));
-    }
-
     private static WeakReference<BaseFragment> flagSecureFragment;
 
     public static boolean hasFlagSecureFragment() {
         return flagSecureFragment != null;
-    }
-
-    public static void setFlagSecure(BaseFragment parentFragment, boolean set) {
-        // AyuGram: removed
-    }
-
-    public static void openSharing(BaseFragment fragment, String url) {
-        if (fragment == null || fragment.getParentActivity() == null) {
-            return;
-        }
-        fragment.showDialog(new ShareAlert(fragment.getParentActivity(), null, url, false, url, false));
     }
 
     public static boolean allowScreenCapture() {
@@ -4621,10 +4475,6 @@ public class AndroidUtilities {
 
     public static CharSequence replaceCharSequence(String what, CharSequence from, CharSequence obj) {
         return replaceCharSequence(what, from, obj, false);
-    }
-
-    public static CharSequence replaceMultipleCharSequence(String what, CharSequence from, CharSequence obj) {
-        return replaceCharSequence(what, from, obj, true);
     }
 
     private static CharSequence replaceCharSequence(String what, CharSequence from, CharSequence obj, boolean multiple) {

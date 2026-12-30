@@ -73,8 +73,8 @@ import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.AnimatedTextView;
-import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CircularProgressDrawable;
+import org.telegram.ui.Components.ClipboardLinkSpan;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.LayoutHelper;
@@ -112,32 +112,6 @@ public class ChangeUsernameActivity extends BaseFragment {
     private long botId;
 
     private final static int done_button = 1;
-
-    public class LinkSpan extends ClickableSpan {
-
-        private String url;
-
-        public LinkSpan(String value) {
-            url = value;
-        }
-
-        @Override
-        public void updateDrawState(TextPaint ds) {
-            super.updateDrawState(ds);
-            ds.setUnderlineText(false);
-        }
-
-        @Override
-        public void onClick(View widget) {
-            try {
-                if (AndroidUtilities.addToClipboard(url) && BulletinFactory.canShowBulletin(ChangeUsernameActivity.this)) {
-                    BulletinFactory.createCopyLinkBulletin(ChangeUsernameActivity.this).show();
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
-    }
 
     public ChangeUsernameActivity() {
         this(null);
@@ -365,21 +339,33 @@ public class ChangeUsernameActivity extends BaseFragment {
     }
 
     public void toggleUsername(int position, boolean newActive, boolean shake) {
-        if (position - 4 < 0 || position - 4 >= usernames.size()) {
+        toggleUsernameAt(usernames, position, 4, newActive, shake, listView, loadingUsernames, false, adapter::moveElement);
+    }
+
+    public interface UsernameMoveHandler {
+        void moveElement(int fromIndex, int toIndex);
+    }
+
+    public static void toggleUsernameAt(List<TLRPC.TL_username> usernames, int position, int offset, boolean newActive, boolean shake, RecyclerView listView, List<String> loadingUsernames, boolean onlyIfChanged, UsernameMoveHandler moveHandler) {
+        int index = position - offset;
+        if (index < 0 || index >= usernames.size()) {
             return;
         }
-        TLRPC.TL_username username = usernames.get(position - 4);
+        TLRPC.TL_username username = usernames.get(index);
         if (username == null) {
             return;
         }
 
-        username.active = newActive;
-        int toIndex = getUsernameToggleIndex(usernames, newActive, 4);
+        int toIndex = -1;
+        if (!onlyIfChanged || username.active != newActive) {
+            username.active = newActive;
+            toIndex = getUsernameToggleIndex(usernames, newActive, offset);
+        }
 
         updateUsernameCell(listView, position, shake, username, loadingUsernames);
 
         if (toIndex >= 0 && position != toIndex) {
-            adapter.moveElement(position, toIndex);
+            moveHandler.moveElement(position, toIndex);
         }
     }
 
@@ -817,7 +803,7 @@ public class ChangeUsernameActivity extends BaseFragment {
                         int index = text.indexOf(url);
                         SpannableStringBuilder textSpan = new SpannableStringBuilder(text);
                         if (index >= 0) {
-                            textSpan.setSpan(new LinkSpan(url), index, index + url.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                            textSpan.setSpan(new ClipboardLinkSpan(ChangeUsernameActivity.this, url), index, index + url.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         }
 //                        helpTextView.setText(TextUtils.concat(infoText, "\n\n", textSpan));
                     } else {

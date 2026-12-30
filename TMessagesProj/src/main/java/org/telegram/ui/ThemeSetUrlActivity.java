@@ -17,10 +17,8 @@ import android.text.InputFilter;
 import android.text.InputType;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
-import android.text.TextPaint;
 import android.text.TextUtils;
 import android.text.TextWatcher;
-import android.text.style.ClickableSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -50,7 +48,7 @@ import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Cells.ThemePreviewMessagesCell;
 import org.telegram.ui.Cells.ThemesHorizontalListCell;
 import org.telegram.ui.Components.AlertsCreator;
-import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.ClipboardLinkSpan;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.LayoutHelper;
 
@@ -87,32 +85,6 @@ public class ThemeSetUrlActivity extends BaseFragment implements NotificationCen
     private TLRPC.TL_theme info;
 
     private final static int done_button = 1;
-
-    public class LinkSpan extends ClickableSpan {
-
-        private String url;
-
-        public LinkSpan(String value) {
-            url = value;
-        }
-
-        @Override
-        public void updateDrawState(TextPaint ds) {
-            super.updateDrawState(ds);
-            ds.setUnderlineText(false);
-        }
-
-        @Override
-        public void onClick(View widget) {
-            try {
-                if (AndroidUtilities.addToClipboard(url) && BulletinFactory.canShowBulletin(ThemeSetUrlActivity.this)) {
-                    BulletinFactory.createCopyLinkBulletin(ThemeSetUrlActivity.this).show();
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
-    }
 
     public ThemeSetUrlActivity(Theme.ThemeInfo theme, Theme.ThemeAccent accent, boolean newTheme) {
         super();
@@ -279,7 +251,7 @@ public class ThemeSetUrlActivity extends BaseFragment implements NotificationCen
                     int index = text.indexOf(url);
                     SpannableStringBuilder textSpan = new SpannableStringBuilder(text);
                     if (index >= 0) {
-                        textSpan.setSpan(new LinkSpan(url), index, index + url.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        textSpan.setSpan(new ClipboardLinkSpan(ThemeSetUrlActivity.this, url), index, index + url.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     }
                     helpInfoCell.setText(TextUtils.concat(infoText, "\n\n", textSpan));
                 } else {
