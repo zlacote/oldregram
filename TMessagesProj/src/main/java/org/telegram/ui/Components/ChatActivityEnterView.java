@@ -103,6 +103,9 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.math.MathUtils;
 import androidx.core.os.BuildCompat;
+
+import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.utils.TranslatorUtils;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.core.view.inputmethod.EditorInfoCompat;
@@ -326,6 +329,8 @@ public class ChatActivityEnterView extends FrameLayout implements
         default void didPressSuggestionButton() {}
 
         void needStartRecordVideo(int state, boolean notify, int scheduleDate, int scheduleRepeatPeriod, int ttl, long effectId, long stars);
+
+        default void setFrontface(boolean frontface) {}
 
         void toggleVideoRecordingPause();
 
@@ -615,6 +620,8 @@ public class ChatActivityEnterView extends FrameLayout implements
     private long sentFromPreview;
     private ActionBarPopupWindow sendPopupWindow;
     private ActionBarPopupWindow.ActionBarPopupWindowLayout sendPopupLayout;
+    private ActionBarPopupWindow videoMessagePopupWindow;
+    private ActionBarPopupWindow.ActionBarPopupWindowLayout videoMessagePopupLayout;
     private ImageView cancelBotButton;
     private ChatActivityEnterViewAnimatedIconView emojiButton;
     private ImageView deleteRichDraftButton;
@@ -1157,15 +1164,19 @@ public class ChatActivityEnterView extends FrameLayout implements
                         return;
                     }
                 }
-                delegate.needStartRecordVideo(0, true, 0, 0, 0, 0, 0);
-                if (!recordingAudioVideo) {
-                    recordingAudioVideo = true;
-                    updateRecordInterface(RECORD_STATE_ENTER, true);
-                    if (recordCircle != null) {
-                        recordCircle.showWaves(false, false);
-                    }
-                    if (recordTimerView != null) {
-                        recordTimerView.reset();
+                if (ExteraConfig.videoMessagesCamera == 2) {
+                    onAudioLongClick();
+                } else {
+                    delegate.needStartRecordVideo(0, true, 0, 0, 0, 0, 0);
+                    if (!recordingAudioVideo) {
+                        recordingAudioVideo = true;
+                        updateRecordInterface(RECORD_STATE_ENTER, true);
+                        if (recordCircle != null) {
+                            recordCircle.showWaves(false, false);
+                        }
+                        if (recordTimerView != null) {
+                            recordTimerView.reset();
+                        }
                     }
                 }
             } else {
@@ -4185,6 +4196,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                 notifyButton = new ImageView(context);
                 notifySilentDrawable = new CrossOutDrawable(context, R.drawable.input_notify_on, Theme.key_glass_defaultIcon);
                 notifyButton.setImageDrawable(notifySilentDrawable);
+                if (ExteraConfig.useSolarIcons) {
+                    notifySilentDrawable.setOffsets(0, -dp(0.5f), -dp(0.5f));
+                }
                 notifySilentDrawable.setCrossOut(silent, false);
                 notifyButton.setContentDescription(silent ? getString("AccDescrChanSilentOn", R.string.AccDescrChanSilentOn) : getString("AccDescrChanSilentOff", R.string.AccDescrChanSilentOff));
                 ThemeBind.colorFilter(notifyButton, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
@@ -4199,6 +4213,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                         silent = !silent;
                         if (notifySilentDrawable == null) {
                             notifySilentDrawable = new CrossOutDrawable(context, R.drawable.input_notify_on, Theme.key_glass_defaultIcon);
+                            if (ExteraConfig.useSolarIcons) {
+                                notifySilentDrawable.setOffsets(0, -dp(0.5f), -dp(0.5f));
+                            }
                         }
                         notifySilentDrawable.setCrossOut(silent, true);
                         notifyButton.setImageDrawable(notifySilentDrawable);
@@ -7345,6 +7362,25 @@ public class ChatActivityEnterView extends FrameLayout implements
 
                 boolean scheduleButtonValue = parentFragment != null && parentFragment.canScheduleMessage();
                 boolean sendWithoutSoundButtonValue = !(self || slowModeTimer > 0 && !isInScheduleMode());
+                if (messageEditText != null && !TextUtils.isEmpty(messageEditText.getText())) {
+                    ActionBarMenuSubItem translateButton = new ActionBarMenuSubItem(getContext(), true, false, resourcesProvider);
+                    translateButton.setTextAndIcon(LocaleController.getString(R.string.TranslateMessage), R.drawable.msg_translate);
+                    translateButton.setMinimumWidth(dp(196));
+                    translateButton.setOnClickListener(v -> {
+                        if (sendPopupWindow != null && sendPopupWindow.isShowing()) {
+                            sendPopupWindow.dismiss();
+                        }
+                        if (getEditField() != null && !TextUtils.isEmpty(getEditField().getText())) {
+                            TranslatorUtils.translate(getEditField().getText(), ExteraConfig.getCurrentLangCode(), translated -> {
+                                if (getEditField() != null && translated != null) {
+                                    getEditField().setText(translated);
+                                    getEditField().setSelection(translated.length());
+                                }
+                            }, null);
+                        }
+                    });
+                    sendPopupLayout.addView(translateButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, DEFAULT_HEIGHT));
+                }
                 if (scheduleButtonValue) {
                     actionScheduleButton = new ActionBarMenuSubItem(getContext(), true, !sendWithoutSoundButtonValue, resourcesProvider);
                     if (self) {
@@ -15454,6 +15490,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                 notifyVisible = canWriteToChannel;
                 if (notifySilentDrawable == null) {
                     notifySilentDrawable = new CrossOutDrawable(getContext(), R.drawable.input_notify_on, Theme.key_glass_defaultIcon);
+                    if (ExteraConfig.useSolarIcons) {
+                        notifySilentDrawable.setOffsets(0, -dp(0.5f), -dp(0.5f));
+                    }
                 }
                 notifySilentDrawable.setCrossOut(silent, false);
                 notifyButton.setImageDrawable(notifySilentDrawable);
@@ -20447,5 +20486,99 @@ public class ChatActivityEnterView extends FrameLayout implements
         InputFilter[] newFilters = Arrays.copyOf(oldFilters, oldFilters.length + 1);
         newFilters[oldFilters.length] = noNewLinesFilter;
         editText.setFilters(newFilters);
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private void onAudioLongClick() {
+        if (parentActivity == null || audioVideoButtonContainer == null) {
+            return;
+        }
+        videoMessagePopupLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(parentActivity, resourcesProvider);
+        videoMessagePopupLayout.setAnimationEnabled(false);
+        videoMessagePopupLayout.setOnTouchListener(new View.OnTouchListener() {
+
+            private final android.graphics.Rect popupRect = new android.graphics.Rect();
+
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    if (videoMessagePopupWindow != null && videoMessagePopupWindow.isShowing()) {
+                        v.getHitRect(popupRect);
+                        if (!popupRect.contains((int) event.getX(), (int) event.getY())) {
+                            videoMessagePopupWindow.dismiss();
+                        }
+                    }
+                }
+                return false;
+            }
+        });
+        videoMessagePopupLayout.setDispatchKeyEventListener(keyEvent -> {
+            if (keyEvent.getKeyCode() == KeyEvent.KEYCODE_BACK && keyEvent.getRepeatCount() == 0 && videoMessagePopupWindow != null && videoMessagePopupWindow.isShowing()) {
+                videoMessagePopupWindow.dismiss();
+            }
+        });
+        videoMessagePopupLayout.setShownFromBottom(false);
+
+        ActionBarMenuSubItem frontCameraButton = new ActionBarMenuSubItem(getContext(), true, false, resourcesProvider);
+        frontCameraButton.setTextAndIcon(LocaleController.getString(R.string.FrontCamera), R.drawable.msg_openprofile);
+        frontCameraButton.setMinimumWidth(dp(196));
+        frontCameraButton.setOnClickListener(v -> openCamera(true));
+        videoMessagePopupLayout.addView(frontCameraButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, DEFAULT_HEIGHT));
+
+        ActionBarMenuSubItem rearCameraButton = new ActionBarMenuSubItem(getContext(), false, true, resourcesProvider);
+        rearCameraButton.setTextAndIcon(LocaleController.getString(R.string.RearCamera), R.drawable.msg_video);
+        rearCameraButton.setMinimumWidth(dp(196));
+        rearCameraButton.setOnClickListener(v -> openCamera(false));
+        videoMessagePopupLayout.addView(rearCameraButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, DEFAULT_HEIGHT));
+
+        videoMessagePopupLayout.setupRadialSelectors(getThemedColor(Theme.key_dialogButtonSelector));
+
+        videoMessagePopupWindow = new ActionBarPopupWindow(videoMessagePopupLayout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
+        videoMessagePopupWindow.setAnimationEnabled(false);
+        videoMessagePopupWindow.setAnimationStyle(R.style.PopupContextAnimation2);
+        videoMessagePopupWindow.setOutsideTouchable(true);
+        videoMessagePopupWindow.setClippingEnabled(true);
+        videoMessagePopupWindow.setInputMethodMode(ActionBarPopupWindow.INPUT_METHOD_NOT_NEEDED);
+        videoMessagePopupWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED);
+        videoMessagePopupWindow.getContentView().setFocusableInTouchMode(true);
+
+        videoMessagePopupLayout.measure(View.MeasureSpec.makeMeasureSpec(dp(1000), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(dp(1000), View.MeasureSpec.AT_MOST));
+        videoMessagePopupWindow.setFocusable(true);
+        int[] location = new int[2];
+        View view = audioVideoButtonContainer;
+        view.getLocationInWindow(location);
+        int y;
+        if (keyboardVisible && getMeasuredHeight() > dp(isTopViewVisible() ? 48 + 58 : 58)) {
+            y = location[1] + view.getMeasuredHeight();
+        } else {
+            y = location[1] - videoMessagePopupLayout.getMeasuredHeight() - dp(2);
+        }
+        videoMessagePopupWindow.showAtLocation(view, Gravity.LEFT | Gravity.TOP, location[0] + view.getMeasuredWidth() - videoMessagePopupLayout.getMeasuredWidth() + dp(8), y);
+        videoMessagePopupWindow.dimBehind();
+
+        try {
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        } catch (Exception ignore) {}
+    }
+
+    private void openCamera(boolean frontface) {
+        if (videoMessagePopupWindow != null && videoMessagePopupWindow.isShowing()) {
+            videoMessagePopupWindow.dismiss();
+        }
+        if (delegate != null) {
+            delegate.setFrontface(frontface);
+            delegate.needStartRecordVideo(0, true, 0, 0, 0, 0, 0);
+        }
+        if (!recordingAudioVideo) {
+            recordingAudioVideo = true;
+            updateRecordInterface(RECORD_STATE_ENTER, true);
+            if (recordCircle != null) {
+                recordCircle.showWaves(false, false);
+                recordCircle.setLockTranslation(666);
+            }
+            if (recordTimerView != null) {
+                recordTimerView.reset();
+            }
+        }
     }
 }

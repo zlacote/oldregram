@@ -52,6 +52,9 @@ import org.telegram.ui.Components.voip.CellFlickerDrawable;
 import org.telegram.ui.Stories.recorder.FlashViews;
 import org.telegram.utils.recorder.round.RoundVideoSession;
 
+import com.exteragram.messenger.ExteraConfig;
+import com.radolyn.ayugram.AyuConfig;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
@@ -390,9 +393,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         showInitialPlaceholder();
         upload = new TelegramRoundVideoUpload(currentAccount, secretChat);
         activeOutputResolution = SharedSettings.roundVideoOutputResolution.get();
+        RoundVideoSession.CameraFacing initialFacing = ExteraConfig.videoMessagesCamera != 2
+                ? (ExteraConfig.videoMessagesCamera == 0 ? RoundVideoSession.CameraFacing.FRONT : RoundVideoSession.CameraFacing.BACK)
+                : SharedSettings.roundVideoLastCamera.get();
         session = new RoundVideoSession.Builder(getContext(), textureView)
                 .setOutputDirectory(new File(ApplicationLoader.getFilesDirFixed(), "cache"))
-                .setInitialFacing(SharedSettings.roundVideoLastCamera.get())
+                .setInitialFacing(initialFacing)
                 .setOutputResolution(activeOutputResolution)
                 .setVideoBitrate(SharedSettings.roundVideoVideoBitrate.get())
                 .setCameraResolution(SharedSettings.roundVideoCameraResolution.get())
@@ -948,6 +954,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 false,
                 options.stars
         );
+        if (AyuConfig.useScheduledMessages && opened) {
+            startAnimation(false, false);
+        }
         if (upload != null) upload.release(false);
         upload = null;
         MediaController.getInstance().requestRecordAudioFocus(false);
@@ -997,6 +1006,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                         ? RoundVideoSession.CameraFacing.BACK
                         : RoundVideoSession.CameraFacing.FRONT;
         if (session.setCameraFacing(facing)) {
+            if (ExteraConfig.rememberLastUsedCamera && ExteraConfig.videoMessagesCamera != 2) {
+                ExteraConfig.editor.putInt("videoMessagesCamera", ExteraConfig.videoMessagesCamera = facing == RoundVideoSession.CameraFacing.FRONT ? 0 : 1).apply();
+            }
             switchCameraDrawable.setCurrentFrame(0);
             switchCameraDrawable.start();
         }
@@ -1135,7 +1147,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private void animateZoomReset() {
-        if (session == null) return;
+        if (session == null || ExteraConfig.staticZoom) return;
         if (zoomResetAnimator != null) zoomResetAnimator.cancel();
         zoomResetAnimator = ValueAnimator.ofFloat(zoomProgress, 0f);
         zoomResetAnimator.setDuration(350L);
