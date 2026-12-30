@@ -4567,7 +4567,7 @@ public class AndroidUtilities {
                     }
                 }
                 editor.apply();
-                com.exteragram.messenger.ExteraConfig.loadPreferences();
+                com.exteragram.messenger.ExteraConfig.loadConfig();
             } catch (Exception e) {
                 FileLog.e(e);
                 applied = -1;

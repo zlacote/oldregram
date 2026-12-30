@@ -21,7 +21,7 @@ import com.radolyn.ayugram.database.entities.EditedMessage;
         EditedMessage.class,
         DeletedMessage.class,
         DeletedMessageReaction.class
-}, version = 21)
+}, version = 21, exportSchema = false)
 public abstract class AyuDatabase extends RoomDatabase {
     public abstract EditedMessageDao editedMessageDao();
 

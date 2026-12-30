@@ -97,7 +97,7 @@ public class RegramPreferencesActivity extends BasePreferencesActivity {
                 case 3:
                     HeaderCell headerCell = (HeaderCell) holder.itemView;
                     if (position == downloadsHeaderRow) {
-                        headerCell.setText(LocaleController.getString(R.string.Downloads));
+                        headerCell.setText("Downloads");
                     }
                     break;
                 case 5:
