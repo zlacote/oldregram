@@ -3861,13 +3861,12 @@ public class StoriesController {
         public int lastLoadedId() {
             if (loadedObjects.isEmpty())
                 return -1;
-            Iterator<Integer> it = loadedObjects.descendingIterator();
-            while (it.hasNext()) {
-                final int id = it.next();
+            int last = -1;
+            for (final int id : loadedObjects) {
                 if (pinnedIds.contains(id)) continue;
-                return id;
+                last = id;
             }
-            return -1;
+            return last;
         }
 
         public int firstLoadedId() {
