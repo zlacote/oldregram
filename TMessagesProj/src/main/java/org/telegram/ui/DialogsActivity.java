@@ -7434,7 +7434,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
         createSearchViewPagerRunnable = () -> {
             createSearchViewPagerRunnable = null;
-            if (!isFinishing) {
+            if (!isFinished) {
                 createSearchViewPager();
             }
         };
@@ -12889,7 +12889,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     public void createSearchViewPager() {
-        if (isFinishing) return;
+        if (isFinished) return;
         if (searchViewPager != null && searchViewPager.getParent() == fragmentView) return;
         if (fragmentView == null) return;
         if (getContext() == null) return;
