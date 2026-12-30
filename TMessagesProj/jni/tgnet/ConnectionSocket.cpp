@@ -37,6 +37,10 @@
 #define EPOLLRDHUP 0x2000
 #endif
 
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
+
 #define MAX_GREASE 8
 
 ConnectionSocket::ConnectionSocket(int32_t instance) {
@@ -211,6 +215,21 @@ void ConnectionSocket::openConnectionInternal(bool ipv6) {
     if (setsockopt(socketFd, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof(int))) {
         if (LOGS_ENABLED) DEBUG_E("connection(%p) set TCP_NODELAY failed", this);
     }
+    if (setsockopt(socketFd, SOL_SOCKET, SO_KEEPALIVE, &yes, sizeof(int))) {
+        if (LOGS_ENABLED) DEBUG_E("connection(%p) set SO_KEEPALIVE failed", this);
+    }
+#ifdef TCP_KEEPIDLE
+    int keepIdle = 60;
+    setsockopt(socketFd, IPPROTO_TCP, TCP_KEEPIDLE, &keepIdle, sizeof(int));
+#endif
+#ifdef TCP_KEEPINTVL
+    int keepIntvl = 15;
+    setsockopt(socketFd, IPPROTO_TCP, TCP_KEEPINTVL, &keepIntvl, sizeof(int));
+#endif
+#ifdef TCP_KEEPCNT
+    int keepCnt = 4;
+    setsockopt(socketFd, IPPROTO_TCP, TCP_KEEPCNT, &keepCnt, sizeof(int));
+#endif
 #ifdef DEBUG_VERSION
     int size = 4 * 1024 * 1024;
     if (setsockopt(socketFd, SOL_SOCKET, SO_SNDBUF, &size, sizeof(int))) {
@@ -219,9 +238,19 @@ void ConnectionSocket::openConnectionInternal(bool ipv6) {
     if (setsockopt(socketFd, SOL_SOCKET, SO_RCVBUF, &size, sizeof(int))) {
         if (LOGS_ENABLED) DEBUG_E("connection(%p) set SO_RCVBUF failed", this);
     }
+#else
+    int sndBufSize = 512 * 1024;
+    if (setsockopt(socketFd, SOL_SOCKET, SO_SNDBUF, &sndBufSize, sizeof(int))) {
+        if (LOGS_ENABLED) DEBUG_E("connection(%p) set SO_SNDBUF failed", this);
+    }
+    int rcvBufSize = 1024 * 1024;
+    if (setsockopt(socketFd, SOL_SOCKET, SO_RCVBUF, &rcvBufSize, sizeof(int))) {
+        if (LOGS_ENABLED) DEBUG_E("connection(%p) set SO_RCVBUF failed", this);
+    }
 #endif
 
-    if (fcntl(socketFd, F_SETFL, O_NONBLOCK) == -1) {
+    int flags = fcntl(socketFd, F_GETFL, 0);
+    if (flags == -1 || fcntl(socketFd, F_SETFL, flags | O_NONBLOCK) == -1) {
         if (LOGS_ENABLED) DEBUG_E("connection(%p) set O_NONBLOCK failed", this);
         closeSocket(1, -1);
         return;
@@ -295,7 +324,10 @@ void ConnectionSocket::onEvent(uint32_t events) {
                 int err = errno;
 //                if (LOGS_ENABLED) DEBUG_D("connection(%p) recv resulted with %d, errno=%d", this, readCount, err);
                 if (readCount < 0) {
-                    if (err == EAGAIN) {
+                    if (err == EINTR) {
+                        continue;
+                    }
+                    if (err == EAGAIN || err == EWOULDBLOCK) {
                         break;
                     }
                     closeSocket(1, -1);
@@ -596,19 +628,19 @@ void ConnectionSocket::onEvent(uint32_t events) {
                     onConnectedSent = true;
                 }
                 NativeByteBuffer *buffer = ConnectionsManager::getInstance(instanceNum).networkBuffer;
-                buffer->clear();
-                outgoingByteStream->get(buffer);
-                buffer->flip();
+                if (tlsState != 0) {
+                    buffer->clear();
+                    outgoingByteStream->get(buffer);
+                    buffer->flip();
 
-                uint32_t remaining = buffer->remaining();
-                if (remaining) {
-                    ssize_t sentLength;
-                    if (tlsState != 0) {
+                    uint32_t remaining = buffer->remaining();
+                    if (remaining) {
                         if (remaining > 2878) {
                             remaining = 2878;
                         }
                         size_t headersSize = 0;
-                        if (tlsState == 1) {
+                        bool wasTlsState1 = (tlsState == 1);
+                        if (wasTlsState1) {
                             static std::string header1 = std::string("\x14\x03\x03\x00\x01\x01", 6);
                             std::memcpy(tempBuffer->bytes, header1.data(), header1.size());
                             headersSize += header1.size();
@@ -624,7 +656,20 @@ void ConnectionSocket::onEvent(uint32_t events) {
 
                         std::memcpy(tempBuffer->bytes + headersSize, buffer->bytes(), remaining);
 
-                        if ((sentLength = send(socketFd, tempBuffer->bytes, headersSize + remaining, 0)) < headersSize) {
+                        ssize_t sentLength = send(socketFd, tempBuffer->bytes, headersSize + remaining, MSG_NOSIGNAL);
+                        if (sentLength < 0) {
+                            int err = errno;
+                            if (err == EAGAIN || err == EWOULDBLOCK || err == EINTR) {
+                                if (wasTlsState1) {
+                                    tlsState = 1;
+                                }
+                                adjustWriteOp();
+                            } else {
+                                if (LOGS_ENABLED) DEBUG_E("connection(%p) send failed", this);
+                                closeSocket(1, -1);
+                                return;
+                            }
+                        } else if ((size_t) sentLength < headersSize) {
                             if (LOGS_ENABLED) DEBUG_E("connection(%p) send failed", this);
                             closeSocket(1, -1);
                             return;
@@ -635,18 +680,46 @@ void ConnectionSocket::onEvent(uint32_t events) {
                             outgoingByteStream->discard((uint32_t) (sentLength - headersSize));
                             adjustWriteOp();
                         }
-                    } else {
-                        if ((sentLength = send(socketFd, buffer->bytes(), remaining, 0)) < 0) {
+                    }
+                } else {
+                    bool didWrite = false;
+                    while (outgoingByteStream->hasData()) {
+                        buffer->clear();
+                        outgoingByteStream->get(buffer);
+                        buffer->flip();
+
+                        uint32_t remaining = buffer->remaining();
+                        if (!remaining) {
+                            break;
+                        }
+                        ssize_t sentLength = send(socketFd, buffer->bytes(), remaining, MSG_NOSIGNAL);
+                        if (sentLength < 0) {
+                            int err = errno;
+                            if (err == EINTR) {
+                                continue;
+                            }
+                            if (err == EAGAIN || err == EWOULDBLOCK) {
+                                didWrite = true;
+                                break;
+                            }
                             if (LOGS_ENABLED) DEBUG_D("connection(%p) send failed", this);
                             closeSocket(1, -1);
                             return;
-                        } else {
-                            if (ConnectionsManager::getInstance(instanceNum).delegate != nullptr) {
-                                ConnectionsManager::getInstance(instanceNum).delegate->onBytesSent((int32_t) sentLength, currentNetworkType, instanceNum);
-                            }
-                            outgoingByteStream->discard((uint32_t) sentLength);
-                            adjustWriteOp();
                         }
+                        if (sentLength == 0) {
+                            break;
+                        }
+                        didWrite = true;
+                        if (ConnectionsManager::getInstance(instanceNum).delegate != nullptr) {
+                            ConnectionsManager::getInstance(instanceNum).delegate->onBytesSent((int32_t) sentLength, currentNetworkType, instanceNum);
+                        }
+                        outgoingByteStream->discard((uint32_t) sentLength);
+                        if ((uint32_t) sentLength < remaining) {
+                            break;
+                        }
+                    }
+                    if (didWrite) {
+                        adjustWriteOp();
                     }
                 }
             }
@@ -663,6 +736,9 @@ void ConnectionSocket::onEvent(uint32_t events) {
     }
     if (events & EPOLLERR) {
         if (LOGS_ENABLED) DEBUG_E("connection(%p) epoll error", this);
+        int32_t error = -1;
+        checkSocketError(&error);
+        closeSocket(1, error);
         return;
     }
 }

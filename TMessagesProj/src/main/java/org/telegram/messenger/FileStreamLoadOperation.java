@@ -112,12 +112,19 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
         requestedLength = dataSpec.length;
         loadOperation = FileLoader.getInstance(currentAccount).loadStreamFile(this, document, null, parentObject, currentOffset, false, getCurrentPriority());
         bytesTransferred = 0;
-        bytesRemaining = document.size - dataSpec.position;
+        bytesRemaining = Math.max(0, document.size - dataSpec.position);
         if (requestedLength != C.LENGTH_UNSET) {
-            bytesRemaining = Math.min(bytesRemaining, requestedLength - bytesTransferred);
+            bytesRemaining = Math.max(0, Math.min(bytesRemaining, requestedLength - bytesTransferred));
         }
         opened = true;
         transferStarted(dataSpec);
+        if (file != null) {
+            try {
+                file.close();
+            } catch (Exception ignore) {
+            }
+            file = null;
+        }
         if (loadOperation != null) {
             currentFile = loadOperation.getCurrentFile();
             if (currentFile != null) {
@@ -126,12 +133,19 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
                     file.seek(currentOffset);
                     if (loadOperation.isFinished()) {
                         isNetwork = false;
-                        bytesRemaining = currentFile.length() - currentOffset;
+                        bytesRemaining = Math.max(0, currentFile.length() - currentOffset);
                         if (requestedLength != C.LENGTH_UNSET) {
-                            bytesRemaining = Math.min(bytesRemaining, requestedLength - bytesTransferred);
+                            bytesRemaining = Math.max(0, Math.min(bytesRemaining, requestedLength - bytesTransferred));
                         }
                     }
                 } catch (Throwable e) {
+                    if (file != null) {
+                        try {
+                            file.close();
+                        } catch (Exception ignore) {
+                        }
+                        file = null;
+                    }
                 }
             }
         }
@@ -155,7 +169,7 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
         if (readLength == 0) {
 //            FileLog.e("FileStreamLoadOperation " + document.id + " read 0 return");
             return 0;
-        } else if (bytesRemaining == 0) {
+        } else if (bytesRemaining <= 0) {
 //            FileLog.e("FileStreamLoadOperation " + document.id + " read RESULT_END_OF_INPUT");
             return C.RESULT_END_OF_INPUT;
         } else {
@@ -171,6 +185,12 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
                     }
                     availableLength = (int) loadOperation.getDownloadedLengthFromOffset(currentOffset, readLength)[0];
                     if (availableLength == 0) {
+                        if (loadOperation.isFinished()) {
+                            File finishedFile = loadOperation.getCurrentFileFast();
+                            if (finishedFile != null && finishedFile.exists() && currentOffset >= finishedFile.length()) {
+                                return C.RESULT_END_OF_INPUT;
+                            }
+                        }
                         CountDownLatch latch = new CountDownLatch(1);
                         countDownLatch = latch;
                         FileLoadOperation loadOperation = FileLoader.getInstance(currentAccount).loadStreamFile(this, document, null, parentObject, currentOffset, false, getCurrentPriority());
@@ -194,7 +214,11 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
                             }
                             return C.RESULT_END_OF_INPUT;
                         }
-                        latch.await(15, TimeUnit.SECONDS);
+                        // Re-check after registering the latch to avoid a 15s stall if data arrived concurrently.
+                        availableLength = (int) loadOperation.getDownloadedLengthFromOffset(currentOffset, readLength)[0];
+                        if (availableLength == 0) {
+                            latch.await(15, TimeUnit.SECONDS);
+                        }
                         if (countDownLatch == latch) {
                             countDownLatch = null;
                         }
@@ -211,6 +235,7 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
                             } catch (Exception ignore) {
 
                             }
+                            file = null;
                         }
 //                        FileLog.e("FileStreamLoadOperation " + document.id + " read update file from " + currentFile + " to " + currentFileFast + " me=" + this);
                         currentFile = currentFileFast;
@@ -220,12 +245,28 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
                                 file.seek(currentOffset);
                                 if (loadOperation.isFinished()) {
                                     isNetwork = false;
-                                    bytesRemaining = currentFile.length() - currentOffset;
+                                    bytesRemaining = Math.max(0, currentFile.length() - currentOffset);
                                     if (requestedLength != C.LENGTH_UNSET) {
-                                        bytesRemaining = Math.min(bytesRemaining, requestedLength - bytesTransferred);
+                                        bytesRemaining = Math.max(0, Math.min(bytesRemaining, requestedLength - bytesTransferred));
+                                    }
+                                    if (bytesRemaining <= 0) {
+                                        return C.RESULT_END_OF_INPUT;
+                                    }
+                                    if (bytesRemaining < readLength) {
+                                        readLength = (int) bytesRemaining;
+                                        if (availableLength > readLength) {
+                                            availableLength = readLength;
+                                        }
                                     }
                                 }
                             } catch (Throwable e) {
+                                if (file != null) {
+                                    try {
+                                        file.close();
+                                    } catch (Exception ignore) {
+                                    }
+                                    file = null;
+                                }
                                 if (loadOperation.isFinished() && !currentFile.exists()) {
                                     FileLoader.getInstance(currentAccount).cancelLoadFile(loadOperation.getFileName());
                                     FileLoadOperation newLoadOperation = FileLoader.getInstance(currentAccount).loadStreamFile(this, document, null, parentObject, currentOffset, false, getCurrentPriority());
@@ -243,7 +284,7 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
 //                        FileLog.e("FileStreamLoadOperation " + document.id + " read have exact same file");
                     }
                 }
-                if (!opened) {
+                if (!opened || file == null) {
 //                    FileLog.e("FileStreamLoadOperation " + document.id + " read return, not opened");
                     return 0;
                 }
@@ -255,6 +296,7 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
                     bytesTransferred(bytesRead);
                 }
             } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
                 FileLog.e(e);
                 return C.RESULT_NOTHING_READ;
             } catch (Exception e) {
@@ -274,8 +316,16 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
         if (BuildVars.LOGS_ENABLED && document != null) {
             FileLog.d("FileStreamLoadOperation " + document.id + " close me=" + this);
         }
+        boolean wasOpened = opened;
+        opened = false;
+        CountDownLatch latch = countDownLatch;
+        countDownLatch = null;
+        if (latch != null) {
+            latch.countDown();
+        }
         if (loadOperation != null) {
             loadOperation.removeStreamListener(this);
+            loadOperation = null;
         }
         if (file != null) {
             try {
@@ -289,14 +339,8 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
         if (document != null) {
             allStreams.remove(document.id, this);
         }
-        if (opened) {
-            opened = false;
+        if (wasOpened) {
             transferEnded();
-        }
-        CountDownLatch latch = countDownLatch;
-        countDownLatch = null;
-        if (latch != null) {
-            latch.countDown();
         }
     }
 
@@ -318,6 +362,9 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
 
     @Nullable
     public static Uri prepareUri(int currentAccount, TLRPC.Document document, Object parent) {
+        if (document == null) {
+            return null;
+        }
         String attachFileName = FileLoader.getAttachFileName(document);
         File file = FileLoader.getInstance(currentAccount).getPathToAttach(document);
 
@@ -325,15 +372,17 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
             return Uri.fromFile(file);
         }
         try {
+            String mimeType = document.mime_type != null ? document.mime_type : "";
+            String docFileName = FileLoader.getDocumentFileName(document);
             String params =
                 "?account=" + currentAccount +
                 "&id=" + document.id +
                 "&hash=" + document.access_hash +
                 "&dc=" + document.dc_id +
                 "&size=" + document.size +
-                "&mime=" + URLEncoder.encode(document.mime_type, "UTF-8") +
+                "&mime=" + URLEncoder.encode(mimeType, "UTF-8") +
                 "&rid=" + FileLoader.getInstance(currentAccount).getFileReference(parent) +
-                "&name=" + URLEncoder.encode(FileLoader.getDocumentFileName(document), "UTF-8") +
+                "&name=" + URLEncoder.encode(docFileName != null ? docFileName : "", "UTF-8") +
                 "&reference=" + Utilities.bytesToHex(document.file_reference != null ? document.file_reference : new byte[0]);
             return Uri.parse("tg://" + attachFileName + params);
         } catch (UnsupportedEncodingException e) {
