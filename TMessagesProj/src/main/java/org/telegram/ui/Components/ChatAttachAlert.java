@@ -334,6 +334,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 botAttachLayouts.put(id, webViewLayout);
                 botAttachLayouts.get(id).setDelegate(new BotWebViewContainer.Delegate() {
                     private ValueAnimator botButtonAnimator;
+                    private ValueAnimator botActionBarColorAnimator;
 
                     @Override
                     public void onWebAppSetupClosingBehavior(boolean needConfirmation) {
@@ -378,9 +379,17 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                        // actionBarIsLight = ColorUtils.calculateLuminance(color) < 0.5f;
                         actionBarColorsAnimating.setTo(overrideBackgroundColor ? to : 0, resourcesProvider);
 
+                        if (botActionBarColorAnimator != null) {
+                            botActionBarColorAnimator.cancel();
+                        }
                         ValueAnimator animator = ValueAnimator.ofFloat(0, 1).setDuration(200);
+                        botActionBarColorAnimator = animator;
                         animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
                         animator.addUpdateListener(animation -> {
+                            if (destroyed) {
+                                animation.cancel();
+                                return;
+                            }
                             final float progress = (float) animation.getAnimatedValue();
                             final int bgColor = ColorUtils.blendARGB(from, to, progress);
                             if (currentAttachLayout != webViewLayout && nextAttachLayout != webViewLayout) {
@@ -405,7 +414,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                             }
                             webViewLayout.setCustomActionBarBackground(bgColor);
                             webViewLayout.setCustomActionBarColorsOverride(overrideBackgroundColor);
-                            currentAttachLayout.invalidate();
+                            if (currentAttachLayout != null) {
+                                currentAttachLayout.invalidate();
+                            }
                             sizeNotifierFrameLayout.invalidate();
                             actionBarColorsAnimating.updateActionBar(actionBar, progress);
                             if (simpleActionBar != null) {
@@ -2565,7 +2576,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             @Override
             public void setTranslationY(float translationY) {
                 super.setTranslationY(translationY);
-                currentAttachLayout.onButtonsTranslationYUpdated();
+                if (currentAttachLayout != null) {
+                    currentAttachLayout.onButtonsTranslationYUpdated();
+                }
             }
         };
         buttonsRecyclerView = new RecyclerListView(context) {
@@ -2604,12 +2617,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 mHasFadeLeft |= isFadedLeft;
                 mHasFadeRight |= isFadedRight;
 
-                canvas.save();
                 if (drawFaded) {
+                    canvas.save();
                     canvas.clipRect(dp(19), 0, getMeasuredWidth() - dp(19), getMeasuredHeight());
                 }
                 final boolean result = super.drawChild(canvas, child, drawingTime);
-                canvas.restore();
+                if (drawFaded) {
+                    canvas.restore();
+                }
 
                 if (isFadedLeft) {
                     final int x = dp(11);
@@ -3077,6 +3092,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     }
                 }
                 return super.onInterceptTouchEvent(ev);
+            }
+
+            @Override
+            public void onDestroy() {
+                if (messageEditTextAnimator != null) {
+                    messageEditTextAnimator.cancel();
+                    messageEditTextAnimator = null;
+                }
+                super.onDestroy();
             }
 
             @Override
@@ -4031,7 +4055,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         selectedCountView = new View(context) {
             @Override
             protected void onDraw(Canvas canvas) {
-                String text = String.format("%d", Math.max(1, currentAttachLayout.getSelectedItemsCount()));
+                int count = currentAttachLayout != null ? currentAttachLayout.getSelectedItemsCount() : 0;
+                String text = Integer.toString(Math.max(1, count));
                 int textSize = (int) Math.ceil(textPaint.measureText(text));
                 int size = Math.max(dp(16) + textSize, dp(24));
                 int cx = getMeasuredWidth() / 2;
@@ -6527,7 +6552,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     protected boolean onContainerTouchEvent(MotionEvent event) {
-        return currentAttachLayout.onContainerViewTouchEvent(event);
+        return currentAttachLayout != null && currentAttachLayout.onContainerViewTouchEvent(event);
     }
 
     public void makeFocusable(EditTextBoldCursor editText, boolean showKeyboard) {
@@ -6546,7 +6571,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      * if it never shows, lets the next {@link #makeFocusable} try again instead of leaving the sheet without a keyboard.
      */
     private void focusWhenShown(EditTextBoldCursor editText, boolean showKeyboard, int attempts) {
-        if (isDismissed()) {
+        if (isDismissed() || destroyed || editText == null) {
             return;
         }
         if (!editText.isFocusable() || !editText.isShown()) {
@@ -7660,8 +7685,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
      * sets the new open up. Animators are detached from their fields before they are cancelled, so their end
      * listeners find nothing of theirs to finish.
      */
-    private void resetForOpen() {
-        // 1. animators
+    private void cancelViewChangeAnimator() {
         if (viewChangeAnimator != null) {
             final Object animator = viewChangeAnimator;
             viewChangeAnimator = null;
@@ -7671,24 +7695,20 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 ((SpringAnimation) animator).cancel();
             }
         }
+    }
+
+    private void cancelTransientAnimators() {
+        cancelViewChangeAnimator();
         if (actionBarAnimation != null) {
             final AnimatorSet animator = actionBarAnimation;
             actionBarAnimation = null;
             animator.cancel();
-        }
-        // the band back at 0 at once, not finishing as a fade-out (this reset writes the spec itself)
-        halfShownSilent = true;
-        try {
-            animatorHalfShown.setValue(false, false);
-        } finally {
-            halfShownSilent = false;
         }
         if (tabsFollowAnimator != null) {
             final ValueAnimator animator = tabsFollowAnimator;
             tabsFollowAnimator = null;
             animator.cancel();
         }
-        cancelKeyboardPin();
         if (appearSpringAnimation != null) {
             final SpringAnimation animator = appearSpringAnimation;
             appearSpringAnimation = null;
@@ -7699,6 +7719,45 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             buttonsAnimation = null;
             animator.cancel();
         }
+        if (openOvershootSettle != null) {
+            final ValueAnimator animator = openOvershootSettle;
+            openOvershootSettle = null;
+            animator.cancel();
+        }
+        if (commentsAnimator != null) {
+            final AnimatorSet animator = commentsAnimator;
+            commentsAnimator = null;
+            animator.cancel();
+        }
+        if (topBackgroundAnimator != null) {
+            final ValueAnimator animator = topBackgroundAnimator;
+            topBackgroundAnimator = null;
+            animator.cancel();
+        }
+        if (sendButtonColorAnimator != null) {
+            final ValueAnimator animator = sendButtonColorAnimator;
+            sendButtonColorAnimator = null;
+            animator.cancel();
+        }
+        if (aiButton != null) {
+            aiButton.animate().cancel();
+        }
+        if (topAiButton != null) {
+            topAiButton.animate().cancel();
+        }
+    }
+
+    private void resetForOpen() {
+        // 1. animators
+        cancelTransientAnimators();
+        // the band back at 0 at once, not finishing as a fade-out (this reset writes the spec itself)
+        halfShownSilent = true;
+        try {
+            animatorHalfShown.setValue(false, false);
+        } finally {
+            halfShownSilent = false;
+        }
+        cancelKeyboardPin();
 
         // 2. layouts: a switch is not finished through the callbacks of a layout that may be destroyed; the gallery,
         // which is never destroyed, is the only one kept from it. The preview never writes its groups back here.
@@ -7962,6 +8021,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     public void onDestroy() {
+        pendingRemoveFromRoot = null;
+        cancelTransientAnimators();
+        cancelKeyboardPin();
         for (int a = 0; a < layouts.length; a++) {
             if (layouts[a] != null) {
                 layouts[a].onDestroy();
@@ -7971,6 +8033,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.attachMenuBotsDidLoad);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.quickRepliesUpdated);
+        layoutTopFades.clear();
         destroyed = true;
         if (commentTextView != null) {
             commentTextView.onDestroy();
@@ -7982,7 +8045,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     public void onOpenAnimationEnd() {
-        currentAttachLayout.onOpenAnimationEnd();
+        if (currentAttachLayout != null) {
+            currentAttachLayout.onOpenAnimationEnd();
+        }
         if (simpleActionBar != null) {
             // added now, while nothing moves: adding it on the first menu relayouts the sheet under the menu's first frames
             getHeaderMenuOverlay();
@@ -8008,7 +8073,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     public boolean sent = false;
 
     public void setAllowDrawContent(boolean value) {
-        currentAttachLayout.onContainerTranslationUpdated();
+        if (currentAttachLayout != null) {
+            currentAttachLayout.onContainerTranslationUpdated();
+        }
         if (allowDrawContent != value) {
             allowDrawContent = value;
             if (currentAttachLayout == photoLayout && photoLayout != null && !photoLayout.cameraExpanded) {
@@ -8738,15 +8805,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         // a switch that outlives the close does not finish through destroyed layouts: the next open sets it apart
         // (see resetForOpen)
-        if (viewChangeAnimator != null) {
-            final Object animator = viewChangeAnimator;
-            viewChangeAnimator = null;
-            if (animator instanceof Animator) {
-                ((Animator) animator).cancel();
-            } else if (animator instanceof SpringAnimation) {
-                ((SpringAnimation) animator).cancel();
-            }
-        }
+        cancelTransientAnimators();
         cancelKeyboardPin();
         releaseHeaderOwner();
         closeHeaderSearch();
@@ -8804,7 +8863,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             actionBar.closeSearchField();
             return;
         }
-        if (currentAttachLayout.onBackPressed()) {
+        if (currentAttachLayout != null && currentAttachLayout.onBackPressed()) {
             return;
         }
         if (getCommentView() != null && getCommentView().isPopupShowing()) {
@@ -8821,17 +8880,19 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     @Override
     public void dismissWithButtonClick(int item) {
         super.dismissWithButtonClick(item);
-        currentAttachLayout.onDismissWithButtonClick(item);
+        if (currentAttachLayout != null) {
+            currentAttachLayout.onDismissWithButtonClick(item);
+        }
     }
 
     @Override
     protected boolean canDismissWithTouchOutside() {
-        return currentAttachLayout.canDismissWithTouchOutside();
+        return currentAttachLayout == null || currentAttachLayout.canDismissWithTouchOutside();
     }
 
     @Override
     protected void onDismissWithTouchOutside() {
-        if (currentAttachLayout.onDismissWithTouchOutside()) {
+        if (currentAttachLayout == null || currentAttachLayout.onDismissWithTouchOutside()) {
             dismiss();
         }
     }
@@ -9271,9 +9332,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         @Override
         protected void onDraw(@NonNull Canvas canvas) {
             updateBounds();
-            gradientProtectionDrawable.setColor(Theme.multAlpha(Theme.getColor(bgKeyColor, resourcesProvider), 0.5f));
+            final int bgColor = Theme.getColor(bgKeyColor, resourcesProvider);
+            gradientProtectionDrawable.setColor(Theme.multAlpha(bgColor, 0.5f));
             gradientProtectionDrawable.draw(canvas);
-            gradientProtectionDrawable2.setColor(Theme.multAlpha(Theme.getColor(bgKeyColor, resourcesProvider), 0.95f));
+            gradientProtectionDrawable2.setColor(Theme.multAlpha(bgColor, 0.95f));
             gradientProtectionDrawable2.draw(canvas);
         }
     }
@@ -9305,13 +9367,30 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             setVisibility(INVISIBLE);
         }
 
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (!parentAlert.layoutTopFades.contains(drawable)) {
+                parentAlert.layoutTopFades.add(drawable);
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            parentAlert.layoutTopFades.remove(drawable);
+        }
+
         /** 0..1: how much the fade is shown (the drawable's alpha, not the view's). */
         public void setFadeAlpha(float alpha) {
             final int a = (int) (255 * alpha);
             if (drawable.getAlpha() != a) {
                 drawable.setAlpha(a);
             }
-            setVisibility(a > 0 ? VISIBLE : INVISIBLE);
+            final int visibility = a > 0 ? VISIBLE : INVISIBLE;
+            if (getVisibility() != visibility) {
+                setVisibility(visibility);
+            }
         }
 
         @Override

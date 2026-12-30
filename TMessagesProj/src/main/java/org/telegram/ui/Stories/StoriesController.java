@@ -199,10 +199,10 @@ public class StoriesController {
         }
         TL_stories.TL_stories_getAllReadPeerStories allReadUserStories = new TL_stories.TL_stories_getAllReadPeerStories();
         ConnectionsManager.getInstance(currentAccount).sendRequest(allReadUserStories, (response, error) -> {
-            TLRPC.Updates updates = (TLRPC.Updates) response;
-            if (updates == null) {
+            if (!(response instanceof TLRPC.Updates)) {
                 return;
             }
+            TLRPC.Updates updates = (TLRPC.Updates) response;
             MessagesController.getInstance(currentAccount).processUpdateArray(updates.updates, updates.users, updates.chats, false, updates.date);
             AndroidUtilities.runOnUIThread(() -> {
                 storiesReadLoaded = true;
@@ -217,12 +217,13 @@ public class StoriesController {
     }
 
     private void fixDeletedAndNonContactsStories(ArrayList<TL_stories.PeerStories> list) {
+        final MessagesController messagesController = MessagesController.getInstance(currentAccount);
         for (int k = 0; k < list.size(); k++) {
             TL_stories.PeerStories userStories = list.get(k);
             long dialogId = DialogObject.getPeerDialogId(userStories.peer);
             boolean removed = false;
             if (dialogId > 0) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                TLRPC.User user = messagesController.getUser(dialogId);
                 if (user != null && !isContactOrService(user)) {
                     list.remove(k);
                     k--;
@@ -354,19 +355,25 @@ public class StoriesController {
         }
         MessagesController.getInstance(currentAccount).checkArchiveFolder();
         if (request) {
+            final MessagesController messagesController = MessagesController.getInstance(currentAccount);
+            final MessagesStorage messagesStorage = MessagesStorage.getInstance(currentAccount);
             if (dialogId >= 0) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
-                user.stories_hidden = hide;
-                MessagesStorage.getInstance(currentAccount).putUsersAndChats(Collections.singletonList(user), null, false, true);
-                MessagesController.getInstance(currentAccount).putUser(user, false);
+                TLRPC.User user = messagesController.getUser(dialogId);
+                if (user != null) {
+                    user.stories_hidden = hide;
+                    messagesStorage.putUsersAndChats(Collections.singletonList(user), null, false, true);
+                    messagesController.putUser(user, false);
+                }
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
-                chat.stories_hidden = hide;
-                MessagesStorage.getInstance(currentAccount).putUsersAndChats(null, Collections.singletonList(chat), false, true);
-                MessagesController.getInstance(currentAccount).putChat(chat, false);
+                TLRPC.Chat chat = messagesController.getChat(-dialogId);
+                if (chat != null) {
+                    chat.stories_hidden = hide;
+                    messagesStorage.putUsersAndChats(null, Collections.singletonList(chat), false, true);
+                    messagesController.putChat(chat, false);
+                }
             }
             TL_stories.TL_stories_togglePeerStoriesHidden req = new TL_stories.TL_stories_togglePeerStoriesHidden();
-            req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
+            req.peer = messagesController.getInputPeer(dialogId);
             req.hidden = hide;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
             });
@@ -1581,10 +1588,12 @@ public class StoriesController {
                     if (response instanceof TL_stories.TL_stories_stories) {
                         TL_stories.TL_stories_stories res = (TL_stories.TL_stories_stories) response;
                         for (int i = 0; i < res.stories.size(); i++) {
+                            TL_stories.StoryItem loadedStory = res.stories.get(i);
                             for (int j = 0; j < userStories2.stories.size(); j++) {
-                                if (userStories2.stories.get(j).id == res.stories.get(i).id) {
-                                    userStories2.stories.set(j, res.stories.get(i));
-                                    preloadStory(dialogId, res.stories.get(i));
+                                if (userStories2.stories.get(j).id == loadedStory.id) {
+                                    userStories2.stories.set(j, loadedStory);
+                                    preloadStory(dialogId, loadedStory);
+                                    break;
                                 }
                             }
                         }
@@ -1664,7 +1673,7 @@ public class StoriesController {
             public void run(TLObject res, TLRPC.TL_error error) {
                 AndroidUtilities.runOnUIThread(() -> {
                     TL_stories.StoryItem storyItem = null;
-                    if (res != null) {
+                    if (res instanceof TL_stories.TL_stories_peerStories) {
                         final TL_stories.TL_stories_peerStories response = (TL_stories.TL_stories_peerStories) res;
                         MessagesController.getInstance(currentAccount).putUsers(response.users, false);
                         MessagesController.getInstance(currentAccount).putChats(response.chats, false);
@@ -1708,7 +1717,7 @@ public class StoriesController {
             public void run(TLObject res, TLRPC.TL_error error) {
                 AndroidUtilities.runOnUIThread(() -> {
                     TL_stories.StoryItem storyItem = null;
-                    if (res != null) {
+                    if (res instanceof TL_stories.TL_stories_stories) {
                         TL_stories.TL_stories_stories response = (TL_stories.TL_stories_stories) res;
                         MessagesController.getInstance(currentAccount).putUsers(response.users, false);
                         MessagesController.getInstance(currentAccount).putChats(response.chats, false);
@@ -1728,6 +1737,9 @@ public class StoriesController {
 
     public int getUnreadStoriesCount(long dialogId) {
         TL_stories.PeerStories userStories = allStoriesMap.get(dialogId);
+        if (userStories == null) {
+            return 0;
+        }
         for (int i = 0; i < userStories.stories.size(); i++) {
             if (userStories.max_read_id < userStories.stories.get(i).id) {
                 return  userStories.stories.size() - i;
@@ -3121,6 +3133,7 @@ public class StoriesController {
                 ConnectionsManager.getInstance(currentAccount).cancelRequest(this.reqId, true);
                 this.reqId = 0;
             }
+            loading = false;
         }
 
         private final ArrayList<ArrayList<Integer>> fakeDays = new ArrayList<>();
@@ -3491,7 +3504,15 @@ public class StoriesController {
                         index++;
                         NativeByteBuffer data = cursor.byteBufferValue(0);
                         if (data != null) {
-                            TL_stories.StoryItem storyItem = TL_stories.StoryItem.TLdeserialize(data, data.readInt32(true), true);
+                            TL_stories.StoryItem storyItem;
+                            try {
+                                storyItem = TL_stories.StoryItem.TLdeserialize(data, data.readInt32(true), true);
+                            } finally {
+                                data.reuse();
+                            }
+                            if (storyItem == null) {
+                                continue;
+                            }
                             storyItem.dialogId = dialogId;
                             storyItem.messageId = storyItem.id;
                             MessageObject msg = new MessageObject(currentAccount, storyItem);
@@ -3526,7 +3547,6 @@ public class StoriesController {
                             }
                             msg.generateThumbs(false);
                             cacheResult.add(msg);
-                            data.reuse();
 
                             if (cursor.intValue(1) == 1) {
                                 seen.add(storyItem.id);
@@ -3538,6 +3558,7 @@ public class StoriesController {
                         }
                     }
                     cursor.dispose();
+                    cursor = null;
 
                     if (!loadUserIds.isEmpty()) {
                         storage.getUsersInternal(loadUserIds, loadedUsers);
@@ -3623,12 +3644,19 @@ public class StoriesController {
             return false;
         }
 
+        private static final ThreadLocal<Calendar> dayCalendar = new ThreadLocal<Calendar>() {
+            @Override
+            protected Calendar initialValue() {
+                return Calendar.getInstance();
+            }
+        };
+
         public static long day(MessageObject messageObject) {
-            if (messageObject == null) {
+            if (messageObject == null || messageObject.messageOwner == null) {
                 return 0;
             }
             final long date = messageObject.messageOwner.date;
-            Calendar calendar = Calendar.getInstance();
+            Calendar calendar = dayCalendar.get();
             calendar.setTimeInMillis(date * 1000L);
             final int year = calendar.get(Calendar.YEAR);
             final int month = calendar.get(Calendar.MONTH);
@@ -3637,18 +3665,19 @@ public class StoriesController {
         }
 
         protected ArrayList<ArrayList<Integer>> getDays() {
-            final ArrayList<Long> keys = new ArrayList<>(groupedByDay.keySet());
-            Collections.sort(keys, (a, b) -> (int) (b - a));
             final ArrayList<ArrayList<Integer>> days = new ArrayList<>();
 
             if (type == TYPE_ALBUMS && albumId > 0) {
-                final ArrayList<Integer> res = new ArrayList<>();
+                final ArrayList<Integer> res = new ArrayList<>(messageObjects.size());
                 for (MessageObject m: messageObjects) {
                     res.add(m.storyItem.id);
                 }
                 days.add(res);
                 return days;
             }
+
+            final ArrayList<Long> keys = new ArrayList<>(groupedByDay.keySet());
+            Collections.sort(keys, (a, b) -> Long.compare(b, a));
 
             if (type == TYPE_PINNED && !pinnedIds.isEmpty()) {
                 days.add(new ArrayList<>(pinnedIds));
@@ -3680,11 +3709,17 @@ public class StoriesController {
 
             final MessagesStorage storage = MessagesStorage.getInstance(currentAccount);
             storage.getStorageQueue().postRunnable(() -> {
+                SQLitePreparedStatement deleteState = null;
                 try {
                     SQLiteDatabase database = storage.getDatabase();
-                    database.executeFast(String.format(Locale.US, "DELETE FROM profile_stories WHERE dialog_id = %d AND type = %d", dialogId, type)).stepThis().dispose();
+                    deleteState = database.executeFast(String.format(Locale.US, "DELETE FROM profile_stories WHERE dialog_id = %d AND type = %d", dialogId, type));
+                    deleteState.stepThis();
                 } catch (Throwable e) {
                     storage.checkSQLException(e);
+                } finally {
+                    if (deleteState != null) {
+                        deleteState.dispose();
+                    }
                 }
 
                 AndroidUtilities.runOnUIThread(() -> {
@@ -3704,19 +3739,25 @@ public class StoriesController {
 
             final ArrayList<MessageObject> toSave = new ArrayList<>();
             final ArrayList<Integer> pinnedIds = new ArrayList<>(this.pinnedIds);
+            final HashSet<Integer> seenSnapshot = new HashSet<>(this.seenStories);
             fill(toSave, true, true);
 
             final MessagesStorage storage = MessagesStorage.getInstance(currentAccount);
             storage.getStorageQueue().postRunnable(() -> {
                 SQLitePreparedStatement state = null;
                 SQLitePreparedStatement state2 = null;
+                SQLitePreparedStatement deleteLinksState = null;
                 FileLog.d("StoriesList " + type + "{"+ dialogId +"} saveCache {" + storyItemMessageIds(toSave) + "}");
                 try {
                     SQLiteDatabase database = storage.getDatabase();
                     // database.executeFast(String.format(Locale.US, "DELETE FROM profile_stories WHERE dialog_id = %d AND type = %d", dialogId, type)).stepThis().dispose();
                     state = database.executeFast("REPLACE INTO profile_stories VALUES(?, ?, ?, ?, ?, ?)");
 
-                    database.executeFast(String.format(Locale.US, "DELETE FROM profile_stories_albums_links WHERE dialog_id = %d AND album_id = %d", dialogId, this.albumId)).stepThis().dispose();
+                    deleteLinksState = database.executeFast(String.format(Locale.US, "DELETE FROM profile_stories_albums_links WHERE dialog_id = %d AND album_id = %d", dialogId, this.albumId));
+                    deleteLinksState.stepThis();
+                    deleteLinksState.dispose();
+                    deleteLinksState = null;
+
                     state2 = database.executeFast("REPLACE INTO profile_stories_albums_links VALUES(?, ?, ?, ?)");
 
                     for (int i = 0; i < toSave.size(); ++i) {
@@ -3727,17 +3768,20 @@ public class StoriesController {
                         }
 
                         NativeByteBuffer data = new NativeByteBuffer(storyItem.getObjectSize());
-                        storyItem.serializeToStream(data);
+                        try {
+                            storyItem.serializeToStream(data);
 
-                        state.requery();
-                        state.bindLong(1, dialogId);
-                        state.bindInteger(2, storyItem.id);
-                        state.bindByteBuffer(3, data);
-                        state.bindInteger(4, type);
-                        state.bindInteger(5, seenStories.contains(storyItem.id) ? 1 : 0);
-                        state.bindInteger(6, 1 + pinnedIds.indexOf(storyItem.id));
-                        state.step();
-                        data.reuse();
+                            state.requery();
+                            state.bindLong(1, dialogId);
+                            state.bindInteger(2, storyItem.id);
+                            state.bindByteBuffer(3, data);
+                            state.bindInteger(4, type);
+                            state.bindInteger(5, seenSnapshot.contains(storyItem.id) ? 1 : 0);
+                            state.bindInteger(6, 1 + pinnedIds.indexOf(storyItem.id));
+                            state.step();
+                        } finally {
+                            data.reuse();
+                        }
 
                         state2.requery();
                         state2.bindLong(1, dialogId);
@@ -3750,6 +3794,9 @@ public class StoriesController {
                 } catch (Throwable e) {
                     storage.checkSQLException(e);
                 } finally {
+                    if (deleteLinksState != null) {
+                        deleteLinksState.dispose();
+                    }
                     if (state != null) {
                         state.dispose();
                         state = null;
@@ -3814,9 +3861,9 @@ public class StoriesController {
         public int lastLoadedId() {
             if (loadedObjects.isEmpty())
                 return -1;
-            ArrayList<Integer> array = new ArrayList<>(loadedObjects);
-            for (int i = array.size() - 1; i >= 0; --i) {
-                final int id = array.get(i);
+            Iterator<Integer> it = loadedObjects.descendingIterator();
+            while (it.hasNext()) {
+                final int id = it.next();
                 if (pinnedIds.contains(id)) continue;
                 return id;
             }
@@ -3826,9 +3873,7 @@ public class StoriesController {
         public int firstLoadedId() {
             if (loadedObjects.isEmpty())
                 return -1;
-            ArrayList<Integer> array = new ArrayList<>(loadedObjects);
-            for (int i = 0; i < array.size(); ++i) {
-                final int id = array.get(i);
+            for (final int id : loadedObjects) {
                 if (pinnedIds.contains(id)) continue;
                 return id;
             }
@@ -3939,6 +3984,7 @@ public class StoriesController {
                     });
                 } else {
                     AndroidUtilities.runOnUIThread(() -> {
+                        reqId = -1;
                         loading = false;
                         error = true;
 
@@ -3953,6 +3999,7 @@ public class StoriesController {
             if (reqId != -1) {
                 ConnectionsManager.getInstance(currentAccount).cancelRequest(reqId, true);
                 reqId = -1;
+                loading = false;
             }
             resetCanLoad();
             final int wasCount = messageObjects.size();
@@ -4268,50 +4315,42 @@ public class StoriesController {
     private final Comparator<TL_stories.PeerStories> peerStoriesComparator = (o1, o2) -> {
         long dialogId1 = DialogObject.getPeerDialogId(o1.peer);
         long dialogId2 = DialogObject.getPeerDialogId(o2.peer);
-        boolean hasUploading1 = hasUploadingStories(dialogId1);
-        boolean hasUploading2 = hasUploadingStories(dialogId2);
-        boolean hasUnread1 = hasUnreadStories(dialogId1);
-        boolean hasUnread2 = hasUnreadStories(dialogId2);
         boolean hasLive1 = hasLiveStory(dialogId1);
         boolean hasLive2 = hasLiveStory(dialogId2);
         if (hasLive1 != hasLive2) {
-            return (hasLive2 ? 1 : 0) - (hasLive1 ? 1 : 0);
+            return hasLive2 ? 1 : -1;
         }
-        if (hasUploading1 == hasUploading2) {
-            if (hasUnread1 == hasUnread2) {
-                int service1 = UserObject.isService(dialogId1) ? 1 : 0;
-                int service2 = UserObject.isService(dialogId2) ? 1 : 0;
-                if (service1 == service2) {
-                    int i1 = isPremium(dialogId1) ? 1 : 0;
-                    int i2 = isPremium(dialogId2) ? 1 : 0;
-                    if (i1 == i2) {
-                        int date1 = o1.stories.isEmpty() ? 0 : o1.stories.get(o1.stories.size() - 1).date;
-                        int date2 = o2.stories.isEmpty() ? 0 : o2.stories.get(o2.stories.size() - 1).date;
-                        return date2 - date1;
-                    } else {
-                        return i2 - i1;
-                    }
-                } else {
-                    return service2 - service1;
-                }
-            } else {
-                int i1 = hasUnread1 ? 1 : 0;
-                int i2 = hasUnread2 ? 1 : 0;
-                return i2 - i1;
-            }
-        } else {
-            int i1 = hasUploading1 ? 1 : 0;
-            int i2 = hasUploading2 ? 1 : 0;
-            return i2 - i1;
+        boolean hasUploading1 = hasUploadingStories(dialogId1);
+        boolean hasUploading2 = hasUploadingStories(dialogId2);
+        if (hasUploading1 != hasUploading2) {
+            return hasUploading2 ? 1 : -1;
         }
+        boolean hasUnread1 = hasUnreadStories(dialogId1);
+        boolean hasUnread2 = hasUnreadStories(dialogId2);
+        if (hasUnread1 != hasUnread2) {
+            return hasUnread2 ? 1 : -1;
+        }
+        boolean service1 = UserObject.isService(dialogId1);
+        boolean service2 = UserObject.isService(dialogId2);
+        if (service1 != service2) {
+            return service2 ? 1 : -1;
+        }
+        boolean premium1 = isPremium(dialogId1);
+        boolean premium2 = isPremium(dialogId2);
+        if (premium1 != premium2) {
+            return premium2 ? 1 : -1;
+        }
+        int date1 = o1.stories.isEmpty() ? 0 : o1.stories.get(o1.stories.size() - 1).date;
+        int date2 = o2.stories.isEmpty() ? 0 : o2.stories.get(o2.stories.size() - 1).date;
+        return Integer.compare(date2, date1);
     };
 
     private boolean isPremium(long uid) {
-        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(uid);
-        if (user == null) {
+        if (uid <= 0) {
             return false;
         }
-        return user.premium;
+        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(uid);
+        return user != null && user.premium;
     }
 
     final Runnable sortStoriesRunnable;
@@ -4403,6 +4442,7 @@ public class StoriesController {
                 blocklistCount = res.count;
                 blocklistFull = blocklist.size() >= blocklistCount;
             } else {
+                blocklistLoading = false;
                 return;
             }
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesBlocklistUpdate);
@@ -4738,9 +4778,9 @@ public class StoriesController {
                     TLRPC.InputPeer peer = MessagesController.getInputPeer(chat);
                     sendAs.add(peer);
                 }
+                loadedSendAs = true;
             }
             loadingSendAs = false;
-            loadedSendAs = true;
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesSendAsUpdate);
         }));
     }
@@ -5001,6 +5041,7 @@ public class StoriesController {
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             // req.hash = getHash(collections.isEmpty() ? lastCollections : collections);
             currentRequestId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                currentRequestId = -1;
                 if (res instanceof TL_stories.TL_albums) {
                     final TL_stories.TL_albums r = (TL_stories.TL_albums) res;
                     ArrayList<StoryAlbum> albums = new ArrayList<>(r.albums.size());
@@ -5034,6 +5075,8 @@ public class StoriesController {
                     loading = false;
 
                     NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storyAlbumsCollectionsUpdate, dialogId, StoriesCollections.this);
+                } else {
+                    loading = false;
                 }
             }));
         }

@@ -48,6 +48,7 @@ public final class RoundVideoPip implements PipContent {
 
     /** Closed by MediaController: the player is already elsewhere or released. */
     public void close() {
+        target = null;
         session.dismiss();
     }
 
@@ -61,7 +62,8 @@ public final class RoundVideoPip implements PipContent {
     }
 
     private static @Nullable MessageObject getMessage() {
-        return MediaController.getInstance().getPlayingMessageObject();
+        final MediaController controller = MediaController.getInstance();
+        return controller != null ? controller.getPlayingMessageObject() : null;
     }
 
     /* PipContent */
@@ -82,11 +84,15 @@ public final class RoundVideoPip implements PipContent {
         if (message == null) {
             return false;
         }
-        if (message.isRoundOnce() || message.messageOwner != null && message.messageOwner.noforwards) {
+        if (message.isRoundOnce() || (message.messageOwner != null && message.messageOwner.noforwards)) {
             return true;
         }
         final long dialogId = message.getDialogId();
-        return DialogObject.isEncryptedDialog(dialogId) || MessagesController.getInstance(message.currentAccount).isPeerNoForwards(dialogId);
+        if (DialogObject.isEncryptedDialog(dialogId)) {
+            return true;
+        }
+        final MessagesController messagesController = MessagesController.getInstance(message.currentAccount);
+        return messagesController != null && messagesController.isPeerNoForwards(dialogId);
     }
 
     @Override
@@ -111,7 +117,8 @@ public final class RoundVideoPip implements PipContent {
 
     @Override
     public boolean isPlaying() {
-        return getMessage() != null && !MediaController.getInstance().isMessagePaused();
+        final MediaController controller = MediaController.getInstance();
+        return controller != null && controller.getPlayingMessageObject() != null && !controller.isMessagePaused();
     }
 
     @Override
@@ -121,30 +128,44 @@ public final class RoundVideoPip implements PipContent {
 
     @Override
     public void play() {
-        final MessageObject message = getMessage();
+        final MediaController controller = MediaController.getInstance();
+        final MessageObject message = controller != null ? controller.getPlayingMessageObject() : null;
         if (message != null) {
-            MediaController.getInstance().playMessage(message);
+            controller.playMessage(message);
         }
     }
 
     @Override
     public void pause() {
-        final MessageObject message = getMessage();
+        final MediaController controller = MediaController.getInstance();
+        final MessageObject message = controller != null ? controller.getPlayingMessageObject() : null;
         if (message != null) {
-            MediaController.getInstance().pauseMessage(message);
+            controller.pauseMessage(message);
         }
     }
 
     @Override
     public long getDuration() {
         final MessageObject message = getMessage();
-        return message != null ? (long) (message.getDuration() * 1000) : 0;
+        if (message == null) {
+            return 0;
+        }
+        final double durationSec = message.getDuration();
+        return durationSec > 0 ? (long) (durationSec * 1000.0) : 0;
     }
 
     @Override
     public long getCurrentPosition() {
         final MessageObject message = getMessage();
-        return message != null ? (long) (message.audioProgress * message.getDuration() * 1000) : 0;
+        if (message == null) {
+            return 0;
+        }
+        final double durationSec = message.getDuration();
+        if (durationSec <= 0) {
+            return 0;
+        }
+        final float progress = Math.max(0f, Math.min(1f, message.audioProgress));
+        return (long) (progress * durationSec * 1000.0);
     }
 
     @Override
@@ -154,10 +175,15 @@ public final class RoundVideoPip implements PipContent {
 
     @Override
     public void seekTo(long positionMs) {
-        final MessageObject message = getMessage();
-        final long duration = getDuration();
-        if (message != null && duration > 0) {
-            MediaController.getInstance().seekToProgress(message, positionMs / (float) duration);
+        final MediaController controller = MediaController.getInstance();
+        final MessageObject message = controller != null ? controller.getPlayingMessageObject() : null;
+        if (message == null) {
+            return;
+        }
+        final double durationMs = message.getDuration() * 1000.0;
+        if (durationMs > 0) {
+            final float progress = Math.max(0f, Math.min(1f, (float) (positionMs / durationMs)));
+            controller.seekToProgress(message, progress);
         }
     }
 
@@ -184,7 +210,9 @@ public final class RoundVideoPip implements PipContent {
     @Override
     public void restorePrimary(@NonNull SurfaceTexture surfaceTexture) {
         // never in system PiP
-        surfaceTexture.release();
+        if (surfaceTexture != null) {
+            surfaceTexture.release();
+        }
     }
 
     @Override
@@ -195,6 +223,9 @@ public final class RoundVideoPip implements PipContent {
     @Override
     public void onDismissed() {
         target = null;
-        MediaController.getInstance().onRoundPipDismissed(this, session.isDismissedByUser());
+        final MediaController controller = MediaController.getInstance();
+        if (controller != null) {
+            controller.onRoundPipDismissed(this, session.isDismissedByUser());
+        }
     }
 }

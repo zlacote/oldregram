@@ -586,7 +586,6 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             drawPageBackground(canvas);
             super.dispatchDraw(canvas);
             if (fastScrollHintView != null && fastScrollHintView.getVisibility() == View.VISIBLE) {
-                boolean isVisible = false;
                 RecyclerListView.FastScroll fastScroll = listView.getFastScroll();
                 if (fastScroll != null) {
                     float y = fastScroll.getScrollBarY() + dp(36);
@@ -601,10 +600,10 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     fastScrollHintView.setPivotY(0);
                     fastScrollHintView.setTranslationX(x);
                     fastScrollHintView.setTranslationY(y);
-                }
 
-                if (fastScroll.getProgress() > 0.85f) {
-                    showFastScrollHint(this, null, false);
+                    if (fastScroll.getProgress() > 0.85f) {
+                        showFastScrollHint(this, null, false);
+                    }
                 }
             }
         }
@@ -2710,10 +2709,12 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                         }
                         invalidate();
                     }
-                    if (poller == null) {
+                    if (poller == null && profileActivity != null) {
                         poller = UserListPoller.getInstance(profileActivity.getCurrentAccount());
                     }
-                    poller.checkList(this);
+                    if (poller != null) {
+                        poller.checkList(this);
+                    }
                     if (!isChangeColumnsAnimation()) {
                         changeColumnsTab = -1;
                     }
@@ -3645,7 +3646,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             Bitmap bitmap = null;
             try {
                 bitmap = Bitmap.createBitmap(mediaPage.getMeasuredWidth(), mediaPage.getMeasuredHeight(), Bitmap.Config.ARGB_8888);
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 FileLog.e(e);
             }
             if (bitmap != null) {
@@ -3660,8 +3661,11 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     @Override
                     public void onAnimationEnd(Animator animation) {
                         changeTypeAnimation = false;
+                        view.setBackground(null);
                         if (view.getParent() != null) {
                             mediaPage.removeView(view);
+                        }
+                        if (!finalBitmap.isRecycled()) {
                             finalBitmap.recycle();
                         }
                     }
@@ -4799,7 +4803,63 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     }
 
     public void onDestroy() {
-        observersGroup.removeAllObservers();
+        if (observersGroup != null) {
+            observersGroup.removeAllObservers();
+        }
+        AndroidUtilities.cancelRunOnUIThread(hideFloatingDateRunnable);
+        if (jumpToRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(jumpToRunnable);
+            jumpToRunnable = null;
+        }
+        if (floatingDateAnimation != null) {
+            floatingDateAnimation.cancel();
+            floatingDateAnimation = null;
+        }
+        if (tabsAnimation != null) {
+            tabsAnimation.cancel();
+            tabsAnimation = null;
+        }
+        if (actionModeAnimation != null) {
+            actionModeAnimation.cancel();
+            actionModeAnimation = null;
+        }
+        if (mediaPages != null) {
+            for (MediaPage page : mediaPages) {
+                if (page == null) {
+                    continue;
+                }
+                if (page.fastScrollAnimator != null) {
+                    page.fastScrollAnimator.cancel();
+                    page.fastScrollAnimator = null;
+                }
+                if (page.fastScrollHideHintRunnable != null) {
+                    AndroidUtilities.cancelRunOnUIThread(page.fastScrollHideHintRunnable);
+                    page.fastScrollHideHintRunnable = null;
+                }
+            }
+        }
+        if (documentsSearchAdapter != null && documentsSearchAdapter.searchRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(documentsSearchAdapter.searchRunnable);
+            documentsSearchAdapter.searchRunnable = null;
+        }
+        if (audioSearchAdapter != null && audioSearchAdapter.searchRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(audioSearchAdapter.searchRunnable);
+            audioSearchAdapter.searchRunnable = null;
+        }
+        if (linksSearchAdapter != null && linksSearchAdapter.searchRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(linksSearchAdapter.searchRunnable);
+            linksSearchAdapter.searchRunnable = null;
+        }
+        if (savedMessagesSearchAdapter != null) {
+            AndroidUtilities.cancelRunOnUIThread(savedMessagesSearchAdapter.searchRunnable);
+        }
+        if (savedDialogsAdapter != null) {
+            AndroidUtilities.cancelRunOnUIThread(savedDialogsAdapter.notifyOrderUpdate);
+        }
+        if (groupUsersSearchAdapter != null && groupUsersSearchAdapter.searchRunnable != null) {
+            Utilities.searchQueue.cancelRunnable(groupUsersSearchAdapter.searchRunnable);
+            groupUsersSearchAdapter.searchRunnable = null;
+        }
 
         if (storiesAdapter != null && storiesAdapter.storiesList != null) {
             storiesAdapter.destroy();
@@ -9084,41 +9144,47 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
                             for (int a = 0; a < copy.size(); a++) {
                                 MessageObject messageObject = copy.get(a);
-                                for (int b = 0; b < search.length; b++) {
-                                    String q = search[b];
-                                    String name = messageObject.getDocumentName();
-                                    if (name == null || name.length() == 0) {
-                                        continue;
-                                    }
-                                    name = name.toLowerCase();
-                                    if (name.contains(q)) {
-                                        resultArray.add(messageObject);
-                                        break;
-                                    }
-                                    if (currentType == 4) {
-                                        TLRPC.Document document;
+                                String name = messageObject.getDocumentName();
+                                if (name == null || name.length() == 0) {
+                                    continue;
+                                }
+                                String nameLower = name.toLowerCase();
+                                String performerLower = null;
+                                String titleLower = null;
+                                if (currentType == 4) {
+                                    TLRPC.MessageMedia media = MessageObject.getMedia(messageObject.messageOwner);
+                                    TLRPC.Document document = null;
+                                    if (media != null) {
                                         if (messageObject.type == MessageObject.TYPE_TEXT) {
-                                            document = MessageObject.getMedia(messageObject.messageOwner).webpage.document;
+                                            if (media.webpage != null) {
+                                                document = media.webpage.document;
+                                            }
                                         } else {
-                                            document = MessageObject.getMedia(messageObject.messageOwner).document;
+                                            document = media.document;
                                         }
-                                        boolean ok = false;
+                                    }
+                                    if (document != null && document.attributes != null) {
                                         for (int c = 0; c < document.attributes.size(); c++) {
                                             TLRPC.DocumentAttribute attribute = document.attributes.get(c);
                                             if (attribute instanceof TLRPC.TL_documentAttributeAudio) {
                                                 if (attribute.performer != null) {
-                                                    ok = attribute.performer.toLowerCase().contains(q);
+                                                    performerLower = attribute.performer.toLowerCase();
                                                 }
-                                                if (!ok && attribute.title != null) {
-                                                    ok = attribute.title.toLowerCase().contains(q);
+                                                if (attribute.title != null) {
+                                                    titleLower = attribute.title.toLowerCase();
                                                 }
                                                 break;
                                             }
                                         }
-                                        if (ok) {
-                                            resultArray.add(messageObject);
-                                            break;
-                                        }
+                                    }
+                                }
+                                for (int b = 0; b < search.length; b++) {
+                                    String q = search[b];
+                                    if (nameLower.contains(q)
+                                            || (performerLower != null && performerLower.contains(q))
+                                            || (titleLower != null && titleLower.contains(q))) {
+                                        resultArray.add(messageObject);
+                                        break;
                                     }
                                 }
                             }
@@ -10876,7 +10942,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             AndroidUtilities.runOnUIThread(() -> {
                 searchRunnable = null;
 
-                final ArrayList<TLObject> participantsCopy = !ChatObject.isChannel(currentChat) && info != null ? new ArrayList<>(info.participants.participants) : null;
+                final ArrayList<TLObject> participantsCopy = !ChatObject.isChannel(currentChat) && info != null && info.participants != null && info.participants.participants != null ? new ArrayList<>(info.participants.participants) : null;
 
                 searchCount = 2;
                 if (participantsCopy != null) {
@@ -10891,9 +10957,12 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                             search2 = null;
                         }
                         String[] search = new String[1 + (search2 != null ? 1 : 0)];
+                        String[] searchSpace = new String[search.length];
                         search[0] = search1;
+                        searchSpace[0] = " " + search1;
                         if (search2 != null) {
                             search[1] = search2;
+                            searchSpace[1] = " " + search2;
                         }
                         ArrayList<CharSequence> resultArrayNames = new ArrayList<>();
                         ArrayList<TLObject> resultArray2 = new ArrayList<>();
@@ -10909,7 +10978,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                                 continue;
                             }
                             TLRPC.User user = profileActivity.getMessagesController().getUser(userId);
-                            if (user.id == profileActivity.getUserConfig().getClientUserId()) {
+                            if (user == null || user.id == profileActivity.getUserConfig().getClientUserId()) {
                                 continue;
                             }
 
@@ -10920,11 +10989,13 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                             }
 
                             int found = 0;
-                            String username;
-                            for (String q : search) {
-                                if (name.startsWith(q) || name.contains(" " + q) || tName != null && (tName.startsWith(q) || tName.contains(" " + q))) {
+                            String username = UserObject.getPublicUsername(user);
+                            for (int b = 0; b < search.length; b++) {
+                                String q = search[b];
+                                String qSpace = searchSpace[b];
+                                if (name.startsWith(q) || name.contains(qSpace) || tName != null && (tName.startsWith(q) || tName.contains(qSpace))) {
                                     found = 1;
-                                } else if ((username = UserObject.getPublicUsername(user)) != null && username.startsWith(q)) {
+                                } else if (username != null && username.startsWith(q)) {
                                     found = 2;
                                 }
 
@@ -10932,7 +11003,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                                     if (found == 1) {
                                         resultArrayNames.add(AndroidUtilities.generateSearchName(user.first_name, user.last_name, q));
                                     } else {
-                                        resultArrayNames.add(AndroidUtilities.generateSearchName("@" + UserObject.getPublicUsername(user), null, "@" + q));
+                                        resultArrayNames.add(AndroidUtilities.generateSearchName("@" + username, null, "@" + q));
                                     }
                                     resultArray2.add(o);
                                     break;
