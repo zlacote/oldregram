@@ -4822,7 +4822,22 @@ public class LocaleController {
             return applyAppBranding(value);
         }
 
-        return applyAppBranding(localizationInternal.getByResName(fallback));
+        value = localizationInternal.getByResName(fallback);
+        if (value != null) {
+            return applyAppBranding(value);
+        }
+
+        if (stringRes != 0 && context != null) {
+            try {
+                value = context.getString(stringRes);
+                if (value != null) {
+                    return applyAppBranding(value);
+                }
+            } catch (Exception ignore) {
+            }
+        }
+
+        return null;
     }
 
 
