@@ -122,9 +122,10 @@ public class SharedConfig {
                     continue;
                 }
 
+                String[] supportedTypes = codecInfo.getSupportedTypes();
                 boolean found = false;
-                for (int k = 0; k < codecInfo.getSupportedTypes().length; k++) {
-                    if (codecInfo.getSupportedTypes()[k].contains("video/hevc")) {
+                for (int k = 0; k < supportedTypes.length; k++) {
+                    if (supportedTypes[k].contains("video/hevc")) {
                         found = true;
                         break;
                     }
@@ -132,9 +133,12 @@ public class SharedConfig {
                 if (!found) {
                     continue;
                 }
-                capabilities = codecInfo.getCapabilitiesForType("video/hevc").getMaxSupportedInstances();
-                if (capabilities > maxInstances) {
-                    maxInstances = capabilities;
+                MediaCodecInfo.CodecCapabilities codecCapabilities = codecInfo.getCapabilitiesForType("video/hevc");
+                if (codecCapabilities != null) {
+                    capabilities = codecCapabilities.getMaxSupportedInstances();
+                    if (capabilities > maxInstances) {
+                        maxInstances = capabilities;
+                    }
                 }
             }
             allowPreparingHevcPlayers = maxInstances >= 8;
@@ -144,33 +148,24 @@ public class SharedConfig {
 
     public static void togglePaymentByInvoice() {
         payByInvoice = !payByInvoice;
-        ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE)
-                .edit()
-                .putBoolean("payByInvoice", payByInvoice)
-                .apply();
+        putMainConfigBoolean("payByInvoice", payByInvoice);
     }
 
     public static void toggleSurfaceInStories() {
         useSurfaceInStories = !useSurfaceInStories;
-        ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE)
-                .edit()
-                .putBoolean("useSurfaceInStories", useSurfaceInStories)
-                .apply();
+        putMainConfigBoolean("useSurfaceInStories", useSurfaceInStories);
     }
 
     public static void togglePhotoViewerBlur() {
         photoViewerBlur = !photoViewerBlur;
-        ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE)
-                .edit()
-                .putBoolean("photoViewerBlur", photoViewerBlur)
-                .apply();
+        putMainConfigBoolean("photoViewerBlur", photoViewerBlur);
     }
 
     private static String goodHevcEncoder;
-    private static HashSet<String> hevcEncoderWhitelist = new HashSet<>();
+    private static final HashSet<String> hevcEncoderWhitelist = new HashSet<>();
     static {
         hevcEncoderWhitelist.add("c2.exynos.hevc.encoder");
-        hevcEncoderWhitelist.add("OMX.Exynos.HEVC.Encoder".toLowerCase());
+        hevcEncoderWhitelist.add("omx.exynos.hevc.encoder");
     }
 
     @RequiresApi(api = Build.VERSION_CODES.Q)
@@ -179,12 +174,13 @@ public class SharedConfig {
             int codecCount = MediaCodecList.getCodecCount();
             for (int i = 0; i < codecCount; i++) {
                 MediaCodecInfo codecInfo = MediaCodecList.getCodecInfoAt(i);
-                if (!codecInfo.isEncoder()) {
+                if (!codecInfo.isEncoder() || !codecInfo.isHardwareAccelerated() || !isWhitelisted(codecInfo)) {
                     continue;
                 }
 
-                for (int k = 0; k < codecInfo.getSupportedTypes().length; k++) {
-                    if (codecInfo.getSupportedTypes()[k].contains("video/hevc") && codecInfo.isHardwareAccelerated() && isWhitelisted(codecInfo)) {
+                String[] supportedTypes = codecInfo.getSupportedTypes();
+                for (int k = 0; k < supportedTypes.length; k++) {
+                    if (supportedTypes[k].contains("video/hevc")) {
                         return goodHevcEncoder = codecInfo.getName();
                     }
                 }
@@ -198,7 +194,8 @@ public class SharedConfig {
         if (BuildVars.DEBUG_PRIVATE_VERSION) {
             return true;
         }
-        return hevcEncoderWhitelist.contains(codecInfo.getName().toLowerCase());
+        String name = codecInfo.getName();
+        return name != null && hevcEncoderWhitelist.contains(name.toLowerCase(Locale.US));
     }
 
     @Retention(RetentionPolicy.SOURCE)
@@ -442,7 +439,7 @@ public class SharedConfig {
                 SharedPreferences.Editor editor = preferences.edit();
                 editor.putBoolean("saveIncomingPhotos", saveIncomingPhotos);
                 editor.putString("passcodeHash1", passcodeHash);
-                editor.putString("passcodeSalt", passcodeSalt.length > 0 ? Base64.encodeToString(passcodeSalt, Base64.DEFAULT) : "");
+                editor.putString("passcodeSalt", passcodeSalt != null && passcodeSalt.length > 0 ? Base64.encodeToString(passcodeSalt, Base64.DEFAULT) : "");
                 editor.putBoolean("appLocked", appLocked);
                 editor.putInt("passcodeType", passcodeType);
                 editor.putLong("passcodeRetryInMs", passcodeRetryInMs);
@@ -475,15 +472,19 @@ public class SharedConfig {
                 editor.putInt("proxyRotationTimeout", proxyRotationTimeout);
 
                 if (pendingAppUpdate != null) {
+                    SerializedData data = null;
                     try {
-                        SerializedData data = new SerializedData(pendingAppUpdate.getObjectSize());
+                        data = new SerializedData(pendingAppUpdate.getObjectSize());
                         pendingAppUpdate.serializeToStream(data);
                         String str = Base64.encodeToString(data.toByteArray(), Base64.DEFAULT);
                         editor.putString("appUpdate", str);
                         editor.putInt("appUpdateBuild", pendingAppUpdateBuildVersion);
-                        data.cleanup();
                     } catch (Exception ignore) {
 
+                    } finally {
+                        if (data != null) {
+                            data.cleanup();
+                        }
                     }
                 } else {
                     editor.remove("appUpdate");
@@ -513,10 +514,7 @@ public class SharedConfig {
 
     public static void toggleUseSystemEmoji() {
         useSystemEmoji = !useSystemEmoji;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("useSystemEmoji", useSystemEmoji);
-        editor.apply();
+        putMainConfigBoolean("useSystemEmoji", useSystemEmoji);
     }
 
     public static void loadConfig() {
@@ -524,8 +522,6 @@ public class SharedConfig {
             if (configLoaded || ApplicationLoader.applicationContext == null) {
                 return;
             }
-
-            BackgroundActivityPrefs.prefs = ApplicationLoader.applicationContext.getSharedPreferences("background_activity", Context.MODE_PRIVATE);
 
             SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("userconfing", Context.MODE_PRIVATE);
             saveIncomingPhotos = preferences.getBoolean("saveIncomingPhotos", false);
@@ -572,12 +568,14 @@ public class SharedConfig {
                     byte[] arr = Base64.decode(update, Base64.DEFAULT);
                     if (arr != null) {
                         SerializedData data = new SerializedData(arr);
-                        pendingAppUpdate = (TLRPC.TL_help_appUpdate) TLRPC.help_AppUpdate.TLdeserialize(data, data.readInt32(false), false);
-                        data.cleanup();
+                        try {
+                            pendingAppUpdate = (TLRPC.TL_help_appUpdate) TLRPC.help_AppUpdate.TLdeserialize(data, data.readInt32(false), false);
+                        } finally {
+                            data.cleanup();
+                        }
                     }
                 }
                 if (pendingAppUpdate != null) {
-                    long updateTime = 0;
                     int updateVersion = 0;
                     String updateVersionString = null;
                     try {
@@ -618,8 +616,8 @@ public class SharedConfig {
             inappCamera = preferences.getBoolean("inappCamera", true);
             hasCameraCache = preferences.contains("cameraCache");
             repeatMode = preferences.getInt("repeatMode", 0);
-            fontSize = preferences.getInt("fons_size", AndroidUtilities.isTablet() && !AndroidUtilities.isFold() ? 18 : 16);
             fontSizeIsDefault = !preferences.contains("fons_size");
+            fontSize = fontSizeIsDefault ? (AndroidUtilities.isTablet() && !AndroidUtilities.isFold() ? 18 : 16) : preferences.getInt("fons_size", 16);
             bubbleRadius = preferences.getInt("bubbleRadius", 17);
             ivFontSize = preferences.getInt("iv_font_size", fontSize);
             allowBigEmoji = preferences.getBoolean("allowBigEmoji", true);
@@ -770,15 +768,17 @@ public class SharedConfig {
     public static HashMap<String, String> getCountryLangs() {
         if (passportConfigMap == null) {
             passportConfigMap = new HashMap<>();
-            try {
-                JSONObject object = new JSONObject(passportConfigJson);
-                Iterator<String> iter = object.keys();
-                while (iter.hasNext()) {
-                    String key = iter.next();
-                    passportConfigMap.put(key.toUpperCase(), object.getString(key).toUpperCase());
+            if (!TextUtils.isEmpty(passportConfigJson)) {
+                try {
+                    JSONObject object = new JSONObject(passportConfigJson);
+                    Iterator<String> iter = object.keys();
+                    while (iter.hasNext()) {
+                        String key = iter.next();
+                        passportConfigMap.put(key.toUpperCase(Locale.US), object.getString(key).toUpperCase(Locale.US));
+                    }
+                } catch (Throwable e) {
+                    FileLog.e(e);
                 }
-            } catch (Throwable e) {
-                FileLog.e(e);
             }
         }
         return passportConfigMap;
@@ -800,6 +800,9 @@ public class SharedConfig {
     }
 
     public static boolean setNewAppVersionAvailable(TLRPC.TL_help_appUpdate update) {
+        if (update == null) {
+            return false;
+        }
         String updateVersionString = null;
         int versionCode = 0;
         try {
@@ -826,11 +829,14 @@ public class SharedConfig {
 
     // returns a >= b
     public static boolean versionBiggerOrEqual(String a, String b) {
+        if (a == null || b == null) {
+            return false;
+        }
         String[] partsA = a.split("\\.");
         String[] partsB = b.split("\\.");
         for (int i = 0; i < Math.min(partsA.length, partsB.length); ++i) {
-            int numA = Integer.parseInt(partsA[i]);
-            int numB = Integer.parseInt(partsB[i]);
+            int numA = Utilities.parseInt(partsA[i]);
+            int numB = Utilities.parseInt(partsB[i]);
             if (numA < numB) {
                 return false;
             } else if (numA > numB) {
@@ -840,19 +846,26 @@ public class SharedConfig {
         return true;
     }
 
+    private static String computePasscodeHash(String passcode, byte[] salt) throws Exception {
+        byte[] passcodeBytes = passcode.getBytes("UTF-8");
+        byte[] bytes = new byte[32 + passcodeBytes.length];
+        System.arraycopy(salt, 0, bytes, 0, 16);
+        System.arraycopy(passcodeBytes, 0, bytes, 16, passcodeBytes.length);
+        System.arraycopy(salt, 0, bytes, passcodeBytes.length + 16, 16);
+        return Utilities.bytesToHex(Utilities.computeSHA256(bytes, 0, bytes.length));
+    }
+
     public static boolean checkPasscode(String passcode) {
-        if (passcodeSalt.length == 0) {
+        if (passcode == null) {
+            return false;
+        }
+        if (passcodeSalt == null || passcodeSalt.length == 0) {
             boolean result = Utilities.MD5(passcode).equals(passcodeHash);
             if (result) {
                 try {
                     passcodeSalt = new byte[16];
                     Utilities.random.nextBytes(passcodeSalt);
-                    byte[] passcodeBytes = passcode.getBytes("UTF-8");
-                    byte[] bytes = new byte[32 + passcodeBytes.length];
-                    System.arraycopy(passcodeSalt, 0, bytes, 0, 16);
-                    System.arraycopy(passcodeBytes, 0, bytes, 16, passcodeBytes.length);
-                    System.arraycopy(passcodeSalt, 0, bytes, passcodeBytes.length + 16, 16);
-                    passcodeHash = Utilities.bytesToHex(Utilities.computeSHA256(bytes, 0, bytes.length));
+                    passcodeHash = computePasscodeHash(passcode, passcodeSalt);
                     saveConfig();
                 } catch (Exception e) {
                     FileLog.e(e);
@@ -861,12 +874,7 @@ public class SharedConfig {
             return result;
         } else {
             try {
-                byte[] passcodeBytes = passcode.getBytes("UTF-8");
-                byte[] bytes = new byte[32 + passcodeBytes.length];
-                System.arraycopy(passcodeSalt, 0, bytes, 0, 16);
-                System.arraycopy(passcodeBytes, 0, bytes, 16, passcodeBytes.length);
-                System.arraycopy(passcodeSalt, 0, bytes, passcodeBytes.length + 16, 16);
-                String hash = Utilities.bytesToHex(Utilities.computeSHA256(bytes, 0, bytes.length));
+                String hash = computePasscodeHash(passcode, passcodeSalt);
                 return passcodeHash.equals(hash);
             } catch (Exception e) {
                 FileLog.e(e);
@@ -906,73 +914,54 @@ public class SharedConfig {
         saveConfig();
     }
 
+    private static void putMainConfigBoolean(String key, boolean value) {
+        MessagesController.getGlobalMainSettings().edit().putBoolean(key, value).apply();
+    }
+
+    private static void putMainConfigInt(String key, int value) {
+        MessagesController.getGlobalMainSettings().edit().putInt(key, value).apply();
+    }
+
     public static void setMultipleReactionsPromoShowed(boolean val) {
         multipleReactionsPromoShowed = val;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("multipleReactionsPromoShowed", multipleReactionsPromoShowed);
-        editor.apply();
+        putMainConfigBoolean("multipleReactionsPromoShowed", multipleReactionsPromoShowed);
     }
 
     public static void setSuggestStickers(int type) {
         suggestStickers = type;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putInt("suggestStickers", suggestStickers);
-        editor.apply();
+        putMainConfigInt("suggestStickers", suggestStickers);
     }
 
     public static void setSearchMessagesAsListUsed(boolean value) {
         searchMessagesAsListUsed = value;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("searchMessagesAsListUsed", searchMessagesAsListUsed);
-        editor.apply();
+        putMainConfigBoolean("searchMessagesAsListUsed", searchMessagesAsListUsed);
     }
 
     public static void setStickersReorderingHintUsed(boolean value) {
         stickersReorderingHintUsed = value;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("stickersReorderingHintUsed", stickersReorderingHintUsed);
-        editor.apply();
+        putMainConfigBoolean("stickersReorderingHintUsed", stickersReorderingHintUsed);
     }
 
     public static void setStoriesReactionsLongPressHintUsed(boolean value) {
         storyReactionsLongPressHint = value;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("storyReactionsLongPressHint", storyReactionsLongPressHint);
-        editor.apply();
+        putMainConfigBoolean("storyReactionsLongPressHint", storyReactionsLongPressHint);
     }
 
     public static void setStoriesIntroShown(boolean isShown) {
         storiesIntroShown = isShown;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("storiesIntroShown", storiesIntroShown);
-        editor.apply();
+        putMainConfigBoolean("storiesIntroShown", storiesIntroShown);
     }
 
     public static void increaseTextSelectionHintShowed() {
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putInt("textSelectionHintShows", ++textSelectionHintShows);
-        editor.apply();
+        putMainConfigInt("textSelectionHintShows", ++textSelectionHintShows);
     }
 
     public static void increaseDayNightWallpaperSiwtchHint() {
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putInt("dayNightWallpaperSwitchHint", ++dayNightWallpaperSwitchHint);
-        editor.apply();
+        putMainConfigInt("dayNightWallpaperSwitchHint", ++dayNightWallpaperSwitchHint);
     }
 
     public static void removeTextSelectionHint() {
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putInt("textSelectionHintShows", 3);
-        editor.apply();
+        putMainConfigInt("textSelectionHintShows", 3);
     }
 
     public static void increaseScheduledOrNoSoundHintShowed() {
@@ -994,62 +983,38 @@ public class SharedConfig {
     }
 
     public static void forwardingOptionsHintHintShowed() {
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
         forwardingOptionsHintShown = true;
-        editor.putBoolean("forwardingOptionsHintShown", forwardingOptionsHintShown);
-        editor.apply();
+        putMainConfigBoolean("forwardingOptionsHintShown", forwardingOptionsHintShown);
     }
 
     public static void replyingOptionsHintHintShowed() {
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
         replyingOptionsHintShown = true;
-        editor.putBoolean("replyingOptionsHintShown", replyingOptionsHintShown);
-        editor.apply();
+        putMainConfigBoolean("replyingOptionsHintShown", replyingOptionsHintShown);
     }
 
     public static void removeScheduledOrNoSoundHint() {
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putInt("scheduledOrNoSoundHintShows", 3);
-        editor.apply();
+        putMainConfigInt("scheduledOrNoSoundHintShows", 3);
     }
 
     public static void removeScheduledHint() {
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putInt("scheduledHintShows", 3);
-        editor.apply();
+        putMainConfigInt("scheduledHintShows", 3);
     }
 
     public static void increaseLockRecordAudioVideoHintShowed() {
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putInt("lockRecordAudioVideoHint", ++lockRecordAudioVideoHint);
-        editor.apply();
+        putMainConfigInt("lockRecordAudioVideoHint", ++lockRecordAudioVideoHint);
     }
 
     public static void removeLockRecordAudioVideoHint() {
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putInt("lockRecordAudioVideoHint", 3);
-        editor.apply();
+        putMainConfigInt("lockRecordAudioVideoHint", 3);
     }
 
     public static void setKeepMedia(int value) {
         keepMedia = value;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putInt("keep_media", keepMedia);
-        editor.apply();
+        putMainConfigInt("keep_media", keepMedia);
     }
 
     public static void toggleUpdateStickersOrderOnSend() {
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("updateStickersOrderOnSend", updateStickersOrderOnSend = !updateStickersOrderOnSend);
-        editor.apply();
+        putMainConfigBoolean("updateStickersOrderOnSend", updateStickersOrderOnSend = !updateStickersOrderOnSend);
     }
 
     public static void checkLogsToDelete() {
@@ -1072,32 +1037,23 @@ public class SharedConfig {
             } catch (Throwable e) {
                 FileLog.e(e);
             }
-            SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-            SharedPreferences.Editor editor = preferences.edit();
-            editor.putInt("lastLogsCheckTime", lastLogsCheckTime);
-            editor.apply();
+            putMainConfigInt("lastLogsCheckTime", lastLogsCheckTime);
         });
     }
 
     public static void toggleDisableVoiceAudioEffects() {
         disableVoiceAudioEffects = !disableVoiceAudioEffects;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("disableVoiceAudioEffects", disableVoiceAudioEffects);
-        editor.apply();
+        putMainConfigBoolean("disableVoiceAudioEffects", disableVoiceAudioEffects);
     }
 
     public static void toggleNoiseSupression() {
         noiseSupression = !noiseSupression;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("noiseSupression", noiseSupression);
-        editor.apply();
+        putMainConfigBoolean("noiseSupression", noiseSupression);
     }
 
     public static void toggleWidgetStaticLayers() {
         widgetStaticLayers = !widgetStaticLayers;
-        MessagesController.getGlobalMainSettings().edit().putBoolean("widgetStaticLayers", widgetStaticLayers).apply();
+        putMainConfigBoolean("widgetStaticLayers", widgetStaticLayers);
     }
 
     public static void toggleDebugWebView() {
@@ -1105,18 +1061,12 @@ public class SharedConfig {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
             WebView.setWebContentsDebuggingEnabled(debugWebView);
         }
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("debugWebView", debugWebView);
-        editor.apply();
+        putMainConfigBoolean("debugWebView", debugWebView);
     }
 
     public static void incrementCallEncryptionHintDisplayed(int count) {
         callEncryptionHintDisplayedCount += count;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putInt("callEncryptionHintDisplayedCount", callEncryptionHintDisplayedCount);
-        editor.apply();
+        putMainConfigInt("callEncryptionHintDisplayedCount", callEncryptionHintDisplayedCount);
     }
 
     public static void toggleLoopStickers() {
@@ -1125,48 +1075,33 @@ public class SharedConfig {
 
     public static void toggleBigEmoji() {
         allowBigEmoji = !allowBigEmoji;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("allowBigEmoji", allowBigEmoji);
-        editor.apply();
+        putMainConfigBoolean("allowBigEmoji", allowBigEmoji);
     }
 
     public static void toggleUseSystemBoldFont() {
         useSystemBoldFont = !useSystemBoldFont;
         AndroidUtilities.mediumTypeface = null;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("useSystemBoldFont", useSystemBoldFont);
-        editor.apply();
+        putMainConfigBoolean("useSystemBoldFont", useSystemBoldFont);
     }
 
     public static void toggleForceForumTabs() {
         forceForumTabs = !forceForumTabs;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("forceForumTabs", forceForumTabs);
-        editor.apply();
+        putMainConfigBoolean("forceForumTabs", forceForumTabs);
     }
 
     public static void toggleProfileNewDesign() {
         profileNewDesign = !profileNewDesign;
-        MessagesController.getGlobalMainSettings().edit().putBoolean("profileNewDesign", profileNewDesign).apply();
+        putMainConfigBoolean("profileNewDesign", profileNewDesign);
     }
 
     public static void toggleFrameMetricsEnabled() {
         frameMetricsEnabled = !frameMetricsEnabled;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("frameMetricsEnabled", frameMetricsEnabled);
-        editor.apply();
+        putMainConfigBoolean("frameMetricsEnabled", frameMetricsEnabled);
     }
 
     public static void toggleSuggestAnimatedEmoji() {
         suggestAnimatedEmoji = !suggestAnimatedEmoji;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("suggestAnimatedEmoji", suggestAnimatedEmoji);
-        editor.apply();
+        putMainConfigBoolean("suggestAnimatedEmoji", suggestAnimatedEmoji);
     }
 
     public static void setPlaybackOrderType(int type) {
@@ -1193,10 +1128,7 @@ public class SharedConfig {
         if (repeatMode < 0 || repeatMode > 2) {
             repeatMode = 0;
         }
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putInt("repeatMode", repeatMode);
-        editor.apply();
+        putMainConfigInt("repeatMode", repeatMode);
     }
 
     public static void overrideDevicePerformanceClass(int performanceClass) {
@@ -1212,19 +1144,13 @@ public class SharedConfig {
 
     public static void setUseThreeLinesLayout(boolean value) {
         useThreeLinesLayout = value;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("useThreeLinesLayout", useThreeLinesLayout);
-        editor.apply();
+        putMainConfigBoolean("useThreeLinesLayout", useThreeLinesLayout);
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload, true);
     }
 
     public static void toggleArchiveHidden() {
         archiveHidden = !archiveHidden;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("archiveHidden", archiveHidden);
-        editor.apply();
+        putMainConfigBoolean("archiveHidden", archiveHidden);
     }
 
     public static void toggleAutoplayVideo() {
@@ -1238,18 +1164,12 @@ public class SharedConfig {
 
     public static void setSecretMapPreviewType(int value) {
         mapPreviewType = value;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putInt("mapPreviewType", mapPreviewType);
-        editor.apply();
+        putMainConfigInt("mapPreviewType", mapPreviewType);
     }
 
     public static void setSearchEngineType(int value) {
         searchEngineType = value;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putInt("searchEngineType", searchEngineType);
-        editor.apply();
+        putMainConfigInt("searchEngineType", searchEngineType);
     }
 
     public static void setNoSoundHintShowed(boolean value) {
@@ -1257,34 +1177,22 @@ public class SharedConfig {
             return;
         }
         noSoundHintShowed = value;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("noSoundHintShowed", noSoundHintShowed);
-        editor.apply();
+        putMainConfigBoolean("noSoundHintShowed", noSoundHintShowed);
     }
 
     public static void toggleRaiseToSpeak() {
         raiseToSpeak = !raiseToSpeak;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("raise_to_speak", raiseToSpeak);
-        editor.apply();
+        putMainConfigBoolean("raise_to_speak", raiseToSpeak);
     }
 
     public static void toggleRaiseToListen() {
         raiseToListen = !raiseToListen;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("raise_to_listen", raiseToListen);
-        editor.apply();
+        putMainConfigBoolean("raise_to_listen", raiseToListen);
     }
 
     public static void toggleNextMediaTap() {
         nextMediaTap = !nextMediaTap;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("next_media_on_tap", nextMediaTap);
-        editor.apply();
+        putMainConfigBoolean("next_media_on_tap", nextMediaTap);
     }
 
     public static boolean enabledRaiseTo(boolean speak) {
@@ -1293,100 +1201,64 @@ public class SharedConfig {
 
     public static void toggleBrowserAdaptableColors() {
         adaptableColorInBrowser = !adaptableColorInBrowser;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("adaptableBrowser", adaptableColorInBrowser);
-        editor.apply();
+        putMainConfigBoolean("adaptableBrowser", adaptableColorInBrowser);
     }
 
     public static void toggleDebugVideoQualities() {
         debugVideoQualities = !debugVideoQualities;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("debugVideoQualities", debugVideoQualities);
-        editor.apply();
+        putMainConfigBoolean("debugVideoQualities", debugVideoQualities);
     }
 
     public static void toggleLocalInstantView() {
         onlyLocalInstantView = !onlyLocalInstantView;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("onlyLocalInstantView", onlyLocalInstantView);
-        editor.apply();
+        putMainConfigBoolean("onlyLocalInstantView", onlyLocalInstantView);
     }
 
     public static void toggleDirectShare() {
         directShare = !directShare;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("direct_share", directShare);
-        editor.apply();
+        putMainConfigBoolean("direct_share", directShare);
         ShortcutManagerCompat.removeAllDynamicShortcuts(ApplicationLoader.applicationContext);
         MediaDataController.getInstance(UserConfig.selectedAccount).buildShortcuts();
     }
 
     public static void toggleStreamMedia() {
         streamMedia = !streamMedia;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("streamMedia", streamMedia);
-        editor.apply();
+        putMainConfigBoolean("streamMedia", streamMedia);
     }
 
     public static void toggleSortContactsByName() {
         sortContactsByName = !sortContactsByName;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("sortContactsByName", sortContactsByName);
-        editor.apply();
+        putMainConfigBoolean("sortContactsByName", sortContactsByName);
     }
 
     public static void toggleSortFilesByName() {
         sortFilesByName = !sortFilesByName;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("sortFilesByName", sortFilesByName);
-        editor.apply();
+        putMainConfigBoolean("sortFilesByName", sortFilesByName);
     }
 
     public static void toggleStreamAllVideo() {
         streamAllVideo = !streamAllVideo;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("streamAllVideo", streamAllVideo);
-        editor.apply();
+        putMainConfigBoolean("streamAllVideo", streamAllVideo);
     }
 
     public static void toggleStreamMkv() {
         streamMkv = !streamMkv;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("streamMkv", streamMkv);
-        editor.apply();
+        putMainConfigBoolean("streamMkv", streamMkv);
     }
 
     public static void toggleSaveStreamMedia() {
         saveStreamMedia = !saveStreamMedia;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("saveStreamMedia", saveStreamMedia);
-        editor.apply();
+        putMainConfigBoolean("saveStreamMedia", saveStreamMedia);
     }
 
     public static void togglePauseMusicOnRecord() {
         pauseMusicOnRecord = !pauseMusicOnRecord;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("pauseMusicOnRecord", pauseMusicOnRecord);
-        editor.apply();
+        putMainConfigBoolean("pauseMusicOnRecord", pauseMusicOnRecord);
     }
 
     public static void togglePauseMusicOnMedia() {
         pauseMusicOnMedia = !pauseMusicOnMedia;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("pauseMusicOnMedia", pauseMusicOnMedia);
-        editor.apply();
+        putMainConfigBoolean("pauseMusicOnMedia", pauseMusicOnMedia);
     }
 
     public static void toggleChatBlur() {
@@ -1400,34 +1272,22 @@ public class SharedConfig {
 
     public static void toggleCompactMode() {
         compactMode = !compactMode;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("compactMode", compactMode);
-        editor.apply();
+        putMainConfigBoolean("compactMode", compactMode);
     }
 
     public static void toggleForceDisableTabletMode() {
         forceDisableTabletMode = !forceDisableTabletMode;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("forceDisableTabletMode", forceDisableTabletMode);
-        editor.apply();
+        putMainConfigBoolean("forceDisableTabletMode", forceDisableTabletMode);
     }
 
     public static void toggleInappCamera() {
         inappCamera = !inappCamera;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("inappCamera", inappCamera);
-        editor.apply();
+        putMainConfigBoolean("inappCamera", inappCamera);
     }
 
     public static void setDistanceSystemType(int type) {
         distanceSystemType = type;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putInt("distanceSystemType", distanceSystemType);
-        editor.apply();
+        putMainConfigInt("distanceSystemType", distanceSystemType);
         LocaleController.resetImperialSystemType();
     }
 
@@ -1437,47 +1297,47 @@ public class SharedConfig {
         }
         final SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
         final ProxySettings proxySettings = ProxySettings.fromSharedPreferences(preferences);
+        final boolean hasValidProxySettings = proxySettings != null && proxySettings.isValid();
 
         proxyListLoaded = true;
         proxyList.clear();
         currentProxy = null;
         String list = preferences.getString("proxy_list", null);
         if (!TextUtils.isEmpty(list)) {
-            byte[] bytes = Base64.decode(list, Base64.DEFAULT);
-            SerializedData data = new SerializedData(bytes);
-            int count = data.readInt32(false);
-            if (count == -1) { // V2 or newer
-                int version = data.readByte(false);
-
-                if (version == PROXY_SCHEMA_V2 || version == PROXY_SCHEMA_V3) {
-                    count = data.readInt32(false);
-
+            SerializedData data = null;
+            try {
+                byte[] bytes = Base64.decode(list, Base64.DEFAULT);
+                data = new SerializedData(bytes);
+                int count = data.readInt32(false);
+                int version = 0;
+                boolean validSchema = true;
+                if (count == -1) { // V2 or newer
+                    version = data.readByte(false);
+                    if (version == PROXY_SCHEMA_V2 || version == PROXY_SCHEMA_V3) {
+                        count = data.readInt32(false);
+                    } else {
+                        FileLog.e("Unknown proxy schema version: " + version);
+                        validSchema = false;
+                    }
+                }
+                if (validSchema) {
                     for (int i = 0; i < count; i++) {
                         final ProxyInfo info = ProxyInfo.fromSerializedData(version, data);
                         proxyList.add(0, info);
-                        if (currentProxy == null && proxySettings.isValid()) {
-                            if (Objects.equals(proxySettings, info.settings)) {
-                                currentProxy = info;
-                            }
-                        }
-                    }
-                } else {
-                    FileLog.e("Unknown proxy schema version: " + version);
-                }
-            } else {
-                for (int a = 0; a < count; a++) {
-                    final ProxyInfo info = ProxyInfo.fromSerializedData(0, data);
-                    proxyList.add(0, info);
-                    if (currentProxy == null && proxySettings.isValid()) {
-                        if (Objects.equals(proxySettings, info.settings)) {
+                        if (currentProxy == null && hasValidProxySettings && Objects.equals(proxySettings, info.settings)) {
                             currentProxy = info;
                         }
                     }
                 }
+            } catch (Exception e) {
+                FileLog.e(e);
+            } finally {
+                if (data != null) {
+                    data.cleanup();
+                }
             }
-            data.cleanup();
         }
-        if (currentProxy == null && proxySettings.isValid()) {
+        if (currentProxy == null && hasValidProxySettings) {
             ProxyInfo info = currentProxy = new ProxyInfo(proxySettings);
             proxyList.add(0, info);
         }
@@ -1497,17 +1357,20 @@ public class SharedConfig {
             return Long.compare(o1.ping + bias1, o2.ping + bias2);
         });
         SerializedData serializedData = new SerializedData();
-        serializedData.writeInt32(-1);
-        serializedData.writeByte(PROXY_CURRENT_SCHEMA_VERSION);
-        int count = infoToSerialize.size();
-        serializedData.writeInt32(count);
-        for (int a = count - 1; a >= 0; a--) {
-            ProxyInfo info = infoToSerialize.get(a);
-            info.toSerializedData(serializedData);
+        try {
+            serializedData.writeInt32(-1);
+            serializedData.writeByte(PROXY_CURRENT_SCHEMA_VERSION);
+            int count = infoToSerialize.size();
+            serializedData.writeInt32(count);
+            for (int a = count - 1; a >= 0; a--) {
+                ProxyInfo info = infoToSerialize.get(a);
+                info.toSerializedData(serializedData);
+            }
+            SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
+            preferences.edit().putString("proxy_list", Base64.encodeToString(serializedData.toByteArray(), Base64.NO_WRAP)).apply();
+        } finally {
+            serializedData.cleanup();
         }
-        SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
-        preferences.edit().putString("proxy_list", Base64.encodeToString(serializedData.toByteArray(), Base64.NO_WRAP)).apply();
-        serializedData.cleanup();
     }
 
     public static ProxyInfo addProxy(ProxyInfo proxyInfo) {
@@ -1595,32 +1458,27 @@ public class SharedConfig {
 
     public static void updateChatListSwipeSetting(int newAction) {
         chatSwipeAction = newAction;
-        SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
-        preferences.edit().putInt("ChatSwipeAction", chatSwipeAction).apply();
+        putMainConfigInt("ChatSwipeAction", chatSwipeAction);
     }
 
     public static void updateMessageSeenHintCount(int count) {
         messageSeenHintCount = count;
-        SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
-        preferences.edit().putInt("messageSeenCount", messageSeenHintCount).apply();
+        putMainConfigInt("messageSeenCount", messageSeenHintCount);
     }
 
     public static void updateEmojiInteractionsHintCount(int count) {
         emojiInteractionsHintCount = count;
-        SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
-        preferences.edit().putInt("emojiInteractionsHintCount", emojiInteractionsHintCount).apply();
+        putMainConfigInt("emojiInteractionsHintCount", emojiInteractionsHintCount);
     }
 
     public static void updateDayNightThemeSwitchHintCount(int count) {
         dayNightThemeSwitchHintCount = count;
-        SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
-        preferences.edit().putInt("dayNightThemeSwitchHintCount", dayNightThemeSwitchHintCount).apply();
+        putMainConfigInt("dayNightThemeSwitchHintCount", dayNightThemeSwitchHintCount);
     }
 
     public static void updateStealthModeSendMessageConfirm(int count) {
         stealthModeSendMessageConfirm = count;
-        SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
-        preferences.edit().putInt("stealthModeSendMessageConfirm", stealthModeSendMessageConfirm).apply();
+        putMainConfigInt("stealthModeSendMessageConfirm", stealthModeSendMessageConfirm);
     }
 
     public final static int PERFORMANCE_CLASS_LOW = 0;
@@ -1646,13 +1504,29 @@ public class SharedConfig {
         return devicePerformanceClass;
     }
 
+    private static int readMaxCpuFreq(int cpuCount) {
+        int totalCpuFreq = 0;
+        int freqResolved = 0;
+        for (int i = 0; i < cpuCount; i++) {
+            try (RandomAccessFile reader = new RandomAccessFile("/sys/devices/system/cpu/cpu" + i + "/cpufreq/cpuinfo_max_freq", "r")) {
+                String line = reader.readLine();
+                if (line != null) {
+                    totalCpuFreq += Utilities.parseInt(line) / 1000;
+                    freqResolved++;
+                }
+            } catch (Throwable ignore) {}
+        }
+        return freqResolved == 0 ? -1 : (int) Math.ceil(totalCpuFreq / (float) freqResolved);
+    }
+
     public static int measureDevicePerformanceClass() {
         int androidVersion = Build.VERSION.SDK_INT;
         int cpuCount = ConnectionsManager.CPU_COUNT;
-        int memoryClass = ((ActivityManager) ApplicationLoader.applicationContext.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryClass();
+        ActivityManager activityManager = (ActivityManager) ApplicationLoader.applicationContext.getSystemService(Context.ACTIVITY_SERVICE);
+        int memoryClass = activityManager != null ? activityManager.getMemoryClass() : 0;
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Build.SOC_MODEL != null) {
-            int hash = Build.SOC_MODEL.toUpperCase().hashCode();
+            int hash = Build.SOC_MODEL.toUpperCase(Locale.US).hashCode();
             for (int i = 0; i < LOW_SOC.length; ++i) {
                 if (LOW_SOC[i] == hash) {
                     return PERFORMANCE_CLASS_LOW;
@@ -1660,27 +1534,16 @@ public class SharedConfig {
             }
         }
 
-        int totalCpuFreq = 0;
-        int freqResolved = 0;
-        for (int i = 0; i < cpuCount; i++) {
-            try {
-                RandomAccessFile reader = new RandomAccessFile(String.format(Locale.ENGLISH, "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", i), "r");
-                String line = reader.readLine();
-                if (line != null) {
-                    totalCpuFreq += Utilities.parseInt(line) / 1000;
-                    freqResolved++;
-                }
-                reader.close();
-            } catch (Throwable ignore) {}
-        }
-        int maxCpuFreq = freqResolved == 0 ? -1 : (int) Math.ceil(totalCpuFreq / (float) freqResolved);
+        int maxCpuFreq = readMaxCpuFreq(cpuCount);
 
         long ram = -1;
-        try {
-            ActivityManager.MemoryInfo memoryInfo = new ActivityManager.MemoryInfo();
-            ((ActivityManager) ApplicationLoader.applicationContext.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(memoryInfo);
-            ram = memoryInfo.totalMem;
-        } catch (Exception ignore) {}
+        if (activityManager != null) {
+            try {
+                ActivityManager.MemoryInfo memoryInfo = new ActivityManager.MemoryInfo();
+                activityManager.getMemoryInfo(memoryInfo);
+                ram = memoryInfo.totalMem;
+            } catch (Exception ignore) {}
+        }
 
         int performanceClass;
         if (
@@ -1722,27 +1585,27 @@ public class SharedConfig {
     public static void setMediaColumnsCount(int count) {
         if (mediaColumnsCount != count) {
             mediaColumnsCount = count;
-            ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE).edit().putInt("mediaColumnsCount", mediaColumnsCount).apply();
+            putMainConfigInt("mediaColumnsCount", mediaColumnsCount);
         }
     }
 
     public static void setStoriesColumnsCount(int count) {
         if (storiesColumnsCount != count) {
             storiesColumnsCount = count;
-            ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE).edit().putInt("storiesColumnsCount", storiesColumnsCount).apply();
+            putMainConfigInt("storiesColumnsCount", storiesColumnsCount);
         }
     }
 
     public static void setFastScrollHintCount(int count) {
         if (fastScrollHintCount != count) {
             fastScrollHintCount = count;
-            ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE).edit().putInt("fastScrollHintCount", fastScrollHintCount).apply();
+            putMainConfigInt("fastScrollHintCount", fastScrollHintCount);
         }
     }
 
     public static void setDontAskManageStorage(boolean b) {
         dontAskManageStorage = b;
-        ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE).edit().putBoolean("dontAskManageStorage", dontAskManageStorage).apply();
+        putMainConfigBoolean("dontAskManageStorage", dontAskManageStorage);
     }
 
     public static boolean canBlurChat() {
@@ -1756,20 +1619,35 @@ public class SharedConfig {
     public static class BackgroundActivityPrefs {
         private static SharedPreferences prefs;
 
+        private static SharedPreferences getPrefs() {
+            if (prefs == null && ApplicationLoader.applicationContext != null) {
+                prefs = ApplicationLoader.applicationContext.getSharedPreferences("background_activity", Context.MODE_PRIVATE);
+            }
+            return prefs;
+        }
+
         public static long getLastCheckedBackgroundActivity() {
-            return prefs.getLong("last_checked", 0);
+            SharedPreferences p = getPrefs();
+            return p != null ? p.getLong("last_checked", 0) : 0;
         }
 
         public static void setLastCheckedBackgroundActivity(long l) {
-            prefs.edit().putLong("last_checked", l).apply();
+            SharedPreferences p = getPrefs();
+            if (p != null) {
+                p.edit().putLong("last_checked", l).apply();
+            }
         }
 
         public static int getDismissedCount() {
-            return prefs.getInt("dismissed_count", 0);
+            SharedPreferences p = getPrefs();
+            return p != null ? p.getInt("dismissed_count", 0) : 0;
         }
 
         public static void increaseDismissedCount() {
-            prefs.edit().putInt("dismissed_count", getDismissedCount() + 1).apply();
+            SharedPreferences p = getPrefs();
+            if (p != null) {
+                p.edit().putInt("dismissed_count", p.getInt("dismissed_count", 0) + 1).apply();
+            }
         }
     }
 
@@ -1814,21 +1692,9 @@ public class SharedConfig {
         if (legacyDevicePerformanceClass == -1) {
             int androidVersion = Build.VERSION.SDK_INT;
             int cpuCount = ConnectionsManager.CPU_COUNT;
-            int memoryClass = ((ActivityManager) ApplicationLoader.applicationContext.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryClass();
-            int totalCpuFreq = 0;
-            int freqResolved = 0;
-            for (int i = 0; i < cpuCount; i++) {
-                try {
-                    RandomAccessFile reader = new RandomAccessFile(String.format(Locale.ENGLISH, "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", i), "r");
-                    String line = reader.readLine();
-                    if (line != null) {
-                        totalCpuFreq += Utilities.parseInt(line) / 1000;
-                        freqResolved++;
-                    }
-                    reader.close();
-                } catch (Throwable ignore) {}
-            }
-            int maxCpuFreq = freqResolved == 0 ? -1 : (int) Math.ceil(totalCpuFreq / (float) freqResolved);
+            ActivityManager activityManager = (ActivityManager) ApplicationLoader.applicationContext.getSystemService(Context.ACTIVITY_SERVICE);
+            int memoryClass = activityManager != null ? activityManager.getMemoryClass() : 0;
+            int maxCpuFreq = readMaxCpuFreq(cpuCount);
 
             if (androidVersion < 21 || cpuCount <= 2 || memoryClass <= 100 || cpuCount <= 4 && maxCpuFreq != -1 && maxCpuFreq <= 1250 || cpuCount <= 4 && maxCpuFreq <= 1600 && memoryClass <= 128 && androidVersion <= 21 || cpuCount <= 4 && maxCpuFreq <= 1300 && memoryClass <= 128 && androidVersion <= 24) {
                 legacyDevicePerformanceClass = PERFORMANCE_CLASS_LOW;
@@ -1850,8 +1716,7 @@ public class SharedConfig {
     }
 
     public static void saveDebugConfig() {
-        SharedPreferences pref = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
-        pref.edit().putBoolean("drawActionBarShadow", drawActionBarShadow);
+        putMainConfigBoolean("drawActionBarShadow", drawActionBarShadow);
     }
 
 

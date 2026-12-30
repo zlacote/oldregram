@@ -18,6 +18,7 @@ import org.telegram.tgnet.ConnectionsManager;
 import com.radolyn.ayugram.AyuConfig;
 
 import org.telegram.tgnet.SerializedData;
+import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_account;
 
@@ -32,6 +33,7 @@ public class UserConfig extends BaseController {
 
     private final Object sync = new Object();
     private volatile boolean configLoaded;
+    private volatile SharedPreferences preferences;
     private TLRPC.User currentUser;
     public boolean registeredForPush;
     public int lastSendMessageId = -210000;
@@ -104,7 +106,7 @@ public class UserConfig extends BaseController {
     public static int getActivatedAccountsCount() {
         int count = 0;
         for (int a = 0; a < MAX_ACCOUNT_COUNT; a++) {
-            if (AccountInstance.getInstance(a).getUserConfig().isClientActivated()) {
+            if (getInstance(a).isClientActivated()) {
                 count++;
             }
         }
@@ -117,7 +119,8 @@ public class UserConfig extends BaseController {
 
     public static boolean hasPremiumOnAccounts() {
         for (int a = 0; a < MAX_ACCOUNT_COUNT; a++) {
-            if (AccountInstance.getInstance(a).getUserConfig().isClientActivated() && AccountInstance.getInstance(a).getUserConfig().getUserConfig().isPremium()) {
+            UserConfig config = getInstance(a);
+            if (config.isClientActivated() && config.isPremium()) {
                 return true;
             }
         }
@@ -189,14 +192,7 @@ public class UserConfig extends BaseController {
                     }
 
                     if (unacceptedTermsOfService != null) {
-                        try {
-                            SerializedData data = new SerializedData(unacceptedTermsOfService.getObjectSize());
-                            unacceptedTermsOfService.serializeToStream(data);
-                            editor.putString("terms", Base64.encodeToString(data.toByteArray(), Base64.DEFAULT));
-                            data.cleanup();
-                        } catch (Exception ignore) {
-
-                        }
+                        writeSerializedObject(editor, "terms", unacceptedTermsOfService, true);
                     } else {
                         editor.remove("terms");
                     }
@@ -204,22 +200,14 @@ public class UserConfig extends BaseController {
                     SharedConfig.saveConfig();
 
                     if (tmpPassword != null) {
-                        SerializedData data = new SerializedData();
-                        tmpPassword.serializeToStream(data);
-                        String string = Base64.encodeToString(data.toByteArray(), Base64.DEFAULT);
-                        editor.putString("tmpPassword", string);
-                        data.cleanup();
+                        writeSerializedObject(editor, "tmpPassword", tmpPassword, false);
                     } else {
                         editor.remove("tmpPassword");
                     }
 
                     if (currentUser != null) {
                         if (withFile) {
-                            SerializedData data = new SerializedData();
-                            currentUser.serializeToStream(data);
-                            String string = Base64.encodeToString(data.toByteArray(), Base64.DEFAULT);
-                            editor.putString("user", string);
-                            data.cleanup();
+                            writeSerializedObject(editor, "user", currentUser, false);
                         }
                     } else {
                         editor.remove("user");
@@ -265,7 +253,7 @@ public class UserConfig extends BaseController {
         synchronized (sync) {
             TLRPC.User oldUser = currentUser;
             currentUser = user;
-            clientUserId = user.id;
+            clientUserId = user != null ? user.id : 0;
             checkPremiumSelf(oldUser, user);
         }
     }
@@ -281,7 +269,7 @@ public class UserConfig extends BaseController {
                 getMediaDataController().loadReactions(false, null);
                 getMessagesController().getStoriesController().invalidateStoryLimit();
             });
-        } else if (oldUser == null) {
+        } else if (oldUser == null && newUser != null) {
             AndroidUtilities.runOnUIThread(() -> {
                 getMessagesController().updatePremium(newUser.premium);
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.currentUserPremiumStatusChanged);
@@ -290,8 +278,51 @@ public class UserConfig extends BaseController {
         }
     }
 
-    public void
-    loadConfig() {
+    private interface TLDeserializer<T> {
+        T deserialize(SerializedData data, int constructor);
+    }
+
+    private static <T> T readSerializedObject(SharedPreferences preferences, String key, TLDeserializer<T> deserializer) {
+        String encoded = preferences.getString(key, null);
+        if (encoded == null || encoded.isEmpty()) {
+            return null;
+        }
+        SerializedData data = null;
+        try {
+            byte[] bytes = Base64.decode(encoded, Base64.DEFAULT);
+            if (bytes != null && bytes.length > 0) {
+                data = new SerializedData(bytes);
+                return deserializer.deserialize(data, data.readInt32(false));
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        } finally {
+            if (data != null) {
+                data.cleanup();
+            }
+        }
+        return null;
+    }
+
+    private static void writeSerializedObject(SharedPreferences.Editor editor, String key, TLObject object, boolean useObjectSize) {
+        SerializedData data = null;
+        try {
+            data = useObjectSize ? new SerializedData(object.getObjectSize()) : new SerializedData();
+            object.serializeToStream(data);
+            editor.putString(key, Base64.encodeToString(data.toByteArray(), Base64.DEFAULT));
+        } catch (Exception e) {
+            FileLog.e(e);
+        } finally {
+            if (data != null) {
+                data.cleanup();
+            }
+        }
+    }
+
+    public void loadConfig() {
+        if (configLoaded) {
+            return;
+        }
         synchronized (sync) {
             if (configLoaded) {
                 return;
@@ -300,12 +331,13 @@ public class UserConfig extends BaseController {
             if (currentAccount == 0) {
                 selectedAccount = preferences.getInt("selectedAccount", 0);
             }
+            int currentTime = (int) (System.currentTimeMillis() / 1000);
             registeredForPush = preferences.getBoolean("registeredForPush", false);
             lastSendMessageId = preferences.getInt("lastSendMessageId", -210000);
             contactsSavedCount = preferences.getInt("contactsSavedCount", 0);
             lastBroadcastId = preferences.getInt("lastBroadcastId", -1);
-            lastContactsSyncTime = preferences.getInt("lastContactsSyncTime", (int) (System.currentTimeMillis() / 1000) - 23 * 60 * 60);
-            lastHintsSyncTime = preferences.getInt("lastHintsSyncTime", (int) (System.currentTimeMillis() / 1000) - 25 * 60 * 60);
+            lastContactsSyncTime = preferences.getInt("lastContactsSyncTime", currentTime - 23 * 60 * 60);
+            lastHintsSyncTime = preferences.getInt("lastHintsSyncTime", currentTime - 25 * 60 * 60);
             draftsLoaded = preferences.getBoolean("draftsLoaded", false);
             unreadDialogsLoaded = preferences.getBoolean("unreadDialogsLoaded", false);
             contactsReimported = preferences.getBoolean("contactsReimported", false);
@@ -331,20 +363,7 @@ public class UserConfig extends BaseController {
             genericAnimationsStickerPack = preferences.getString("genericAnimationsStickerPack", null);
             lastUpdatedGenericAnimations = preferences.getLong("lastUpdatedGenericAnimations", 0);
 
-
-            try {
-                String terms = preferences.getString("terms", null);
-                if (terms != null) {
-                    byte[] arr = Base64.decode(terms, Base64.DEFAULT);
-                    if (arr != null) {
-                        SerializedData data = new SerializedData(arr);
-                        unacceptedTermsOfService = TLRPC.TL_help_termsOfService.TLdeserialize(data, data.readInt32(false), false);
-                        data.cleanup();
-                    }
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
+            unacceptedTermsOfService = readSerializedObject(preferences, "terms", (data, constructor) -> TLRPC.TL_help_termsOfService.TLdeserialize(data, constructor, false));
 
             migrateOffsetId = preferences.getInt("6migrateOffsetId", 0);
             if (migrateOffsetId != -1) {
@@ -355,25 +374,8 @@ public class UserConfig extends BaseController {
                 migrateOffsetAccess = preferences.getLong("6migrateOffsetAccess", 0);
             }
 
-            String string = preferences.getString("tmpPassword", null);
-            if (string != null) {
-                byte[] bytes = Base64.decode(string, Base64.DEFAULT);
-                if (bytes != null) {
-                    SerializedData data = new SerializedData(bytes);
-                    tmpPassword = TL_account.tmpPassword.TLdeserialize(data, data.readInt32(false), false);
-                    data.cleanup();
-                }
-            }
-
-            string = preferences.getString("user", null);
-            if (string != null) {
-                byte[] bytes = Base64.decode(string, Base64.DEFAULT);
-                if (bytes != null) {
-                    SerializedData data = new SerializedData(bytes);
-                    currentUser = TLRPC.User.TLdeserialize(data, data.readInt32(false), false);
-                    data.cleanup();
-                }
-            }
+            tmpPassword = readSerializedObject(preferences, "tmpPassword", (data, constructor) -> TL_account.tmpPassword.TLdeserialize(data, constructor, false));
+            currentUser = readSerializedObject(preferences, "user", (data, constructor) -> TLRPC.User.TLdeserialize(data, constructor, false));
             if (currentUser != null) {
                 checkPremiumSelf(null, currentUser);
                 clientUserId = currentUser.id;
@@ -412,27 +414,32 @@ public class UserConfig extends BaseController {
     }
 
     public SharedPreferences getPreferences() {
-        if (currentAccount == 0) {
-            return ApplicationLoader.applicationContext.getSharedPreferences("userconfing", Context.MODE_PRIVATE);
-        } else {
-            return ApplicationLoader.applicationContext.getSharedPreferences("userconfig" + currentAccount, Context.MODE_PRIVATE);
+        SharedPreferences prefs = preferences;
+        if (prefs == null) {
+            prefs = ApplicationLoader.applicationContext.getSharedPreferences(currentAccount == 0 ? "userconfing" : ("userconfig" + currentAccount), Context.MODE_PRIVATE);
+            preferences = prefs;
         }
+        return prefs;
+    }
+
+    private SharedPreferences getSaveGalleryPreferences(String prefName) {
+        return ApplicationLoader.applicationContext.getSharedPreferences(prefName + "_" + currentAccount, Context.MODE_PRIVATE);
     }
 
     public LongSparseArray<SaveToGallerySettingsHelper.DialogException> getSaveGalleryExceptions(int type) {
         if (type == SharedConfig.SAVE_TO_GALLERY_FLAG_PEER) {
             if (userSaveGalleryExceptions == null) {
-                userSaveGalleryExceptions = SaveToGallerySettingsHelper.loadExceptions(ApplicationLoader.applicationContext.getSharedPreferences(SaveToGallerySettingsHelper.USERS_PREF_NAME + "_" + currentAccount, Context.MODE_PRIVATE));
+                userSaveGalleryExceptions = SaveToGallerySettingsHelper.loadExceptions(getSaveGalleryPreferences(SaveToGallerySettingsHelper.USERS_PREF_NAME));
             }
             return userSaveGalleryExceptions;
         } else if (type == SharedConfig.SAVE_TO_GALLERY_FLAG_GROUP) {
             if (groupsSaveGalleryExceptions == null) {
-                groupsSaveGalleryExceptions = SaveToGallerySettingsHelper.loadExceptions(ApplicationLoader.applicationContext.getSharedPreferences(SaveToGallerySettingsHelper.GROUPS_PREF_NAME + "_" + currentAccount, Context.MODE_PRIVATE));
+                groupsSaveGalleryExceptions = SaveToGallerySettingsHelper.loadExceptions(getSaveGalleryPreferences(SaveToGallerySettingsHelper.GROUPS_PREF_NAME));
             }
             return groupsSaveGalleryExceptions;
-        } else  if (type == SharedConfig.SAVE_TO_GALLERY_FLAG_CHANNELS) {
+        } else if (type == SharedConfig.SAVE_TO_GALLERY_FLAG_CHANNELS) {
             if (chanelSaveGalleryExceptions == null) {
-                chanelSaveGalleryExceptions = SaveToGallerySettingsHelper.loadExceptions(ApplicationLoader.applicationContext.getSharedPreferences(SaveToGallerySettingsHelper.CHANNELS_PREF_NAME + "_" + currentAccount, Context.MODE_PRIVATE));
+                chanelSaveGalleryExceptions = SaveToGallerySettingsHelper.loadExceptions(getSaveGalleryPreferences(SaveToGallerySettingsHelper.CHANNELS_PREF_NAME));
             }
             return chanelSaveGalleryExceptions;
         }
@@ -442,22 +449,13 @@ public class UserConfig extends BaseController {
     public void updateSaveGalleryExceptions(int type, LongSparseArray<SaveToGallerySettingsHelper.DialogException> exceptions) {
         if (type == SharedConfig.SAVE_TO_GALLERY_FLAG_PEER) {
             userSaveGalleryExceptions = exceptions;
-            SaveToGallerySettingsHelper.saveExceptions(
-                    ApplicationLoader.applicationContext.getSharedPreferences(SaveToGallerySettingsHelper.USERS_PREF_NAME + "_" + currentAccount, Context.MODE_PRIVATE),
-                    userSaveGalleryExceptions
-            );
+            SaveToGallerySettingsHelper.saveExceptions(getSaveGalleryPreferences(SaveToGallerySettingsHelper.USERS_PREF_NAME), userSaveGalleryExceptions);
         } else if (type == SharedConfig.SAVE_TO_GALLERY_FLAG_GROUP) {
             groupsSaveGalleryExceptions = exceptions;
-            SaveToGallerySettingsHelper.saveExceptions(
-                    ApplicationLoader.applicationContext.getSharedPreferences(SaveToGallerySettingsHelper.GROUPS_PREF_NAME + "_" + currentAccount, Context.MODE_PRIVATE),
-                    groupsSaveGalleryExceptions
-            );
-        } else  if (type == SharedConfig.SAVE_TO_GALLERY_FLAG_CHANNELS) {
+            SaveToGallerySettingsHelper.saveExceptions(getSaveGalleryPreferences(SaveToGallerySettingsHelper.GROUPS_PREF_NAME), groupsSaveGalleryExceptions);
+        } else if (type == SharedConfig.SAVE_TO_GALLERY_FLAG_CHANNELS) {
             chanelSaveGalleryExceptions = exceptions;
-            SaveToGallerySettingsHelper.saveExceptions(
-                    ApplicationLoader.applicationContext.getSharedPreferences(SaveToGallerySettingsHelper.CHANNELS_PREF_NAME + "_" + currentAccount, Context.MODE_PRIVATE),
-                    chanelSaveGalleryExceptions
-            );
+            SaveToGallerySettingsHelper.saveExceptions(getSaveGalleryPreferences(SaveToGallerySettingsHelper.CHANNELS_PREF_NAME), chanelSaveGalleryExceptions);
         }
     }
 
@@ -494,13 +492,14 @@ public class UserConfig extends BaseController {
         unacceptedTermsOfService = null;
         filtersLoaded = false;
         hasSecureData = false;
-        loginTime = (int) (System.currentTimeMillis() / 1000);
-        lastContactsSyncTime = (int) (System.currentTimeMillis() / 1000) - 23 * 60 * 60;
-        lastHintsSyncTime = (int) (System.currentTimeMillis() / 1000) - 25 * 60 * 60;
+        int currentTime = (int) (System.currentTimeMillis() / 1000);
+        loginTime = currentTime;
+        lastContactsSyncTime = currentTime - 23 * 60 * 60;
+        lastHintsSyncTime = currentTime - 25 * 60 * 60;
         resetSavedPassword();
         boolean hasActivated = false;
         for (int a = 0; a < MAX_ACCOUNT_COUNT; a++) {
-            if (AccountInstance.getInstance(a).getUserConfig().isClientActivated()) {
+            if (getInstance(a).isClientActivated()) {
                 hasActivated = true;
                 break;
             }
@@ -516,17 +515,22 @@ public class UserConfig extends BaseController {
     }
 
     public void setPinnedDialogsLoaded(int folderId, boolean loaded) {
-        getPreferences().edit().putBoolean("2pinnedDialogsLoaded" + folderId, loaded).commit();
+        getPreferences().edit().putBoolean("2pinnedDialogsLoaded" + folderId, loaded).apply();
     }
 
     public void clearPinnedDialogsLoaded() {
-        SharedPreferences.Editor editor = getPreferences().edit();
-        for (String key : getPreferences().getAll().keySet()) {
+        SharedPreferences prefs = getPreferences();
+        SharedPreferences.Editor editor = prefs.edit();
+        boolean changed = false;
+        for (String key : prefs.getAll().keySet()) {
             if (key.startsWith("2pinnedDialogsLoaded")) {
                 editor.remove(key);
+                changed = true;
             }
         }
-        editor.apply();
+        if (changed) {
+            editor.apply();
+        }
     }
 
     public static final int i_dialogsLoadOffsetId = 0;
@@ -541,30 +545,33 @@ public class UserConfig extends BaseController {
     }
 
     public void setTotalDialogsCount(int folderId, int totalDialogsLoadCount) {
-        getPreferences().edit().putInt("2totalDialogsLoadCount" + (folderId == 0 ? "" : folderId), totalDialogsLoadCount).commit();
+        getPreferences().edit().putInt("2totalDialogsLoadCount" + (folderId == 0 ? "" : folderId), totalDialogsLoadCount).apply();
     }
 
     public long[] getDialogLoadOffsets(int folderId) {
         SharedPreferences preferences = getPreferences();
-        int dialogsLoadOffsetId = preferences.getInt("2dialogsLoadOffsetId" + (folderId == 0 ? "" : folderId), hasValidDialogLoadIds ? 0 : -1);
-        int dialogsLoadOffsetDate = preferences.getInt("2dialogsLoadOffsetDate" + (folderId == 0 ? "" : folderId), hasValidDialogLoadIds ? 0 : -1);
-        long dialogsLoadOffsetUserId = AndroidUtilities.getPrefIntOrLong(preferences, "2dialogsLoadOffsetUserId" + (folderId == 0 ? "" : folderId), hasValidDialogLoadIds ? 0 : -1);
-        long dialogsLoadOffsetChatId = AndroidUtilities.getPrefIntOrLong(preferences, "2dialogsLoadOffsetChatId" + (folderId == 0 ? "" : folderId), hasValidDialogLoadIds ? 0 : -1);
-        long dialogsLoadOffsetChannelId = AndroidUtilities.getPrefIntOrLong(preferences, "2dialogsLoadOffsetChannelId" + (folderId == 0 ? "" : folderId), hasValidDialogLoadIds ? 0 : -1);
-        long dialogsLoadOffsetAccess = preferences.getLong("2dialogsLoadOffsetAccess" + (folderId == 0 ? "" : folderId), hasValidDialogLoadIds ? 0 : -1);
+        String suffix = folderId == 0 ? "" : String.valueOf(folderId);
+        int defaultValue = hasValidDialogLoadIds ? 0 : -1;
+        int dialogsLoadOffsetId = preferences.getInt("2dialogsLoadOffsetId" + suffix, defaultValue);
+        int dialogsLoadOffsetDate = preferences.getInt("2dialogsLoadOffsetDate" + suffix, defaultValue);
+        long dialogsLoadOffsetUserId = AndroidUtilities.getPrefIntOrLong(preferences, "2dialogsLoadOffsetUserId" + suffix, defaultValue);
+        long dialogsLoadOffsetChatId = AndroidUtilities.getPrefIntOrLong(preferences, "2dialogsLoadOffsetChatId" + suffix, defaultValue);
+        long dialogsLoadOffsetChannelId = AndroidUtilities.getPrefIntOrLong(preferences, "2dialogsLoadOffsetChannelId" + suffix, defaultValue);
+        long dialogsLoadOffsetAccess = preferences.getLong("2dialogsLoadOffsetAccess" + suffix, defaultValue);
         return new long[]{dialogsLoadOffsetId, dialogsLoadOffsetDate, dialogsLoadOffsetUserId, dialogsLoadOffsetChatId, dialogsLoadOffsetChannelId, dialogsLoadOffsetAccess};
     }
 
     public void setDialogsLoadOffset(int folderId, int dialogsLoadOffsetId, int dialogsLoadOffsetDate, long dialogsLoadOffsetUserId, long dialogsLoadOffsetChatId, long dialogsLoadOffsetChannelId, long dialogsLoadOffsetAccess) {
+        String suffix = folderId == 0 ? "" : String.valueOf(folderId);
         SharedPreferences.Editor editor = getPreferences().edit();
-        editor.putInt("2dialogsLoadOffsetId" + (folderId == 0 ? "" : folderId), dialogsLoadOffsetId);
-        editor.putInt("2dialogsLoadOffsetDate" + (folderId == 0 ? "" : folderId), dialogsLoadOffsetDate);
-        editor.putLong("2dialogsLoadOffsetUserId" + (folderId == 0 ? "" : folderId), dialogsLoadOffsetUserId);
-        editor.putLong("2dialogsLoadOffsetChatId" + (folderId == 0 ? "" : folderId), dialogsLoadOffsetChatId);
-        editor.putLong("2dialogsLoadOffsetChannelId" + (folderId == 0 ? "" : folderId), dialogsLoadOffsetChannelId);
-        editor.putLong("2dialogsLoadOffsetAccess" + (folderId == 0 ? "" : folderId), dialogsLoadOffsetAccess);
+        editor.putInt("2dialogsLoadOffsetId" + suffix, dialogsLoadOffsetId);
+        editor.putInt("2dialogsLoadOffsetDate" + suffix, dialogsLoadOffsetDate);
+        editor.putLong("2dialogsLoadOffsetUserId" + suffix, dialogsLoadOffsetUserId);
+        editor.putLong("2dialogsLoadOffsetChatId" + suffix, dialogsLoadOffsetChatId);
+        editor.putLong("2dialogsLoadOffsetChannelId" + suffix, dialogsLoadOffsetChannelId);
+        editor.putLong("2dialogsLoadOffsetAccess" + suffix, dialogsLoadOffsetAccess);
         editor.putBoolean("hasValidDialogLoadIds", true);
-        editor.commit();
+        editor.apply();
     }
 
     public void setShowCallsTab(boolean show) {
@@ -613,10 +620,10 @@ public class UserConfig extends BaseController {
         ttlIsLoading = true;
         TLRPC.TL_messages_getDefaultHistoryTTL getDefaultHistoryTTL = new TLRPC.TL_messages_getDefaultHistoryTTL();
         getConnectionsManager().sendRequest(getDefaultHistoryTTL, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            ttlIsLoading = false;
             if (response != null) {
                 globalTtl = ((TLRPC.TL_defaultHistoryTTL) response).period / 60;
                 getNotificationCenter().postNotificationName(NotificationCenter.didUpdateGlobalAutoDeleteTimer);
-                ttlIsLoading = false;
                 lastLoadingTime = System.currentTimeMillis();
             }
         }));
@@ -635,7 +642,7 @@ public class UserConfig extends BaseController {
     public static int getProductionAccount() {
         for (int i = -1; i < MAX_ACCOUNT_COUNT; ++i) {
             final int account = i < 0 ? selectedAccount : i;
-            if (getInstance(account).isClientActivated() && !ConnectionsManager.getInstance(account).isTestBackend())
+            if (isValidAccount(account) && !ConnectionsManager.getInstance(account).isTestBackend())
                 return account;
         }
         return selectedAccount;
