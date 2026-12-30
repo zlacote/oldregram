@@ -395,7 +395,7 @@ public class Switch extends View implements Theme.Colorable {
             x = (getMeasuredWidth() - width) / 2;
             y = (getMeasuredHeight() - AndroidUtilities.dpf2(14)) / 2;
         }
-        int tx = x + AndroidUtilities.dp(7) + (int) (AndroidUtilities.dp(17) * progress);
+        int tx = ((getMeasuredWidth() - width) / 2) + AndroidUtilities.dp(7) + (int) (AndroidUtilities.dp(17) * progress);
         int ty = getMeasuredHeight() / 2;
 
 
