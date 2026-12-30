@@ -4513,6 +4513,80 @@ public class AndroidUtilities {
         }
     }
 
+    private static boolean isExteraSettingsFile(File f, String docName) {
+        String name = !TextUtils.isEmpty(docName) ? docName : (f != null ? f.getName() : null);
+        if (name == null) {
+            return false;
+        }
+        String lower = name.toLowerCase(Locale.US);
+        return lower.endsWith(".extera") || lower.endsWith(".extra");
+    }
+
+    private static void importExteraSettingsFile(File file, Activity activity, BaseFragment parentFragment) {
+        if (file == null || activity == null || parentFragment == null) {
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        builder.setTitle("Import Settings");
+        builder.setMessage("Apply settings from " + file.getName() + "?");
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+        builder.setPositiveButton(getString(R.string.OK), (dialog, which) -> Utilities.globalQueue.postRunnable(() -> {
+            int applied = 0;
+            try (FileInputStream fis = new FileInputStream(file)) {
+                byte[] bytes = new byte[(int) Math.min(file.length(), 1024 * 1024)];
+                int offset = 0;
+                int read;
+                while (offset < bytes.length && (read = fis.read(bytes, offset, bytes.length - offset)) > 0) {
+                    offset += read;
+                }
+                String jsonStr = new String(bytes, 0, offset, java.nio.charset.StandardCharsets.UTF_8).trim();
+                org.json.JSONObject json = new org.json.JSONObject(jsonStr);
+                if (json.has("settings") && json.optJSONObject("settings") != null) {
+                    json = json.optJSONObject("settings");
+                }
+                SharedPreferences.Editor editor = com.exteragram.messenger.ExteraConfig.editor;
+                java.util.Iterator<String> keys = json.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    Object val = json.opt(key);
+                    if (val instanceof Boolean) {
+                        editor.putBoolean(key, (Boolean) val);
+                        applied++;
+                    } else if (val instanceof Integer) {
+                        editor.putInt(key, (Integer) val);
+                        applied++;
+                    } else if (val instanceof Long) {
+                        editor.putLong(key, (Long) val);
+                        applied++;
+                    } else if (val instanceof Double) {
+                        editor.putFloat(key, ((Double) val).floatValue());
+                        applied++;
+                    } else if (val instanceof String) {
+                        editor.putString(key, (String) val);
+                        applied++;
+                    }
+                }
+                editor.apply();
+                com.exteragram.messenger.ExteraConfig.loadPreferences();
+            } catch (Exception e) {
+                FileLog.e(e);
+                applied = -1;
+            }
+            final int count = applied;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (count >= 0) {
+                    if (parentFragment.getParentLayout() != null) {
+                        parentFragment.getParentLayout().rebuildAllFragmentViews(false, false);
+                    }
+                    org.telegram.ui.Components.BulletinFactory.of(parentFragment).createSimpleBulletin(R.raw.contact_check, "Imported " + count + " settings").show();
+                } else {
+                    org.telegram.ui.Components.BulletinFactory.of(parentFragment).createErrorBulletin("Failed to import settings file").show();
+                }
+            });
+        }));
+        parentFragment.showDialog(builder.create());
+    }
+
     public static void openDocument(MessageObject message, Activity activity, BaseFragment parentFragment) {
         if (message == null) {
             return;
@@ -4546,6 +4620,8 @@ public class AndroidUtilities {
                     builder.setPositiveButton(getString(R.string.OK), null);
                     parentFragment.showDialog(builder.create());
                 }
+            } else if (parentFragment != null && isExteraSettingsFile(f, message.getDocumentName())) {
+                importExteraSettingsFile(f, activity, parentFragment);
             } else {
                 String realMimeType = null;
                 try {

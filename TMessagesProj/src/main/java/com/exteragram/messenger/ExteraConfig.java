@@ -199,7 +199,7 @@ public class ExteraConfig {
             forceBlur = preferences.getBoolean("forceBlur", true);
             forceSnow = preferences.getBoolean("forceSnow", false);
             useSystemFonts = preferences.getBoolean("useSystemFonts", true);
-            newSwitchStyle = preferences.getBoolean("newSwitchStyle", true);
+            newSwitchStyle = preferences.getBoolean("newSwitchStyle", false);
             disableDividers = preferences.getBoolean("disableDividers", false);
             useLNavigation = preferences.getBoolean("useLNavigation", false);
 

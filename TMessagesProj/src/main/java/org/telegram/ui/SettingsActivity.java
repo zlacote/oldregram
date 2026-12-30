@@ -45,6 +45,7 @@ import android.view.ViewGroup;
 import android.webkit.CookieManager;
 
 import com.exteragram.messenger.preferences.MainPreferencesActivity;
+import com.exteragram.messenger.preferences.RegramPreferencesActivity;
 import com.radolyn.ayugram.ui.preferences.AyuGramPreferencesActivity;
 import android.webkit.WebStorage;
 import android.webkit.WebView;
@@ -797,8 +798,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
         }
 
-        items.add(SettingCell.Factory.of(101, IconBackgroundColors.BLUE_ALT.top, IconBackgroundColors.BLUE_ALT.bottom, R.drawable.settings_features, "Regram / exteraGram", "Appearance, General, Downloads, Chats"));
-        items.add(SettingCell.Factory.of(102, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_privacy, getString(R.string.AyuPreferences), "Ghost mode, History, Filters"));
+        items.add(SettingCell.Factory.of(103, IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom, R.drawable.settings_data, "Regram", "Downloads, Priority, Performance"));
+        items.add(SettingCell.Factory.of(101, IconBackgroundColors.BLUE_ALT.top, IconBackgroundColors.BLUE_ALT.bottom, R.drawable.settings_features, "exteraGram", "Appearance, General, Chats, Other"));
+        items.add(SettingCell.Factory.of(102, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_privacy, "AyuGram", "Ghost mode, History, Filters"));
         items.add(UItem.asShadow(null));
 
         items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_account, getString(R.string.SettingsAccount), getString(R.string.SettingsAccountInfo)));
@@ -919,6 +921,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 break;
             case 2:
                 presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC));
+                break;
+            case 103:
+                presentSettingFragment(new RegramPreferencesActivity());
                 break;
             case 101:
                 presentSettingFragment(new MainPreferencesActivity());

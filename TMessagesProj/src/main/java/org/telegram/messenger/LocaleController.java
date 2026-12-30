@@ -4793,11 +4793,17 @@ public class LocaleController {
     }
 
     @Nullable
-    private static String applyAppBranding(String value) {
+    private static String applyAppBranding(String key, @StringRes int stringRes, String value) {
         if (value == null || value.indexOf("Telegram") < 0) {
             return value;
         }
-        return value.replace("Telegram", "Regram");
+        if (stringRes == R.string.AppName || stringRes == R.string.AppNameBeta
+                || stringRes == R.string.TelegramVersion || stringRes == R.string.Page1Title
+                || stringRes == R.string.NoChats || stringRes == R.string.SettingsDescription
+                || (key != null && (key.contains("AppName") || key.equals("TelegramVersion") || key.equals("Page1Title") || key.equals("NoChats")))) {
+            return value.replace("Telegram", "Regram");
+        }
+        return value;
     }
 
     private String getStringV2(String key, @StringRes int stringRes, String fallback) {
@@ -4807,31 +4813,31 @@ public class LocaleController {
         if (BuildVars.USE_CLOUD_STRINGS) {
             value = localizationExternal.getByResNameOrResId(context, key, stringRes);
             if (value != null) {
-                return applyAppBranding(value);
+                return applyAppBranding(key, stringRes, value);
             }
 
             value = localizationExternal.getByResName(fallback);
             if (value != null) {
-                return applyAppBranding(value);
+                return applyAppBranding(key, stringRes, value);
             }
         }
 
         checkLocalizationInternal();
         value = localizationInternal.getByResNameOrResId(context, key, stringRes);
         if (value != null) {
-            return applyAppBranding(value);
+            return applyAppBranding(key, stringRes, value);
         }
 
         value = localizationInternal.getByResName(fallback);
         if (value != null) {
-            return applyAppBranding(value);
+            return applyAppBranding(key, stringRes, value);
         }
 
         if (stringRes != 0 && context != null) {
             try {
                 value = context.getString(stringRes);
                 if (value != null) {
-                    return applyAppBranding(value);
+                    return applyAppBranding(key, stringRes, value);
                 }
             } catch (Exception ignore) {
             }
